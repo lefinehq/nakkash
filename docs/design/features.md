@@ -34,11 +34,11 @@ Words in *italics* are defined in the [glossary](../glossary.md).
 - *Mattes*: alpha, luma and their inverses
 - All standard blend modes
 - Motion blur, controlled by *shutter angle* ([D57](decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md))
-- Layer finishes: shadow, outer glow, inset shadow, inner glow, outline and colour overlay ([D99](decisions/D099-layer-finishes-draw-where-the-layer-lands.md), [D171](decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md), [D226](decisions/D226-outline-inner-shadow-and-glow-finishes.md))
+- Layer finishes: shadow, outer glow, inset shadow, inner glow, outline, bevel and emboss, gradient overlay and colour overlay ([D99](decisions/D099-layer-finishes-draw-where-the-layer-lands.md), [D171](decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md), [D226](decisions/D226-outline-inner-shadow-and-glow-finishes.md), [D278](decisions/D278-layer-styles-outer-glow-bevel-emboss-and-gradient-overlay-land-as-finishes.md))
 
 **Depth and 3D**
 - Layers that rotate and move in depth (`rotate-x`, `rotate-y`, `orient`, `z`), seen through a camera with perspective, dolly and orbit ([D58](decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md))
-- Depth of field on the camera
+- Depth of field on the camera ([D244](decisions/D244-camera-depth-of-field-blurs-out-of-focus-3d-layers.md))
 - Lights that shade 3D planes, spheres, and layers extruded into lit solids ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md), [D160](decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md), [D161](decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md), [D191](decisions/D191-extrude-casts-a-layers-alpha-outline-into-a-lit-solid.md))
 
 **Effects**
@@ -46,8 +46,8 @@ Words in *italics* are defined in the [glossary](../glossary.md).
 - **Light and depth:** glow, drop shadow, inner shadow, bevel
 - **Outline and colour:** stroke, fill, tint, tritone
 - **Colour correction:** levels, curves, hue and saturation, exposure, brightness and contrast
-- **Generators:** ramp, four-colour gradient, fractal noise, grain, grid
-- **Particles:** a particle system ([D110](decisions/D110-line-and-star-particles-and-the-particle-speed-read-off-m827.md)) and a starfield ([D138](decisions/D138-a-starfield-flies-its-layer-grid-towards-the-viewer.md))
+- **Generators:** ramp, four-colour gradient, fractal noise, cell pattern, grain, grid, vignette ([D291](decisions/D291-optical-vignette-effect.md))
+- **Particles:** a particle system ([D110](decisions/D110-line-and-star-particles-and-the-particle-speed-read-off-m827.md)), a 3D particle world ([D281](decisions/D281-particle-world-simulates-3d-particles-through-a-virtual-camera.md)) and a starfield ([D138](decisions/D138-a-starfield-flies-its-layer-grid-towards-the-viewer.md))
 - **Distortion:** displacement maps, turbulent displacement, wave warp ([D166](decisions/D166-wave-warp-displaces-pixels-along-a-periodic-wave.md)), spherize ([D144](decisions/D144-a-spherize-wraps-a-disc-onto-a-sphere-by-arc-length.md)), lens ([D156](decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md)), corner pin ([D89](decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md)) and more
 
 **Footage**

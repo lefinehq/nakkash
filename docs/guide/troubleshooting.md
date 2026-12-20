@@ -72,7 +72,7 @@ A dim gradient rounded to 8 bits can show bands. `render --dither` rounds the fl
 
 ## A colour overlay finish is not drawn
 
-A layer's `shadow` ([D171](../design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md)), `outer-glow`, `inset-shadow`, `inner-glow` and `outline` finishes ([D226](../design/decisions/D226-outline-inner-shadow-and-glow-finishes.md)), and an `overlay` laid by `normal` ([D112](../design/decisions/D112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layer-last.md)), are drawn. An `overlay` laid by any other blend mode is read and kept, but not drawn yet: a session notes it once when it opens, naming the affected layers ([D99](../design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md)).
+A layer's `shadow` ([D171](../design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md)), `outer-glow`, `inset-shadow`, `inner-glow` and `outline` finishes ([D226](../design/decisions/D226-outline-inner-shadow-and-glow-finishes.md)), `bevel-emboss` and `gradient-overlay` finishes ([D278](../design/decisions/D278-layer-styles-outer-glow-bevel-emboss-and-gradient-overlay-land-as-finishes.md)), and an `overlay` laid by `normal` ([D112](../design/decisions/D112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layer-last.md)), are drawn. An `overlay` laid by any other blend mode is read and kept, but not drawn yet: a session notes it once when it opens, naming the affected layers ([D99](../design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md)).
 
 ## `nakkash ml` is not a command
 

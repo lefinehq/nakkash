@@ -57,11 +57,11 @@ That is the whole edit. The edit measured at **9 tokens**, "make card 3 red and 
 The agent asks nakkash questions and gets numbers back, not pictures:
 
 ```
-E offscreen card 16-149f +172px; fix: card at="center 774"
-OK 8
+E offscreen sub 0-119f +63px; fix: sub at="center 983"
+OK 14
 ```
 
-This says that the card reaches 172 pixels past the edge of the frame from frame 16 to frame 149, and gives the edit that fixes it. The other 8 checks passed. No image was rendered or viewed.
+This says that the subline reaches 63 pixels past the edge of the frame from frame 0 to frame 119, and gives the edit that fixes it. The other 14 checks passed. No image was rendered or viewed.
 
 ### 4. Render without a browser
 

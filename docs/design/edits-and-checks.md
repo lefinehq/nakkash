@@ -114,9 +114,9 @@ A `repeater`'s copies are not addressed one by one: they are drawn from the item
 An edit saves the scene and prints what it added to the scene's check, against the check before it: one `OK` line when it added nothing, otherwise the new findings, each with its fix, after a `KNOWN` line counting the findings the scene already had. The check after an edit reads again only the layers the edit can change ([D79](decisions/D079-an-edit-checks-only-what-it-can-change.md)); the pixel gates, `contrast` and `flash`, are not run by an edit, so run `nakkash check` for them. On [`examples/launch.json`](../../examples/launch.json):
 
 ```text
-$ nakkash edit launch.json 'card at="center 1000"'
-E offscreen card 16-149f +172px; fix: card at="center 774"
-OK 8
+$ nakkash edit launch.json 'sub at="center 1100"'
+E offscreen sub 0-119f +63px; fix: sub at="center 983"
+OK 14
 ```
 
 The command exits 1 when the edit made a new error, and the agent sees at once whether the edit helped.
@@ -214,12 +214,12 @@ They measure only the part that draws, and a pivot, a camera or a sound, which d
 
 ```text
 $ nakkash check launch.json
-E offscreen card 16-149f +172px; fix: card at="center 774"
-E contrast title 15-135f 1.1:1 <3
-OK 9
+E offscreen sub 0-119f +63px; fix: sub at="center 983"
+E contrast kicker 30-105f 1:1 <3
+OK 16
 ```
 
-That is [`examples/launch.json`](../../examples/launch.json) with its card moved to `center 1000` and its title filled `#1A1D24`, a near-black on the dark background.
+That is [`examples/launch.json`](../../examples/launch.json) with its subline moved to `center 1100` and its kicker filled `#1A1D24`, a near-black on the dark background.
 
 Each line gives:
 
