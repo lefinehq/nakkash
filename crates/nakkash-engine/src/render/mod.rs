@@ -1343,10 +1343,18 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         // A 3D node is laid through its plane at each moment, as a whole
         // map: its plane at the frame may be edge-on and have no inverse.
         if let Some(projection) = drawn.projection.clone() {
-            let samples = shutter
+            let samples: Vec<Homography> = shutter
                 .moments(state.frame, n)
                 .filter_map(|frame| moment(frame).node.plane.map(homography))
                 .collect();
+            // A still 3D layer keeps its frame projection without redundant
+            // samples ([D211], [D304]).
+            //
+            // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+            // [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+            if samples.len() == n as usize && samples.iter().all(|&s| s == projection.matrix) {
+                return Ok(Some(Node::Layer(drawn)));
+            }
             return Ok(Some(Node::Layer(Layer {
                 projection: Some(Projection {
                     samples,
@@ -1355,27 +1363,50 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 ..drawn
             })));
         }
-        let back = frame_node.transform.inverse();
-        let frames: Vec<f64> = shutter.moments(state.frame, n).collect();
-        let motion = frames
+        let sampled: Vec<Rc<NodeMoment>> = shutter.moments(state.frame, n).map(moment).collect();
+        let transforms_still = sampled
             .iter()
-            .map(|&frame| moment(frame).node.transform * back)
-            .collect();
+            .all(|m| m.node.transform == frame_node.transform);
         // A corner pin is laid through its corners at each moment too,
         // paired with the layer's move then ([D89]).
         //
         // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
-        let moments: Vec<Rc<NodeMoment>> = match frame_node.pins.is_empty() {
-            true => Vec::new(),
-            false => frames.iter().map(|&frame| moment(frame)).collect(),
+        let pins_still = frame_node.pins.iter().enumerate().all(|(p, pin)| {
+            sampled.iter().all(|m| {
+                let at_moment = m
+                    .node
+                    .pins
+                    .get(p)
+                    .filter(|mp| mp.fault.is_none() && mp.fx == pin.fx)
+                    .unwrap_or(pin);
+                *at_moment == *pin
+            })
+        });
+        // A still moved layer skips motion-blur moves and pin moments so
+        // whole-box and widened-grid paths run as without blur ([D211], [D304]).
+        //
+        // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+        // [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+        if transforms_still && pins_still {
+            return Ok(Some(Node::Layer(drawn)));
+        }
+        let motion = if transforms_still {
+            vec![Affine::IDENTITY; sampled.len()]
+        } else {
+            let back = frame_node.transform.inverse();
+            sampled.iter().map(|m| m.node.transform * back).collect()
         };
-        let effects = effect::with_moments(
-            drawn.effects,
-            frame_node,
-            |k| &moments[k].node,
-            moments.len(),
-        )
-        .map_err(|e| e.under(Place::of_layer(&frame_node.id)))?;
+        let effects = if pins_still {
+            drawn.effects
+        } else {
+            effect::with_moments(
+                drawn.effects,
+                frame_node,
+                |k| &sampled[k].node,
+                sampled.len(),
+            )
+            .map_err(|e| e.under(Place::of_layer(&frame_node.id)))?
+        };
         return Ok(Some(Node::Layer(Layer {
             motion,
             effects,

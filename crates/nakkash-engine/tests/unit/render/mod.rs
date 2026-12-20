@@ -1476,6 +1476,96 @@ fn a_layer_standing_still_draws_the_same_blurred(#[case] layer: &str, #[case] fr
     }
 }
 
+/// Still moved layers (pinned or off-canvas effected layers) skip redundant
+/// motion-blur moves so whole-box and widened-grid paths run as without blur
+/// ([D211], [D304]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+/// [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+#[rstest]
+#[case::pinned_glow_color_key(
+    "308x246",
+    r##"{"id":"l0","rect":"172x184","fx":[{"corner-pin":[0,0]},{"glow":271},{"color-key":"#000000"}]"##
+)]
+#[case::off_canvas_lens(
+    "152x234",
+    r##"{"id":"l1","rect":"94x234","fx":[{"lens":11348}],"scale":[3,1]"##
+)]
+fn still_moved_layers_skip_motion_blur_and_draw_identically(
+    #[case] size: &str,
+    #[case] layer: &str,
+) {
+    let scene = |blur: &str| {
+        format!(r#"{{"nakkash":1,"size":"{size}","dur":"1f","layers":[{layer}{blur}}}]}}"#)
+    };
+    let blurred_list = list(&scene(r#","mblur":true"#), 0.0);
+    assert!(only_layer(&blurred_list).motion.is_empty());
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let sharp = drawn_at(&scene(""), 0.0, quality);
+        let blurred = drawn_at(&scene(r#","mblur":true"#), 0.0, quality);
+        assert!(sharp == blurred, "{quality:?}");
+    }
+}
+
+/// A still 3D layer with effects keeps its frame projection with empty
+/// `projection.samples` and draws identically with motion blur ([D304]).
+///
+/// [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+#[test]
+fn a_still_3d_effected_layer_skips_projection_samples() {
+    let scene = |blur: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"200x100","dur":"12f","layers":[{{"id":"l","rect":"60x40","fill":"#FFFFFF","3d":true,"fx":[{{"fill":"#FF0000"}}]{blur}}}]}}"##
+        )
+    };
+    let blurred_list = list(&scene(r#","mblur":true"#), 0.0);
+    let projection = only_layer(&blurred_list)
+        .projection
+        .as_ref()
+        .expect("a 3D projection");
+    assert!(projection.samples.is_empty());
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let sharp = drawn_at(&scene(""), 0.0, quality);
+        let blurred = drawn_at(&scene(r#","mblur":true"#), 0.0, quality);
+        assert!(sharp == blurred, "{quality:?}");
+    }
+}
+
+/// A still layer whose corner pin animates keeps identity motion moves paired
+/// with pin moments and still blurs ([D304]).
+///
+/// [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+#[test]
+fn a_still_layer_with_an_animated_corner_pin_still_blurs() {
+    let scene = |blur: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","layers":[{{"id":"l","rect":"80x60","fill":"#FFFFFF","at":"100 50","fx":[{{"corner-pin":[0,0],"anim":{{"top-right":[[0,[0,0]],[10,[60,20]]]}}}}]{blur}}}]}}"##
+        )
+    };
+    let blurred_list = list(&scene(r#","mblur":true"#), 5.0);
+    let layer = only_layer(&blurred_list);
+    assert!(!layer.motion.is_empty());
+    assert!(layer.motion.iter().all(|m| *m == Affine::IDENTITY));
+    assert!(
+        !layer.effects[0]
+            .pin_moments(Rect::new(0.0, 0.0, 80.0, 60.0))
+            .is_empty()
+    );
+    let sharp = drawn_at(&scene(""), 5.0, nakkash_raster::Quality::Precise);
+    let blurred = drawn_at(
+        &scene(r#","mblur":true"#),
+        5.0,
+        nakkash_raster::Quality::Precise,
+    );
+    assert!(sharp != blurred);
+}
+
 /// One-file finding 1: six cards in `#F1EEE7` (one `#E2583E`), still at
 /// frame 10, under their own `mblur`, a blurred pivot's, or none. Fast
 /// quality drew the blurred ones with each channel rounded up to a
