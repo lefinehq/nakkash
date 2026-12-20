@@ -1,6 +1,6 @@
 # nakkash, HyperFrames and Remotion: the comparison's sources
 
-Every cell of the home page's comparison (`#compare`, `src/content/compare.ts`) with where it comes from. Read on 2026-12-20. Other tools are named here and on the page only as a factual, reproducible comparison ([D18](../../docs/design/decisions/D018-naming-rule.md)); no other tool's logo is used.
+Every cell of the home page's comparison (`#compare`, `src/content/compare.ts`) with where it comes from. Read on 2026-12-20. Other tools are named here and on the page only as a factual, reproducible comparison ([D18](../../docs/design/decisions/D018-naming-rule.md)). Since 2026-12-20 (Fatih) the column heads are the three tools' logos; the files, their sources and terms are under "Logos" below.
 
 ## Versions read
 
@@ -120,6 +120,25 @@ The binaries were called directly, without `npx`'s lookup. The cap of 5 is the m
 - A 10 s film is short, so start-up (launching Chrome, bundling) is a large share of the browser tools' time: there nakkash is 4.5 to 4.8 times faster. On the same scene played for 60 s (1,800 frames, `compare-bench.txt`) the medians were 5.2 s, 17.6 s and 17.8 s, 3.4 times, measured while other jobs loaded the machine. The page shows the 10 s row only, and says so.
 - Memory is the sum of every process's resident size; Chrome's processes share pages, so the browser tools' peaks are overstated by an unknown amount. The page shows no memory figure for that reason.
 - One scene, one machine. A scene heavy in effects, video or 3D would measure something else.
+
+## Logos
+
+The column heads show each tool's logo, named for the tool (an `<img alt>`, or an SVG with `role="img"` and `aria-label`), so the table keeps named columns. Read 2026-12-20. The other tools' files are copied byte for byte into `site/public/media/compare/`; none is recoloured, redrawn or cropped.
+
+| File on the site | Source | Commit | SHA-256 |
+|---|---|---|---|
+| `hyperframes-dark.svg` (lockup) | <https://github.com/heygen-com/hyperframes/blob/a784bad052dde4912725867c09f490ff6160881c/docs/logo/dark.svg>, the file the project's README shows on a dark background (`<source media="(prefers-color-scheme: dark)" srcset="docs/logo/dark.svg">`) | `a784bad0` | `2501965bacf385b4…` |
+| `hyperframes-symbol-dark.svg` (symbol, on phones in take 1) | <https://github.com/heygen-com/hyperframes/blob/a784bad052dde4912725867c09f490ff6160881c/docs/logo/symbol-dark.svg> | `a784bad0` | `cde038469b062f04…` |
+| `remotion-withtitle-white.png` (lockup) | <https://github.com/remotion-dev/brand/blob/f55359daeace072d45a1f0cf3f05abf3a05fffa1/withtitle-dark/logo-dark.png>, "With title (dark mode)" in the brand repository's README ("Remotion Brand Assets: This repo includes the logo, logo with title, and a social preview image") | `f55359da` | `7ccf5c526d3b6f6e…` |
+| `remotion-logo-white.svg` (symbol, on phones in take 1) | <https://github.com/remotion-dev/remotion/blob/f7bf0e882db6f7b06e0069bb418c6792f1ec2473/packages/brand/public/logo/remotion/logo-white.svg>, the same file as "SVG logo (dark mode)" in `remotion-dev/brand` | `f7bf0e88` | `7814c09f86a8e6af…` |
+
+nakkash's head is the site's own L17 key tile beside the wordmark W22 (`src/brand/`); in take 1 on phones, the tile alone.
+
+**Terms.**
+
+- **HyperFrames.** The repository is Apache License 2.0, whose section 6 says: "This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work". The project publishes no logo guidelines of its own. HeyGen's brand kit (<https://www.heygen.com/brand-kit>) covers HeyGen's brand assets and does not name HyperFrames; it forbids altering them ("change colors, distort proportions, crop, or add effects"), combining them with one's own branding, and using them "in a way that suggests sponsorship, endorsement, or partnership without written permission". It states no minimum size. HyperFrames publishes no monochrome logo, only the light and dark versions in colour, so the dark version is shown as published: its cyan-to-green mark (`#06E3FA` to `#4FDB5E`) and white wordmark, outside the site's one hue. The phone symbol is the published one, on its own black square. Shown next to ours in a factual comparison, with no claim of partnership.
+- **Remotion.** `remotion-dev/brand` has no licence file and publishes no usage rules; <https://www.remotion.dev/brand> showed no terms when read. The repository offers white versions for dark backgrounds, which are used unchanged. The lockup PNG has wide transparent margins; the page frames it to its ink with an SVG `viewBox` (`61 141 920 217`, the box of every pixel above alpha 8) and leaves the file as published. Remotion's licence (`LICENSE.md`) is about the software and does not cover its marks.
+- **Sizes.** Neither project states a minimum size. The heads balance the three wordmarks by x-height (`styles/compare.css`, "the logos in the column heads"): nakkash's tile is 18 px in take 1, 26 px in take 2 and 15 px in take 3 (24 px in take 2's phone picker, 22 px for take 1's phone symbols, 13 px in take 3 on phones), and the others follow from it.
 
 ## Install size (measured, not on the page)
 

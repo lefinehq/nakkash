@@ -18,7 +18,26 @@ html:not([data-cmp]) #compare { display: none; }
 .cmp-ln .ic { display: inline-block; vertical-align: -1px; margin-left: 6px; width: 12px; height: 12px; color: var(--ink-3); transition: color var(--t-light) var(--ease), translate var(--t-light) var(--ease); }
 .cmp-ln:hover, .cmp-ln:focus-visible { color: var(--ink); }
 .cmp-ln:hover .ic, .cmp-ln:focus-visible .ic { color: var(--acc); translate: 1px -1px; }
-.cmp-t .hf-tile { display: none; }
+
+/* ---------------------------------------------------------------- the logos in the column heads
+   One height per take (--lh, the height of nakkash's tile); the lockups are set to read as one row, below. The other tools' files are
+   shown as published, never recoloured (site/proof/compare-tools.md). `.lg-mark` (the symbol alone) is for narrow heads. */
+.cmp { --lh: 18px; }
+.cmp-lg { display: inline-flex; align-items: center; vertical-align: middle; }
+.lg { display: block; flex: none; }
+.lg-mark { display: none; }
+.lg-nk { display: inline-flex; align-items: center; gap: calc(var(--lh) * .42); color: var(--ink); }
+.lg-nk .hf-tile.acc { width: var(--lh); height: var(--lh); border-radius: calc(var(--lh) * .28); box-shadow: none; }
+.lg-nk .lg-word { display: block; height: calc(var(--lh) * .64); width: auto; fill: currentColor; }
+/* Balanced by x-height: each wordmark's lowercase stands .4 of --lh, nakkash's tile is --lh (measured on the files: W22's
+   x-height is 447 of its 722 units, set at .64; HyperFrames' is .49 of its lockup's height; Remotion's 83 of the 217 px
+   frame). The marks then differ as the three brands draw them. */
+.lg-hf { height: calc(var(--lh) * .92); width: auto; }
+.lg-rm { height: calc(var(--lh) * 1.12); width: auto; aspect-ratio: 920 / 217; }
+/* the symbols alone, for narrow heads: HyperFrames' sits on its own black square, as published */
+.lg-hfm { height: calc(var(--lh) * 1.1); width: auto; }
+.lg-rmm { height: calc(var(--lh) * 1.15); width: auto; margin: calc(var(--lh) * -.075) 0; }
+.cmp-pk { display: none; }
 
 /* ---------------------------------------------------------------- take 1: bun.com
    One frame (Bun: 1px rgb(40 40 43), r4; here the soft hairline at the tiles' radius). The header row a shade lighter
@@ -32,7 +51,7 @@ html:not([data-cmp]) #compare { display: none; }
   background: var(--fill-2); box-shadow: inset 0 -1px 0 var(--line-2); }
 [data-cmp="1"] .cmp-t thead .cmp-c0 { padding-left: 24px; }
 [data-cmp="1"] .cmp-t thead th.us { color: var(--ink); font-weight: 600; box-shadow: inset 0 -1px 0 var(--line-2), inset 0 2px 0 var(--acc); }
-[data-cmp="1"] .cmp-t thead th.us .hf-tile { display: inline-block; vertical-align: -3px; width: 16px; height: 16px; border-radius: 5px; margin-right: 7px; box-shadow: none; }
+[data-cmp="1"] .cmp { --lh: 18px; }
 [data-cmp="1"] .cmp-t .cmp-c0 { width: 40%; }
 [data-cmp="1"] .cmp-t tbody :is(th, td) { height: 52px; padding: 12px 16px; box-shadow: inset 0 -1px 0 var(--line); text-align: center; }
 [data-cmp="1"] .cmp-t tbody tr:last-child > * { box-shadow: none; }
@@ -52,6 +71,7 @@ html:not([data-cmp]) #compare { display: none; }
    with a hairline down its left edge from the first row (Linear: rgb(32 33 34)); rows 44 px, no rules. A tick is a filled
    16 px circle in ink beside its value (15 px, rgb(208 214 224)); a cross a grey 14 px glyph. On phones one column at a
    time, picked from the menu that takes the names' place (Linear's plan picker: 24 px at 590 and a chevron). */
+[data-cmp="2"] .cmp { --lh: 26px; }
 [data-cmp="2"] .cmp-t .cmp-c0 { width: 37.5%; }
 [data-cmp="2"] .cmp-t thead :is(th, td) { position: sticky; top: 64px; z-index: 3; container-type: scroll-state; height: 56px; padding: 12px 32px;
   font-size: 24px; line-height: 32px; font-weight: var(--w-head); letter-spacing: -.012em; color: var(--ink);
@@ -76,7 +96,7 @@ html:not([data-cmp]) #compare { display: none; }
    labels and values 14/20 in ink, padded 0/12, values set 16 px in; a tick a 18 px ringed glyph in the accent (Resend:
    its green at .67). On phones the table keeps its width and scrolls sideways in its own box, as Resend's does; the
    labels stay at the left edge. */
-[data-cmp="3"] .cmp { max-width: 1024px; margin: 0 auto; }
+[data-cmp="3"] .cmp { max-width: 1024px; margin: 0 auto; --lh: 15px; }
 [data-cmp="3"] .cmp-t .cmp-c0 { width: 33.3%; }
 [data-cmp="3"] .cmp-t thead :is(th, td) { height: 36px; padding: 0 12px 0 16px; font-size: var(--fs-s); line-height: 16px; font-weight: 600; color: var(--ink-2);
   background: var(--fill-2); box-shadow: inset 0 1px 0 var(--line-2), inset 0 -1px 0 var(--line-2); }
@@ -94,9 +114,11 @@ html:not([data-cmp]) #compare { display: none; }
   /* 1: the same table, narrower (Bun keeps its columns, shortens a name and drops the descriptions); the product's name
      goes to its logo alone, as Bun's does, and stays in the page for readers */
   [data-cmp="1"] .cmp-t .cmp-c0 { width: 34%; }
+  /* the heads are too narrow for the lockups: each tool's symbol alone, as Bun's own column shows its logo alone */
+  [data-cmp="1"] .cmp { --lh: 22px; }
+  [data-cmp="1"] .lg-full, [data-cmp="1"] .lg-nk .lg-word { display: none; }
+  [data-cmp="1"] .lg-mark { display: block; }
   [data-cmp="1"] .cmp-t thead :is(th, td) { padding: 12px 4px; font-size: 12px; }
-  [data-cmp="1"] .cmp-t thead th.us span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  [data-cmp="1"] .cmp-t thead th.us .hf-tile { width: 20px; height: 20px; margin: 0; vertical-align: middle; }
   [data-cmp="1"] .cmp-t thead .cmp-c0, [data-cmp="1"] .cmp-t tbody th { padding-left: 12px; }
   [data-cmp="1"] .cmp-t tbody :is(th, td) { height: 52px; padding: 10px 4px; }
   [data-cmp="1"] .cmp-t tbody th { font-size: 14px; line-height: 19px; }
@@ -107,10 +129,12 @@ html:not([data-cmp]) #compare { display: none; }
   /* 2: one column at a time; the menu in the names' place, under the bar */
   [data-cmp="2"] .cmp-pick { position: sticky; top: 64px; z-index: 3; display: flex; align-items: center; gap: 8px; height: 56px; margin: 0;
     background: var(--glass-bar); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-  [data-cmp="2"] .cmp-pick select { appearance: none; -webkit-appearance: none; margin: 0; padding: 0 22px 0 0; border: 0; background: transparent; color: var(--ink);
+  [data-cmp="2"] .cmp { --lh: 24px; }
+  [data-cmp="2"] .cmp-pk.on { display: block; }
+  [data-cmp="2"] .cmp-pick select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; appearance: none; -webkit-appearance: none; margin: 0; padding: 0 22px 0 0; border: 0; background: transparent; color: var(--ink);
     font: var(--w-head) 24px/32px var(--font); letter-spacing: -.012em; cursor: pointer; field-sizing: content; }
-  [data-cmp="2"] .cmp-pick select:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
-  [data-cmp="2"] .cmp-pick .ic { width: 14px; height: 14px; margin-left: -22px; color: var(--ink-3); pointer-events: none; }
+  [data-cmp="2"] .cmp-pick:has(select:focus-visible) .cmp-pk.on { outline: 2px solid var(--focus); outline-offset: 6px; border-radius: 4px; }
+  [data-cmp="2"] .cmp-pick .ic { width: 14px; height: 14px; margin-left: 4px; color: var(--ink-3); pointer-events: none; }
   [data-cmp="2"] .cmp-t thead { display: none; }
   [data-cmp="2"] .cmp-t .cmp-c0 { width: auto; }
   [data-cmp="2"] .cmp[data-col="0"] .cmp-t :is(td, th):is(:nth-child(3), :nth-child(4)),
@@ -127,6 +151,7 @@ html:not([data-cmp]) #compare { display: none; }
   [data-cmp="3"] .cmp-sc::-webkit-scrollbar { display: none; }
   [data-cmp="3"] .cmp-t { width: 560px; }
   [data-cmp="3"] .cmp-t .cmp-c0 { width: 148px; }
+  [data-cmp="3"] .cmp { --lh: 13px; }
   [data-cmp="3"] .cmp-t :is(thead td, tbody th) { position: sticky; left: 0; z-index: 2; }
   [data-cmp="3"] .cmp-t tbody th { background: var(--bg); }
   [data-cmp="3"] .cmp-t thead td { background: linear-gradient(var(--fill-2), var(--fill-2)), var(--bg); }
