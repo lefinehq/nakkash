@@ -48,7 +48,22 @@ Fatih's pick from the closing trial (`reports/nakkash-landing/cta-footer`, round
 - The light (`components/site/end-light.tsx`, `content/light.ts`, `public/media/light/`): the T2d render of a beam rising out of a planet horizon, screened onto the ground. On the right of the head on wide screens (1056 x 403 px, 150 px past the column's right edge; 880 x 336 px from 701 to 1100 px), under the button on phones (840 x 321 px), soft masks fading it into the page. The page carries the poster only (WebP 47 KB, JPEG fallback, lazy); `behaviour/end-light.js` makes the 6 s loop (WebM 138 KB, MP4 169 KB) after the page has loaded, loads it 150 px before it is seen, plays it while seen and fades it in over the poster. Under reduced motion only the poster shows. Its horizon is measured at 80 % of its height (`LIGHT.horizon`).
 - The footer (`components/site/footer.tsx`), on every page: three link columns between hatched gutters inside the seams' rails, then a ruled base row with the lockup and one line. It paints over the light.
 
-The other takes (Zed's grid and tile, Resend's and Unicorn Studio's giant wordmark, Reflect's light, Railway's world with launch.json run by the engine, Lué's own end with the copy pill) were removed with their code and media; they are in the history at e85a29c4 and before. A refinement trial (`?ce=1|2|3`, root.tsx) is open; the trial block at the end of `site.css` describes it.
+The other takes (Zed's grid and tile, Resend's and Unicorn Studio's giant wordmark, Reflect's light, Railway's world with launch.json run by the engine, Lué's own end with the copy pill) were removed with their code and media; they are in the history at e85a29c4 and before. The refinement trial (`?ce=1|2|3`) is closed: take 3 is permanent (01c0617f, the trial removed), the head's rows are tightened and the end light is enlarged (`--lw` 1560 px at 1101 px and up, 1240 px below; the beam sits 340 px left of the column's right edge).
+
+## The edge lights (2026-12-20)
+
+The Lué asset round's T2c/T2d renders (Fatih's go: "diğer effectler qwik'e düşmemiş"; the picked page is `reports/nakkash-landing/delight/lue-assets-ab/t2d`), ported for two spots. In each, an element's top edge eclipses a light:
+
+- **Hero (T2c):** no object above the editor. The live editor's top edge is the eclipsing body, and the gap above it is 140 px (90 px on phones).
+- **Loop (T2d):** the pillar stands on the Loop card's top edge with a bright rim. The head-to-card gap is 150 px (96 px on phones). The card has no ring, lip or drop shadow; the sidebar's divider stays.
+
+How it is built:
+
+- **Placement.** Each render is 125 % of its element's width and lives inside it, pinned with `bottom: 100%` plus `translate` (the titles' reveal animates `transform`). The drawn edge sits on the element's edge to 0.00 px from 320 to 1920 px. The element paints over the render's black box.
+- **Kept inside the column** (Fatih: "köşelere kadar gitmesin effectler"). The light is gone within 24 px of the element's side edges, which are the column's edges beside the seams' rails, then eases in over 20 % of the element's width. Nothing reaches the rails, the page's edges or the lit edge's corners.
+- **Files.** Paths and measured edges are in `content/light.ts` (`EDGE`). The markup is `components/site/edge-light.tsx`, the CSS `styles/light.css` and the media `public/media/light/`.
+- **Loading.** The hero poster is preloaded; it is the page's largest paint. `behaviour/edge-light.js` makes the 8 s loops after load, plays them only while seen, uses the narrow renders at 700 px and under, and leaves only the posters under reduced motion.
+- **Engine.** Its T2d light was left out on Fatih's review ("3 karta uygun değil") and is being redesigned. The Engine section is as before.
 
 ## The brand (`src/brand/`)
 

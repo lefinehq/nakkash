@@ -2,14 +2,14 @@ import { component$ } from "@builder.io/qwik";
 import type { DocumentHead } from "@builder.io/qwik-city";
 import { Eyebrow, Icon } from "~/components/site/icon";
 import { Title } from "~/components/site/title";
-import { Horizon } from "~/components/site/card";
 import { LiveEditor } from "~/components/site/editor";
 import { Loop } from "~/components/site/loop";
 import { Engine } from "~/components/site/engine";
 import { Showcase } from "~/components/site/showcase";
 import { START } from "~/content/site";
 import { EndLight } from "~/components/site/end-light";
-import { LIGHT } from "~/content/light";
+import { EdgeLight } from "~/components/site/edge-light";
+import { LIGHT, EDGE } from "~/content/light";
 
 /**
  * The home page, ported from the picked d2b preview (delight/d2b/index.html).
@@ -43,7 +43,8 @@ export default component$(() => (
         </div>
       </div>
       <div class="stage-wrap" data-tt-in="follow">
-        <Horizon />
+        {/* T2c: no object above the editor; its top edge eclipses the light (components/site/edge-light.tsx) */}
+        <EdgeLight spot="hero" first />
         <LiveEditor />
       </div>
     </section>
@@ -90,8 +91,16 @@ export default component$(() => (
   </main>
 ));
 
+/** `fetchpriority` on a preload: DocumentLink does not type it, router-head.tsx renders every key it is given */
+const HIGH: object = { fetchpriority: "high" };
+
 export const head: DocumentHead = {
   title: "Play with the engine",
   meta: [{ name: "description", content: "nakkash is an open-source motion-graphics engine in Rust that AI agents drive with small scene files. The window below is the engine itself." }],
-  links: [{ rel: "modulepreload", href: "/engine/pkg/nakkash_web.js" }],
+  links: [
+    { rel: "modulepreload", href: "/engine/pkg/nakkash_web.js" },
+    // the hero's edge light is the page's largest paint: its poster is fetched first, the narrow one on phones
+    { rel: "preload", as: "image", type: "image/webp", href: EDGE.hero.wide.poster, media: `not all and ${EDGE.hero.narrow.media}`, ...HIGH },
+    { rel: "preload", as: "image", type: "image/webp", href: EDGE.hero.narrow.poster, media: EDGE.hero.narrow.media, ...HIGH },
+  ],
 };

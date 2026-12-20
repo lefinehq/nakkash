@@ -1,5 +1,6 @@
 import { component$, useSignal, useVisibleTask$ } from "@builder.io/qwik";
 import { Icon } from "./icon";
+import { EdgeLight } from "./edge-light";
 import { LOOP } from "~/content/site";
 
 /** A terminal line: the prompt, the command and its arguments, each run carrying its own spaces so the line's text is the ledger value. */
@@ -43,6 +44,8 @@ export const Loop = component$(() => {
   const last = LOOP.length - 1;
   return (
     <div class="lo" data-row={last} data-tt-in="follow" ref={root}>
+      {/* T2d: the pillar stands on the card's top edge (components/site/edge-light.tsx, styles/light.css) */}
+      <EdgeLight spot="loop" />
       <div class="lo-frame">
         <div class="lo-bg" aria-hidden="true">
           <canvas class="lo-dither" />
