@@ -3897,6 +3897,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "color-threshold",
+        params: &[
+            ParamSpec {
+                name: "level",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "cutoff level below which pixels become black or transparent, 0 to 1",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original image to keep, 0 to 1",
+            },
+            ParamSpec {
+                name: "channel",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["luminance", "rgb", "saturation", "alpha"],
+                doc: "which channel or metric is thresholded against `level`",
+            },
+            ParamSpec {
+                name: "polarity",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["normal", "inverted"],
+                doc: "whether the threshold comparison is inverted",
+            },
+        ],
+        doc: "binarizes luminance, RGB, saturation, or alpha against `level`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::color_threshold,
+        },
+    },
+    EffectSpec {
         name: "stereo-3d",
         params: &[
             ParamSpec {

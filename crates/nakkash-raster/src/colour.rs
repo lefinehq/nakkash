@@ -277,6 +277,65 @@ pub(crate) fn toner(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
     });
 }
 
+/// `color-threshold`: binarizes luminance, RGB, saturation, or alpha against
+/// `level`, optionally inverted, and blends back with the original by `blend`.
+pub(crate) fn color_threshold(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
+    let level = number(values, 0).clamp(0.0, 1.0);
+    let blend = number(values, 1).clamp(0.0, 1.0);
+    let channel = choice(values, 2);
+    let invert = choice(values, 3) == 1;
+    let pick = |v: f32| -> f32 {
+        let on = if invert { v < level } else { v >= level };
+        if on { 1.0 } else { 0.0 }
+    };
+    if channel == 3 {
+        // Alpha threshold: operates directly on premultiplied alpha while preserving RGB colour.
+        for p in pixels.data_mut() {
+            let a_in = p[3].clamp(0.0, 1.0);
+            let a_t = pick(a_in);
+            let a_out = a_t + (a_in - a_t) * blend;
+            if a_out <= 0.0 {
+                *p = [0.0; 4];
+            } else if a_in > 1e-5 {
+                let s = a_out / a_in;
+                p[0] = (p[0] * s).clamp(0.0, a_out);
+                p[1] = (p[1] * s).clamp(0.0, a_out);
+                p[2] = (p[2] * s).clamp(0.0, a_out);
+                p[3] = a_out;
+            } else {
+                *p = [0.0, 0.0, 0.0, a_out];
+            }
+        }
+        return;
+    }
+    each(pixels, |[r, g, b, a]| {
+        let out = match channel {
+            // rgb
+            1 => [pick(r), pick(g), pick(b)],
+            // saturation
+            2 => {
+                let hi = r.max(g).max(b);
+                let lo = r.min(g).min(b);
+                let sat = if hi > 1e-6 { (hi - lo) / hi } else { 0.0 };
+                let v = pick(sat);
+                [v, v, v]
+            }
+            // luminance (default)
+            _ => {
+                let luma = r * LUMA[0] + g * LUMA[1] + b * LUMA[2];
+                let v = pick(luma);
+                [v, v, v]
+            }
+        };
+        [
+            out[0] + (r - out[0]) * blend,
+            out[1] + (g - out[1]) * blend,
+            out[2] + (b - out[2]) * blend,
+            a,
+        ]
+    });
+}
+
 /// Added to a level times the bands before it is cut to its band, so a
 /// level on a band's lower edge that rounding left a hair short of it,
 /// such as 8-bit 102 at 255 levels, still falls in it.

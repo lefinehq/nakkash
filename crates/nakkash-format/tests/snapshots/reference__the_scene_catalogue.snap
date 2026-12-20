@@ -3603,6 +3603,72 @@ expression: text
       "timed": false
     },
     {
+      "name": "color-threshold",
+      "role": "effect",
+      "doc": "binarizes luminance, RGB, saturation, or alpha against `level`",
+      "primary": {
+        "property": "level"
+      },
+      "properties": [
+        {
+          "name": "level",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "cutoff level below which pixels become black or transparent, 0 to 1"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original image to keep, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "channel",
+          "choices": [
+            "luminance",
+            "rgb",
+            "saturation",
+            "alpha"
+          ],
+          "default": "luminance",
+          "doc": "which channel or metric is thresholded against `level`"
+        },
+        {
+          "name": "polarity",
+          "choices": [
+            "normal",
+            "inverted"
+          ],
+          "default": "normal",
+          "doc": "whether the threshold comparison is inverted"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "stereo-3d",
       "role": "effect",
       "doc": "combines shifted left and right stereoscopic views as anaglyph, difference, interlaced, or split views",

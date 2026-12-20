@@ -3289,6 +3289,25 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `color-threshold`.
+pub static COLOR_THRESHOLD: Registry = Registry {
+    kind: "color-threshold",
+    rows: &[
+        number(
+            "level",
+            0.5,
+            Some((0.0, 1.0)),
+            "cutoff level below which pixels become black or transparent, 0 to 1",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original image to keep, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of `stereo-3d`.
 pub static STEREO_3D: Registry = Registry {
     kind: "stereo-3d",
@@ -4714,7 +4733,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 95] = [
+pub static EFFECTS: [ItemKind; 96] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4988,6 +5007,31 @@ pub static EFFECTS: [ItemKind; 95] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "color-threshold",
+        role: Role::Effect,
+        registry: &COLOR_THRESHOLD,
+        primary: Primary::Property("level"),
+        settings: &[
+            SettingSpec {
+                name: "channel",
+                choices: &["luminance", "rgb", "saturation", "alpha"],
+                default: "luminance",
+                doc: "which channel or metric is thresholded against `level`",
+            },
+            SettingSpec {
+                name: "polarity",
+                choices: &["normal", "inverted"],
+                default: "normal",
+                doc: "whether the threshold comparison is inverted",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "binarizes luminance, RGB, saturation, or alpha against `level`",
     },
     ItemKind {
         name: "stereo-3d",

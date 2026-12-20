@@ -959,6 +959,12 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const THRESHOLD_CHANNELS: &[(i64, &str)] = &[
+    (1, "luminance"),
+    (2, "rgb"),
+    (3, "saturation"),
+    (4, "alpha"),
+];
 const STEREO_VIEWS: &[(i64, &str)] = &[
     (1, "stereo-pair"),
     (2, "over-under"),
@@ -6634,6 +6640,41 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "CC Threshold",
+        item: "color-threshold",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Threshold-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Threshold-0001", To::Prop("level"), Number, Parameter),
+            row(
+                "CC Threshold-0002",
+                To::Setting("channel", THRESHOLD_CHANNELS),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Threshold-0003",
+                To::Setting("polarity", INVERTED),
+                Number,
+                Absent,
+            ),
+            row("CC Threshold-0004", To::Prop("blend"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "ADBE 3D Glasses2",
