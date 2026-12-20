@@ -1481,3 +1481,37 @@ fn minimax_edge_mode_controls_border_shrink_and_scales_per_axis() {
     );
     assert_eq!(untouched, before);
 }
+
+#[test]
+fn median_removes_isolated_spike_and_respects_alpha_toggle() {
+    let mut img = Pixels::made(9, 9, |i| {
+        if i == 4 * 9 + 4 {
+            [1.0, 1.0, 1.0, 1.0]
+        } else {
+            [0.2, 0.4, 0.6, 1.0]
+        }
+    });
+    let mut noop = img.clone();
+    median(&mut noop, &[ParamValue::Number(0.0), ParamValue::Choice(0)], &ONE);
+    assert_eq!(noop, img);
+
+    median(&mut img, &[ParamValue::Number(1.0), ParamValue::Choice(0)], &ONE);
+    let c = img.data()[4 * 9 + 4];
+    assert!((c[0] - 0.2).abs() < 0.01 && (c[1] - 0.4).abs() < 0.01 && (c[2] - 0.6).abs() < 0.01);
+
+    // Isolated transparent hole stays transparent with alpha=off, gets filled with alpha=on.
+    let hole = Pixels::made(9, 9, |i| {
+        if i == 4 * 9 + 4 {
+            [0.0, 0.0, 0.0, 0.0]
+        } else {
+            [0.5, 0.5, 0.5, 1.0]
+        }
+    });
+    let mut keep_a = hole.clone();
+    median(&mut keep_a, &[ParamValue::Number(1.0), ParamValue::Choice(0)], &ONE);
+    assert_eq!(keep_a.data()[4 * 9 + 4][3], 0.0);
+
+    let mut filt_a = hole.clone();
+    median(&mut filt_a, &[ParamValue::Number(1.0), ParamValue::Choice(1)], &ONE);
+    assert!((filt_a.data()[4 * 9 + 4][3] - 1.0).abs() < 0.01);
+}

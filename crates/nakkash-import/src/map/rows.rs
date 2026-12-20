@@ -4586,6 +4586,34 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Median",
+        item: "median",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Median-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Median-0001", To::Prop("radius"), Number, Parameter),
+            row(
+                "ADBE Median-0002",
+                To::Setting("alpha", &[(0, "off"), (1, "on")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "CC Scale Wipe",
         item: "scale-wipe",
         table: &EFFECTS,

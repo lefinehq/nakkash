@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"160x120","fps":10,"dur":"1s","bg":"#111827",
+"layers":[
+{"id":"a","rect":"100x80","fill":"#FBBF24","at":"80 60","fx":[
+  {"median":4,"alpha":"off","anim":{"radius":"0 -> 8 @0-10f"}},
+  {"median":2,"alpha":"on"}
+]}
+]}

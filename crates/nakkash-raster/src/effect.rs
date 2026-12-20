@@ -1994,6 +1994,31 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "median",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "half-width of the square neighbourhood in px of the layer; 0 leaves pixels unchanged",
+            },
+            ParamSpec {
+                name: "alpha",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the median filter also replaces the alpha channel",
+            },
+        ],
+        doc: "replaces each pixel's colour with the median of its square `radius` neighbourhood",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::median,
+        },
+    },
+    EffectSpec {
         name: "scale-wipe",
         params: &[
             ParamSpec {

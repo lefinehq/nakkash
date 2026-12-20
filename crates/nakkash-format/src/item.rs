@@ -3289,6 +3289,17 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the median filter effect.
+pub static MEDIAN: Registry = Registry {
+    kind: "median",
+    rows: &[number(
+        "radius",
+        0.0,
+        Some((0.0, 500.0)),
+        "half-width of the square neighbourhood in px of the layer; 0 leaves pixels unchanged",
+    )],
+};
+
 /// The properties of the scale wipe effect.
 pub static SCALE_WIPE: Registry = Registry {
     kind: "scale-wipe",
@@ -4268,7 +4279,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 83] = [
+pub static EFFECTS: [ItemKind; 84] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4542,6 +4553,23 @@ pub static EFFECTS: [ItemKind; 83] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "median",
+        role: Role::Effect,
+        registry: &MEDIAN,
+        primary: Primary::Property("radius"),
+        settings: &[SettingSpec {
+            name: "alpha",
+            choices: &["off", "on"],
+            default: "off",
+            doc: "whether the median filter also replaces the alpha channel",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "replaces each pixel's colour with the median of its square `radius` neighbourhood",
     },
     ItemKind {
         name: "scale-wipe",

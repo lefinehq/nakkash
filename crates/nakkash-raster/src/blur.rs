@@ -1358,3 +1358,126 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
         }
     }
 }
+
+/// Constant-time (per-pixel) 2D square median filter over an 8-bit quantized
+/// plane using sliding column histograms (Perreault & Hebert).
+fn median_plane(plane: &[u8], width: usize, height: usize, rx: usize, ry: usize) -> Vec<u8> {
+    let mut out = vec![0u8; width * height];
+    let mut col_hists = vec![[0u32; 256]; width];
+    let window_area = ((2 * rx + 1) * (2 * ry + 1)) as u32;
+    let half = window_area / 2;
+
+    // Seed column histograms for y = 0 with clamped rows [-ry..=ry].
+    for dy in -(ry as isize)..=(ry as isize) {
+        let sy = dy.clamp(0, height as isize - 1) as usize;
+        let row = &plane[sy * width..(sy + 1) * width];
+        for x in 0..width {
+            col_hists[x][row[x] as usize] += 1;
+        }
+    }
+
+    let mut win_hist = [0u32; 256];
+    for y in 0..height {
+        // Seed horizontal window for x = 0 with clamped columns [-rx..=rx].
+        win_hist.fill(0);
+        for dx in -(rx as isize)..=(rx as isize) {
+            let sx = dx.clamp(0, width as isize - 1) as usize;
+            let ch = &col_hists[sx];
+            for b in 0..256 {
+                win_hist[b] += ch[b];
+            }
+        }
+        let dst = &mut out[y * width..(y + 1) * width];
+        for (x, slot) in dst.iter_mut().enumerate() {
+            let mut acc = 0u32;
+            let mut med = 0u8;
+            for (b, &cnt) in win_hist.iter().enumerate() {
+                acc += cnt;
+                if acc > half {
+                    med = b as u8;
+                    break;
+                }
+            }
+            *slot = med;
+            if x + 1 < width {
+                let rem = (x as isize - rx as isize).clamp(0, width as isize - 1) as usize;
+                let add = (x as isize + rx as isize + 1).clamp(0, width as isize - 1) as usize;
+                if rem != add {
+                    let h_rem = &col_hists[rem];
+                    let h_add = &col_hists[add];
+                    for b in 0..256 {
+                        win_hist[b] = win_hist[b] + h_add[b] - h_rem[b];
+                    }
+                }
+            }
+        }
+        // Slide column histograms down one row for y + 1.
+        if y + 1 < height {
+            let rem_y = (y as isize - ry as isize).clamp(0, height as isize - 1) as usize;
+            let add_y = (y as isize + ry as isize + 1).clamp(0, height as isize - 1) as usize;
+            if rem_y != add_y {
+                let row_rem = &plane[rem_y * width..(rem_y + 1) * width];
+                let row_add = &plane[add_y * width..(add_y + 1) * width];
+                for x in 0..width {
+                    col_hists[x][row_rem[x] as usize] -= 1;
+                    col_hists[x][row_add[x] as usize] += 1;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `median`: replaces each pixel's straight channels with the median over a
+/// square `radius` neighbourhood in layer px ([D250]).
+///
+/// [D250]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D250-median-replaces-each-pixel-with-its-neighbourhood-median.md
+pub(crate) fn median(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let radius = number(values, 0);
+    if radius <= 0.0 || pixels.width() == 0 || pixels.height() == 0 {
+        return;
+    }
+    let [sx, sy] = scales(space);
+    let rx = (radius * sx).round().max(0.0) as usize;
+    let ry = (radius * sy).round().max(0.0) as usize;
+    if rx == 0 && ry == 0 {
+        return;
+    }
+    let on_alpha = choice(values, 1) == 1;
+    let (width, height) = (pixels.width() as usize, pixels.height() as usize);
+    let n = width * height;
+    let src = pixels.data();
+    let quant = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    let mut planes = [
+        vec![0u8; n],
+        vec![0u8; n],
+        vec![0u8; n],
+        vec![0u8; if on_alpha { n } else { 0 }],
+    ];
+    for (i, p) in src.iter().enumerate() {
+        let a = p[3].clamp(0.0, 1.0);
+        let inv = if a > 0.0 { 1.0 / a } else { 0.0 };
+        planes[0][i] = quant(p[0] * inv);
+        planes[1][i] = quant(p[1] * inv);
+        planes[2][i] = quant(p[2] * inv);
+        if on_alpha {
+            planes[3][i] = quant(a);
+        }
+    }
+    let med_r = median_plane(&planes[0], width, height, rx, ry);
+    let med_g = median_plane(&planes[1], width, height, rx, ry);
+    let med_b = median_plane(&planes[2], width, height, rx, ry);
+    let med_a = on_alpha.then(|| median_plane(&planes[3], width, height, rx, ry));
+    for (i, p) in pixels.data_mut().iter_mut().enumerate() {
+        let a = match &med_a {
+            Some(ma) => ma[i] as f32 / 255.0,
+            None => p[3].clamp(0.0, 1.0),
+        };
+        *p = [
+            (med_r[i] as f32 / 255.0) * a,
+            (med_g[i] as f32 / 255.0) * a,
+            (med_b[i] as f32 / 255.0) * a,
+            a,
+        ];
+    }
+}
