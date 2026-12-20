@@ -119,25 +119,29 @@
 .en-tree li.sel .ix { fill: var(--acc); filter: drop-shadow(0 0 4px oklch(.8 .1 235 / .7)); }
 
 /* ---------------------------------------------------------------- measured: the draw time over the 30 frames it drew */
-.en-cm .en-th { --bx: 1.5; --by: 1.6; --bw: 20; --bh: 10; --fx: 1.5; --fy: 13; --fw: 15.2; --lx: .6; --ly: .42; --lr: .34; }
-/* the 30 frames as a flat contact sheet, face on, inside the card's margins (Fatih 2026-12-20: not isometric) */
+.en-cm .en-th { --bx: 1.5; --by: 1.5; --bw: 20; --bh: 15.1; --fx: 1.5; --fy: 13.2; --fw: 14.4; --lx: .68; --ly: .54; --lr: .35; }
+/* the 30 frames as a flat contact sheet, face on, passing behind the glass readout panel */
 .en-sheet { height: auto; overflow: visible; background: none; box-shadow: none; opacity: 1; filter: none; }
 .en-sheet::after { display: none; }
-.en-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35em; }
+.en-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .56em .44em; }
 /* frame i is drawn once --p * 30 passes it; the frame being drawn carries the ice ring */
 .en-cells i { --k: clamp(0, var(--p) * 30 - var(--i), 1); --hot: clamp(0, 1 - max(var(--p) * 30 - var(--i) - .5, var(--i) + .5 - var(--p) * 30) / 1.6, 1);
   aspect-ratio: 16 / 9; border-radius: .3em; background: var(--rf) 0 0 / 600% 500% no-repeat; opacity: calc(.28 + .72 * var(--k));
   box-shadow: 0 0 0 1px rgb(191 227 255 / calc(.1 + .12 * var(--k))), 0 0 0 1px oklch(.9 .08 235 / calc(var(--hot) * .92)), 0 0 16px oklch(.8 .1 235 / calc(var(--hot) * .58)),
     0 6px 14px -4px rgb(0 0 0 / .7); }
 .en-cm .en-rf::before { left: 0; width: 100%; height: 100%; background-position: 0 0; background-size: 100% auto; }
-.en-fm { padding: 1em 1.25em 1.2em; }
-.en-v { margin: 0; display: flex; align-items: baseline; gap: .14em; white-space: nowrap; color: var(--ink); line-height: 1; }
+.en-fm { padding: 1.55em 1.25em; }
+.en-v { z-index: 1; margin: 0; display: flex; align-items: baseline; gap: .14em; white-space: nowrap; color: var(--ink); line-height: 1; }
 .en-d { display: inline-block; text-align: end; font-size: 4.1em; font-weight: var(--w-head); letter-spacing: -.02em; }
 .en-v small { font-size: 1.55em; font-weight: 400; color: var(--ink-2); letter-spacing: -.01em; }
-/* the progress line under the number: it fills as the count lands */
-.en-pb { position: relative; display: block; height: 3px; margin-top: .95em; border-radius: 2px; background: rgb(255 255 255 / .08); overflow: hidden; }
-.en-pb::after { content: ""; position: absolute; inset: 0; transform-origin: 0 50%; scale: var(--p) 1; border-radius: inherit;
-  background: linear-gradient(90deg, var(--acc-d), var(--acc)); box-shadow: 0 0 8px oklch(.8 .1 235 / .8); }
+/* the card-wide translucent progress fill: sweeps across the glass behind the number as the count lands */
+.en-pb { position: absolute !important; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.en-pb::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 100%);
+  opacity: clamp(0, var(--p) * 12, 1);
+  background: linear-gradient(90deg, oklch(.74 .1 240 / .07), oklch(.82 .09 235 / .15) 72%, oklch(.9 .08 235 / .24)); }
+.en-pb::before { content: ""; position: absolute; left: calc(var(--p) * 100% - 1px); top: 0; bottom: 0; width: 1px; z-index: 1;
+  opacity: clamp(0, min(var(--p) * 12, (1 - var(--p)) * 20), 1);
+  background: linear-gradient(180deg, oklch(.95 .06 235 / .68), oklch(.86 .09 235 / .36)); }
 
 /* ---------------------------------------------------------------- motion: only on screen, never under reduced motion */
 .en:not(.vis) * { animation-play-state: paused !important; }
