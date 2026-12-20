@@ -15,14 +15,16 @@ Describe a video as a small scene file. nakkash checks it, edits it and renders 
 
 ## Showcase
 
-Every frame below is rendered by nakkash from a scene file in this repository.
+Every frame below is rendered natively by nakkash.
 
 | | | |
 |:---:|:---:|:---:|
-| [![Product launch](docs/media/showcase/product-launch.gif)](examples/showcase/product-launch.json) | [![Brand system](docs/media/showcase/brand-system.gif)](examples/showcase/brand-system.json) | [![Data story](docs/media/showcase/data-story.gif)](examples/showcase/data-story.json) |
-| Product launch | Brand system | Data story |
-| [![4K launch film](docs/media/showcase/launch-film-4k.gif)](examples/showcase/launch-film-4k.json) | [![4K comparison reel](docs/media/showcase/comparison-race-4k.gif)](examples/showcase/comparison-race-4k.json) | [![Vertical comparison reel](docs/media/showcase/comparison-split-vertical.gif)](examples/showcase/comparison-split-vertical.json) |
-| 4K launch film | 4K comparison reel | Vertical comparison reel |
+| ![Velo](docs/media/showcase/velo.gif) | ![Koma](docs/media/showcase/koma.gif) | ![Forma](docs/media/showcase/forma.gif) |
+| Velo | Koma | Forma |
+| ![Solis](docs/media/showcase/solis.gif) | ![Lumen](docs/media/showcase/lumen.gif) | [![Product launch](docs/media/showcase/product-launch.gif)](examples/showcase/product-launch.json) |
+| Solis | Lumen | Product launch |
+| [![Brand system](docs/media/showcase/brand-system.gif)](examples/showcase/brand-system.json) | [![Data story](docs/media/showcase/data-story.gif)](examples/showcase/data-story.json) | [![4K launch film](docs/media/showcase/launch-film-4k.gif)](examples/showcase/launch-film-4k.json) |
+| Brand system | Data story | 4K launch film |
 | [![Kinetic type](docs/media/examples/kinetic-type.gif)](examples/advanced/kinetic-type.json) | [![Shapes](docs/media/examples/shape-mark.gif)](examples/advanced/shape-mark.json) | [![Camera and depth](docs/media/examples/camera-depth.gif)](examples/advanced/camera-depth.json) |
 | Kinetic type | Shapes | Camera and depth |
 
