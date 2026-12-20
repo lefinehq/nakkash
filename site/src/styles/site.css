@@ -374,7 +374,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
   .sc-dlg.is-tall .sc-win { flex-direction: column; align-items: stretch; } .sc-dlg.is-tall .sc-stage { height: auto; width: min(100%, calc(72vh * 9 / 16)); margin: 0 auto; } .sc-dlg.is-tall .sc-info { width: auto; } }
 @media (prefers-reduced-motion: reduce) { .sc-m video, .sc-play, .sc-card:active .sc-m, .sc-info { transform: none !important; transition: opacity .3s ease !important; } }
 
-/* ---------- trial, 2026-12-20 (root.tsx sets html[data-eb] and html[data-seam] from ?eb= and ?seam=) ----------
+/* ---------- trial, 2026-12-20 (root.tsx sets html[data-eb] from ?eb=) ----------
    eyebrow icons: the Phosphor fill glyph, 1 bare in ice, 2 on a small ice key tile (the nav's key, scaled), 3 in a glass disc */
 .eb-t { flex: none; display: grid; place-items: center; }
 .eb-t .ix { display: block; fill: currentColor; }
@@ -386,44 +386,17 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 [data-eb="3"] .eyebrow:has(.eb-t) { padding-left: 4px; gap: 8px; }
 [data-eb="3"] .eb-t { width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--acc); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip); }
 [data-eb="3"] .eb-t .ix { width: 11px; height: 11px; }
-/* seams, round 2 (2026-12-20, "daha kaliteli": ported from reference sites, reports/nakkash-landing/seams/refs):
-   1 Vercel's lattice: rails on the content column's edges, a seam across the column at each section, a small cross
-     where they meet, the seam running on, fainter, to the window's edges;
-   2 Tailwind's hatched gutters: a 24 px gutter on each side of the column between two rails, filled with fine diagonal
-     hatching, and a hatched band of the same width across the page between sections;
-   3 Oxc's tab seam: each section opens with a seam row, ruled above and below across the page, holding the page's
-     section names as cells, the current one lit (markup: SeamTabs in routes/index.tsx, shown only here) */
-.seam-tabs { display: none; }
-[data-seam] main { position: relative; }
-[data-seam] main > * { position: relative; z-index: 1; }
-/* 1: lattice */
-[data-seam="1"] main::before { content: ''; position: absolute; z-index: 0; inset: 0 24px; pointer-events: none; border-left: var(--hair); border-right: var(--hair);
-  -webkit-mask-image: linear-gradient(transparent, #000 160px); mask-image: linear-gradient(transparent, #000 160px); }
-[data-seam="1"] .sec::after { content: ''; position: absolute; z-index: 0; pointer-events: none; top: 66px; height: 9px; left: 50%; width: 100vw; transform: translateX(-50%);
-  --x: rgb(255 255 255 / .34); --c: calc(50% - var(--cw) / 2); --cw: min(1152px, 100vw - 48px);
-  background:
-    linear-gradient(var(--x), var(--x)) calc(var(--c) - 4px) 4px / 9px 1px no-repeat,
-    linear-gradient(var(--x), var(--x)) var(--c) 0 / 1px 9px no-repeat,
-    linear-gradient(var(--x), var(--x)) calc(var(--c) + var(--cw) - 5px) 4px / 9px 1px no-repeat,
-    linear-gradient(var(--x), var(--x)) calc(var(--c) + var(--cw) - 1px) 0 / 1px 9px no-repeat,
-    linear-gradient(90deg, transparent, rgb(255 255 255 / .04) var(--c), var(--line) var(--c), var(--line) calc(var(--c) + var(--cw)), rgb(255 255 255 / .04) calc(var(--c) + var(--cw)), transparent) 0 4px / 100% 1px no-repeat; }
-/* 2: hatched gutters */
-[data-seam="2"] main::before { content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none;
+/* seams (Fatih's pick 2026-12-20, round 2 take 2, ported from Tailwind's site; reports/nakkash-landing/seams/refs): a 24 px
+   gutter on each side of the content column (main's padding) between two rails, filled with fine diagonal hatching,
+   and a hatched band of the same width across the page between sections. The rails fade in under the hero's top.
+   Home page only (main.home). */
+main.home { position: relative; }
+main.home > * { position: relative; z-index: 1; }
+main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none;
   --h: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px);
   background: var(--h) 0 0 / 24px 100% no-repeat, var(--h) 100% 0 / 24px 100% no-repeat;
   box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 25px 0 0 -24px var(--line), inset -25px 0 0 -24px var(--line);
   -webkit-mask-image: linear-gradient(transparent, #000 160px); mask-image: linear-gradient(transparent, #000 160px); }
-[data-seam="2"] .sec::after { content: ''; position: absolute; z-index: 0; pointer-events: none; top: 58px; height: 24px; left: 50%; width: 100vw; transform: translateX(-50%);
+.home .sec::after { content: ''; position: absolute; z-index: 0; pointer-events: none; top: 58px; height: 24px; left: 50%; width: 100vw; transform: translateX(-50%);
   background: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px); box-shadow: inset 0 1px var(--line), inset 0 -1px var(--line); }
-/* 3: tab seam */
-[data-seam="3"] .sec { padding-top: 72px; }
-[data-seam="3"] .seam-tabs { display: flex; position: relative; margin: 0 0 96px; height: 44px; }
-[data-seam="3"] .seam-tabs::before { content: ''; position: absolute; inset: 0 50%; width: 100vw; transform: translateX(-50%); pointer-events: none; box-shadow: inset 0 1px var(--line), inset 0 -1px var(--line); }
-.seam-tabs a { position: relative; flex: 1; display: grid; place-items: center; font-size: var(--fs-s); font-weight: 500; color: var(--ink-3); letter-spacing: .02em; text-transform: uppercase; transition: color var(--t-light) var(--ease), background-color var(--t-light) var(--ease); }
-.seam-tabs a + a { box-shadow: inset 1px 0 var(--line); }
-.seam-tabs a:first-child { box-shadow: inset 1px 0 var(--line); } .seam-tabs a:last-child { box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line); }
-.seam-tabs a:hover { color: var(--ink-2); background: rgb(255 255 255 / .02); }
-.seam-tabs a[aria-current] { color: var(--ink); background: linear-gradient(rgb(255 255 255 / .035), transparent); }
-.seam-tabs a[aria-current]::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--acc), transparent); }
-@media (max-width: 760px) { [data-seam] main::before { display: none; } [data-seam="1"] .sec::after { top: 44px; } [data-seam="2"] .sec::after { top: 36px; }
-  [data-seam="3"] .seam-tabs { margin-bottom: 64px; overflow-x: auto; scrollbar-width: none; } .seam-tabs a { flex: none; padding: 0 16px; } }
+@media (max-width: 760px) { main.home::before { display: none; } .home .sec::after { top: 36px; } }

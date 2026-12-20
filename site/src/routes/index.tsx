@@ -9,18 +9,6 @@ import { Engine } from "~/components/site/engine";
 import { Showcase } from "~/components/site/showcase";
 import { START } from "~/content/site";
 
-/** Trial, 2026-12-20 (?seam=3): a seam row opening each section, the page's section names as cells, the current lit. */
-const TABS: [string, string][] = [["make", "Showcase"], ["loop", "The loop"], ["engine", "Engine"], ["start", "Start"]];
-const SeamTabs = ({ on }: { on: string }) => (
-  <nav class="seam-tabs" aria-hidden="true">
-    {TABS.map(([id, t]) => (
-      <a key={id} href={`#${id}`} tabIndex={-1} aria-current={id === on ? "true" : undefined}>
-        {t}
-      </a>
-    ))}
-  </nav>
-);
-
 /**
  * The home page, ported from the picked d2b preview (delight/d2b/index.html).
  * Its titles are renders (components/site/title.tsx); what is marked
@@ -34,7 +22,7 @@ const SeamTabs = ({ on }: { on: string }) => (
  * place between the hero and the loop (components/site/showcase.tsx).
  */
 export default component$(() => (
-  <main id="content">
+  <main id="content" class="home">
     <section class="hero" data-glow>
       <div class="hero-copy" data-first-screen>
         <Eyebrow icon="play-circle" text="Running in this tab, compiled to WebAssembly" tt="lead" />
@@ -58,7 +46,6 @@ export default component$(() => (
       </div>
     </section>
     <section class="sec" id="make">
-      <SeamTabs on="make" />
       <div class="sec-head">
         <Eyebrow icon="film-strip" text="Made with nakkash" tt="lead" />
         <Title level={2} slug="what-you-can-make">What you can make</Title>
@@ -66,7 +53,6 @@ export default component$(() => (
       <Showcase />
     </section>
     <section class="sec" id="loop">
-      <SeamTabs on="loop" />
       <div class="sec-head">
         <Eyebrow icon="repeat" text="The loop" tt="lead" />
         <Title level={2} slug="four-commands">Four commands</Title>
@@ -75,7 +61,6 @@ export default component$(() => (
       <Loop />
     </section>
     <section class="sec" id="engine">
-      <SeamTabs on="engine" />
       <div class="sec-head">
         <Eyebrow icon="cpu" text="Engine" tt="lead" />
         <Title level={2} slug="one-rust-build">One Rust build</Title>
@@ -84,7 +69,6 @@ export default component$(() => (
       <Engine />
     </section>
     <section class="sec end" id="start">
-      <SeamTabs on="start" />
       <Horizon small />
       <div class="sec-head">
         <Eyebrow icon="terminal-window" text="Start" tt="lead" />
