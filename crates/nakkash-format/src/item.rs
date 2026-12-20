@@ -4291,8 +4291,28 @@ pub static ZIGZAG: Registry = Registry {
     ],
 };
 
+/// The properties of a twist modifier.
+pub static TWIST: Registry = Registry {
+    kind: "twist",
+    rows: &[
+        number(
+            "angle",
+            0.0,
+            None,
+            "how far points twist per 100 px from `center`, in degrees",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre about which the outline twists, in the group's px",
+        ),
+    ],
+};
+
 /// Every kind of shape item.
-pub static SHAPES: [ItemKind; 16] = [
+pub static SHAPES: [ItemKind; 17] = [
     ItemKind {
         name: "group",
         role: Role::Group,
@@ -4611,6 +4631,19 @@ pub static SHAPES: [ItemKind; 16] = [
         timed: false,
         doc: "turns each segment of the outlines above it, and of those in the groups above it, \
               into alternating ridges and valleys, for every paint that draws them",
+    },
+    ItemKind {
+        name: "twist",
+        role: Role::Modifier,
+        registry: &TWIST,
+        primary: Primary::Property("angle"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "rotates each point of the outlines above it about `center` proportionally to its \
+              distance from `center`, for every paint that draws them",
     },
 ];
 
@@ -7729,7 +7762,7 @@ pub mod props {
         ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
         GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
         RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TIME_DISPLACE,
-        TRANSFORM_EFFECT, TRIM, WIGGLY, ZIGZAG,
+        TRANSFORM_EFFECT, TRIM, TWIST, WIGGLY, ZIGZAG,
     };
 
     /// How much of a drawing effect's result replaces what came before it.
@@ -7940,6 +7973,10 @@ pub mod props {
     pub const ZIGZAG_SIZE: Prop = Prop::of(&ZIGZAG, 0);
     /// How many ridges a zigzag places along each segment.
     pub const ZIGZAG_RIDGES: Prop = Prop::of(&ZIGZAG, 1);
+    /// How far a twist turns points per 100 px from its centre, in degrees.
+    pub const TWIST_ANGLE: Prop = Prop::of(&TWIST, 0);
+    /// Where a twist is centred.
+    pub const TWIST_CENTER: Prop = Prop::of(&TWIST, 1);
     /// The fill effect's colour.
     pub const FILL_EFFECT_COLOR: Prop = Prop::of(&FILL_EFFECT, 0);
     /// The fill effect's opacity.

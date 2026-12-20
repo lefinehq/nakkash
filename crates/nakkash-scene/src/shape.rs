@@ -27,7 +27,7 @@ use nakkash_format::property::{GROUP, Prop, slant};
 use crate::evaluate::{Moment, items_at, local_transform};
 use crate::graph::ItemNode;
 use crate::state::ItemState;
-use crate::{expand, merge, puppet, repeater, round, trim, zigzag};
+use crate::{expand, merge, puppet, repeater, round, trim, twist, zigzag};
 
 /// The share of a quarter circle's radius at which a cubic's handles sit so
 /// that it follows the arc: `4/3 (√2 − 1)`.
@@ -87,13 +87,14 @@ pub(crate) struct Reach<'a> {
 type Modify = fn(&ItemState, Reach<'_>);
 
 /// What each modifier kind does, by name; every modifier kind has a row.
-const MODIFIERS: [(&str, Modify); 6] = [
+const MODIFIERS: [(&str, Modify); 7] = [
     ("trim", trim_outlines),
     ("merge", merge::apply),
     ("round-corners", round_outlines),
     ("expand", expand_outlines),
     ("puppet", puppet_outlines),
     ("zigzag", zigzag_outlines),
+    ("twist", twist_outlines),
 ];
 
 /// Cuts the outlines a trim reaches, each in its own space.
@@ -128,6 +129,12 @@ fn puppet_outlines(item: &ItemState, reach: Reach<'_>) {
 fn zigzag_outlines(item: &ItemState, reach: Reach<'_>) {
     let at: Vec<usize> = reach.above.iter().map(|&(at, _)| at).collect();
     zigzag::apply(item, &at, reach.outlines);
+}
+
+/// Twists the outlines a twist modifier reaches about its centre.
+fn twist_outlines(item: &ItemState, reach: Reach<'_>) {
+    let at: Vec<usize> = reach.above.iter().map(|&(at, _)| at).collect();
+    twist::apply(item, &at, reach.outlines);
 }
 
 /// The outline a geometry item draws, in its group's space; `None` for

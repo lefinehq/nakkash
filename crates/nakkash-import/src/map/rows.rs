@@ -2757,6 +2757,27 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Vector Filter - Twist",
+        item: "twist",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector Twist Angle",
+                To::Prop("angle"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Twist Center",
+                To::Prop("center"),
+                Point,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Vector Filter - Zigzag",
         item: "zigzag",
         table: &SHAPES,

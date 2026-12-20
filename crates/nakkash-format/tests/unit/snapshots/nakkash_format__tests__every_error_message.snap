@@ -362,9 +362,9 @@ expression: "report.join(\"\\n\\n\")"
 
 ## shapes
 `1` → a.shapes[0]: invalid type: integer `1`; expected an item object keyed by its kind, e.g. {"rect":[300,100],"round":12} or {"fill":"#FFE000"}
-`{}` → a.shapes[0]: needs the key of its kind; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`, `zigzag`
-`{"round":3}` → a.shapes[0]: needs the key of its kind; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`, `zigzag`
-`{"rect":[1,1],"fill":"#fff"}` → a.shapes[0].fill: `rect` and `fill` are both kinds; an item has one; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`, `zigzag`
+`{}` → a.shapes[0]: needs the key of its kind; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`, `zigzag`, `twist`
+`{"round":3}` → a.shapes[0]: needs the key of its kind; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`, `zigzag`, `twist`
+`{"rect":[1,1],"fill":"#fff"}` → a.shapes[0].fill: `rect` and `fill` are both kinds; an item has one; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`, `zigzag`, `twist`
 `{"rect":[1,1],"size":[2,2]}` → a.shapes[0].size: `size` is the value `rect` holds; expected `size` written as the value of `rect`
 `{"puppet":[{"pin":[1,2],"holds":"sideways"}]}` → a.shapes[0].puppet[0].holds: unknown pin holds `sideways`; expected one of position, turn, all
 `{"puppet":[{"stop":"#fff"}]}` → a.shapes[0].puppet[0]: needs the key of its kind; expected one kind key: `pin`, `starch`

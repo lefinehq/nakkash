@@ -34,6 +34,7 @@ mod state;
 mod text;
 mod track;
 mod trim;
+mod twist;
 mod walk;
 mod wiggle;
 mod zigzag;
