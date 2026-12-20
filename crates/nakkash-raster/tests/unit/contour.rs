@@ -35,7 +35,7 @@ fn winding(points: &[Point]) -> f64 {
 
 #[test]
 fn a_square_traces_as_one_closed_clockwise_contour() {
-    let contours = trace(&levels(12, &[[3, 3, 9, 9]]), 12, 12, 0.5, 0.0);
+    let contours = trace(&levels(12, &[[3, 3, 9, 9]]), 12, 12, 0.5, 0.0, |_, _| true);
     assert_eq!(contours.len(), 1);
     let square = &contours[0];
     assert!(square.closed);
@@ -49,7 +49,7 @@ fn a_square_traces_as_one_closed_clockwise_contour() {
     );
     assert!(winding(&square.points) > 0.0);
     // Simplified, its straight runs keep only their ends.
-    let simple = trace(&levels(12, &[[3, 3, 9, 9]]), 12, 12, 0.5, 0.1);
+    let simple = trace(&levels(12, &[[3, 3, 9, 9]]), 12, 12, 0.5, 0.1, |_, _| true);
     assert_eq!(simple[0].points.len(), 8, "{:?}", simple[0].points);
 }
 
@@ -61,11 +61,12 @@ fn separate_shapes_trace_separately_from_the_top() {
         16,
         0.5,
         0.0,
+        |_, _| true,
     );
     assert_eq!(contours.len(), 2);
     assert!(contours[0].points.iter().all(|p| p.y < 6.0));
     // A shape at the grid's edge closes along it.
-    let edge = trace(&levels(8, &[[0, 0, 8, 3]]), 8, 8, 0.5, 0.0);
+    let edge = trace(&levels(8, &[[0, 0, 8, 3]]), 8, 8, 0.5, 0.0, |_, _| true);
     assert_eq!(edge.len(), 1);
     assert!(edge[0].closed);
 }
@@ -167,4 +168,39 @@ fn a_stroke_fades_from_its_start_to_its_end() {
     let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
     assert!(mean(&alphas) > 0.6, "{alphas:?}");
     assert!(mean(&bottom) < 0.6 && mean(&bottom) > 0.2, "{bottom:?}");
+}
+
+#[test]
+fn at_a_threshold_of_0_the_contour_follows_the_layers_box_not_the_grid() {
+    // A layer whose box is the square, on a grid of the canvas it sits
+    // in: every px of the box is at or above 0, none past it, so the
+    // strokes run round the box, as on a grid of the box alone.
+    let (mut pixels, mut space) = white_square();
+    space.bounds = Some(vello_cpu::kurbo::Rect::new(6.0, 6.0, 18.0, 18.0));
+    let mut values = strokes(0);
+    values[0] = Number(0.0);
+    contour_strokes(&mut pixels, &values, &space);
+    assert_eq!(pixels.get(12, 6), [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(pixels.get(1, 1), [0.0; 4]);
+    assert_eq!(pixels.get(1, 12), [0.0; 4]);
+    // The same layer moved 3 px across and 2 down strokes the same px,
+    // moved.
+    let mut moved = Pixels::transparent(24, 24);
+    for y in 0..24 {
+        for x in 0..24 {
+            if (9..21).contains(&x) && (8..20).contains(&y) {
+                moved.data_mut()[y * 24 + x] = [1.0; 4];
+            }
+        }
+    }
+    let mut there = space.clone();
+    there.transform = Affine::translate((3.0, 2.0));
+    contour_strokes(&mut moved, &values, &there);
+    for y in 0..22 {
+        for x in 0..21 {
+            let (a, b) = (moved.get(x + 3, y + 2), pixels.get(x, y));
+            let off = (0..4).map(|c| (a[c] - b[c]).abs()).fold(0.0, f32::max);
+            assert!(off < 1e-5, "({x}, {y}): {a:?} and {b:?}");
+        }
+    }
 }
