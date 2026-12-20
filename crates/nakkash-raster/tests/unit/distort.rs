@@ -1480,3 +1480,58 @@ fn a_bender_moves_as_far_on_a_short_spine_unless_it_is_proportional() {
     let scaled = marilyn_shift(0.5, 45.0, 25.0, 0, 35);
     assert!((scaled - short * 0.2).abs() < 1e-3, "{scaled}");
 }
+
+#[test]
+fn card_wipe_camera_distance_scales_and_yaw_foreshortens_in_perspective() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        [x as f32 / 63.0, y as f32 / 63.0, 0.5, 1.0]
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let make_vals = |completion: f32, dist: f32, rx: f32, ry: f32, rz: f32| {
+        [
+            ParamValue::Number(completion),
+            ParamValue::Number(0.5),
+            ParamValue::Number(4.0),
+            ParamValue::Number(4.0),
+            ParamValue::Number(1.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(dist),
+            ParamValue::Number(rx),
+            ParamValue::Number(ry),
+            ParamValue::Number(rz),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ]
+    };
+
+    // Identity camera at completion 0 is bit-identical.
+    let mut noop = base.clone();
+    card_wipe(&mut noop, &make_vals(0.0, 2.0, 0.0, 0.0, 0.0), &space);
+    assert_eq!(noop, base);
+
+    // Camera distance 4 (2x focal length 2) shrinks the card plane to half size about the center.
+    let mut zoomed = base.clone();
+    card_wipe(&mut zoomed, &make_vals(0.0, 4.0, 0.0, 0.0, 0.0), &space);
+    assert_eq!(zoomed.get(8, 32)[3], 0.0);
+    assert_eq!(zoomed.get(55, 32)[3], 0.0);
+    assert!(zoomed.get(32, 32)[3] > 0.99);
+    assert!(zoomed.get(20, 32)[3] > 0.99);
+    assert!(zoomed.get(44, 32)[3] > 0.99);
+
+    // Negative Y camera rotation orbits left, making the left side closer (taller) than the right.
+    let mut yawed = base.clone();
+    card_wipe(&mut yawed, &make_vals(0.0, 2.5, 0.0, -30.0, 0.0), &space);
+    let col_height = |x: i64| -> usize { (0..64).filter(|&y| yawed.get(x, y)[3] > 0.5).count() };
+    let left_h = col_height(18);
+    let right_h = col_height(46);
+    assert!(
+        left_h > right_h && right_h > 0,
+        "expected left height ({left_h}) > right height ({right_h}) under negative camera Y yaw"
+    );
+}

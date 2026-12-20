@@ -3943,6 +3943,30 @@ pub static CARD_WIPE: Registry = Registry {
             Some((0.0, 100_000.0)),
             "random seed for per-card timing and flip choices",
         ),
+        number(
+            "camera-distance",
+            2.0,
+            Some((0.05, 100.0)),
+            "virtual camera distance to the card plane; 2 matches the unscaled layer",
+        ),
+        number(
+            "camera-rotation-x",
+            0.0,
+            None,
+            "virtual camera pitch angle around the card plane, in degrees",
+        ),
+        number(
+            "camera-rotation-y",
+            0.0,
+            None,
+            "virtual camera yaw angle around the card plane, in degrees",
+        ),
+        number(
+            "camera-rotation-z",
+            0.0,
+            None,
+            "virtual camera roll angle around the card plane, in degrees",
+        ),
     ],
 };
 

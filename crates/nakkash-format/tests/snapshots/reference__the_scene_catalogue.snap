@@ -4812,6 +4812,57 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "random seed for per-card timing and flip choices"
+        },
+        {
+          "name": "camera-distance",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.05,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera distance to the card plane; 2 matches the unscaled layer"
+        },
+        {
+          "name": "camera-rotation-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera pitch angle around the card plane, in degrees"
+        },
+        {
+          "name": "camera-rotation-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera yaw angle around the card plane, in degrees"
+        },
+        {
+          "name": "camera-rotation-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera roll angle around the card plane, in degrees"
         }
       ],
       "settings": [

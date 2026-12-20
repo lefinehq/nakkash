@@ -8439,21 +8439,21 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0030",
-                To::Ignore("camera X rotation"),
+                To::Prop("camera-rotation-x"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0032",
-                To::Ignore("camera Y rotation"),
+                To::Prop("camera-rotation-y"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0034",
-                To::Ignore("camera Z rotation"),
+                To::Prop("camera-rotation-z"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0036",
@@ -8463,9 +8463,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0038",
-                To::Ignore("camera Z position"),
+                To::Prop("camera-distance"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0040",

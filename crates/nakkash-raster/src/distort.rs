@@ -2229,10 +2229,23 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
 }
 
 /// `card-wipe`: splits the layer into a `rows × columns` grid of cards that
-/// foreshorten and flip away progressively as `completion` runs from 0 to 1.
+/// foreshorten and flip away progressively as `completion` runs from 0 to 1,
+/// viewed through a virtual perspective camera at `camera-distance` (2.0 =
+/// unscaled 1:1) orbited by `(camera-rotation-x, camera-rotation-y,
+/// camera-rotation-z)`.
 pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    const FOCAL: f32 = 2.0;
+
     let completion = number(values, 0).clamp(0.0, 1.0);
-    if completion <= 0.0 {
+    let camera_distance = number(values, 7).clamp(0.05, 100.0);
+    let camera_rx = number(values, 8).to_radians();
+    let camera_ry = number(values, 9).to_radians();
+    let camera_rz = number(values, 10).to_radians();
+    let identity_camera = (camera_distance - FOCAL).abs() <= 1e-5
+        && camera_rx.abs() <= 1e-5
+        && camera_ry.abs() <= 1e-5
+        && camera_rz.abs() <= 1e-5;
+    if completion <= 0.0 && identity_camera {
         return;
     }
     if completion >= 1.0 {
@@ -2245,8 +2258,8 @@ pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let card_scale = number(values, 4).clamp(0.01, 10.0);
     let randomness = number(values, 5).clamp(0.0, 1.0);
     let seed = number(values, 6).max(0.0) as u32;
-    let flip_axis = choice(values, 7);
-    let order = choice(values, 9);
+    let flip_axis = choice(values, 11);
+    let order = choice(values, 13);
 
     let Some(bounds) = space.bounds else {
         return;
@@ -2258,8 +2271,26 @@ pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     }
     let x0 = bounds.x0 as f32;
     let y0 = bounds.y0 as f32;
+    let center_x = x0 + 0.5 * w;
+    let center_y = y0 + 0.5 * h;
     let cw = w / ncols as f32;
     let ch = h / nrows as f32;
+
+    // Columns of R = R_z(rz) * R_y(ry) * R_x(rx): transformed plane basis U, V and normal N.
+    let (sx, cx_r) = camera_rx.sin_cos();
+    let (sy, cy_r) = camera_ry.sin_cos();
+    let (sz, cz_r) = camera_rz.sin_cos();
+    let basis_u = [cz_r * cy_r, sz * cy_r, -sy];
+    let basis_v = [
+        cz_r * sy * sx - sz * cx_r,
+        sz * sy * sx + cz_r * cx_r,
+        cy_r * sx,
+    ];
+    let normal = [
+        cz_r * sy * cx_r + sz * sx,
+        sz * sy * cx_r - cz_r * sx,
+        cy_r * cx_r,
+    ];
 
     let card_hash = |r: usize, c: usize, salt: u32| -> f32 {
         let mut h = (r as u32).wrapping_mul(0x9E37_79B9)
@@ -2273,8 +2304,29 @@ pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     };
 
     remap(pixels, space, |p| {
-        let nx = (p[0] - x0) / w;
-        let ny = (p[1] - y0) / h;
+        let q = if identity_camera {
+            p
+        } else {
+            let dx = (p[0] - center_x) / w;
+            let dy = (p[1] - center_y) / w;
+            let denom = normal[0] * dx + normal[1] * dy + normal[2] * FOCAL;
+            if denom.abs() <= 1e-6 {
+                return None;
+            }
+            let t = (normal[2] * camera_distance) / denom;
+            if t <= 1e-4 {
+                return None;
+            }
+            let rx = t * dx;
+            let ry = t * dy;
+            let rz = t * FOCAL - camera_distance;
+            let u = basis_u[0] * rx + basis_u[1] * ry + basis_u[2] * rz;
+            let v = basis_v[0] * rx + basis_v[1] * ry + basis_v[2] * rz;
+            [center_x + u * w, center_y + v * w]
+        };
+
+        let nx = (q[0] - x0) / w;
+        let ny = (q[1] - y0) / h;
         if !(0.0..1.0).contains(&nx) || !(0.0..1.0).contains(&ny) {
             return None;
         }
@@ -2317,8 +2369,8 @@ pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         }
         let cx = x0 + (col as f32 + 0.5) * cw;
         let cy = y0 + (row as f32 + 0.5) * ch;
-        let mut lx = (p[0] - cx) / cw;
-        let mut ly = (p[1] - cy) / ch;
+        let mut lx = (q[0] - cx) / cw;
+        let mut ly = (q[1] - cy) / ch;
         let cos_a = (std::f32::consts::PI * progress).cos().max(1e-4);
         let axis_y = match flip_axis {
             0 => false,
