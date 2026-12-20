@@ -121,12 +121,10 @@
 .en-tree li.sel .ix { fill: var(--acc); filter: drop-shadow(0 0 4px oklch(.8 .1 235 / .7)); }
 
 /* ---------------------------------------------------------------- measured: the draw time over the 30 frames it drew */
-.en-cm .en-th { --bx: .25; --by: -1.25; --bw: 26.5; --bh: 13; --fx: 1.75; --fy: 12.75; --fw: 13.25; --lx: .6; --ly: .4; --lr: .34;
+.en-cm .en-th { --bx: 1.75; --by: 2; --bw: 19.5; --bh: 10; --fx: 1.75; --fy: 12.75; --fw: 13.25; --lx: .6; --ly: .4; --lr: .34;
   --rf: url(/media/engine/frames.webp); }
-/* the 30 frames as a contact sheet lying back into the light: near rows sharp, far rows fading into the dark */
-.en-sheet { height: auto; overflow: visible; background: none; box-shadow: none; opacity: 1; filter: none;
-  transform-origin: 50% 100%; transform: perspective(36em) rotateX(38deg) rotateZ(-9deg);
-  -webkit-mask-image: linear-gradient(180deg, transparent, rgb(0 0 0 / .5) 30%, #000 70%); mask-image: linear-gradient(180deg, transparent, rgb(0 0 0 / .5) 30%, #000 70%); }
+/* the 30 frames as a flat contact sheet, face on, inside the card's margins (Fatih 2026-12-20: not isometric) */
+.en-sheet { height: auto; overflow: visible; background: none; box-shadow: none; opacity: 1; filter: none; }
 .en-sheet::after { display: none; }
 .en-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35em; }
 /* frame i is drawn once --p * 30 passes it; the frame being drawn carries the ice ring */
