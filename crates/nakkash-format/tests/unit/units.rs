@@ -213,3 +213,18 @@ mod never_panics {
         }
     }
 }
+#[test]
+fn a_time_in_seconds_within_a_millionth_of_a_frame_is_that_frame() {
+    // Frame 15 at 29.97 is 0.5005005…s; six decimals write it past the
+    // frame, at a rate itself written to six decimals.
+    assert_eq!(Time::Seconds(0.500501).to_frames(29.970001), 15.0);
+    assert_eq!(Time::Seconds(1.0 / 30.0).to_frames(30.0), 1.0);
+    assert_eq!(Time::Seconds(0.033333).to_frames(30.0), 1.0);
+    // A time meant between frames stays there.
+    assert_eq!(Time::Seconds(0.5).to_frames(29.97), 0.5 * 29.97);
+    assert_eq!(Time::Seconds(0.0167).to_frames(30.0), 0.0167 * 30.0);
+    assert_eq!(
+        Time::Seconds(0.50051).to_frames(29.970001),
+        0.50051 * 29.970001
+    );
+}

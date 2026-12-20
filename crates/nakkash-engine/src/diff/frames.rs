@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
+use nakkash_format::units::Time;
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::{Color, Frame, Image, RenderOptions, frame_identity};
 
@@ -162,7 +163,7 @@ impl Replayer<'_> {
     /// The lists of frame `index`, at `time` seconds, built and identified.
     fn listed(&self, index: usize, time: f64) -> Result<FrameLists> {
         let measured = self.measured();
-        let lists = measured.identified(self.shown(), time * measured.scene().root.fps)?;
+        let lists = measured.identified(self.shown(), frame_at(measured, time))?;
         Ok(FrameLists {
             index,
             time,
@@ -216,7 +217,7 @@ impl Replayer<'_> {
     pub fn draw_frame(&self, index: usize) -> Result<(Drawn, Times)> {
         let time = self.replay.time(index)?;
         let measured = self.measured();
-        let frame = time * measured.scene().root.fps;
+        let frame = frame_at(measured, time);
         let (Masks { coverage, shown }, ms) = measured.draw_cover(self.shown(), frame)?;
         let (ours, draw) = measured.draw_ours(time)?;
         let drawn = Drawn {
@@ -308,7 +309,7 @@ impl Session {
         index: usize,
         time: f64,
     ) -> Result<(Masks, Origin<'a>)> {
-        let frame = time * self.scene().root.fps;
+        let frame = frame_at(self, time);
         match options.identifies() {
             false => {
                 let (masks, ms) = self.draw_cover(shown, frame)?;
@@ -427,7 +428,7 @@ impl Session {
     /// Our frame at `time` seconds drawn as the reference draws it, and how
     /// long it took, in milliseconds; counted as a frame drawn.
     fn draw_ours(&self, time: f64) -> Result<(Image, f64)> {
-        let list = self.display_list(time * self.scene().root.fps)?;
+        let list = self.display_list(frame_at(self, time))?;
         self.draw_list(&list)
     }
 
@@ -620,6 +621,17 @@ fn timed<T>(draw: impl FnOnce() -> Result<T>) -> Result<(T, f64)> {
     let start = Instant::now();
     let drawn = draw()?;
     Ok((drawn, start.elapsed().as_secs_f64() * 1000.0))
+}
+
+/// The frame of `session`'s scene a reference time of `time` seconds draws.
+/// A time within [`Time::ON_FRAME_SECONDS`] of a frame is that frame, as
+/// the scene's own times in seconds are ([D282]): frame 113 of a 25 fps
+/// scene shown at `4.52` seconds is `112.99999999999999` frames by the rate
+/// alone, a hair before a key or a span on frame 113.
+///
+/// [D282]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D282-seconds-within-a-millionth-of-a-second-of-a-frame-are-on-it.md
+fn frame_at(session: &Session, time: f64) -> f64 {
+    Time::Seconds(time).to_frames(session.scene().root.fps)
 }
 
 #[cfg(test)]

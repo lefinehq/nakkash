@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use kurbo::{Affine, Rect, Vec2};
 use nakkash_format::property::{PROPERTIES, Prop, PropertySpec};
+use nakkash_format::units::Time;
 use nakkash_format::value::ValueType;
 use nakkash_format::{AutoOrient, Value};
 use tracing::instrument;
@@ -399,8 +400,14 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         NodeContent::Shapes(items) => ContentState::Shapes(shape::draws(items, local, fps)),
         NodeContent::Comp(index) => {
             let inner_comp = &graph.comps[*index];
-            // The node's own time, in seconds, is the composition's.
-            let inner = content.map(|frame| frame * inner_comp.fps / fps);
+            // The node's own time, in seconds, is the composition's, on
+            // its frames as any time in seconds is ([D282]): a remap to
+            // 0.208333…s of a 30 fps list is 6.249999999999999 of its
+            // frames, and frame 5 of a 24 fps composition, where a hold
+            // key on that frame applies.
+            //
+            // [D282]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D282-seconds-within-a-millionth-of-a-second-of-a-frame-are-on-it.md
+            let inner = content.map(|frame| Time::Seconds(frame / fps).to_frames(inner_comp.fps));
             // A remap may show the composition's very end, its last
             // moment included, as a layer's time cannot.
             shown &= match node.timing.remaps {
