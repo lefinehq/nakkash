@@ -1994,6 +1994,43 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "broadcast-colors",
+        params: &[
+            ParamSpec {
+                name: "max-amplitude",
+                default: ParamValue::Number(110.0),
+                range: Some((0.0, 120.0)),
+                choices: &[],
+                doc: "maximum composite broadcast signal amplitude in IRE (0 to 120)",
+            },
+            ParamSpec {
+                name: "locale",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["ntsc", "pal"],
+                doc: "broadcast standard defining pedestal and signal scaling",
+            },
+            ParamSpec {
+                name: "action",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "reduce-luminance",
+                    "reduce-saturation",
+                    "key-out-unsafe",
+                    "key-out-safe",
+                ],
+                doc: "how pixels exceeding `max-amplitude` IRE are brought within broadcast limits",
+            },
+        ],
+        doc: "constrains pixel colours to stay within NTSC or PAL composite broadcast signal limits",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::broadcast_colors,
+        },
+    },
+    EffectSpec {
         name: "median",
         params: &[
             ParamSpec {

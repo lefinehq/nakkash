@@ -901,6 +901,76 @@ pub(crate) fn straight(pixel: crate::pixels::Pixel) -> [f32; 4] {
     }
 }
 
+/// `broadcast-colors`: clamps or keys pixels whose composite NTSC/PAL signal
+/// amplitude exceeds `max-amplitude` IRE ([D251]).
+///
+/// [D251]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D251-broadcast-colors-constrains-composite-signal-amplitude.md
+pub(crate) fn broadcast_colors(pixels: &mut Pixels, values: &[ParamValue], _space: &Space) {
+    let limit = number(values, 0).clamp(0.0, 120.0);
+    let pal = choice(values, 1) == 1;
+    let action = choice(values, 2);
+    let (pedestal, gain, min_ire) = if pal {
+        (0.0_f32, 100.0_f32, -20.0_f32)
+    } else {
+        (7.5_f32, 92.5_f32, -20.0_f32)
+    };
+    par::each(pixels.data_mut(), |_, pixel| {
+        let a = pixel[3];
+        if a <= 0.0 {
+            return;
+        }
+        let inv = 1.0 / a;
+        let r = (pixel[0] * inv).clamp(0.0, 1.0);
+        let g = (pixel[1] * inv).clamp(0.0, 1.0);
+        let b = (pixel[2] * inv).clamp(0.0, 1.0);
+        // BT.601 YUV / YIQ luma + chroma vector magnitude.
+        let mut y: f32 = 0.299 * r + 0.587 * g + 0.114 * b;
+        let mut u: f32 = -0.14713 * r - 0.28886 * g + 0.436 * b;
+        let mut v: f32 = 0.615 * r - 0.51499 * g - 0.10001 * b;
+        let y_ire = pedestal + gain * y;
+        let c_ire = gain * u.hypot(v);
+        let hi = y_ire + c_ire;
+        let lo = y_ire - c_ire;
+        let unsafe_px = hi > limit || lo < min_ire;
+        match action {
+            // key-out-unsafe
+            2 => {
+                if unsafe_px {
+                    *pixel = [0.0; 4];
+                }
+                return;
+            }
+            // key-out-safe
+            3 => {
+                if !unsafe_px {
+                    *pixel = [0.0; 4];
+                }
+                return;
+            }
+            _ => {
+                if !unsafe_px {
+                    return;
+                }
+            }
+        }
+        if action == 1 {
+            // reduce-saturation: shrink chroma vector to fit within [min_ire, limit].
+            let max_c = (limit - y_ire).min(y_ire - min_ire).max(0.0);
+            let scale = if c_ire > 1e-6 { (max_c / c_ire).min(1.0) } else { 1.0 };
+            u *= scale;
+            v *= scale;
+        } else {
+            // reduce-luminance: lower Y to bring peak within limit.
+            let target_y_ire = (limit - c_ire).clamp(pedestal, pedestal + gain);
+            y = ((target_y_ire - pedestal) / gain).clamp(0.0, 1.0);
+        }
+        let nr = (y + 1.13983 * v).clamp(0.0, 1.0);
+        let ng = (y - 0.39465 * u - 0.58060 * v).clamp(0.0, 1.0);
+        let nb = (y + 2.03211 * u).clamp(0.0, 1.0);
+        *pixel = [nr * a, ng * a, nb * a, a];
+    });
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/colour.rs"]
 mod tests;

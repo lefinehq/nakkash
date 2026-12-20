@@ -3289,6 +3289,17 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the broadcast colors effect.
+pub static BROADCAST_COLORS: Registry = Registry {
+    kind: "broadcast-colors",
+    rows: &[number(
+        "max-amplitude",
+        110.0,
+        Some((0.0, 120.0)),
+        "maximum composite broadcast signal amplitude in IRE (0 to 120)",
+    )],
+};
+
 /// The properties of the median filter effect.
 pub static MEDIAN: Registry = Registry {
     kind: "median",
@@ -4279,7 +4290,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 84] = [
+pub static EFFECTS: [ItemKind; 85] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4553,6 +4564,36 @@ pub static EFFECTS: [ItemKind; 84] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "broadcast-colors",
+        role: Role::Effect,
+        registry: &BROADCAST_COLORS,
+        primary: Primary::Property("max-amplitude"),
+        settings: &[
+            SettingSpec {
+                name: "locale",
+                choices: &["ntsc", "pal"],
+                default: "ntsc",
+                doc: "broadcast standard defining pedestal and signal scaling",
+            },
+            SettingSpec {
+                name: "action",
+                choices: &[
+                    "reduce-luminance",
+                    "reduce-saturation",
+                    "key-out-unsafe",
+                    "key-out-safe",
+                ],
+                default: "reduce-luminance",
+                doc: "how pixels exceeding `max-amplitude` IRE are brought within broadcast limits",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "constrains pixel colours to stay within NTSC or PAL composite broadcast signal limits",
     },
     ItemKind {
         name: "median",

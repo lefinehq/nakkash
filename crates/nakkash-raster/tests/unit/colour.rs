@@ -619,3 +619,37 @@ fn photo_filter_tints_in_linear_light_and_preserves_lab_lightness() {
     assert!(preserved[0] > 0.5 && preserved[2] < 0.5);
     assert!((preserved[3] - 0.8).abs() < 1e-6);
 }
+
+#[test]
+fn broadcast_colors_leaves_neutral_unchanged_and_clamps_saturated_yellow() {
+    // Neutral grey is always broadcast-safe.
+    assert_eq!(
+        after(
+            broadcast_colors,
+            &[Number(110.0), Choice(0), Choice(0)],
+            [0.5, 0.5, 0.5, 1.0],
+        ),
+        [0.5, 0.5, 0.5, 1.0],
+    );
+    // Pure yellow exceeds 110 IRE: reduce-luminance lowers it, reduce-saturation raises blue.
+    let yellow = [1.0, 1.0, 0.0, 1.0];
+    let lum = after(
+        broadcast_colors,
+        &[Number(110.0), Choice(0), Choice(0)],
+        yellow,
+    );
+    let sat = after(
+        broadcast_colors,
+        &[Number(110.0), Choice(0), Choice(1)],
+        yellow,
+    );
+    assert!(lum[0] < 0.95 && lum[1] < 0.95);
+    assert!(sat[2] > 0.1);
+    // key-out-unsafe zeroes yellow alpha while keeping neutral grey.
+    let keyed = after(
+        broadcast_colors,
+        &[Number(110.0), Choice(0), Choice(2)],
+        yellow,
+    );
+    assert_eq!(keyed[3], 0.0);
+}

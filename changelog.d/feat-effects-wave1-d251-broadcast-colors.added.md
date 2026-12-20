@@ -1,0 +1,1 @@
+- Add the `broadcast-colors` effect constraining pixel colours within NTSC or PAL composite IRE signal limits (D251).

@@ -4586,6 +4586,53 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Broadcast Colors",
+        item: "broadcast-colors",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Broadcast Colors-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Broadcast Colors-0001",
+                To::Setting("locale", &[(1, "ntsc"), (2, "pal")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Broadcast Colors-0002",
+                To::Setting(
+                    "action",
+                    &[
+                        (1, "reduce-luminance"),
+                        (2, "reduce-saturation"),
+                        (3, "key-out-unsafe"),
+                        (4, "key-out-safe"),
+                    ],
+                ),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Broadcast Colors-0003",
+                To::Prop("max-amplitude"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Median",
         item: "median",
         table: &EFFECTS,
