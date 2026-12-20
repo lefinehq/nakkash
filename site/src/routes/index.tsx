@@ -79,9 +79,9 @@ export default component$(() => (
       </div>
       <Engine />
     </section>
-    {/* nakkash next to HyperFrames and Remotion (Fatih's pick 2026-12-20, the comparison trial's take 3, after
-        resend.com/pricing's tables): components/site/compare.tsx, content/compare.ts, styles/compare.css; every cell
-        sourced in site/proof/compare-tools.md. */}
+    {/* nakkash next to HyperFrames and Remotion: components/site/compare.tsx, content/compare.ts, styles/compare.css;
+        every cell sourced in site/proof/compare-tools.md. Trial, 2026-12-21 (removed once Fatih picks): three takes of
+        the table behind ?ct=1|2|3 (Vercel's, Clerk's and Supabase's pricing tables; take 1 without it). */}
     <section class="sec cmp-sec" id="compare">
       <div class="sec-head">
         <Eyebrow icon="scales" text="Compared" tt="lead" />

@@ -20,7 +20,7 @@ Every cell of the home page's comparison (`#compare`, `src/content/compare.ts`) 
 | HyperFrames | HTML | README: "a free, open-source framework (Apache 2.0) for turning HTML, CSS, JavaScript, media and seekable animations into deterministic MP4 videos". `docs/guides/hyperframes-vs-remotion.mdx`: "Remotion asks for a React component. HyperFrames asks for an HTML file." Motion is usually a GSAP timeline (`docs/guides/gsap-animation.mdx`). |
 | Remotion | React | `packages/docs/docs/getting-started.mdx`; a video is a React component that reads `useCurrentFrame()` (the scaffold made by `npx create-video --blank` is TypeScript/TSX). |
 
-### Renders in
+### Renders in (not on the page since 2026-12-21)
 
 | | Cell | Source |
 |---|---|---|
@@ -54,9 +54,9 @@ This row replaced ".aep import" on 2026-12-20 (Fatih). What that row said, for t
 | HyperFrames | Yes | `docs/packages/cli.mdx`: `hyperframes lint` ("No browser, so it is fast") and `hyperframes check` (the browser gate: runtime errors, layout, contrast, motion, audio; `--json`; exit non-zero on errors, `--strict` on warnings). Findings carry a fix. It is as thorough as ours or more; the difference is that it loads the page in Chrome. |
 | Remotion | Code lint | The template made by `create-video` runs ESLint (`@remotion/eslint-config-flat`) and `tsc` (`npm run lint`). No check of the frames themselves in its docs; an agent renders stills to look (`npx remotion still`). |
 
-### Visual editor (not on the page)
+### Visual editor
 
-Taken off the table on Fatih's review (2026-12-21: "visual editor maddesini çıkart"). Kept here as read.
+Taken off the table on Fatih's review (2026-12-21: "visual editor maddesini çıkart") and put back the same day on his next review, as read.
 
 | | Cell | Source |
 |---|---|---|
@@ -70,7 +70,7 @@ Taken off the table on Fatih's review (2026-12-21: "visual editor maddesini çı
 |---|---|---|
 | nakkash | Yes | `MIT OR Apache-2.0` (`Cargo.toml`, `LICENSE-MIT`, `LICENSE-APACHE`). |
 | HyperFrames | Yes | Apache License 2.0 (`LICENSE`). Its hosted Studio has paid plans; the framework and CLI do not. |
-| Remotion | Up to 3 people | The Remotion License (`LICENSE.md`), quoted below. |
+| Remotion | Max 3 people | The Remotion License (`LICENSE.md`), quoted below: free "for individuals and companies of up to 3 people". ("Up to 3 people" until 2026-12-21, shortened by a word when the visual editor row came back.) |
 
 The Remotion License, `LICENSE.md` at `f7bf0e88`, exactly:
 
@@ -95,6 +95,21 @@ Remotion 5.0 will change the licence (`packages/docs/docs/license/5-0-changes.md
 ### Renders 10 s at 1080p
 
 The benchmark below: the median wall-clock time of five renders of the same scene to H.264.
+
+## Where nakkash leads
+
+Since 2026-12-21 (Fatih: "önde olduklarımızı yeşil yap") a nakkash cell that is strictly better than both others, by the measurement or the source above, is set in the lead green (`--lead-g`, `styles/tokens.css`) beside a small trophy that reads "Leads" to a screen reader. A tie is never marked.
+
+| Row | nakkash | Marked | Why |
+|---|---|---|---|
+| You write | JSON | No | A format, not a better or worse one. |
+| Peak memory | 195 MiB | Yes | Measured: 2.6 GiB and 1.6 GiB for the same render ("Peak memory (on the page)"). |
+| To install | One binary | Yes | Nothing else to install, against Node and FFmpeg, and Node ("To install"). |
+| Install size | 51 MB | Yes | Measured: 342 MB and 882 MB, with Node (and FFmpeg) not even counted ("Measuring install size"). |
+| Pre-render check | Yes | No | HyperFrames has one too: a tie. |
+| Visual editor | No | No | Both others have one. |
+| Free for companies | Yes | No | HyperFrames is free for companies too: a tie. |
+| Renders 10 s at 1080p | 0.8 s | Yes | Measured: 3.7 s and 4.0 s ("Benchmark"). |
 
 ## Benchmark
 

@@ -1,18 +1,24 @@
-import { component$ } from "@builder.io/qwik";
+import { component$, useSignal } from "@builder.io/qwik";
 import { TOOLS, ROWS, type Cell, type Label } from "~/content/compare";
 import { TILE_D } from "~/brand";
 import { Icon } from "./icon";
 import { asset } from "~/content/asset";
 import w22 from "~/brand/W22.svg?raw";
 
-// The marks: Phosphor 2.1.1 (MIT, ~/assets/icons-ph/LICENSE-phosphor.txt), inlined as the Engine cards inline theirs: a
-// ringed tick and a cross. One `role="img"` per mark carries the word a screen reader says.
-import checkRing from "~/assets/icons-ph/check-circle-regular.svg?raw";
+// The marks: Phosphor 2.1.1 (MIT, ~/assets/icons-ph/LICENSE-phosphor.txt), inlined as the Engine cards inline theirs. Each
+// mark is in the page in two weights, thin (`.mt`) and bold (`.mb`); the take's CSS shows one (styles/compare.css). One
+// `role="img"` per mark carries the word a screen reader says: "Yes", "No", and "Leads" for the trophy beside a cell where
+// nakkash leads (an accessible name, as the logos' and ticks' are, so no word is added to the page or hidden from its count).
+import checkThin from "~/assets/icons-ph/check-regular.svg?raw";
+import checkBold from "~/assets/icons-ph/check-bold.svg?raw";
+import xThin from "~/assets/icons-ph/x-regular.svg?raw";
 import xBold from "~/assets/icons-ph/x-bold.svg?raw";
+import trophy from "~/assets/icons-ph/trophy-fill.svg?raw";
 
-const glyph = (svg: string) => svg.replace("<svg ", '<svg aria-hidden="true" ').replace(' fill="currentColor"', "");
-const YES = glyph(checkRing);
-const NO = glyph(xBold);
+const glyph = (svg: string, cls: string) => svg.replace("<svg ", `<svg class="${cls}" aria-hidden="true" `).replace(' fill="currentColor"', "");
+const YES = glyph(checkThin, "mt") + glyph(checkBold, "mb");
+const NO = glyph(xThin, "mt") + glyph(xBold, "mb");
+const LEAD = glyph(trophy, "ld");
 
 // The column heads are the tools' logos (Fatih, 2026-12-20). nakkash: the L17 key tile beside the wordmark W22. The others:
 // their own published files, unchanged, in public/media/compare/ (sources, commits and terms in site/proof/compare-tools.md):
@@ -68,51 +74,64 @@ const CellBody = ({ c }: { c: Cell }) => (
   <>
     {c.mark && <span class={`cmp-mk ${c.mark}`} role="img" aria-label={c.mark === "yes" ? "Yes" : "No"} dangerouslySetInnerHTML={c.mark === "yes" ? YES : NO} />}
     {c.text && (c.n ? <span class="cmp-tx" data-n={c.n}>{c.text}</span> : <span class="cmp-tx">{c.text}</span>)}
+    {c.lead && <span class="cmp-ld" role="img" aria-label="Leads" dangerouslySetInnerHTML={LEAD} />}
   </>
 );
 
 /**
  * nakkash next to HyperFrames and Remotion (content/compare.ts; every cell sourced in site/proof/compare-tools.md).
  *
- * One real `<table>`, a port of resend.com/pricing's comparison tables (styles/compare.css; the reference and its shots in
- * reports/nakkash-landing/compare-tools/): the header a filled, rounded bar holding the logos; rows ruled by hairlines;
- * ringed ticks. On phones the table scrolls sideways in its own box, its labels held at the left edge.
+ * Trial, 2026-12-21 (removed once Fatih picks): one real `<table>`, set three ways by `html[data-ct]` (root.tsx reads
+ * `?ct=1|2|3`; take 1 without it), each a port of a top-tier pricing table (styles/compare.css; shots and measures in
+ * reports/nakkash-landing/compare-tools/pro/): 1 vercel.com/pricing, 2 clerk.com/pricing, 3 supabase.com/pricing. On
+ * phones all three show one tool's column at a time, picked by its logo (the references' plan pickers); the picker is
+ * three buttons named by their logos, so it adds no words. A cell where nakkash leads is green with a trophy named "Leads".
  */
-export const Compare = component$(() => (
-  <div class="cmp" data-tt-in="follow">
-    <div class="cmp-sc" tabIndex={-1}>
-      <table class="cmp-t" aria-label="nakkash, HyperFrames and Remotion compared">
-        <thead>
-          <tr>
-            <td class="cmp-c0">
-              <span />
-            </td>
-            {TOOLS.map((t) => (
-              <th key={t.id} scope="col">
-                <span class="cmp-lg">
-                  <Logo id={t.id} />
-                </span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {ROWS.map((r) => (
-            <tr key={r.id}>
-              <th scope="row">
-                <LabelText label={r.label} />
-              </th>
-              {r.cells.map((c, k) => (
-                <td key={k}>
-                  <span class="cmp-cv">
-                    <CellBody c={c} />
+export const Compare = component$(() => {
+  const col = useSignal(0);
+  return (
+    <div class="cmp" data-col={String(col.value)} data-tt-in="follow">
+      <div class="cmp-pick" role="group" aria-label="Column">
+        {TOOLS.map((t, k) => (
+          <button key={t.id} type="button" class="cmp-pk" aria-pressed={k === col.value ? "true" : "false"} aria-controls="cmp-t" onClick$={() => (col.value = k)}>
+            <Logo id={t.id} />
+          </button>
+        ))}
+      </div>
+      <div class="cmp-sc" tabIndex={-1}>
+        <table id="cmp-t" class="cmp-t" aria-label="nakkash, HyperFrames and Remotion compared">
+          <thead>
+            <tr>
+              <td class="cmp-c0">
+                <span />
+              </td>
+              {TOOLS.map((t, k) => (
+                <th key={t.id} scope="col" class={k === 0 ? "us" : undefined}>
+                  <span class="cmp-lg">
+                    <Logo id={t.id} />
                   </span>
-                </td>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {ROWS.map((r) => (
+              <tr key={r.id}>
+                <th scope="row">
+                  <LabelText label={r.label} />
+                </th>
+                {r.cells.map((c, k) => (
+                  <td key={k} class={[k === 0 ? "us" : "", c.lead ? "lead" : ""].join(" ").trim() || undefined}>
+                    <span class="cmp-cv">
+                      <CellBody c={c} />
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
-  </div>
-));
+  );
+});
