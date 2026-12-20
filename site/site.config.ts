@@ -72,9 +72,6 @@ export const sidebar: Group[] = [
       "docs/guide/fill-a-template.md",
       "docs/guide/trace.md",
       "docs/guide/gallery.md",
-      // Its heading is "Examples", as the gallery's films are too.
-      { path: "examples/README.md", title: "Basic examples" },
-      "examples/advanced/README.md",
       "examples/showcase/README.md",
       "docs/guide/faq.md",
       "docs/guide/troubleshooting.md",
@@ -158,7 +155,5 @@ export const records: Record<string, { owner: string; marker: string }> = {
  * example READMEs, which hold the examples' descriptions.
  */
 export const extraPages = [
-  "examples/README.md",
-  "examples/advanced/README.md",
   "examples/showcase/README.md",
 ];
