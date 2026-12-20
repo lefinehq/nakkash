@@ -12,7 +12,7 @@
 //! A particle is drawn as a dot (soft, solid or a ring), a line, or a
 //! star. A line is a streak along the particle's own path, from where it
 //! was `streak` seconds before to where it is; its size does not count,
-//! as in After Effects' CC Particle Systems II, which greys the sizes out
+//! as in CC Particle Systems II, which greys the sizes out
 //! for lines. A star is a sparkle of four rays along the layer's axes.
 
 use vello_cpu::kurbo::Point;

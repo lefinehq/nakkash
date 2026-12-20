@@ -7605,7 +7605,7 @@ impl Effect {
     /// How far it draws past its layer's box, in px of the layer's own
     /// coordinates, for an effect that spreads what the layer drew: `glow`,
     /// `drop-shadow`, and `gaussian-blur` and `box-blur` with `transparent`
-    /// edges. After Effects grows such an effect's output beyond the layer's
+    /// edges. The reference renderer grows such an effect's output beyond the layer's
     /// bounds rather than cutting it there, so the glow of a nested
     /// composition's text near its edge shows past the composition's box
     /// (m786, D116). `None` for every other effect, whose drawing stays in

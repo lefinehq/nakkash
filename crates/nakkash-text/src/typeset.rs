@@ -51,11 +51,11 @@ struct JustificationRule {
     point_indent: PointIndent,
 }
 
-/// Which of its paragraph's indents moves a point-text line, as After
-/// Effects lays it out: the start indent moves a line that starts on the
+/// Which of its paragraph's indents moves a point-text line:
+/// the start indent moves a line that starts on the
 /// origin to the right, the end indent moves one that ends there to the
-/// left, and a centred line moves with neither. The layouts After Effects
-/// stores in its projects show it: lines with start and end indents of 53 px
+/// left, and a centred line moves with neither. The layouts `.aep` projects
+/// store show it: lines with start and end indents of 53 px
 /// start 53 px right of the origin flush left, end 53 px left of it flush
 /// right, and centre on it, as do centred lines with only an end indent.
 #[derive(Clone, Copy)]

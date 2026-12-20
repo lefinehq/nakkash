@@ -1052,8 +1052,8 @@ pub(crate) fn glow_alpha_light(p: Pixel, threshold: f32) -> Pixel {
     }
 }
 
-/// The light premultiplied pixel `p` gives a glow of `threshold`, After
-/// Effects' Glow Based On Color Channels: each channel whose straight value
+/// The light premultiplied pixel `p` gives a glow of `threshold`, based on
+/// colour channels: each channel whose straight value
 /// is at or past the threshold keeps its value and the others are 0, at
 /// the pixel's alpha where any channel gives light. So pure red glows red
 /// at any threshold up to 1, though its luma is 0.21, and a blue past the
@@ -1193,7 +1193,7 @@ mod tests;
 pub struct SimpleChoker {
     /// How far the edge moves, in grid px, 0 or more: half the choke, times
     /// the mean of the layer's two scales. The choke is the disc's width
-    /// across, not its radius: After Effects' Simple Choker moves a matte's
+    /// across, not its radius: the reference moves a matte's
     /// edge by half its choke, so a line narrower than the choke but under
     /// a px of radius fades rather than vanishes.
     pub radius: f32,
@@ -1212,7 +1212,7 @@ pub(crate) fn simple_choker_plan(values: &[ParamValue], space: &Space) -> Simple
     }
 }
 
-/// `simple-choker`: After Effects' Simple Choker, the layer's alpha eroded
+/// `simple-choker`: the layer's alpha eroded
 /// (or, spreading, dilated) by a disc as wide across as the choke, of
 /// [`SimpleChoker::radius`] grid px, a fractional
 /// radius a mix of the two whole discs either side of it. The straight

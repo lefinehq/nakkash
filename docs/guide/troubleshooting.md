@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-29
+Status: Accepted · 2026-12-19
 
 # Troubleshooting
 
@@ -50,7 +50,7 @@ Change the weight in `font` to one listed, or name a listed face by its PostScri
 
 ## The codec I asked for is not there
 
-`--codec` accepts only the codecs the build has on its platform: `h264`, `hevc` and `prores` on macOS, `av1` on Linux and macOS. Without `--codec`, a render takes the first of H.264 and AV1 that the build has. ProRes keeps alpha and is written in a `.mov` file ([Install](install.md#what-each-platform-encodes)).
+`--codec` accepts only the codecs the build has on its platform: `h264`, `hevc` and `prores` on macOS; `h264` on Linux once `nakkash codecs fetch` has downloaded the pinned OpenH264 library ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md), check with `nakkash codecs list`); and `av1` on both. Without `--codec`, a render picks H.264 when available and AV1 otherwise. ProRes keeps alpha and is written in a `.mov` file ([Install](install.md#what-each-platform-encodes)).
 
 ## Sound is refused in an MP4 file
 
@@ -72,7 +72,7 @@ A dim gradient rounded to 8 bits can show bands. `render --dither` rounds the fl
 
 ## A layer's finish is not drawn
 
-A layer's `finish` list (a shadow under it, a colour over it) is read and checked, but the renderer does not draw it yet. A session says so once when it opens, naming the layers with a finish ([D99](../design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md)).
+A layer's `shadow` finishes ([D171](../design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md)) and `normal`-mode `overlay` finishes ([D112](../design/decisions/D112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layer-last.md)) are drawn. An `overlay` finish using another blend mode is read and kept, but not drawn yet: a session notes it once when it opens, naming the affected layers ([D99](../design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md)).
 
 ## `nakkash ml` is not a command
 

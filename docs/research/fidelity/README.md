@@ -1,11 +1,11 @@
-Status: Living · 2026-11-17
+Status: Living · 2026-12-19
 
 # Fidelity ledger
 
-`ledger.json` holds the latest numbers of every local sample: what its import could not support, how its text lies against the layout the project stored, and how its frames compare with its reference render, over all frames and from when it has settled. Samples are known by id only; the projects, references and fonts stay local (see the [hardening plan](../../plans/2026-11-14-hardening.md#h2-fidelity-ledger)).
+`ledger.json` holds the recorded numbers of every local sample: what its import could not support, how its text lies against the layout the project stored, and how its frames compare with its reference render, over all frames and from when it has settled. Samples are known by id only; the projects, references and fonts stay local (see the [hardening plan](../../plans/2026-11-14-hardening.md#h2-fidelity-ledger)).
 
 ```text
-motion fidelity samples/manifest.json --ledger docs/research/fidelity/ledger.json
+nakkash fidelity samples/manifest.json --ledger docs/research/fidelity/ledger.json
 ```
 
 prints each sample's numbers and what moved since the ledger, and exits 1 when a number got worse. A pull request that changes fidelity runs it with `--write` and commits the ledger, so its review shows the change as numbers. Moves under 0.0001 are noise and do not count.
@@ -34,20 +34,18 @@ The manifest is a JSON file, with paths relative to it:
 A sample passes when every compared frame passes the fidelity limit of [Quality](../../design/quality.md#fidelity): no more than 1% of its content past 0.016 per channel (`DiffOptions::PASSING`, `Error::passes`), over the frame's codec floor when the sample gives one: its failing share at most its floor plus 1% and its mean content error at most its error floor plus 0.004 (`Error::passes_over`, `Floor`, `Rule::Floor`, [D69](../../design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md)). The score is printed under that rule first and under the strict rule, 1% whatever the floor, second (`Rule::Strict`). Each window counts its frames passing strictly (`frames_passing`) and over their floors (`frames_passing_floor`), both higher-is-better in the ledger, records its mean floor and mean error floor (`floor`, `error_floor`, not compared: it is what the reference allows, not how well motion draws), and counts its empty ones (`frames_empty`): frames where the scene draws nothing and the reference is its background. Those pass without showing anything, so a window passes only when one of its frames has content, and a window with no frame never does. Means can fall a long way without a sample passing, so `motion fidelity` ends with the score, sample by sample (`Scoreboard`, `Verdict`):
 
 ```text
-score: 8 of 140 pass every frame, 4 more once settled, 449 of 2161 frames pass, over the codec floor (140 with a floor, 58 excluded, 0 not yet scored)
-strict: 1 of 140 pass every frame, 1 more once settled, 240 of 2161 frames pass
-  pass (8): m560 m562 m571 m573 m650 m759 m768 m783
-  pass once settled (4): m572 m575 m740 m752
-  fail with nothing unsupported (13): m737 m739 m757 m758 m777 …
-  fail with one gap (19):
-    footage in a format it cannot read (drawn as nothing) (3): m772 m788 m837
-    text anchor grouping and render order (2): m570 m748
+score: 9 of 135 pass every frame, 7 more once settled, 511 of 2092 frames pass, over the codec floor (135 with a floor, 63 excluded, 0 not yet scored)
+strict: 1 of 135 pass every frame, 2 more once settled, 283 of 2092 frames pass
+  pass (9): m560 m562 m571 m573 m649 m650 m759 m768 m783
+  pass once settled (7): m561 m563 m564 m572 m575 m740 m749
+  fail with nothing unsupported (64): m543 m551 m552 m556 m557 m558 m559 m565 m567 m570 …
+  fail with one gap (16):
+    missing fonts, substituted (`BebasNeueBold → BebasNeue-Regular`) (2): m752 m805
     …
-  fail with more gaps: 96
-  excluded m547: the reference lays the design over stock footage; …
+  fail with more gaps: 39
 ```
 
-That is the local corpus of 198 samples on 2026-11-16, with codec floors measured by the same build.
+That is the local 198-sample corpus measured on macOS Apple Silicon for `v1.0.0` (2026-12-19), with codec floors measured per frame. On Colab Linux L4 (`feat/effects-wave1` commit `e671cd28`, with OpenH264 decoding via D225), 112 samples are scored (29 samples referencing macOS-only system fonts are not measured on Linux, and 57 are excluded): `4` pass every frame, `4` more once settled, `363` of `1723` frames pass over the codec floor (strict: `1 + 1`, `222` of `1723` frames). Note: `ledger.json` in this folder still holds the initial 4-sample snapshot until the updated `v1.0.0` ledger JSON is copied in.
 
 - **score** counts under the floor rule, **strict** under 1% whatever the floor; the lists below them are the floor rule's.
 - **pass**: every frame passes. **pass once settled**: every frame from `settled` passes, but not all of the entrance.

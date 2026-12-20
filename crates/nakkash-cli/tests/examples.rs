@@ -4,10 +4,13 @@
 //! Every batch shipped there checks each of its variants the same way.
 //!
 //! The cases are the files themselves (`#[files]`), so a new example is
-//! checked without being listed. Two kinds of file are not scenes and are
-//! left out of the scene cases: a batch (`batch.json`), which has its own
-//! case, and the compositions of a split scene (`split/comps/`), which are
-//! checked as part of the scene that includes them.
+//! checked without being listed. Three kinds of file are left out of the
+//! scene cases: a batch (`batch.json`), which has its own case; the
+//! compositions of a split scene (`split/comps/`), which are checked as
+//! part of the scene that includes them; and the flagship showcases under
+//! `showcase/`, whose external media plates are fetched from the release
+//! asset pack via `examples/showcase/fetch-assets.sh` rather than checked
+//! into git.
 //!
 //! The check is the same in every build profile: no profile runs less of
 //! it. Its gates draw every frame of a film, which in a plain debug build,
@@ -69,6 +72,7 @@ fn a_shipped_example_passes_check(
     #[files("../../examples/**/*.json")]
     #[exclude("/batch\\.json$")]
     #[exclude("/split/comps/")]
+    #[exclude("/showcase/")]
     scene: PathBuf,
 ) {
     passes_check(&scene);

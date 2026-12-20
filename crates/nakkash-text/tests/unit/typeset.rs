@@ -229,8 +229,8 @@ fn tracked_point_lines_align_without_the_tracking_after_their_last_character(
     assert!(close(line.x, -anchor * line.width), "{}", line.x);
 }
 
-/// After Effects' layouts of point text with start and end indents (53 px
-/// each in its own projects): flush left starts at the start indent, flush
+/// Stored layouts of point text with start and end indents (53 px
+/// each in `.aep` projects): flush left starts at the start indent, flush
 /// right ends at minus the end indent, centred sits on the origin.
 #[rstest]
 #[case::left(Justification::Left, 0.0, 20.0)]
@@ -259,7 +259,7 @@ fn point_lines_move_by_the_indent_of_the_side_they_are_anchored_on(
     }
 }
 
-/// After Effects aligns a box line as it does a point line, on its width
+/// A box line aligns as a point line does, on its width
 /// less the tracking after its last character: a centred line moves right
 /// by half that tracking, a flush right one by all of it, and a flush left
 /// or justified one not at all.
@@ -285,8 +285,7 @@ fn tracked_box_lines_align_without_the_tracking_after_their_last_character(
     assert!(close(layout.runs[0].glyphs[0].x, line.x));
 }
 
-/// After Effects counts a point line's trailing white space when it aligns
-/// it: `I Love You ` in m549 is centred on all 220.96 px it advances, and
+/// A point line's trailing white space counts when it is aligned: `I Love You ` in m549 is centred on all 220.96 px it advances, and
 /// `creators ` in m596 ends its 282.67 px, space included, on the origin.
 #[rstest]
 #[case::left(Justification::Left, 0.0)]
@@ -330,7 +329,7 @@ fn a_wrapped_point_line_lets_its_space_hang() {
     assert!(close(last.x, -0.5 * full), "{}", last.x);
 }
 
-/// In a box, After Effects lets a line's trailing white space hang past the
+/// In a box, a line's trailing white space hangs past the
 /// edge it aligns to, at a paragraph's end as at a wrap: `Ultra-slim &
 /// screwless ` in m618 ends its letters on the box's right edge and its
 /// space 10.2 px past it.

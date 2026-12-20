@@ -223,7 +223,7 @@ impl Timing {
     /// long: within its span, or before the composition's end without
     /// one. Only a remap to a composition's very end draws it at a frame
     /// that is not before its end, where a span that runs past the end
-    /// shows and one that ends there does not, as in After Effects.
+    /// shows and one that ends there does not, matching `.aep` remapping.
     pub fn shows_in(&self, frame: f64, duration: f64) -> bool {
         match self.span {
             Some((start, end)) => frame >= start && frame < end,

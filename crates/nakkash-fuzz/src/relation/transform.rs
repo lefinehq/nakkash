@@ -327,7 +327,7 @@ const MOST_NESTING: usize = 64;
 /// draws a 3D layer (`drawn_in_depth`). The instance
 /// collapses its composition, so its outlines are drawn at twice their
 /// size: an uncollapsed one, magnified, is drawn as its own px and
-/// resampled, as After Effects draws it ([D122]), which is not the same
+/// resampled ([D122]), which is not the same
 /// drawing at a finer grid.
 ///
 /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
