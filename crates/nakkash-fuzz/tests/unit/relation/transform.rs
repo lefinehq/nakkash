@@ -97,6 +97,18 @@ fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] c
     assert_eq!(supersample(&scene).is_some(), compared);
 }
 
+#[rstest::rstest]
+// Repro afc00c36bd54: rays of 24464 % over text, 9 levels from `precise`.
+#[case::rays_of_24464_percent(json!({"nakkash":1,"dur":"11f","layers":[{"id":"l1","text":"Ab","fill":"#A1B3CB","fx":[{"light-burst":24464}],"collapse":true}]}), false)]
+#[case::rays_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":100,"anim":{"intensity":[[0,100],[1,9000]]}}]}]}), false)]
+// Within the most gain: drawn `fast` and compared.
+#[case::rays_of_2000_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":2000}]}]}), true)]
+#[case::a_blur(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"gaussian-blur":400}]}]}), true)]
+fn fast_leaves_out_an_effect_past_its_most_gain(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(fast(&scene).is_some(), compared);
+}
+
 #[test]
 fn remap_identity_maps_the_layer_s_time_to_itself() {
     let other = remap_identity(&simple()).unwrap();

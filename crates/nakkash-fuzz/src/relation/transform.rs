@@ -348,6 +348,72 @@ pub fn supersample(scene: &Value) -> Option<Other> {
     })
 }
 
+/// The effects that multiply what their layer drew by a gain one of their
+/// parameters sets, each with that parameter, the most gain one unit of it
+/// gives, and why ([D274]). The layer is drawn in 8 bits `fast` and in
+/// floats `precise`, so the effect multiplies the level of rounding between
+/// them by its gain too.
+///
+/// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
+pub const GAINS: [(&str, &str, f64, &str); 1] = [(
+    "light-burst",
+    "intensity",
+    0.01 * 1.35,
+    "adds the mean of 32 samples along each ray times `intensity` in \
+     percent, and up to 1.35 times that with `halo`: text under rays of \
+     4000 % is within 2 levels of `precise`, under 8000 % 4 levels and \
+     under 24464 % 9",
+)];
+
+/// The most gain of an effect of [`GAINS`] that `quality` compares: 32,
+/// within the 40 measured to hold its rule.
+pub const MOST_GAIN: f64 = 32.0;
+
+/// The scene itself, to be drawn `fast`, unless an effect of [`GAINS`] in it
+/// multiplies by more than [`MOST_GAIN`] at any of its keys.
+pub fn fast(scene: &Value) -> Option<Other> {
+    if gain(scene) > MOST_GAIN {
+        return None;
+    }
+    Some(Other {
+        scene: scene.clone(),
+        view: View::Same,
+    })
+}
+
+/// The most gain an effect of [`GAINS`] in `value`, any part of a scene,
+/// multiplies by: its parameter written as the effect's value or by name,
+/// or any key of it animated.
+fn gain(value: &Value) -> f64 {
+    let own = |item: &Map<String, Value>| -> f64 {
+        GAINS
+            .iter()
+            .filter(|(kind, ..)| item.contains_key(*kind))
+            .map(|(kind, param, per, _)| {
+                let anim = item.get(key::ANIM).and_then(Value::as_object);
+                let keys = [*kind, *param]
+                    .into_iter()
+                    .filter_map(|k| anim.and_then(|anim| anim.get(k)))
+                    .filter_map(Value::as_array)
+                    .flatten()
+                    .filter_map(|keyed| keyed.get(1));
+                [item.get(*kind), item.get(*param)]
+                    .into_iter()
+                    .flatten()
+                    .chain(keys)
+                    .filter_map(Value::as_f64)
+                    .map(|v| v.abs() * per)
+                    .fold(0.0, f64::max)
+            })
+            .fold(0.0, f64::max)
+    };
+    match value {
+        Value::Object(map) => map.values().map(gain).fold(own(map), f64::max),
+        Value::Array(items) => items.iter().map(gain).fold(0.0, f64::max),
+        _ => 0.0,
+    }
+}
+
 /// The first instance of the root, or the root layers moved into one, with
 /// a `remap` that maps each time of the layer to itself.
 pub fn remap_identity(scene: &Value) -> Option<Other> {

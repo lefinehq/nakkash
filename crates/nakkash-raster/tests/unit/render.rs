@@ -159,6 +159,50 @@ fn fast_stays_within_a_level_of_precise_under_stacked_faint_bands() {
     }
 }
 
+/// A layer laid by `linear-light`, `b + 2s - 1`, moves what is laid twice
+/// as far as its colour moves, so the 8-bit rounding of the layer drawn
+/// `fast` would show past a level; such a layer is drawn in floats at
+/// either quality (D274). A faint, anti-aliased fill over black (repro
+/// `3516d7d3e703`: 3 levels apart before) draws the same at both.
+#[test]
+fn a_layer_a_steep_blend_lays_draws_the_same_at_either_quality() {
+    assert!(BlendMode::named("linear-light").unwrap().steep());
+    assert!(!BlendMode::named("subtract").unwrap().steep());
+    // One faint rectangle a column, each ending a 64th of a px further
+    // into its last px, so the columns sweep that px's coverage.
+    let faint: Vec<Node> = (0..64)
+        .map(|i| {
+            let x = f64::from(i);
+            Node::Path(PathDraw {
+                path: Rect::new(x, 0.0, x + f64::from(i) / 64.0, 8.0).to_path(0.1),
+                paint: Paint::Solid(Color::rgba(142.0 / 255.0, 0.24, 0.39, 0.59)),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            })
+        })
+        .collect();
+    let frame = Frame {
+        background: Some(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+        nodes: vec![Node::Layer(Layer {
+            blend: BlendMode::named("linear-light").unwrap(),
+            ..Layer::new(faint)
+        })],
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        let options = RenderOptions {
+            quality,
+            simd: Simd::Portable,
+            dither: false,
+        };
+        render_with(&frame, 64, 8, options).unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for x in 0..64 {
+        let (f, p) = (fast.pixel(x, 4).unwrap(), precise.pixel(x, 4).unwrap());
+        assert_eq!(f, p, "x {x}");
+    }
+}
+
 /// A red backdrop under a layer blending by `mode` that draws `shape`, at
 /// `quality`: the frame, without a background, so cleared pixels read as
 /// clear.

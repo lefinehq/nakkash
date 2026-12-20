@@ -182,7 +182,10 @@ pub const RELATIONS: [Relation; 14] = [
         name: "quality",
         test: Test::Fast,
         rule: Rule::Level(2),
-        reason: "fast rounds to 8 and 16 bits where precise keeps floats, never further",
+        reason: "fast rounds to 8 and 16 bits where precise keeps floats, never further; a \
+                 scene with an effect of `transform::GAINS` multiplying by more than \
+                 `transform::MOST_GAIN` is left out, as it multiplies that rounding too, and a \
+                 layer a steep blend lays is drawn in floats at either quality (D274)",
     },
     Relation {
         name: "still-blur",

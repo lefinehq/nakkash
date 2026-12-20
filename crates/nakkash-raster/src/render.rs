@@ -530,7 +530,8 @@ impl<'a> Painter<'a> {
 
     /// A painter of this one's size, drawing with float colours whatever
     /// this one's quality, to draw something alone that 8-bit integers
-    /// would round too coarsely: the moments of a shutter.
+    /// would round too coarsely: the moments of a shutter, or a layer a
+    /// steep blend lays ([`BlendMode::steep`]).
     fn alone_in_floats(&self) -> Painter<'a> {
         self.in_floats(self.width, self.height)
     }
@@ -1667,7 +1668,12 @@ impl<'a> Painter<'a> {
         parent: Affine,
     ) -> Result<()> {
         let transform = parent * layer.transform;
-        let mut alone = self.alone();
+        // A steep blend would multiply the 8-bit rounding of a layer drawn
+        // `fast` past a level, so such a layer is drawn in floats (D274).
+        let mut alone = match layer.blend.steep() {
+            true => self.alone_in_floats(),
+            false => self.alone(),
+        };
         alone.content(layer, steps, transform, parent)?;
         let drawn = alone.finish()?.into_working(self.accel)?;
         let clip = layer

@@ -67,13 +67,12 @@ impl Oracle {
                 ))),
             },
             Test::Reorder => self.reorder(c, relation),
-            Test::Fast => {
-                let other = Other {
-                    scene: c.scene.clone(),
-                    view: crate::compare::View::Same,
-                };
-                self.compare(c, relation, &other, true)
-            }
+            Test::Fast => match transform::fast(c.scene) {
+                Some(other) => self.compare(c, relation, &other, true),
+                None => Err(Verdict::Unresolved(format!(
+                    "`{name}` leaves out an effect past its most gain"
+                ))),
+            },
             Test::EditInverse => self.edit_inverse(c).map(Judged::of),
             Test::FixClears => self.fix_clears(c).map(Judged::of),
         }
