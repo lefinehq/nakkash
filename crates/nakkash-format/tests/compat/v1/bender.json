@@ -1,0 +1,8 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"80x120","fill":"#3B82F6","at":"100 100","fx":[
+  {"bender":25,"top":[40,10],"base":[40,110],"curve":"bend","proportional":"on"},
+  {"bender":20,"top":[40,30],"base":[40,90],"curve":"marilyn","proportional":"off"},
+  {"bender":15,"top":[40,10],"base":[40,110],"curve":"sharp"},
+  {"bender":10,"top":[40,40],"base":[40,80],"curve":"boxer"}
+]}
+]}

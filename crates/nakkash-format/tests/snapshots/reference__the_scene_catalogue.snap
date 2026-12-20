@@ -3444,6 +3444,81 @@ expression: text
       "timed": false
     },
     {
+      "name": "bender",
+      "role": "effect",
+      "doc": "bends a layer sideways perpendicular to the spine between `base` and `top`",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1000.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the layer bends sideways perpendicular to the spine"
+        },
+        {
+          "name": "top",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the top endpoint of the bending spine, in px of the layer"
+        },
+        {
+          "name": "base",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the anchored base endpoint of the bending spine, in px of the layer"
+        }
+      ],
+      "settings": [
+        {
+          "name": "curve",
+          "choices": [
+            "bend",
+            "marilyn",
+            "sharp",
+            "boxer"
+          ],
+          "default": "bend",
+          "doc": "the bending profile along the spine from `base` to `top`"
+        },
+        {
+          "name": "proportional",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether bend deflection scales with the distance between `base` and `top`"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "lens-flare",
       "role": "effect",
       "doc": "renders an optical lens flare burst and coaxial ghost rings around `center`",

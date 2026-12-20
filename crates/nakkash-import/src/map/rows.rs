@@ -959,6 +959,12 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const BENDER_CURVES: &[(i64, &str)] = &[
+    (1, "bend"),
+    (2, "marilyn"),
+    (3, "sharp"),
+    (4, "boxer"),
+];
 const LENS_OPTICS: &[(i64, &str)] = &[
     (1, "zoom-50-300"),
     (2, "prime-35"),
@@ -6534,6 +6540,42 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "CC Bender",
+        item: "bender",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Bender-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Bender-0001", To::Prop("amount"), Number, Parameter),
+            row(
+                "CC Bender-0002",
+                To::Setting("curve", BENDER_CURVES),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Bender-0003",
+                To::Setting("proportional", ON_OFF),
+                Number,
+                Absent,
+            ),
+            row("CC Bender-0004", To::Prop("top"), Point, Parameter),
+            row("CC Bender-0005", To::Prop("base"), Point, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "ADBE Lens Flare",

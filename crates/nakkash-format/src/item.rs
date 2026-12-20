@@ -3289,6 +3289,33 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `bender`.
+pub static BENDER: Registry = Registry {
+    kind: "bender",
+    rows: &[
+        number(
+            "amount",
+            0.0,
+            Some((-1000.0, 1000.0)),
+            "how far the layer bends sideways perpendicular to the spine",
+        ),
+        point(
+            "top",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the top endpoint of the bending spine, in px of the layer",
+        ),
+        point(
+            "base",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the anchored base endpoint of the bending spine, in px of the layer",
+        ),
+    ],
+};
+
 /// The properties of `lens-flare`.
 pub static LENS_FLARE: Registry = Registry {
     kind: "lens-flare",
@@ -4531,7 +4558,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 92] = [
+pub static EFFECTS: [ItemKind; 93] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4805,6 +4832,31 @@ pub static EFFECTS: [ItemKind; 92] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "bender",
+        role: Role::Effect,
+        registry: &BENDER,
+        primary: Primary::Property("amount"),
+        settings: &[
+            SettingSpec {
+                name: "curve",
+                choices: &["bend", "marilyn", "sharp", "boxer"],
+                default: "bend",
+                doc: "the bending profile along the spine from `base` to `top`",
+            },
+            SettingSpec {
+                name: "proportional",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether bend deflection scales with the distance between `base` and `top`",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "bends a layer sideways perpendicular to the spine between `base` and `top`",
     },
     ItemKind {
         name: "lens-flare",

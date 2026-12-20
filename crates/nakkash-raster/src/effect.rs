@@ -3897,6 +3897,52 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "bender",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(0.0),
+                range: Some((-1000.0, 1000.0)),
+                choices: &[],
+                doc: "how far the layer bends sideways perpendicular to the spine",
+            },
+            ParamSpec {
+                name: "top",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the top endpoint of the bending spine, in px of the layer",
+            },
+            ParamSpec {
+                name: "base",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the anchored base endpoint of the bending spine, in px of the layer",
+            },
+            ParamSpec {
+                name: "curve",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["bend", "marilyn", "sharp", "boxer"],
+                doc: "the bending profile along the spine from `base` to `top`",
+            },
+            ParamSpec {
+                name: "proportional",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether bend deflection scales with the distance between `base` and `top`",
+            },
+        ],
+        doc: "bends a layer sideways perpendicular to the spine between `base` and `top`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::bender,
+        },
+    },
+    EffectSpec {
         name: "lens-flare",
         params: &[
             ParamSpec {

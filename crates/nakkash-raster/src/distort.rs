@@ -1934,3 +1934,62 @@ pub(crate) fn tiler(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         }
     }
 }
+
+/// `bender`: bends pixels laterally perpendicular to the spine from `base` to
+/// `top` according to `curve` (`bend`, `marilyn`, `sharp`, `boxer`) and
+/// `amount`.
+pub(crate) fn bender(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let amount = number(values, 0);
+    if amount.abs() <= 1e-6 {
+        return;
+    }
+    let top = point(values, 1);
+    let base = point(values, 2);
+    let curve = choice(values, 3);
+    let proportional = choice(values, 4) == 0;
+    let vx = top[0] - base[0];
+    let vy = top[1] - base[1];
+    let len = vx.hypot(vy);
+    if len <= 1e-4 {
+        return;
+    }
+    let axis = [vx / len, vy / len];
+    let perp = [-axis[1], axis[0]];
+    let scale = (amount / 100.0) * if proportional { len } else { 100.0 };
+    remap(pixels, space, |p| {
+        let along = (p[0] - base[0]) * axis[0] + (p[1] - base[1]) * axis[1];
+        let t = along / len;
+        let f = match curve {
+            // marilyn: smooth sine bulge between base (0) and top (1)
+            1 => {
+                if (0.0..=1.0).contains(&t) {
+                    (std::f32::consts::PI * t).sin()
+                } else {
+                    0.0
+                }
+            }
+            // sharp: linear cantilever above base
+            2 => t.max(0.0),
+            // boxer: constant step inside [0, 1]
+            3 => {
+                if (0.0..=1.0).contains(&t) {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            // bend (default): smooth quadratic cantilever above base
+            _ => {
+                if t <= 0.0 {
+                    0.0
+                } else if t < 1.0 {
+                    t * t
+                } else {
+                    2.0 * t - 1.0
+                }
+            }
+        };
+        let shift = f * scale;
+        Some([p[0] - perp[0] * shift, p[1] - perp[1] * shift])
+    });
+}
