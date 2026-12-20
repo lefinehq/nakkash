@@ -66,7 +66,7 @@ export function fenceInfo(info: string) {
 }
 
 /**
- * How each line of a terminal session reads, for the docs' terminal treatment (presentation only: the text is
+ * How each line of a terminal session reads, for the docs' terminals (presentation only: the text is
  * untouched, a class per line says what it is). A shell fence is all commands: each line is a command (`cmd`), the
  * line after one ending in a backslash continues it (`cont`), `#` starts a comment (`cmt`). A plain fence is a session only
  * when a line starts with the prompt the author typed (`$ `): those lines are commands (`own`: the `$` is theirs),
@@ -125,13 +125,12 @@ export function highlight(code: string, lang: string, marked = new Set<number>()
 
 const COPY =
   '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></svg>';
-// the word beside the icon shows only in the docs trial's takes that carry it (?dx=1, styles/docs-dx.css)
-const copyButton = `<button type="button" class="code-copy" data-copy aria-label="Copy the code">${COPY}<span class="code-copy-t">Copy</span></button>`;
+const copyButton = `<button type="button" class="code-copy" data-copy aria-label="Copy the code">${COPY}</button>`;
 
 /**
- * The docs trial's (?dx) frame around a terminal: `.code-bg` is the colour panel a take may set the terminal on
- * (its light is painted into it later, absolutely placed, so nothing moves), `.code-term` the terminal itself. With
- * no trial both lay out as nothing (`display: none` and `display: contents`, styles/docs.css), so the block is as it was.
+ * A code block is a terminal (voidzero.dev's project terminals, picked 2026-12-20): `.code-term` is the terminal
+ * itself; `.code-bg` is the colour panel a session stands on, its light painted into it later by behaviour/docs.ts
+ * (absolutely placed, so nothing moves). A block that is not a session shows the terminal alone.
  */
 const BG = '<span class="code-bg" aria-hidden="true"></span>';
 
