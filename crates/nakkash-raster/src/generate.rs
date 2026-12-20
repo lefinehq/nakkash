@@ -448,10 +448,17 @@ pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space:
     each_in_layer(pixels, back, |[x, y], under, _| {
         // Counted from the centre of the layer's box (D197).
         let along = ((x - cx) * cos + (y - cy) * sin).rem_euclid(width);
-        let edge = completion * width;
-        let shown = match feather > 0.0 {
-            true => ((along - edge) / feather + 0.5).clamp(0.0, 1.0),
-            false => f32::from(u8::from(along >= edge)),
+        let edge = completion.clamp(0.0, 1.0) * width;
+        let shown = if feather > 0.0 {
+            let periods = (feather / width).floor();
+            let rem = feather - periods * width;
+            let a = (along - 0.5 * rem).rem_euclid(width);
+            let b = a + rem;
+            let o1 = (b.min(width) - a.max(edge)).max(0.0);
+            let o2 = (b.min(width + width) - a.max(width + edge)).max(0.0);
+            ((periods * (width - edge) + o1 + o2) / feather).clamp(0.0, 1.0)
+        } else {
+            f32::from(u8::from(along >= edge))
         };
         [under[0], under[1], under[2], shown]
     });

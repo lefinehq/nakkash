@@ -31,6 +31,8 @@ fn spotlight_lights_the_cone_target_brighter_than_outside() {
     ];
     spotlight(&mut pixels, &values, &space);
     assert!(pixels.get(32, 32)[0] > pixels.get(2, 60)[0]);
+    // Outside the cone, light-shadow keeps the base layer colour intact rather than zeroing it.
+    assert!((pixels.get(2, 60)[0] - 0.8).abs() < 0.05);
 }
 
 #[test]
@@ -49,6 +51,21 @@ fn vignette_darkens_corners_more_than_center() {
     ];
     vignette(&mut pixels, &values, &space);
     assert!(pixels.get(32, 32)[0] > pixels.get(0, 0)[0] + 0.05);
+    // Horizontal angle of view of 90° places focal length at half-width (cos = 1/sqrt(2), cos^4 = 0.25 at left/right edge mid-height).
+    let mut wide = solid(100, 50, [1.0, 1.0, 1.0, 1.0]);
+    let wide_space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(Rect::new(0.0, 0.0, 100.0, 50.0)),
+        ..Space::default()
+    };
+    let wide_vals = [
+        ParamValue::Number(1.0),
+        ParamValue::Number(90.0),
+        ParamValue::Point([50.0, 25.0]),
+        ParamValue::Number(0.0),
+    ];
+    vignette(&mut wide, &wide_vals, &wide_space);
+    assert!((wide.get(0, 25)[0] - 0.25).abs() < 0.02);
 }
 
 #[test]

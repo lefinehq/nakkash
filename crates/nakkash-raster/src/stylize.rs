@@ -53,7 +53,8 @@ pub(crate) fn spotlight(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let axis = [ax / axis_len, ay / axis_len, az / axis_len];
 
     let half_cone = cone_deg.to_radians();
-    let inner_cone = half_cone * (1.0 - softness);
+    let inner_cone = half_cone * (1.0 - 0.5 * softness);
+    let outer_cone = half_cone * (1.0 + 0.5 * softness);
 
     let back = space.transform.inverse();
     let width = usize::from(pixels.width());
@@ -74,16 +75,15 @@ pub(crate) fn spotlight(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         let cone = if half_cone <= 1e-5 {
             0.0
         } else {
-            1.0 - smoothstep(inner_cone, half_cone, theta)
+            1.0 - smoothstep(inner_cone, outer_cone, theta)
         };
-        // Lambertian attenuation from light incidence angle onto z=0 plane.
-        let lambert = (z_h / dist).clamp(0.0, 1.0);
-        let lit = cone * lambert * intensity;
+        let lit = cone * 2.0 * intensity;
         match render {
-            // light-shadow (default): multiplies layer colour by cone illumination.
+            // light-shadow (default): preserves ambient illumination and adds
+            // modulated spotlight illumination inside the cone.
             0 => {
                 for c in 0..3 {
-                    pixel[c] = (pixel[c] * light_rgb[c] * lit).clamp(0.0, a);
+                    pixel[c] = (pixel[c] + pixel[c] * light_rgb[c] * lit).clamp(0.0, a);
                 }
             }
             // light-only: draws pure spotlight colour weighted by layer alpha.
@@ -120,12 +120,9 @@ pub(crate) fn vignette(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     }
 
     let bounds = layer_box(pixels, space);
-    let half_diag = 0.5
-        * (bounds.width() as f32)
-            .hypot(bounds.height() as f32)
-            .max(1.0);
+    let half_width = 0.5 * (bounds.width() as f32).max(1.0);
     let half_fov = (fov_deg * 0.5).to_radians();
-    let focal = half_diag / half_fov.tan().max(1e-4);
+    let focal = half_width / half_fov.tan().max(1e-4);
 
     let back = space.transform.inverse();
     let width = usize::from(pixels.width());

@@ -294,6 +294,32 @@ fn venetian_blinds_are_counted_from_the_centre_of_the_box() {
     assert_eq!(framed.get(2, 0)[3], 0.0);
 }
 
+#[test]
+fn venetian_blinds_feather_averages_periodically_without_wrap_jumps() {
+    let run = |completion: f32, width: f32, feather: f32| {
+        let mut pixels = solid(40, 1);
+        let values = [
+            Number(completion),
+            Number(0.0),
+            Number(width),
+            Number(feather),
+        ];
+        venetian_blinds(&mut pixels, &values, &ONE);
+        pixels
+    };
+    // At completion 0 and 1, large feather still leaves all shown or all hidden.
+    let all_shown = run(0.0, 5.0, 200.0);
+    assert!(all_shown.data().iter().all(|p| (p[3] - 1.0).abs() < 1e-5));
+    let all_hidden = run(1.0, 5.0, 200.0);
+    assert!(all_hidden.data().iter().all(|p| p[3].abs() < 1e-5));
+    // With feather >> width, alpha settles near 1 - completion everywhere.
+    let wide = run(0.15, 5.0, 232.0);
+    for x in 0..40 {
+        let a = wide.get(x, 0)[3];
+        assert!((a - 0.85).abs() < 0.02, "expected ~0.85 at x={x}, got {a}");
+    }
+}
+
 /// The alphas of a 40 by 30 layer, dissolved in 10 by 6 px blocks by
 /// `completion`.
 fn dissolved(completion: f32) -> Pixels {

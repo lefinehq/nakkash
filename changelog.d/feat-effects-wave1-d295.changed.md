@@ -1,0 +1,1 @@
+- Fixed periodic `venetian-blinds` feathering on CPU and GPU, switched `vignette` angle of view to horizontal half-width, and calibrated `spotlight` cone softness and default base illumination (D295).
