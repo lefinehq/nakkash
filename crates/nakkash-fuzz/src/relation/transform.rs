@@ -369,30 +369,67 @@ pub fn supersample(scene: &Value) -> Option<Other> {
 }
 
 /// The effects that multiply what their layer drew by a gain one of their
-/// parameters sets, each with that parameter, the most gain one unit of it
-/// gives, and why ([D274]). The layer is drawn in 8 bits `fast` and in
-/// floats `precise`, so the effect multiplies the level of rounding between
-/// them by its gain too.
+/// parameters sets, each with that parameter, the most of it `quality`
+/// compares, and why ([D274], [D303]). The layer is drawn in 8 bits `fast`
+/// and in floats `precise`, so the effect multiplies the level of rounding
+/// between them by its gain too; past that most, the rule's 2 levels do not
+/// hold however carefully the 8 bits round.
 ///
 /// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
-pub const GAINS: [(&str, &str, f64, &str); 1] = [(
-    "light-burst",
-    "intensity",
-    0.01 * 1.35,
-    "adds the mean of 32 samples along each ray times `intensity` in \
-     percent, and up to 1.35 times that with `halo`: text under rays of \
-     4000 % is within 2 levels of `precise`, under 8000 % 4 levels and \
-     under 24464 % 9",
-)];
+/// [D303]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D303-quality-leaves-out-what-a-level-s-rounding-moves-past-its-rule.md
+pub const GAINS: [(&str, &str, f64, &str); 2] = [
+    (
+        "light-burst",
+        "intensity",
+        2370.0,
+        "adds the mean of 32 samples along each ray times `intensity` in \
+         percent, and up to 1.35 times that with `halo`; the mean evens out \
+         much of the rounding, so text under rays of 4000 % is within 2 \
+         levels of `precise`, under 8000 % 4 levels and under 24464 % 9 \
+         (the most is a gain of 32)",
+    ),
+    (
+        "sharpen",
+        "amount",
+        150.0,
+        "moves each px from the mean of its four neighbours by `amount` in \
+         percent of the difference, so a level of rounding in the px and its \
+         neighbours moves it by up to 1 + 2 × `amount` / 100 levels: a half \
+         level stays within 2 up to 150 %. Measured: blurred text under 150 % \
+         is within 2 levels, under 200 % 3; a sphere under 350 % 2, under \
+         2938 % 18",
+    ),
+];
 
-/// The most gain of an effect of [`GAINS`] that `quality` compares: 32,
-/// within the 40 measured to hold its rule.
-pub const MOST_GAIN: f64 = 32.0;
+/// The effects whose drawing jumps where a level read from pixels crosses
+/// a value, each with why ([D303]). A level `fast` rounds within a half of
+/// one `precise` keeps can sit on either side of that value, so a px takes
+/// another branch, however close the two levels are.
+///
+/// [D303]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D303-quality-leaves-out-what-a-level-s-rounding-moves-past-its-rule.md
+pub const CUTS: [(&str, &str); 2] = [
+    (
+        "time-displace",
+        "takes each px from the moment its map's luminance names, rounded to a \
+         step of 1/`resolution` s: a luminance on a step's edge names the next \
+         moment, which may be past the layer and draw nothing (a sphere under a \
+         sphere's map: 2 px 255 levels apart)",
+    ),
+    (
+        "contour-strokes",
+        "traces where the layer's level crosses `threshold` and strokes that \
+         line: where the level changes slowly, a half level moves the line by \
+         a share of a px, which an anti-aliased stroke shows as tens of levels \
+         (a sphere of 15 px: 71 levels). One that follows a mask's outline \
+         (`source` `outline`) reads no level and is compared",
+    ),
+];
 
 /// The scene itself, to be drawn `fast`, unless an effect of [`GAINS`] in it
-/// multiplies by more than [`MOST_GAIN`] at any of its keys.
+/// is set past its most at any of its keys, or it holds an effect of
+/// [`CUTS`] that reads a level.
 pub fn fast(scene: &Value) -> Option<Other> {
-    if gain(scene) > MOST_GAIN {
+    if past_most(scene) > 1.0 || cut_by_a_level(scene) {
         return None;
     }
     Some(Other {
@@ -401,15 +438,15 @@ pub fn fast(scene: &Value) -> Option<Other> {
     })
 }
 
-/// The most gain an effect of [`GAINS`] in `value`, any part of a scene,
-/// multiplies by: its parameter written as the effect's value or by name,
-/// or any key of it animated.
-fn gain(value: &Value) -> f64 {
+/// How far past its most an effect of [`GAINS`] in `value`, any part of a
+/// scene, is set, as a share of that most: its parameter written as the
+/// effect's value or by name, or any key of it animated.
+fn past_most(value: &Value) -> f64 {
     let own = |item: &Map<String, Value>| -> f64 {
         GAINS
             .iter()
             .filter(|(kind, ..)| item.contains_key(*kind))
-            .map(|(kind, param, per, _)| {
+            .map(|(kind, param, most, _)| {
                 let anim = item.get(key::ANIM).and_then(Value::as_object);
                 let keys = [*kind, *param]
                     .into_iter()
@@ -422,15 +459,34 @@ fn gain(value: &Value) -> f64 {
                     .flatten()
                     .chain(keys)
                     .filter_map(Value::as_f64)
-                    .map(|v| v.abs() * per)
+                    .map(|v| v.abs() / most)
                     .fold(0.0, f64::max)
             })
             .fold(0.0, f64::max)
     };
     match value {
-        Value::Object(map) => map.values().map(gain).fold(own(map), f64::max),
-        Value::Array(items) => items.iter().map(gain).fold(0.0, f64::max),
+        Value::Object(map) => map.values().map(past_most).fold(own(map), f64::max),
+        Value::Array(items) => items.iter().map(past_most).fold(0.0, f64::max),
         _ => 0.0,
+    }
+}
+
+/// Whether `value`, any part of a scene, holds an effect of [`CUTS`] that
+/// reads a level: any but a `contour-strokes` following a mask's outline.
+fn cut_by_a_level(value: &Value) -> bool {
+    let reads_a_level = |item: &Value| {
+        CUTS.iter().any(|(kind, _)| item.get(*kind).is_some())
+            && item.get("source").and_then(Value::as_str) != Some("outline")
+    };
+    match value {
+        Value::Object(map) => {
+            map.get(key::FX)
+                .and_then(Value::as_array)
+                .is_some_and(|fx| fx.iter().any(reads_a_level))
+                || map.values().any(cut_by_a_level)
+        }
+        Value::Array(items) => items.iter().any(cut_by_a_level),
+        _ => false,
     }
 }
 

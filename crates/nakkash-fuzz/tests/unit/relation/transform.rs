@@ -103,8 +103,25 @@ fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] c
 #[case::rays_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":100,"anim":{"intensity":[[0,100],[1,9000]]}}]}]}), false)]
 // Within the most gain: drawn `fast` and compared.
 #[case::rays_of_2000_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":2000}]}]}), true)]
+// Repro ef72afe2ceb6: a sphere sharpened by 2938 %, 18 levels apart.
+#[case::sharpened_by_2938_percent(json!({"nakkash":1,"dur":"22f","layers":[{"id":"l3","sphere":97.03,"fx":[{"sharpen":2938}]}]}), false)]
+#[case::sharpened_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l3","sphere":97,"fx":[{"sharpen":100,"anim":{"amount":[[0,100],[1,400]]}}]}]}), false)]
+#[case::sharpened_by_150_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l3","sphere":97,"fx":[{"sharpen":150}]}]}), true)]
 #[case::a_blur(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"gaussian-blur":400}]}]}), true)]
 fn fast_leaves_out_an_effect_past_its_most_gain(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(fast(&scene).is_some(), compared);
+}
+
+#[rstest::rstest]
+// Repro 7b4db16e5bd6: a sphere displaced in time by a sphere's map.
+#[case::time_displaced(json!({"nakkash":1,"size":"128x310","dur":"1f","layers":[{"id":"l0","sphere":120.54},{"id":"l3","sphere":126.82,"fx":[{"time-displace":1,"map":"l0"}]}]}), false)]
+// Repro fe236afeb2ee: the contours of a sphere's level, stroked.
+#[case::contours_of_a_level(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l5","sphere":15.23,"fx":[{"contour-strokes":1}]}]}), false)]
+#[case::contours_of_a_level_in_a_composition(json!({"nakkash":1,"dur":"1f","comps":{"c":{"size":"1920x1080","dur":"1f","layers":[{"id":"l5","sphere":15.23,"fx":[{"contour-strokes":1}]}]}},"layers":[{"id":"i","comp":"c"}]}), false)]
+// A mask's outline reads no level.
+#[case::strokes_along_a_mask(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"60x40","mask":[{"mask":"M10,10 L50,10 L50,30 Z","id":"wedge","mode":"none"}],"fx":[{"contour-strokes":2,"source":"outline","along":"wedge"}]}]}), true)]
+fn fast_leaves_out_an_effect_a_level_cuts(#[case] scene: Value, #[case] compared: bool) {
     valid(&scene);
     assert_eq!(fast(&scene).is_some(), compared);
 }

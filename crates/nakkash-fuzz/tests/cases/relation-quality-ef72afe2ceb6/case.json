@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    21
+  ],
+  "signature": "relation quality",
+  "note": "found by the fuzz loop in case 407: a sphere sharpened by 2938 % drawn `fast` is up to 18 levels from `precise`; `sharpen` multiplies a level of rounding by up to 1 + 2 × amount / 100, so `quality` leaves out one past 150 % (D303)",
+  "reduction": {
+    "tests": 16,
+    "cached": 3,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 3,
+    "before": {
+      "nodes": 127,
+      "fields": 82,
+      "bytes": 3744
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 0,
+      "bytes": 87
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 1.7566907980000002
+  }
+}

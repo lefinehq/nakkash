@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "found by the fuzz loop in case 323: the contours of a 15 px sphere's level, stroked, drawn `fast` are up to 71 levels from `precise`; a half level moves the traced line by a share of a px, so `quality` leaves out `contour-strokes` that reads a level (D303)",
+  "reduction": {
+    "tests": 44,
+    "cached": 21,
+    "refused": 3,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 4,
+    "before": {
+      "nodes": 54,
+      "fields": 32,
+      "bytes": 1802
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 0,
+      "bytes": 91
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 6.00311973
+  }
+}
