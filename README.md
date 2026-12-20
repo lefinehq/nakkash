@@ -19,13 +19,22 @@ Every frame below is rendered natively by nakkash.
 
 | | | |
 |:---:|:---:|:---:|
-| [![Velo](docs/media/showcase/velo.gif)](examples/showcase/velo.json) | [![Koma](docs/media/showcase/koma.gif)](examples/showcase/koma.json) | [![Forma](docs/media/showcase/forma.gif)](examples/showcase/forma.json) |
-| [Velo](examples/showcase/README.md#velo) | [Koma](examples/showcase/README.md#koma) | [Forma](examples/showcase/README.md#forma) |
+| [![Velo](docs/media/showcase/velo.gif)](examples/showcase/velo.json) | [![Solis](docs/media/showcase/solis.gif)](examples/showcase/solis.json) | [![Lumen](docs/media/showcase/lumen.gif)](examples/showcase/lumen.json) |
+| [Velo](examples/showcase/README.md#velo) | [Solis](examples/showcase/README.md#solis) | [Lumen](examples/showcase/README.md#lumen) |
 
 | | |
 |:---:|:---:|
-| [![Solis](docs/media/showcase/solis.gif)](examples/showcase/solis.json) | [![Lumen](docs/media/showcase/lumen.gif)](examples/showcase/lumen.json) |
-| [Solis](examples/showcase/README.md#solis) | [Lumen](examples/showcase/README.md#lumen) |
+| [![Koma](docs/media/showcase/koma.gif)](examples/showcase/koma.json) | [![Forma](docs/media/showcase/forma.gif)](examples/showcase/forma.json) |
+| [Koma](examples/showcase/README.md#koma) | [Forma](examples/showcase/README.md#forma) |
+
+### Short reels
+
+9:16 vertical cuts rendered with nakkash (watch with voice-over and music in the [gallery](docs/guide/gallery.md#short-reels)).
+
+| | | | |
+|:---:|:---:|:---:|:---:|
+| [![Scenes are JSON](docs/media/showcase/wj-json.gif)](docs/guide/gallery.md#short-reels) | [![Native engine](docs/media/showcase/wj-native.gif)](docs/guide/gallery.md#short-reels) | [![Auto check](docs/media/showcase/wj-check.gif)](docs/guide/gallery.md#short-reels) | [![Made for agents](docs/media/showcase/wj-agents.gif)](docs/guide/gallery.md#short-reels) |
+| [Scenes are JSON](docs/guide/gallery.md#short-reels) | [Native engine](docs/guide/gallery.md#short-reels) | [Auto check](docs/guide/gallery.md#short-reels) | [Made for agents](docs/guide/gallery.md#short-reels) |
 
 More: [showcase](examples/showcase/README.md) · [gallery](docs/guide/gallery.md) · [advanced examples](examples/advanced/README.md) · [examples](examples/README.md)
 
