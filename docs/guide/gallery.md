@@ -16,6 +16,15 @@ See [Flagship showcases](../../examples/showcase/README.md) for full details and
 | [![Koma](../media/showcase/koma.gif)](../../examples/showcase/README.md#koma) | [**Koma**](../../examples/showcase/README.md#koma) — *Hardware film*<br>A field recorder in bronze, told one line of type at a time. | [`koma.json`](../../examples/showcase/koma.json)<br>1920×1080, 24 fps, 18.8 s, 32 comps |
 | [![Forma](../media/showcase/forma.gif)](../../examples/showcase/README.md#forma) | [**Forma**](../../examples/showcase/README.md#forma) — *Design suite*<br>One site across three screens, an archive and a poster. | [`forma.json`](../../examples/showcase/forma.json)<br>1920×1080, 24 fps, 19.5 s, 25 comps |
 
+## Short reels
+
+Four 9:16 vertical cuts rendered with nakkash, with voice-over and music.
+
+| | | | |
+|:---:|:---:|:---:|:---:|
+| ![Scenes are JSON](../media/showcase/wj-json.gif) | ![Native engine](../media/showcase/wj-native.gif) | ![Auto check](../media/showcase/wj-check.gif) | ![Made for agents](../media/showcase/wj-agents.gif) |
+| **Scenes are JSON** | **Native engine** | **Auto check** | **Made for agents** |
+
 ## Render one yourself
 
 Fetch and verify the showcase asset pack once, then render any film natively with `nakkash`:

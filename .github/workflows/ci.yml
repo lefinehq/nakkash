@@ -1,15 +1,14 @@
 name: CI
 
-# Pull requests and the merge queue run the Linux `check` (build, clippy,
-# every workspace test, doctests, docs) and the quick jobs (fmt, examples,
-# deny, hygiene). `development` takes changes only through the merge queue,
-# which runs these jobs again on the queued commits combined with the newest
-# `development`, so two changes that each pass alone but break together never
-# land. Coverage runs on each push to `development` and `main`, and `main`
-# moves to a `development` commit only after it passed.
+# Full CI runs on pushes to `development` (default branch) and `main`, and in
+# the merge queue (`merge_group`). Pull requests skip these jobs so required
+# checks do not run twice before and inside the merge queue; `development`
+# takes changes only through the merge queue, which runs every job on the
+# combined queue commit before merging. Coverage runs on push and manual
+# dispatch.
 on:
   push:
-    branches: [main, development]
+    branches: [development, main]
   pull_request:
   merge_group:
   workflow_dispatch:
@@ -23,12 +22,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Linux only, on pull requests, in the merge queue and on push.
+  # Linux only, in the merge queue and on push to the default branch / main.
   check:
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    name: check (ubuntu-latest)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       # Since rustup 1.28 `rustup show` no longer installs anything; this
@@ -77,9 +75,9 @@ jobs:
       - uses: taiki-e/install-action@cargo-nextest
       - run: cargo llvm-cov nextest --workspace --locked --exclude-from-report nakkash-gpu --exclude-from-report nakkash-onnx --fail-under-lines 85
 
-  # Formatting on its own, so a pull request sees a format slip in seconds.
+  # Formatting in the merge queue (on push, `check` runs cargo fmt too).
   fmt:
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -94,6 +92,7 @@ jobs:
   # cache is shared by every run of this job, so a pull request starts from
   # the build of the last push.
   examples:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +106,7 @@ jobs:
 
   # Licences, advisories, bans and sources, as configured in deny.toml.
   deny:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -114,6 +114,7 @@ jobs:
 
   # Spelling, TOML formatting and unused dependencies.
   hygiene:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
