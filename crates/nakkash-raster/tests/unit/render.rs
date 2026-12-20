@@ -299,7 +299,7 @@ fn the_fill_effect_mixes_towards_its_colour_and_keeps_alpha() {
     );
 }
 
-/// After Effects' Fill: the colour replaces the layer's, and `layer-opacity`
+/// Fill effect: the colour replaces the layer's, and `layer-opacity`
 /// fades the result, alpha too, on the painted path and on pixels alike.
 #[test]
 fn the_fill_effects_layer_opacity_fades_the_filled_layer_on_both_paths() {
@@ -509,7 +509,7 @@ fn a_filter_layer_changes_what_is_below_it_and_not_what_is_above() {
 }
 
 /// An adjusting layer in a blend mode lays what its effects give onto
-/// what is below in that mode, as After Effects blends an adjustment layer
+/// what is below in that mode, matching an adjustment layer
 /// (m591's hard-light tints, m805's screened fill), and its opacity mixes
 /// that in; in the normal mode the result replaces what is below.
 #[test]

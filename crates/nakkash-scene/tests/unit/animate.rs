@@ -546,7 +546,7 @@ fn random_is_a_shuffle_the_seed_picks_and_repeats() {
 /// The shuffle is part of the format (D163): these orders are what every
 /// scene with a random order of these seeds and counts has drawn since
 /// D146, and must not move. They are the seeds and counts of the three
-/// After Effects orders measured in issue #402, which they do not match.
+/// reference orders measured in issue #402, which they do not match.
 #[test]
 fn the_random_order_of_a_seed_and_count_is_pinned() {
     assert_eq!(

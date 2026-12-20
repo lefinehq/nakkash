@@ -1600,7 +1600,7 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
     remap_reading(pixels, space, |p, own| {
         let at = p.map(f64::from);
         // Where the map does not reach, the top and bottom of a tall layer
-        // under a wide map centred on it, nothing moves: After Effects
+        // under a wide map centred on it, nothing moves: the reference
         // leaves the layer there as it is.
         let d = match reach.is_none_or(|r| r.contains(Point::new(at[0], at[1]))) {
             true => {

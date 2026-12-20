@@ -188,7 +188,7 @@ pub fn waits(order: &str, seed: f64, n: usize) -> Vec<f64> {
 /// down, driven by SplitMix64 seeded with the seed's bits, so every
 /// platform and every render agree. `-0` is the seed `0`.
 ///
-/// This is nakkash's own shuffle, not After Effects' Randomize Order,
+/// This is nakkash's own shuffle, not the reference renderer's randomize order,
 /// whose generator could not be recovered ([D163]). It is part of the
 /// format: changing it moves every scene with a random order.
 ///

@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-29
+Status: Accepted · 2026-12-19
 
 # Questions
 
@@ -14,11 +14,11 @@ The scene is data, not code: it says what should happen, and nakkash works out e
 
 ## Is it ready to use?
 
-It is in early development and built from source ([Install](install.md)). The format is versioned and only changes in the open: a scene written today keeps its meaning, and older versions are read through migrations ([D36](../design/decisions/D036-the-format-only-changes-in-the-open.md)). What is built and what is planned is listed in [Features](../design/features.md) and the [Roadmap](../design/roadmap.md).
+`v1.0.0` ships prebuilt binaries for macOS Apple Silicon and Linux x86_64, as well as source builds ([Install](install.md)). The format is versioned and only changes in the open: a scene written today keeps its meaning, and older versions are read through migrations ([D36](../design/decisions/D036-the-format-only-changes-in-the-open.md)). What is built and what is planned is listed in [Features](../design/features.md) and the [Roadmap](../design/roadmap.md).
 
 ## Which platforms does it run on?
 
-CI builds and tests it on Linux and macOS; one binary per platform, Windows included, is planned ([Rendering](../design/rendering.md#install-and-distribution)). Which codecs a render can write depends on the platform: H.264, HEVC and ProRes on macOS from the system's encoder, and AV1 and PNG frames on both ([Install](install.md#what-each-platform-encodes)).
+Prebuilt binaries ship for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`); Windows binaries are planned ([Rendering](../design/rendering.md#install-and-distribution)). On macOS, H.264, HEVC and ProRes use the system's encoder; on Linux, H.264 uses the pinned library downloaded by `nakkash codecs fetch` ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)); AV1 and PNG frames work on both ([Install](install.md#what-each-platform-encodes)).
 
 ## Do I need a GPU?
 

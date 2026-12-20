@@ -4,7 +4,7 @@ use pretty_assertions::assert_eq;
 
 use super::*;
 
-/// The bounds of the six colour ranges After Effects starts every
+/// The bounds of the six colour ranges `.aep` projects start every
 /// Hue/Saturation effect with: reds, yellows, greens, cyans, blues and
 /// magentas.
 const BOUNDS: [[i32; 4]; 6] = [

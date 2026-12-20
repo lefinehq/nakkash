@@ -1,5 +1,5 @@
 //! `add-noise`: every pixel's colour moved by a random amount, drawn afresh
-//! for every moment of the layer's own time, as After Effects' Noise does
+//! for every moment of the layer's own time ([D153]).
 //! ([D153]).
 //!
 //! The draws are hashed, never taken from a generator that runs: from the

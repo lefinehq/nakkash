@@ -1842,7 +1842,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-audio"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "claxon",
  "lewton",
@@ -1855,7 +1855,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-baked"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "nakkash-format",
  "png",
@@ -1867,7 +1867,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-checkout"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "nakkash-hash",
  "rstest",
@@ -1875,7 +1875,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-cli"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "insta",
@@ -1903,7 +1903,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-edit"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "derive_more",
  "insta",
@@ -1918,7 +1918,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-encode"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "bzip2",
  "mp4-atom",
@@ -1939,7 +1939,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-engine"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "binrw",
  "glam",
@@ -1975,7 +1975,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-eval"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "insta",
@@ -2002,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-expr"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "boa_ast",
  "boa_engine",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fill"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "nakkash-machine",
  "proptest",
@@ -2026,7 +2026,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fonts"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "insta",
@@ -2043,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-format"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "derive_more",
  "indexmap",
@@ -2066,7 +2066,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fuzz"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "nakkash-engine",
  "nakkash-format",
@@ -2085,7 +2085,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-gpu"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "bytemuck",
  "naga",
@@ -2099,7 +2099,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-hash"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "proptest",
  "siphasher",
@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-import"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "binrw",
  "derive_more",
@@ -2131,7 +2131,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-machine"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "insta",
  "libc",
@@ -2144,7 +2144,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-ml"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "insta",
@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-onnx"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "nakkash-baked",
  "nakkash-fonts",
@@ -2180,7 +2180,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-postscript"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "indexmap",
@@ -2193,7 +2193,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-profile"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "insta",
  "nakkash-format",
@@ -2206,7 +2206,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-query"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "insta",
  "kurbo",
@@ -2225,7 +2225,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-raster"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "fearless_simd",
  "kurbo",
@@ -2247,7 +2247,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-scene"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "glam",
  "kurbo",
@@ -2263,7 +2263,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-text"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "insta",
  "kurbo",
@@ -2281,7 +2281,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-trace"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "libm",
  "nakkash-engine",
@@ -2295,7 +2295,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-vector"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "hayro-interpret",
  "hayro-syntax",
@@ -2307,7 +2307,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-video"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "nakkash-encode",
  "nakkash-format",
@@ -2318,7 +2318,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-videotoolbox"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
@@ -4734,7 +4734,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "pretty_assertions",
  "rstest",

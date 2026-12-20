@@ -75,8 +75,8 @@ fn a_layout_matches_its_own_lines() {
     );
 }
 
-/// A project stores a line's width with its trailing white space, as
-/// After Effects does: `Ultra-slim & screwless ` in m618 is stored 438.52 px
+/// A project stores a line's width with its trailing white space:
+/// `Ultra-slim & screwless ` in m618 is stored 438.52 px
 /// wide, its space's 10.4 px included.
 #[test]
 fn a_stored_width_holds_the_lines_trailing_white_space() {

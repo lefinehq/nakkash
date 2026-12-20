@@ -26,9 +26,6 @@ fn example(path: &str) -> PathBuf {
 }
 
 #[rstest]
-#[case::product_launch("showcase/product-launch.json")]
-#[case::brand_system("showcase/brand-system.json")]
-#[case::data_story("showcase/data-story.json")]
 #[case::ui_reveal("advanced/ui-reveal.json")]
 #[case::camera_depth("advanced/camera-depth.json")]
 #[case::kinetic_type("advanced/kinetic-type.json")]

@@ -6,12 +6,17 @@ Every film on this page is rendered by nakkash from a scene file in the reposito
 
 ## Showcase films
 
-Long films in several acts, each act a composition, with something meaningful moving at every moment.
+Flagship motion films rendered natively by nakkash.
 
 | | | |
 |:---:|:---:|:---:|
-| [![Product launch](../media/showcase/product-launch.gif)](../../examples/showcase/README.md#product-launch) | [![Brand identity system](../media/showcase/brand-system.gif)](../../examples/showcase/README.md#brand-identity-system) | [![Data story](../media/showcase/data-story.gif)](../../examples/showcase/README.md#data-story) |
-| [Product launch](../../examples/showcase/README.md#product-launch) | [Brand identity system](../../examples/showcase/README.md#brand-identity-system) | [Data story](../../examples/showcase/README.md#data-story) |
+| [![Velo](../media/showcase/velo.gif)](../../examples/showcase/README.md#velo) | [![Koma](../media/showcase/koma.gif)](../../examples/showcase/README.md#koma) | [![Forma](../media/showcase/forma.gif)](../../examples/showcase/README.md#forma) |
+| [Velo](../../examples/showcase/README.md#velo) | [Koma](../../examples/showcase/README.md#koma) | [Forma](../../examples/showcase/README.md#forma) |
+
+| | |
+|:---:|:---:|
+| [![Solis](../media/showcase/solis.gif)](../../examples/showcase/README.md#solis) | [![Lumen](../media/showcase/lumen.gif)](../../examples/showcase/README.md#lumen) |
+| [Solis](../../examples/showcase/README.md#solis) | [Lumen](../../examples/showcase/README.md#lumen) |
 
 ## Advanced examples
 
