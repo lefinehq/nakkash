@@ -25,6 +25,8 @@ flate = "flate"
 paeth = "paeth"
 # An exported graph's input names: temporal position.
 tpos = "tpos"
+# Standard HTMLMediaElement DOM event name.
+seeked = "seeked"
 
 [default]
 # The curve fitting library `curve_fit_nd` (N-dimensional).
