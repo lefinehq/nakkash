@@ -1725,6 +1725,32 @@ fn crossing_planes_hide_each_other_on_either_side_of_where_they_meet() {
     );
 }
 
+/// A matte cuts a plane of a crossing group where it lands, and the group
+/// is still resolved px by px: the turned blue plane, kept only above the
+/// middle by a hidden matte, hides the red one on its own side there and
+/// shows it below. Drawn whole behind the group, as a matted member was,
+/// it was hidden by the red plane on both.
+#[test]
+fn a_matted_plane_of_a_crossing_group_is_resolved_px_by_px() {
+    let cut = r##",{"id":"cut","rect":"400x150","fill":"#FFFFFF","at":"200 75","hidden":true}]}"##;
+    let scene = crossed(50.0, 0.0).replacen(
+        r#""rotate-y":50}"#,
+        r#""rotate-y":50,"matte":"cut alpha"}"#,
+        1,
+    );
+    let scene = format!("{}{cut}", scene.trim_end().trim_end_matches("]}"));
+    let state = session(&scene).frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    let whole = drawn_at(&crossed(50.0, 0.0), 0.0, nakkash_raster::Quality::Precise);
+    let x = match red_blue(&whole, 250, 150).1 == 255 {
+        true => 250,
+        false => 150,
+    };
+    let image = drawn_at(&scene, 0.0, nakkash_raster::Quality::Precise);
+    assert_eq!(red_blue(&image, x, 100), (0, 255), "kept by the matte");
+    assert_eq!(red_blue(&image, x, 200), (255, 0), "cut by the matte");
+}
+
 /// Issue 418: where no planes cross, every node is a group of its own and
 /// the display list holds no crossing group, so it draws as before.
 #[rstest]
@@ -1884,6 +1910,28 @@ fn a_plane_through_a_sphere_is_resolved_px_by_px() {
     assert!(
         (above == green && below == red) || (above == red && below == green),
         "{above:?} {below:?}"
+    );
+}
+
+/// Fuzz `relation precomp` 169e325a2bbd: a matted sphere through a plane
+/// is resolved px by px with it, its matte cutting it where it lands. The
+/// ball, kept above the middle by a hidden matte, is in front of the wall
+/// through its centre there, and the wall shows below. Drawn whole behind
+/// the group, as a matted member was, the ball was hidden by the wall.
+#[test]
+fn a_matted_sphere_through_a_plane_is_resolved_px_by_px() {
+    let others = r##",{"id":"wall","rect":"80x80","fill":"#00FF00","3d":true,"at":"40 40"},
+        {"id":"cut","rect":"80x40","fill":"#FFFFFF","at":"40 20","hidden":true}"##;
+    let scene = ball(others).replacen(
+        r#""at":"40 40"}"#,
+        r#""at":"40 40","matte":"cut alpha"}"#,
+        1,
+    );
+    let state = session(&scene).frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(
+        colours(&scene, &[(40, 30), (40, 50)]),
+        [[255, 0, 0], [0, 255, 0]]
     );
 }
 

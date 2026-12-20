@@ -6,13 +6,15 @@
 //! Several move a run of the scene's root layers into a composition of the
 //! canvas's size, rate and length, with no background, shown in their
 //! place by one instance: the longest run in which no layer blends other
-//! than normally, filters what is below it, is 3D as the format reads it
-//! (written `3d`, or a camera, light or sphere), or collapsed
-//! (each reads what is below it in the root), and no parent, matte or
+//! than normally, lays a finish under it other than normally, filters
+//! what is below it, is 3D as the format reads it (written `3d`, or a
+//! camera, light or sphere), or collapsed (each reads what is below it in
+//! the root), and no parent, matte or
 //! input crosses the run's edge.
 
 use nakkash_format::compact::{Parts, compact};
 use nakkash_format::include::{flatten, split};
+use nakkash_format::item::Role;
 use nakkash_format::property::{LAYER, Rest};
 use nakkash_format::{Diagnostic, Document, Kind, Layer, Scene, key};
 use serde_json::{Map, Value, json};
@@ -28,6 +30,9 @@ pub const SHIFT: (i32, i32) = (3, 2);
 /// The band [`translate`] leaves out at each edge, in px: what moves in
 /// from past the canvas, and an effect's reach near it.
 pub const MARGIN: u32 = 32;
+
+/// The setting a finish's mode is written under.
+const MODE: &str = "mode";
 
 /// The id of the composition the run moves into, and of its instance.
 const RUN: &str = "relation-run";
@@ -53,8 +58,14 @@ fn roots(scene: &Value) -> &[Value] {
     scene[key::LAYERS].as_array().map_or(&[], Vec::as_slice)
 }
 
-/// The ids of the scene's root layers that are 3D as the format reads them:
-/// those written `3d`, and cameras, lights and spheres, which always are.
+/// The ids of the scene's root layers that meet the rest of the root as
+/// the format reads them, so a composition of their own would cut them off
+/// from it: those that are 3D (written `3d`, and cameras, lights and
+/// spheres, which always are), as a 3D layer meets the root's other 3D
+/// layers, lights and camera; and those with a finish laid under them
+/// ([`Role::Under`]) by a mode other than normal, as such a finish blends
+/// with what is below the layer, which in a composition of its own is
+/// nothing.
 fn in_space(scene: &Value) -> Vec<String> {
     Document::from_value(scene.clone())
         .map(|document| {
@@ -63,17 +74,26 @@ fn in_space(scene: &Value) -> Vec<String> {
                 .root
                 .layers
                 .iter()
-                .filter(|layer| layer.three_d)
+                .filter(|layer| layer.three_d || blends_under(layer))
                 .map(|layer| layer.id.clone())
                 .collect()
         })
         .unwrap_or_default()
 }
 
+/// Whether `layer` has a finish laid under it ([`Role::Under`]) by a mode
+/// other than normal.
+fn blends_under(layer: &Layer) -> bool {
+    layer.finish.iter().any(|item| {
+        item.kind.role == Role::Under
+            && item.kind.setting(MODE).is_some()
+            && item.setting(MODE) != "normal"
+    })
+}
+
 /// Whether the root layer `layer` may move into a composition: it reads
-/// nothing below it in the root and is not 3D (`space` lists the 3D ids,
-/// [`in_space`]), as a 3D layer meets the root's other 3D layers, lights
-/// and camera, and a composition of its own would cut it off from them.
+/// nothing below it in the root and does not meet the rest of the root
+/// (`space` lists the ids of those that do, [`in_space`]).
 fn movable(layer: &Value, space: &[String]) -> bool {
     let normal = layer[key::BLEND]
         .as_str()

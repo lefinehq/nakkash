@@ -260,8 +260,9 @@ fn nodes(sources: Sources<'_>, at: Canvas, state: &FrameState) -> Result<Vec<Nod
 
 /// The drawn layers of planes that cross ([D131]), back to front: one
 /// group the rasteriser resolves px by px, holding those it can (a
-/// projected layer laid plainly: normal blend mode, no matte, not
-/// adjusting), after the others, which draw whole in turn.
+/// projected layer laid plainly: normal blend mode, not adjusting, no
+/// finish; a matte cuts it where it lands, so it may have one), after the
+/// others, which draw whole in turn.
 ///
 /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
 fn crossing(drawn: Vec<Node>) -> Vec<Node> {
@@ -269,7 +270,6 @@ fn crossing(drawn: Vec<Node>) -> Vec<Node> {
         Node::Layer(layer) => {
             (layer.projection.is_some() || matches!(layer.children.as_slice(), [Node::Sphere(_)]))
                 && layer.blend == BlendMode::Normal
-                && layer.matte.is_none()
                 && !layer.adjust
                 && layer.finishes.is_empty()
         }

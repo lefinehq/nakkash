@@ -2025,8 +2025,8 @@ impl<'a> Painter<'a> {
                 continue;
             };
             if let Some(sphere) = sphere_of(layer) {
-                // A sphere is drawn alone onto the canvas's grid, effects
-                // and opacity included, and is as near as its surface.
+                // A sphere is drawn alone onto the canvas's grid, effects,
+                // opacity and matte included, and is as near as its surface.
                 let Some(back) =
                     Some((parent * layer.transform).inverse()).filter(|back| back.is_finite())
                 else {
@@ -2055,7 +2055,7 @@ impl<'a> Painter<'a> {
                     self.solid(layer, projection, solid, &steps, parent, false)?
                 {
                     planes.push(crossing::Plane {
-                        pixels: laid.into_pixels(self.accel)?,
+                        pixels: self.matted_member(layer, laid.into_pixels(self.accel)?, parent)?,
                         opacity,
                         nearness: crossing::Nearness::Solid(Box::new(caster)),
                     });
@@ -2084,7 +2084,7 @@ impl<'a> Painter<'a> {
                 sub.on_plane(layer, &steps, clip.as_ref(), plan.local, false)
             })?;
             planes.push(crossing::Plane {
-                pixels: laid.into_pixels(self.accel)?,
+                pixels: self.matted_member(layer, laid.into_pixels(self.accel)?, parent)?,
                 opacity,
                 nearness: crossing::Nearness::Flat(back.rows()[2]),
             });
@@ -2095,6 +2095,22 @@ impl<'a> Painter<'a> {
         let resolved = crossing::composite(&planes, self.width, self.height);
         drop(planes);
         self.draw_pixels(Surface::Cpu(resolved))
+    }
+
+    /// `pixels`, a crossing group's member `layer` laid onto the canvas's
+    /// grid, cut by its matte, if it has one: the matte is read on the same
+    /// grid, in coordinates `parent` maps to the frame, as a flat layer's is
+    /// when it is laid ([`Painter::lay_drawn`]), so the member hides what
+    /// is behind it only where its matte lets it show.
+    fn matted_member(&self, layer: &Layer, mut pixels: Pixels, parent: Affine) -> Result<Pixels> {
+        let Some(matte) = &layer.matte else {
+            return Ok(pixels);
+        };
+        let shares = self.matte_values(matte, parent)?;
+        for (pixel, share) in pixels.data_mut().iter_mut().zip(shares) {
+            *pixel = pixel.map(|c| c * share);
+        }
+        Ok(pixels)
     }
 
     /// Lays `laid`, a layer's pixels on the canvas's grid, with `opacity`,
