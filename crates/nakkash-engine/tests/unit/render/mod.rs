@@ -1167,6 +1167,50 @@ fn lit_box(scene: &str) -> (usize, usize, usize, usize) {
     )
 }
 
+/// A 200x100 scene drawing `mid`, a 200x60 collapsed 3D composition laid
+/// 20 px lower than its canvas's middle, whose layers are `mid_layers`;
+/// `inner`, a 200x60 composition, holds a white 20x10 3D card at its
+/// middle.
+fn nested_cards(mid_layers: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","bg":"#000000",
+        "comps":{{
+          "inner":{{"size":"200x60","dur":"1s","layers":[
+            {{"id":"card","rect":"20x10","fill":"#FFFFFF","3d":true,"position":[100,30]}}]}},
+          "mid":{{"size":"200x60","dur":"1s","layers":[{mid_layers}]}}}},
+        "layers":[{{"id":"m","comp":"mid","collapse":true,"3d":true,
+          "anchor":[100,30],"position":[100,70]}}]}}"##
+    )
+}
+
+/// A 3D layer two collapsed compositions deep takes each composition's
+/// move once (D257): the card in `inner`, collapsed into `mid`, draws where
+/// the same card drawn in `mid` itself does, not the outer move lower
+/// again (m604's title, 80 px low under its card's matte).
+#[rstest]
+#[case::flat_inner("")]
+#[case::inner_in_3d(r#","3d":true"#)]
+#[case::inner_moved(r#","3d":true,"anchor":[100,30],"position":[90,20]"#)]
+fn a_3d_layer_in_nested_collapsed_comps_takes_each_move_once(#[case] keys: &str) {
+    let direct = lit_box(&nested_cards(
+        r##"{"id":"card","rect":"20x10","fill":"#FFFFFF","3d":true,"position":[100,30]}"##,
+    ));
+    assert_eq!(direct, (90, 110, 65, 75));
+    let moved = keys.contains("position");
+    let nested = lit_box(&nested_cards(&format!(
+        r#"{{"id":"i","comp":"inner","collapse":true{keys}{}}}"#,
+        match moved {
+            true => "",
+            false => r#","position":[100,30],"anchor":[100,30]"#,
+        }
+    )));
+    let want = match moved {
+        true => (80, 100, 55, 65),
+        false => direct,
+    };
+    assert_eq!(nested, want);
+}
+
 #[test]
 fn a_3d_layer_at_depth_zero_draws_where_a_flat_one_does() {
     let flat = lit_box(&scene(r##"{"id":"c","rect":"80x40","fill":"#FFFFFF"}"##));

@@ -1,0 +1,1 @@
+- A 3D layer inside a collapsed composition that is itself inside a collapsed composition now takes the outer composition's move once instead of twice, so titles in nested 3D precompositions stay where their cards are (m604: 3 → 6 of 9 frames pass) ([D257](docs/design/decisions/D257-a-3d-layer-nested-in-collapsed-compositions-takes-each-move-once.md)).

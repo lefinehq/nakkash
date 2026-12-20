@@ -1909,7 +1909,7 @@ fn drawing_up_to(
 fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
     let view = seen.view;
     let outer = node.space.unwrap_or_else(|| space::lift(node.transform));
-    let back = space::projective(node.transform).inverse();
+    let back = space::projective(node.transform).inverse() * to_canvas_group(node, view);
     let mut joined = inner.clone();
     joined.view = *view;
     joined.lights = seen.lights.to_vec();
@@ -1922,6 +1922,29 @@ fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
         inside.plane = inside.plane.map(|_| back * view.plane(world));
     }
     joined
+}
+
+/// The projective map from the canvas the camera sees to the coordinates
+/// the group a `comp` node `node` sits in is drawn in ([D257]): none for a
+/// node of that canvas, and for a node of a collapsed composition that is
+/// itself collapsed, what the outer compositions' moves undo, which
+/// [`joined`] carried into its plane. Without it, a 3D layer two collapsed
+/// compositions deep took the outer composition's move twice (m604).
+///
+/// [D257]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D257-a-3d-layer-nested-in-collapsed-compositions-takes-each-move-once.md
+fn to_canvas_group(node: &NodeState, view: &View) -> glam::DMat3 {
+    let (Some(world), Some(plane)) = (node.space, node.plane) else {
+        return glam::DMat3::IDENTITY;
+    };
+    let seen_plane = view.plane(world);
+    if plane == seen_plane {
+        return glam::DMat3::IDENTITY;
+    }
+    let m = plane * seen_plane.inverse();
+    match m.is_finite() {
+        true => m,
+        false => glam::DMat3::IDENTITY,
+    }
 }
 
 /// How a 3D node's drawing is laid onto its canvas: its plane through the
