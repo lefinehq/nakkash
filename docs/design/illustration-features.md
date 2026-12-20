@@ -213,7 +213,7 @@ with `k_i` each light's intensity times its kind's amount at the point. `bands` 
 **What it is.** A true sphere: an exact silhouette under perspective (an ellipse off the axis, not a disc), an exact normal at every px, lit by step 5's lights, and optionally wrapped with artwork (continents, clouds, city lights) from a composition, so a planet can turn and the camera can fly round it.
 
 ```json
-{"id":"planet","sphere":300,"at":[800,560],"z":700,"rotate-y":-20,
+{"id":"planet","sphere":300,"at":"800 560","z":700,"rotate-y":-20,
  "map":"earth","map-projection":"equirect","fill":"#3A3EA6","rim":0.7,"bands":3}
 ```
 

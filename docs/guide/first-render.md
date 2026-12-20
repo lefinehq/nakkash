@@ -2,7 +2,7 @@ Status: Accepted · 2026-12-19
 
 # Your first render
 
-This page takes a seven-line scene from the repository, checks it, changes it with one-line edits and renders it to a video. It takes about five minutes once nakkash is [built](install.md). The commands assume `nakkash` is on your `PATH`; from the repository you can write `cargo run -q -p nakkash-cli --` in its place.
+This page takes an eight-line scene from the repository, checks it, changes it with one-line edits and renders it to a video. It takes about five minutes once nakkash is [built](install.md). The commands assume `nakkash` is on your `PATH`; from the repository you can write `cargo run -q -p nakkash-cli --` in its place.
 
 ## 1. Copy a scene
 
