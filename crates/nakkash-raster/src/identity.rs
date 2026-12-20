@@ -35,8 +35,8 @@ use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Rect};
 use crate::echo::EchoSample;
 use crate::homography::Homography;
 use crate::list::{
-    Clip, Finish, GlyphDraw, ImageDraw, Layer, LayerMask, Matte, Node, PathDraw, Projection,
-    ShadowFinish,
+    BevelFinish, Clip, Finish, GlyphDraw, GradientOverlayFinish, ImageDraw, Layer, LayerMask,
+    Matte, Node, PathDraw, Projection, ShadowFinish,
 };
 use crate::style::{Color, DrawStyle, Gradient, GradientShape, Paint, StrokeStyle};
 
@@ -616,6 +616,60 @@ impl Identities {
                 h.f32(*noise);
                 h.plain(mode);
                 h.bool(*knockout);
+            }
+            Finish::BevelEmboss(BevelFinish {
+                size,
+                depth,
+                soften,
+                angle,
+                altitude,
+                highlight_color,
+                highlight_opacity,
+                highlight_mode,
+                shadow_color,
+                shadow_opacity,
+                shadow_mode,
+                style,
+                up,
+            }) => {
+                h.u8(1);
+                h.f32(*size);
+                h.f32(*depth);
+                h.f32(*soften);
+                h.f32(*angle);
+                h.f32(*altitude);
+                h.color(*highlight_color);
+                h.f32(*highlight_opacity);
+                h.plain(highlight_mode);
+                h.color(*shadow_color);
+                h.f32(*shadow_opacity);
+                h.plain(shadow_mode);
+                h.plain(style);
+                h.bool(*up);
+            }
+            Finish::GradientOverlay(GradientOverlayFinish {
+                stops,
+                opacity,
+                angle,
+                scale,
+                offset,
+                mode,
+                style,
+                reverse,
+            }) => {
+                h.u8(2);
+                h.all(stops, |h, stop| {
+                    h.f32(stop.offset);
+                    h.color(stop.color);
+                });
+                h.f32(*opacity);
+                h.f32(*angle);
+                h.f32(*scale);
+                h.f32(offset[0]);
+                h.f32(offset[1]);
+                h.plain(mode);
+                h.plain(style);
+                h.bool(*reverse);
             }
         });
         h.id_of(children);

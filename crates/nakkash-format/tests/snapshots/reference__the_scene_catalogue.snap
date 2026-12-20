@@ -5349,8 +5349,8 @@ expression: text
         {
           "name": "burst",
           "choices": [
-            "straight",
             "fade",
+            "straight",
             "center"
           ],
           "default": "fade",
@@ -13151,6 +13151,360 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "bevel-emboss",
+      "role": "over",
+      "doc": "shades a raised or recessed bevel along the layer's landed silhouette",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            250.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "width of the bevel slope from the layer's edge, in px where the layer lands"
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "steepness of the bevel slope, 1 at 100 %"
+        },
+        {
+          "name": "soften",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            16.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "blur applied to the bevel height before shading, in px"
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "rest": {
+            "value": "120"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "light azimuth in degrees counter-clockwise from right"
+        },
+        {
+          "name": "altitude",
+          "type": "number",
+          "rest": {
+            "value": "30"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            90.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "light elevation above the layer plane, in degrees"
+        },
+        {
+          "name": "highlight-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour laid on bevel slopes facing the light"
+        },
+        {
+          "name": "highlight-opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "strength of the highlight shading, 0 to 1"
+        },
+        {
+          "name": "shadow-color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour laid on bevel slopes facing away from the light"
+        },
+        {
+          "name": "shadow-opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "strength of the shadow shading, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "style",
+          "choices": [
+            "inner-bevel",
+            "outer-bevel",
+            "emboss",
+            "pillow-emboss"
+          ],
+          "default": "inner-bevel",
+          "doc": "whether the bevel slopes inside, outside, or across the layer's edge"
+        },
+        {
+          "name": "direction",
+          "choices": [
+            "up",
+            "down"
+          ],
+          "default": "up",
+          "doc": "whether the bevel rises (`up`) or sinks (`down`)"
+        },
+        {
+          "name": "highlight-mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "screen",
+          "doc": "how highlight shading lays on the layer's pixels"
+        },
+        {
+          "name": "shadow-mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "multiply",
+          "doc": "how shadow shading lays on the layer's pixels"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "gradient-overlay",
+      "role": "over",
+      "doc": "lays a colour gradient across the layer's landed pixels, keeping its alpha",
+      "primary": {
+        "items": [
+          "stop"
+        ]
+      },
+      "properties": [
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the gradient lays on the layer's pixels, 0 to 1"
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "rest": {
+            "value": "90"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "direction of the gradient ramp in degrees counter-clockwise from right"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.01,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "size of the gradient ramp relative to the layer's landed bounds, 1 at 100 %"
+        },
+        {
+          "name": "offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [
+            "x",
+            "y"
+          ],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "shift of the gradient centre as a fraction of the layer's landed bounds"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "normal",
+          "doc": "how the gradient lays on the layer's pixels, one of the layer blend modes"
+        },
+        {
+          "name": "style",
+          "choices": [
+            "linear",
+            "radial",
+            "angle",
+            "reflected",
+            "diamond"
+          ],
+          "default": "linear",
+          "doc": "shape of the gradient ramp across the layer's landed bounds"
+        },
+        {
+          "name": "reverse",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "`on` reverses the order of the gradient stops"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
     }
   ],
   "animators": [
@@ -13459,6 +13813,30 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "extra offset between successive lines of text, in px: the first line stays in place and each following line shifts cumulatively by its spacing"
+        },
+        {
+          "name": "rotate-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each part pitches about its anchor's x axis, in degrees"
+        },
+        {
+          "name": "rotate-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each part yaws about its anchor's y axis, in degrees"
         }
       ],
       "settings": [

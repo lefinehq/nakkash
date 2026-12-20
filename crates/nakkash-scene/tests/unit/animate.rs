@@ -994,3 +994,35 @@ fn line_spacing_shifts_subsequent_lines_cumulatively() {
     assert!((t1.x - 10.0).abs() < 1e-6 && (t1.y - 40.0).abs() < 1e-6);
     assert!((t2.x - 20.0).abs() < 1e-6 && (t2.y - 80.0).abs() < 1e-6);
 }
+
+#[test]
+fn rotate_x_and_rotate_y_scale_by_selector_and_project_about_pivot() {
+    let keys = r#""text":"ab","animate":[{"animator":[{"range":"char","start":0,"end":0.5}],"rotate-x":60,"rotate-y":30}]"#;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs.len(), 2);
+    assert!((glyphs[0].rotate_x - 60.0).abs() < 1e-6);
+    assert!((glyphs[0].rotate_y - 30.0).abs() < 1e-6);
+    assert_eq!(glyphs[1].rotate_x, 0.0);
+    assert_eq!(glyphs[1].rotate_y, 0.0);
+
+    // Orthographic 60° pitch about pivot foreshortens vertical scale to cos(60°) = 0.5 and keeps pivot fixed.
+    let p = glyphs[0].pivot;
+    let flat = crate::space::View::flat_glyph_3d(p, 60.0, 0.0);
+    assert!((flat * p - p).hypot() < 1e-6);
+    assert!((flat.as_coeffs()[3] - 0.5).abs() < 1e-6);
+
+    // 3D camera projection reduces identically to in_depth when both angles are 0,
+    // and at the camera axis matches cos(60°) = 0.5 exactly.
+    let view = crate::space::View::default_for(1920.0, 1080.0);
+    let world = glam::DMat4::IDENTITY;
+    assert_eq!(
+        view.in_glyph_3d(world, 200.0, p, 0.0, 0.0),
+        view.in_depth(world, 200.0)
+    );
+    let centre = Point::new(960.0, 540.0);
+    let tilted = view
+        .in_glyph_3d(world, 0.0, centre, 60.0, 0.0)
+        .expect("in front of camera");
+    assert!((tilted.as_coeffs()[3] - 0.5).abs() < 1e-6);
+}

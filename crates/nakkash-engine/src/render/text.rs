@@ -104,8 +104,35 @@ pub(super) fn draws(
 ) -> Vec<Node> {
     let placed;
     let glyphs = match space {
-        Some(space) if glyphs.iter().any(|g| g.depth != 0.0) => {
+        Some(space)
+            if glyphs
+                .iter()
+                .any(|g| g.depth != 0.0 || g.rotate_x != 0.0 || g.rotate_y != 0.0) =>
+        {
             placed = in_depth(glyphs, space);
+            &placed
+        }
+        None if glyphs
+            .iter()
+            .any(|g| g.rotate_x != 0.0 || g.rotate_y != 0.0) =>
+        {
+            placed = glyphs
+                .iter()
+                .map(|glyph| {
+                    if glyph.rotate_x == 0.0 && glyph.rotate_y == 0.0 {
+                        glyph.clone()
+                    } else {
+                        let map = View::flat_glyph_3d(glyph.pivot, glyph.rotate_x, glyph.rotate_y);
+                        GlyphState {
+                            transform: map * glyph.transform,
+                            rotate_x: 0.0,
+                            rotate_y: 0.0,
+                            pivot: nakkash_raster::kurbo::Point::ZERO,
+                            ..glyph.clone()
+                        }
+                    }
+                })
+                .collect();
             &placed
         }
         _ => glyphs,
@@ -134,17 +161,25 @@ fn in_depth(glyphs: &[GlyphState], (view, world): (&View, glam::DMat4)) -> Vec<G
     glyphs
         .iter()
         .map(|glyph| {
-            if glyph.depth == 0.0 {
+            if glyph.depth == 0.0 && glyph.rotate_x == 0.0 && glyph.rotate_y == 0.0 {
                 return glyph.clone();
             }
-            let map = match last {
-                Some((depth, map)) if depth == glyph.depth => map,
-                _ => view.in_depth(world, glyph.depth),
+            let map = if glyph.rotate_x == 0.0 && glyph.rotate_y == 0.0 {
+                let map = match last {
+                    Some((depth, map)) if depth == glyph.depth => map,
+                    _ => view.in_depth(world, glyph.depth),
+                };
+                last = Some((glyph.depth, map));
+                map
+            } else {
+                view.in_glyph_3d(world, glyph.depth, glyph.pivot, glyph.rotate_x, glyph.rotate_y)
             };
-            last = Some((glyph.depth, map));
             match map {
                 Some(map) => GlyphState {
                     transform: map * glyph.transform,
+                    rotate_x: 0.0,
+                    rotate_y: 0.0,
+                    pivot: nakkash_raster::kurbo::Point::ZERO,
                     ..glyph.clone()
                 },
                 None => GlyphState {
@@ -247,6 +282,9 @@ fn rest(style: &CharacterStyle) -> GlyphState {
         stroke_width: style.stroke_width,
         blur: [0.0, 0.0],
         depth: 0.0,
+        rotate_x: 0.0,
+        rotate_y: 0.0,
+        pivot: nakkash_raster::kurbo::Point::ZERO,
         glyph: None,
     }
 }

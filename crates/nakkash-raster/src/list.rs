@@ -293,6 +293,90 @@ pub struct Matte {
 pub enum Finish {
     /// A drop shadow cast from the layer's landed alpha.
     Shadow(ShadowFinish),
+    /// A raised or recessed bevel shaded along the layer's landed silhouette.
+    BevelEmboss(BevelFinish),
+    /// A colour gradient laid across the layer's landed bounds.
+    GradientOverlay(GradientOverlayFinish),
+}
+
+/// Which side of the layer's silhouette a bevel slopes across.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BevelStyle {
+    /// Slopes inward inside the layer's silhouette.
+    InnerBevel,
+    /// Slopes outward outside the layer's silhouette.
+    OuterBevel,
+    /// Slopes across both sides of the layer's edge.
+    Emboss,
+    /// Slopes inward then outward for a recessed edge.
+    PillowEmboss,
+}
+
+/// A bevel-and-emboss finish laid where a layer lands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BevelFinish {
+    /// Width of the bevel slope, in composition px where the layer lands.
+    pub size: f32,
+    /// Steepness of the bevel slope, 1 at 100 %.
+    pub depth: f32,
+    /// Gaussian soften radius applied to the height field, in px.
+    pub soften: f32,
+    /// Light azimuth in degrees counter-clockwise from right.
+    pub angle: f32,
+    /// Light elevation above the layer plane, in degrees.
+    pub altitude: f32,
+    /// Colour laid on slopes facing the light.
+    pub highlight_color: Color,
+    /// Highlight opacity, 0 to 1.
+    pub highlight_opacity: f32,
+    /// Blend mode for highlight shading.
+    pub highlight_mode: BlendMode,
+    /// Colour laid on slopes facing away from the light.
+    pub shadow_color: Color,
+    /// Shadow opacity, 0 to 1.
+    pub shadow_opacity: f32,
+    /// Blend mode for shadow shading.
+    pub shadow_mode: BlendMode,
+    /// Whether the bevel slopes inside, outside, or across the edge.
+    pub style: BevelStyle,
+    /// `true` for a raised bevel (`up`), `false` for recessed (`down`).
+    pub up: bool,
+}
+
+/// Shape of a gradient overlay finish ramp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GradientStyle {
+    /// Linear ramp along `angle`.
+    Linear,
+    /// Radial ramp from the centre outward.
+    Radial,
+    /// Angular sweep around the centre starting at `angle`.
+    Angle,
+    /// Symmetric linear ramp reflected about the centre.
+    Reflected,
+    /// Diamond-shaped ramp from the centre outward.
+    Diamond,
+}
+
+/// A gradient overlay finish laid across the layer's landed bounding box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GradientOverlayFinish {
+    /// Sorted colour stops along `0..=1`.
+    pub stops: Vec<crate::style::Stop>,
+    /// Overall opacity, 0 to 1.
+    pub opacity: f32,
+    /// Ramp direction in degrees counter-clockwise from right.
+    pub angle: f32,
+    /// Scale relative to the layer's landed bounding box.
+    pub scale: f32,
+    /// Centre shift as a fraction of the layer's landed bounding box.
+    pub offset: [f32; 2],
+    /// How the gradient lays on the layer's pixels.
+    pub mode: BlendMode,
+    /// Shape of the gradient ramp.
+    pub style: GradientStyle,
+    /// Whether the stops run in reverse order.
+    pub reverse: bool,
 }
 
 /// A drop shadow finish ([D99], [D171]): the layer's landed alpha moved

@@ -5254,7 +5254,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
             ..group("solidFill/enabled", values)
         })
     };
-    let outer_glow = Child::Group(group("outerGlow/enabled", vec![]));
+    let satin = Child::Group(group("chromeFX/enabled", vec![]));
     let imported = |styles: Vec<Child>| {
         let mut sample = sample_project();
         for item in &mut sample.items {
@@ -5294,7 +5294,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
         unsupported.iter().all(|w| !w.contains("solidFill")),
         "{unsupported:?}"
     );
-    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), outer_glow]);
+    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), satin]);
     assert!(finishes.is_empty(), "{finishes:?}");
     assert!(
         unsupported
@@ -5304,8 +5304,130 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
     assert!(
         unsupported
             .iter()
-            .any(|w| w == "the layer style `outerGlow`")
+            .any(|w| w == "the layer style `chromeFX`")
     );
+}
+
+#[test]
+fn outer_glow_bevel_emboss_and_gradient_overlay_styles_become_finishes() {
+    use crate::model::{AlphaStop, Child, ColorStop, GradientStops, Group, Stream, Value};
+    use crate::test_support::build::{group, property};
+    let imported = |styles: Vec<Child>| {
+        let mut sample = sample_project();
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                for layer in &mut c.layers {
+                    layer
+                        .properties
+                        .children
+                        .push(Child::Group(group("ADBE Layer Styles", styles.clone())));
+                }
+            }
+        }
+        import(&sample, &Options::default()).expect("the sample imports")
+    };
+    let finishes_of = |res: &Import| {
+        res.json["layers"]
+            .as_array()
+            .expect("layers")
+            .iter()
+            .find_map(|l| l.get("finish"))
+            .and_then(|f| f.as_array())
+            .expect("finish")
+            .clone()
+    };
+
+    let res = imported(vec![
+        Child::Group(Group {
+            enabled: true,
+            ..group(
+                "outerGlow/enabled",
+                vec![
+                    Child::Property(property(
+                        "outerGlow/opacity",
+                        Stream::Static(Value::Number(100.0)),
+                    )),
+                    Child::Property(property(
+                        "outerGlow/blur",
+                        Stream::Static(Value::Number(124.0)),
+                    )),
+                ],
+            )
+        }),
+        Child::Group(Group {
+            enabled: true,
+            ..group(
+                "bevelEmboss/enabled",
+                vec![
+                    Child::Property(property(
+                        "bevelEmboss/strengthRatio",
+                        Stream::Static(Value::Number(159.0)),
+                    )),
+                    Child::Property(property(
+                        "bevelEmboss/softness",
+                        Stream::Static(Value::Number(1.2)),
+                    )),
+                    Child::Property(property(
+                        "bevelEmboss/highlightOpacity",
+                        Stream::Static(Value::Number(100.0)),
+                    )),
+                ],
+            )
+        }),
+        Child::Group(Group {
+            enabled: true,
+            ..group(
+                "gradientFill/enabled",
+                vec![Child::Property(property(
+                    "gradientFill/gradient",
+                    Stream::Static(Value::Gradient(Box::new(GradientStops {
+                        colors: vec![
+                            ColorStop {
+                                offset: 0.0,
+                                midpoint: 0.5,
+                                color: [0.0, 0.0, 0.0, 1.0],
+                            },
+                            ColorStop {
+                                offset: 1.0,
+                                midpoint: 0.5,
+                                color: [1.0, 1.0, 1.0, 1.0],
+                            },
+                        ],
+                        alphas: vec![
+                            AlphaStop {
+                                offset: 0.0,
+                                midpoint: 0.5,
+                                alpha: 1.0,
+                            },
+                            AlphaStop {
+                                offset: 1.0,
+                                midpoint: 0.5,
+                                alpha: 1.0,
+                            },
+                        ],
+                    }))),
+                ))],
+            )
+        }),
+    ]);
+    assert!(
+        res.mapping.unsupported.iter().all(|u| {
+            !u.what.contains("outerGlow")
+                && !u.what.contains("bevelEmboss")
+                && !u.what.contains("gradientFill")
+        }),
+        "{:?}",
+        res.mapping.unsupported
+    );
+    let finishes = finishes_of(&res);
+    assert_eq!(finishes.len(), 3, "{finishes:?}");
+    assert_eq!(finishes[0]["shadow"], serde_json::json!(0.0));
+    assert_eq!(finishes[0]["mode"], serde_json::json!("screen"));
+    assert_eq!(finishes[0]["size"], serde_json::json!(124));
+    assert_eq!(finishes[1]["bevel-emboss"], serde_json::json!(5));
+    assert_eq!(finishes[1]["depth"], serde_json::json!(1.59));
+    assert_eq!(finishes[1]["soften"], serde_json::json!(1.2));
+    assert!(finishes[2]["gradient-overlay"].is_array());
 }
 
 #[test]
@@ -6969,6 +7091,7 @@ fn apc_shatter_maps_extrusion_camera_and_lighting_and_reports_active_shatter() {
                 id: 99,
                 name: "Key Light".into(),
                 kind: LayerKind::Light,
+                light_type: Some(crate::model::LightType::Point),
                 source: None,
                 parent: None,
                 in_point: 0.0,

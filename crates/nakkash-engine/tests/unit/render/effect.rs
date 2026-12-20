@@ -268,7 +268,9 @@ fn shadow_finishes_lower_with_evaluated_properties_and_draw_after_overlay_and_tr
         })]
     );
     let f5 = list(scene_json, 5.0);
-    let Finish::Shadow(s5) = &only_layer(&f5).finishes[0];
+    let Finish::Shadow(s5) = &only_layer(&f5).finishes[0] else {
+        panic!("expected shadow finish");
+    };
     assert!((s5.distance - 18.0).abs() < 1e-4, "{s5:?}");
 
     // Scaled down 0.5 and rotated 45°, the overlay keeps the layer red while

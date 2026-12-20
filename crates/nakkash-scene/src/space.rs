@@ -232,6 +232,60 @@ impl View {
         (map.is_finite() && scale > 0.0).then_some(map)
     }
 
+    /// The first-order affine projection onto the layer's plane of a glyph
+    /// translated by `depth` along local Z and rotated about `center` by
+    /// `rotate_x` and `rotate_y` degrees ([D275]). Matches [`Self::in_depth`]
+    /// identically when both angles are 0.
+    pub fn in_glyph_3d(
+        &self,
+        world: DMat4,
+        depth: f64,
+        center: Point,
+        rotate_x: f64,
+        rotate_y: f64,
+    ) -> Option<Affine> {
+        if rotate_x == 0.0 && rotate_y == 0.0 {
+            return self.in_depth(world, depth);
+        }
+        let cam_z = (self.matrix * world)
+            .transform_point3(DVec3::new(center.x, center.y, depth))
+            .z;
+        if cam_z <= NEAR {
+            return None;
+        }
+        let g3d = DMat4::from_translation(DVec3::new(center.x, center.y, depth))
+            * DMat4::from_rotation_x(rotate_x.to_radians())
+            * DMat4::from_rotation_y(rotate_y.to_radians())
+            * DMat4::from_translation(DVec3::new(-center.x, -center.y, 0.0));
+        let h = self.plane(world).inverse() * self.plane(world * g3d);
+        let v = h * DVec3::new(center.x, center.y, 1.0);
+        if !v.is_finite() || v.z.abs() <= 1e-12 {
+            return None;
+        }
+        let inv_z = 1.0 / v.z;
+        let inv_z2 = inv_z * inv_z;
+        let px = v.x * inv_z;
+        let py = v.y * inv_z;
+        let dx_du = (h.x_axis.x * v.z - v.x * h.x_axis.z) * inv_z2;
+        let dy_du = (h.x_axis.y * v.z - v.y * h.x_axis.z) * inv_z2;
+        let dx_dv = (h.y_axis.x * v.z - v.x * h.y_axis.z) * inv_z2;
+        let dy_dv = (h.y_axis.y * v.z - v.y * h.y_axis.z) * inv_z2;
+        let tx = px - dx_du * center.x - dx_dv * center.y;
+        let ty = py - dy_du * center.x - dy_dv * center.y;
+        let map = Affine::new([dx_du, dy_du, dx_dv, dy_dv, tx, ty]);
+        map.is_finite().then_some(map)
+    }
+
+    /// Orthographic 2D projection of a per-character 3D rotation about
+    /// `center` on a flat text layer ([D275]).
+    pub fn flat_glyph_3d(center: Point, rotate_x: f64, rotate_y: f64) -> Affine {
+        let g3d = DMat4::from_translation(DVec3::new(center.x, center.y, 0.0))
+            * DMat4::from_rotation_x(rotate_x.to_radians())
+            * DMat4::from_rotation_y(rotate_y.to_radians())
+            * DMat4::from_translation(DVec3::new(-center.x, -center.y, 0.0));
+        flatten(g3d)
+    }
+
     /// The depth in front of the camera of `point` on the plane of a node
     /// whose matrix is `world`: what 3D nodes are sorted by.
     pub fn depth(&self, world: DMat4, point: Point) -> f64 {

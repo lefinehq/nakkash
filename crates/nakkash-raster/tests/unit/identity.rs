@@ -132,63 +132,81 @@ fn a_change_to_any_field_changes_the_identity() {
         (
             "finish color",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.color = Color::rgba(1.0, 0.0, 0.0, 1.0);
             }),
         ),
         (
             "finish opacity",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.opacity = 0.5;
             }),
         ),
         (
             "finish direction",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.direction = 90.0;
             }),
         ),
         (
             "finish distance",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.distance = 8.0;
             }),
         ),
         (
             "finish size",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.size = 12.0;
             }),
         ),
         (
             "finish spread",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.spread = 0.25;
             }),
         ),
         (
             "finish noise",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.noise = 0.1;
             }),
         ),
         (
             "finish mode",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.mode = BlendMode::Normal;
             }),
         ),
         (
             "finish knockout",
             Box::new(|l| {
-                let Finish::Shadow(s) = &mut l.finishes[0];
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
                 s.knockout = false;
             }),
         ),

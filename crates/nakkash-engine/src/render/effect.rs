@@ -8,7 +8,10 @@
 
 use nakkash_format::{Diagnostic, Kind, Result, Value};
 use nakkash_raster::kurbo::Affine;
-use nakkash_raster::{BlendMode, Curve, Effect, Finish, ParamValue, ShadowFinish, Total, TotalPiece};
+use nakkash_raster::{
+    BevelFinish, BevelStyle, BlendMode, Curve, Effect, Finish, GradientOverlayFinish,
+    GradientStyle, ParamValue, ShadowFinish, Stop, Total, TotalPiece,
+};
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
 
@@ -111,27 +114,93 @@ fn overlay(item: &ItemState) -> Result<Option<Effect>> {
 /// rasteriser.
 pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
     use nakkash_format::item::props::{
-        SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE,
-        SHADOW_SPREAD,
+        BEVEL_EMBOSS_ALTITUDE, BEVEL_EMBOSS_ANGLE, BEVEL_EMBOSS_DEPTH, BEVEL_EMBOSS_HIGHLIGHT_COLOR,
+        BEVEL_EMBOSS_HIGHLIGHT_OPACITY, BEVEL_EMBOSS_SHADOW_COLOR, BEVEL_EMBOSS_SHADOW_OPACITY,
+        BEVEL_EMBOSS_SIZE, BEVEL_EMBOSS_SOFTEN, GRADIENT_OVERLAY_ANGLE, GRADIENT_OVERLAY_OFFSET,
+        GRADIENT_OVERLAY_OPACITY, GRADIENT_OVERLAY_SCALE, SHADOW_COLOR, SHADOW_DIRECTION,
+        SHADOW_DISTANCE, SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE, SHADOW_SPREAD, STOP_COLOR,
+        STOP_OFFSET, STOP_OPACITY,
     };
     let mut out = Vec::new();
     for (i, item) in node.finish.iter().enumerate() {
-        if item.kind.name != "shadow" {
-            continue;
+        match item.kind.name {
+            "shadow" => {
+                let mode = BlendMode::named(item.setting("mode"))
+                    .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
+                out.push(Finish::Shadow(ShadowFinish {
+                    color: color(item.color(SHADOW_COLOR)),
+                    opacity: item.number(SHADOW_OPACITY).clamp(0.0, 1.0) as f32,
+                    direction: item.number(SHADOW_DIRECTION) as f32,
+                    distance: item.number(SHADOW_DISTANCE).max(0.0) as f32,
+                    size: item.number(SHADOW_SIZE).max(0.0) as f32,
+                    spread: item.number(SHADOW_SPREAD).clamp(0.0, 1.0) as f32,
+                    noise: item.number(SHADOW_NOISE).clamp(0.0, 1.0) as f32,
+                    mode,
+                    knockout: item.setting("knockout") != "off",
+                }));
+            }
+            "bevel-emboss" => {
+                let highlight_mode = BlendMode::named(item.setting("highlight-mode"))
+                    .map_err(|e| e.at("highlight-mode").under(format!("finish[{i}]")))?;
+                let shadow_mode = BlendMode::named(item.setting("shadow-mode"))
+                    .map_err(|e| e.at("shadow-mode").under(format!("finish[{i}]")))?;
+                let style = match item.setting("style") {
+                    "outer-bevel" => BevelStyle::OuterBevel,
+                    "emboss" => BevelStyle::Emboss,
+                    "pillow-emboss" => BevelStyle::PillowEmboss,
+                    _ => BevelStyle::InnerBevel,
+                };
+                out.push(Finish::BevelEmboss(BevelFinish {
+                    size: item.number(BEVEL_EMBOSS_SIZE).max(0.0) as f32,
+                    depth: item.number(BEVEL_EMBOSS_DEPTH).max(0.0) as f32,
+                    soften: item.number(BEVEL_EMBOSS_SOFTEN).max(0.0) as f32,
+                    angle: item.number(BEVEL_EMBOSS_ANGLE) as f32,
+                    altitude: item.number(BEVEL_EMBOSS_ALTITUDE).clamp(0.0, 90.0) as f32,
+                    highlight_color: color(item.color(BEVEL_EMBOSS_HIGHLIGHT_COLOR)),
+                    highlight_opacity: item.number(BEVEL_EMBOSS_HIGHLIGHT_OPACITY).clamp(0.0, 1.0)
+                        as f32,
+                    highlight_mode,
+                    shadow_color: color(item.color(BEVEL_EMBOSS_SHADOW_COLOR)),
+                    shadow_opacity: item.number(BEVEL_EMBOSS_SHADOW_OPACITY).clamp(0.0, 1.0) as f32,
+                    shadow_mode,
+                    style,
+                    up: item.setting("direction") != "down",
+                }));
+            }
+            "gradient-overlay" => {
+                let mode = BlendMode::named(item.setting("mode"))
+                    .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
+                let style = match item.setting("style") {
+                    "radial" => GradientStyle::Radial,
+                    "angle" => GradientStyle::Angle,
+                    "reflected" => GradientStyle::Reflected,
+                    "diamond" => GradientStyle::Diamond,
+                    _ => GradientStyle::Linear,
+                };
+                let mut stops: Vec<Stop> = item
+                    .items
+                    .iter()
+                    .map(|stop| Stop {
+                        offset: stop.number(STOP_OFFSET).clamp(0.0, 1.0) as f32,
+                        color: color(stop.color(STOP_COLOR))
+                            .with_opacity(stop.number(STOP_OPACITY).clamp(0.0, 1.0) as f32),
+                    })
+                    .collect();
+                stops.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+                let offset = item.point(GRADIENT_OVERLAY_OFFSET);
+                out.push(Finish::GradientOverlay(GradientOverlayFinish {
+                    stops,
+                    opacity: item.number(GRADIENT_OVERLAY_OPACITY).clamp(0.0, 1.0) as f32,
+                    angle: item.number(GRADIENT_OVERLAY_ANGLE) as f32,
+                    scale: item.number(GRADIENT_OVERLAY_SCALE).max(0.01) as f32,
+                    offset: [offset[0] as f32, offset[1] as f32],
+                    mode,
+                    style,
+                    reverse: item.setting("reverse") == "on",
+                }));
+            }
+            _ => {}
         }
-        let mode = BlendMode::named(item.setting("mode"))
-            .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
-        out.push(Finish::Shadow(ShadowFinish {
-            color: color(item.color(SHADOW_COLOR)),
-            opacity: item.number(SHADOW_OPACITY).clamp(0.0, 1.0) as f32,
-            direction: item.number(SHADOW_DIRECTION) as f32,
-            distance: item.number(SHADOW_DISTANCE).max(0.0) as f32,
-            size: item.number(SHADOW_SIZE).max(0.0) as f32,
-            spread: item.number(SHADOW_SPREAD).clamp(0.0, 1.0) as f32,
-            noise: item.number(SHADOW_NOISE).clamp(0.0, 1.0) as f32,
-            mode,
-            knockout: item.setting("knockout") != "off",
-        }));
     }
     Ok(out)
 }

@@ -114,7 +114,8 @@ pub use lens::{IRIS_ROWS, Iris, LensBlur, LensMap, Level as LensLevel, Row as Ir
 pub use light::Bevel;
 pub use list::{
     Blending, Clip, Finish, Frame, Glyph, GlyphDraw, ImageDraw, Layer, LayerMask, MaskMode, Matte,
-    MatteMode, Node, PathDraw, Projection, ShadowFinish, Shared,
+    BevelFinish, BevelStyle, GradientOverlayFinish, GradientStyle, MatteMode, Node, PathDraw,
+    Projection, ShadowFinish, Shared,
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};

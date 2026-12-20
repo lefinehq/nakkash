@@ -1408,19 +1408,54 @@ impl<'a> Painter<'a> {
 
         let out_crop = [left, top, self.width, self.height];
         let amount = Amount::constant(opacity);
+        let has_over = layer
+            .finishes
+            .iter()
+            .any(|f| matches!(f, Finish::BevelEmboss(_) | Finish::GradientOverlay(_)));
         for finish in &layer.finishes {
-            match finish {
-                Finish::Shadow(shadow) => {
-                    if shadow.opacity > 0.0 || shadow.mode.keeps_below() {
-                        let shadow_pixels =
-                            crate::finish::render_shadow(&landed, shadow, parent, out_crop);
-                        self.lay_on_canvas(&Surface::Cpu(shadow_pixels), shadow.mode, &amount)?;
+            if let Finish::Shadow(shadow) = finish
+                && (shadow.opacity > 0.0 || shadow.mode.keeps_below())
+            {
+                let shadow_pixels =
+                    crate::finish::render_shadow(&landed, shadow, parent, out_crop);
+                self.lay_on_canvas(&Surface::Cpu(shadow_pixels), shadow.mode, &amount)?;
+            }
+        }
+        if has_over {
+            let mut body_pixels = crate::finish::crop_pixels(landed.clone(), out_crop);
+            let mut outer_bevels = Vec::new();
+            for finish in &layer.finishes {
+                match finish {
+                    Finish::Shadow(_) => {}
+                    Finish::GradientOverlay(grad) => {
+                        crate::finish::apply_gradient_overlay(
+                            &mut body_pixels,
+                            &landed,
+                            grad,
+                            out_crop,
+                        );
+                    }
+                    Finish::BevelEmboss(bevel) => {
+                        if let Some(outer) = crate::finish::apply_bevel_emboss(
+                            &mut body_pixels,
+                            &landed,
+                            bevel,
+                            parent,
+                            out_crop,
+                        ) {
+                            outer_bevels.push(outer);
+                        }
                     }
                 }
             }
+            for outer in outer_bevels {
+                self.lay_on_canvas(&Surface::Cpu(outer), BlendMode::Normal, &amount)?;
+            }
+            self.lay_on_canvas(&Surface::Cpu(body_pixels), layer.blend, &amount)
+        } else {
+            let body_pixels = crate::finish::crop_pixels(landed, out_crop);
+            self.lay_on_canvas(&Surface::Cpu(body_pixels), layer.blend, &amount)
         }
-        let body_pixels = crate::finish::crop_pixels(landed, out_crop);
-        self.lay_on_canvas(&Surface::Cpu(body_pixels), layer.blend, &amount)
     }
 
     /// Widened landing grid `[left, top, wide, high]` for a finished layer,
@@ -1449,6 +1484,20 @@ impl<'a> Painter<'a> {
                     );
                     needed = needed.union(source);
                 }
+                Finish::BevelEmboss(bevel) => {
+                    if bevel.size <= 0.0 || bevel.depth <= 0.0 {
+                        continue;
+                    }
+                    let [rx, ry] = crate::finish::bevel_reach(bevel, parent);
+                    let source = Rect::new(
+                        -f64::from(rx),
+                        -f64::from(ry),
+                        w + f64::from(rx),
+                        h + f64::from(ry),
+                    );
+                    needed = needed.union(source);
+                }
+                Finish::GradientOverlay(_) => {}
             }
         }
         if needed == canvas {

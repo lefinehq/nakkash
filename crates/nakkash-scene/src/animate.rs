@@ -119,6 +119,12 @@ pub struct GlyphState {
     /// its own, parallel to the layer's, this far along the layer's own z.
     /// 0 keeps it in the layer's plane, and a flat layer has no depth.
     pub depth: f64,
+    /// Per-character pitch about the glyph's anchor x axis, in degrees ([D275]).
+    pub rotate_x: f64,
+    /// Per-character yaw about the glyph's anchor y axis, in degrees ([D275]).
+    pub rotate_y: f64,
+    /// The glyph's 3D rotation anchor in layer coordinates after 2D placement.
+    pub pivot: Point,
     /// The glyph of its run's font drawn in place of the laid-out one, for
     /// a character an animator changed; `None` draws the laid-out glyph. A
     /// changed character the font has no glyph for is not drawn: its
@@ -337,6 +343,9 @@ pub(crate) fn glyph_states(
                     stroke_width: style.stroke_width,
                     blur: [0.0, 0.0],
                     depth: 0.0,
+                    rotate_x: 0.0,
+                    rotate_y: 0.0,
+                    pivot: Point::ZERO,
                     glyph: None,
                 },
             })
@@ -606,6 +615,12 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
             }
             // Depth is a single number, chosen as every other value is.
             p if p == props::ANIMATOR_Z => effect.state.depth += item.number(prop) * amount,
+            p if p == props::ANIMATOR_ROTATE_X => {
+                effect.state.rotate_x += item.number(prop) * amount;
+            }
+            p if p == props::ANIMATOR_ROTATE_Y => {
+                effect.state.rotate_y += item.number(prop) * amount;
+            }
             // When each part moves, not what it does.
             p if p == props::ANIMATOR_STAGGER || p == props::ANIMATOR_SEED => {}
             // Which character it shows, changed once its properties are
@@ -785,6 +800,9 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
                 let middle = g.x + g.advance / 2.0;
                 let onto = along::onto(along, line, perpendicular, middle, moved, nth[run.line]);
                 effect.state.transform = onto * effect.state.transform;
+            }
+            if effect.state.rotate_x != 0.0 || effect.state.rotate_y != 0.0 {
+                effect.state.pivot = effect.state.transform * pivot.to_point();
             }
             nth[run.line] += 1;
             at += 1;

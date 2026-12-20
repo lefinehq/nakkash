@@ -361,6 +361,14 @@ fn after_finishes(placed: Extent, finishes: &[Finish]) -> Extent {
             let reach = f64::from(spread_r.ceil() + blur_r);
             drawn.union(placed.moved(Affine::translate(offset)).inflate(reach))
         }
+        Finish::BevelEmboss(bevel) => match bevel.style {
+            crate::list::BevelStyle::InnerBevel => drawn,
+            _ => {
+                let [rx, ry] = crate::finish::bevel_reach(bevel, Affine::IDENTITY);
+                drawn.union(placed.inflate(f64::from(rx.max(ry))))
+            }
+        },
+        Finish::GradientOverlay(_) => drawn,
     })
 }
 

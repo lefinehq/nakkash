@@ -5648,7 +5648,7 @@ pub static EFFECTS: [ItemKind; 101] = [
         settings: &[
             SettingSpec {
                 name: "burst",
-                choices: &["straight", "fade", "center"],
+                choices: &["fade", "straight", "center"],
                 default: "fade",
                 doc: "weighting profile along each light ray",
             },
@@ -7690,6 +7690,18 @@ pub static ANIMATOR: Registry = Registry {
             "extra offset between successive lines of text, in px: the first line stays in place \
              and each following line shifts cumulatively by its spacing",
         ),
+        number(
+            "rotate-x",
+            0.0,
+            None,
+            "how far each part pitches about its anchor's x axis, in degrees",
+        ),
+        number(
+            "rotate-y",
+            0.0,
+            None,
+            "how far each part yaws about its anchor's y axis, in degrees",
+        ),
     ],
 };
 
@@ -8172,6 +8184,98 @@ pub static SHADOW: Registry = Registry {
     ],
 };
 
+/// The properties of a bevel and emboss finish. Lengths are px of the
+/// composition the layer sits in, measured where the layer lands ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+pub static BEVEL_EMBOSS: Registry = Registry {
+    kind: "bevel-emboss",
+    rows: &[
+        number(
+            "size",
+            5.0,
+            Some((0.0, 250.0)),
+            "width of the bevel slope from the layer's edge, in px where the layer lands",
+        ),
+        number(
+            "depth",
+            1.0,
+            Some((0.0, 10.0)),
+            "steepness of the bevel slope, 1 at 100 %",
+        ),
+        number(
+            "soften",
+            0.0,
+            Some((0.0, 16.0)),
+            "blur applied to the bevel height before shading, in px",
+        ),
+        number(
+            "angle",
+            120.0,
+            None,
+            "light azimuth in degrees counter-clockwise from right",
+        ),
+        number(
+            "altitude",
+            30.0,
+            Some((0.0, 90.0)),
+            "light elevation above the layer plane, in degrees",
+        ),
+        color(
+            "highlight-color",
+            [1.0, 1.0, 1.0, 1.0],
+            "colour laid on bevel slopes facing the light",
+        ),
+        number(
+            "highlight-opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "strength of the highlight shading, 0 to 1",
+        ),
+        color(
+            "shadow-color",
+            [0.0, 0.0, 0.0, 1.0],
+            "colour laid on bevel slopes facing away from the light",
+        ),
+        number(
+            "shadow-opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "strength of the shadow shading, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of a gradient overlay finish. Laid across the layer's landed
+/// bounding box, preserving the layer's alpha ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+pub static GRADIENT_OVERLAY: Registry = Registry {
+    kind: "gradient-overlay",
+    rows: &[
+        opacity("how much of the gradient lays on the layer's pixels, 0 to 1"),
+        number(
+            "angle",
+            90.0,
+            None,
+            "direction of the gradient ramp in degrees counter-clockwise from right",
+        ),
+        number(
+            "scale",
+            1.0,
+            Some((0.01, 10.0)),
+            "size of the gradient ramp relative to the layer's landed bounds, 1 at 100 %",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &["x", "y"],
+            false,
+            "shift of the gradient centre as a fraction of the layer's landed bounds",
+        ),
+    ],
+};
+
 /// A finish's `mode`: one of the layer blend modes, [`crate::BLEND_MODES`],
 /// from `default`.
 const fn finish_mode(default: &'static str, doc: &'static str) -> SettingSpec {
@@ -8202,7 +8306,7 @@ pub static EFFECT_COMMON: Registry = Registry {
 /// whether it lies under its layer or over it.
 ///
 /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
-pub static FINISH: [ItemKind; 2] = [
+pub static FINISH: [ItemKind; 4] = [
     ItemKind {
         name: "overlay",
         role: Role::Over,
@@ -8243,6 +8347,72 @@ pub static FINISH: [ItemKind; 2] = [
         doc: "casts the layer's outline, as it lands, under the layer: moved, blurred, \
               coloured and laid by its own mode",
     },
+    ItemKind {
+        name: "bevel-emboss",
+        role: Role::Over,
+        registry: &BEVEL_EMBOSS,
+        primary: Primary::Property("size"),
+        settings: &[
+            SettingSpec {
+                name: "style",
+                choices: &["inner-bevel", "outer-bevel", "emboss", "pillow-emboss"],
+                default: "inner-bevel",
+                doc: "whether the bevel slopes inside, outside, or across the layer's edge",
+            },
+            SettingSpec {
+                name: "direction",
+                choices: &["up", "down"],
+                default: "up",
+                doc: "whether the bevel rises (`up`) or sinks (`down`)",
+            },
+            SettingSpec {
+                name: "highlight-mode",
+                choices: &crate::scene::BLEND_MODES,
+                default: "screen",
+                doc: "how highlight shading lays on the layer's pixels",
+            },
+            SettingSpec {
+                name: "shadow-mode",
+                choices: &crate::scene::BLEND_MODES,
+                default: "multiply",
+                doc: "how shadow shading lays on the layer's pixels",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "shades a raised or recessed bevel along the layer's landed silhouette",
+    },
+    ItemKind {
+        name: "gradient-overlay",
+        role: Role::Over,
+        registry: &GRADIENT_OVERLAY,
+        primary: Primary::Items(&STOPS),
+        settings: &[
+            finish_mode(
+                "normal",
+                "how the gradient lays on the layer's pixels, one of the layer blend modes",
+            ),
+            SettingSpec {
+                name: "style",
+                choices: &["linear", "radial", "angle", "reflected", "diamond"],
+                default: "linear",
+                doc: "shape of the gradient ramp across the layer's landed bounds",
+            },
+            SettingSpec {
+                name: "reverse",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "`on` reverses the order of the gradient stops",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays a colour gradient across the layer's landed pixels, keeping its alpha",
+    },
 ];
 
 /// The shape item kind called `name`, if there is one.
@@ -8268,10 +8438,10 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
-        GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
-        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TIME_DISPLACE,
-        TRANSFORM_EFFECT, TRIM, TWIST, WIGGLE_PATHS, WIGGLY, ZIGZAG,
+        ANIMATOR, BEVEL_EMBOSS, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT,
+        GRADIENT_FILL, GRADIENT_OVERLAY, GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN,
+        POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH,
+        STOP, STROKE, TIME_DISPLACE, TRANSFORM_EFFECT, TRIM, TWIST, WIGGLE_PATHS, WIGGLY, ZIGZAG,
     };
 
     /// How much of a drawing effect's result replaces what came before it.
@@ -8546,6 +8716,10 @@ pub mod props {
     pub const ANIMATOR_LINE_ANCHOR: Prop = Prop::of(&ANIMATOR, 19);
     /// Extra offset between successive lines of text, in px.
     pub const ANIMATOR_LINE_SPACING: Prop = Prop::of(&ANIMATOR, 20);
+    /// Per-character pitch about each part's anchor x axis, in degrees.
+    pub const ANIMATOR_ROTATE_X: Prop = Prop::of(&ANIMATOR, 21);
+    /// Per-character yaw about each part's anchor y axis, in degrees.
+    pub const ANIMATOR_ROTATE_Y: Prop = Prop::of(&ANIMATOR, 22);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.
@@ -8604,6 +8778,32 @@ pub mod props {
     pub const SHADOW_SPREAD: Prop = Prop::of(&SHADOW, 5);
     /// How much a shadow's opacity jitters.
     pub const SHADOW_NOISE: Prop = Prop::of(&SHADOW, 6);
+    /// Width of a bevel finish's slope, in px where its layer lands.
+    pub const BEVEL_EMBOSS_SIZE: Prop = Prop::of(&BEVEL_EMBOSS, 0);
+    /// Steepness of a bevel finish's slope.
+    pub const BEVEL_EMBOSS_DEPTH: Prop = Prop::of(&BEVEL_EMBOSS, 1);
+    /// Soften radius of a bevel finish, in px.
+    pub const BEVEL_EMBOSS_SOFTEN: Prop = Prop::of(&BEVEL_EMBOSS, 2);
+    /// Light azimuth of a bevel finish, in degrees.
+    pub const BEVEL_EMBOSS_ANGLE: Prop = Prop::of(&BEVEL_EMBOSS, 3);
+    /// Light elevation of a bevel finish, in degrees.
+    pub const BEVEL_EMBOSS_ALTITUDE: Prop = Prop::of(&BEVEL_EMBOSS, 4);
+    /// Highlight colour of a bevel finish.
+    pub const BEVEL_EMBOSS_HIGHLIGHT_COLOR: Prop = Prop::of(&BEVEL_EMBOSS, 5);
+    /// Highlight opacity of a bevel finish.
+    pub const BEVEL_EMBOSS_HIGHLIGHT_OPACITY: Prop = Prop::of(&BEVEL_EMBOSS, 6);
+    /// Shadow colour of a bevel finish.
+    pub const BEVEL_EMBOSS_SHADOW_COLOR: Prop = Prop::of(&BEVEL_EMBOSS, 7);
+    /// Shadow opacity of a bevel finish.
+    pub const BEVEL_EMBOSS_SHADOW_OPACITY: Prop = Prop::of(&BEVEL_EMBOSS, 8);
+    /// How much of a gradient overlay lays on its layer.
+    pub const GRADIENT_OVERLAY_OPACITY: Prop = Prop::of(&GRADIENT_OVERLAY, 0);
+    /// Direction of a gradient overlay, in degrees.
+    pub const GRADIENT_OVERLAY_ANGLE: Prop = Prop::of(&GRADIENT_OVERLAY, 1);
+    /// Scale of a gradient overlay relative to the layer's landed bounds.
+    pub const GRADIENT_OVERLAY_SCALE: Prop = Prop::of(&GRADIENT_OVERLAY, 2);
+    /// Centre shift of a gradient overlay as a fraction of the layer's landed bounds.
+    pub const GRADIENT_OVERLAY_OFFSET: Prop = Prop::of(&GRADIENT_OVERLAY, 3);
 }
 
 #[cfg(test)]

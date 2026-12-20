@@ -2285,9 +2285,109 @@ pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 /// The match name of a drop shadow layer style, which becomes a `shadow` finish.
 pub(super) const SHADOW_STYLE: &str = "dropShadow/enabled";
 
-/// Layer-style shadow blend mode codes verified against decoded `.aep`
-/// instances (`1` = Normal; omitted = Multiply, matching `SHADOW`'s default).
-const SHADOW_STYLE_MODES: &[(i64, &str)] = &[(1, "normal")];
+/// The match name of an outer glow layer style, which becomes a zero-distance `shadow` finish.
+pub(super) const OUTER_GLOW_STYLE: &str = "outerGlow/enabled";
+
+/// The match name of a bevel and emboss layer style, which becomes a `bevel-emboss` finish.
+pub(super) const BEVEL_EMBOSS_STYLE: &str = "bevelEmboss/enabled";
+
+/// The match name of a gradient overlay layer style, which becomes a `gradient-overlay` finish.
+pub(super) const GRADIENT_OVERLAY_STYLE: &str = "gradientFill/enabled";
+
+/// Layer-style blend mode codes (`1` = Normal, `4` = Multiply, `9` = Screen, etc.).
+const SHADOW_STYLE_MODES: &[(i64, &str)] = &[
+    (1, "normal"),
+    (3, "darken"),
+    (4, "multiply"),
+    (5, "color-burn"),
+    (8, "lighten"),
+    (9, "screen"),
+    (10, "color-dodge"),
+    (11, "add"),
+    (13, "overlay"),
+    (14, "soft-light"),
+    (15, "hard-light"),
+    (17, "linear-light"),
+    (20, "difference"),
+    (21, "exclusion"),
+    (22, "hue"),
+    (23, "saturation"),
+    (24, "color"),
+    (25, "luminosity"),
+];
+
+/// Bevel and emboss style codes (`bevelEmboss/bevelStyle`).
+const BEVEL_STYLE_CHOICES: &[(i64, &str)] = &[
+    (1, "outer-bevel"),
+    (2, "inner-bevel"),
+    (3, "emboss"),
+    (4, "pillow-emboss"),
+];
+
+/// Bevel and emboss direction codes (`bevelEmboss/bevelDirection`).
+const BEVEL_DIRECTION_CHOICES: &[(i64, &str)] = &[(1, "up"), (2, "down")];
+
+/// Gradient overlay style codes (`gradientFill/type`).
+const GRADIENT_OVERLAY_STYLES: &[(i64, &str)] = &[
+    (1, "linear"),
+    (2, "radial"),
+    (3, "angle"),
+    (4, "reflected"),
+    (5, "diamond"),
+];
+
+/// Common rows of `bevelEmboss/enabled` shared between global and local light modes.
+macro_rules! bevel_emboss_rows {
+    ($angle:expr, $altitude:expr) => {
+        &[
+            row("bevelEmboss/bevelStyle", To::Setting("style", BEVEL_STYLE_CHOICES), Number, Absent),
+            row(
+                "bevelEmboss/bevelTechnique",
+                To::Ignore("bevel technique uses smooth shading"),
+                Number,
+                Absent,
+            ),
+            row("bevelEmboss/strengthRatio", To::Prop("depth"), Percent, Absent),
+            row("bevelEmboss/bevelDirection", To::Setting("direction", BEVEL_DIRECTION_CHOICES), Number, Absent),
+            row("bevelEmboss/blur", To::Prop("size"), Number, Absent),
+            row("bevelEmboss/softness", To::Prop("soften"), Number, Absent),
+            row(
+                "bevelEmboss/useGlobalAngle",
+                To::Ignore("global light angle uses the scene default (120° azimuth, 30° altitude)"),
+                Number,
+                Absent,
+            ),
+            $angle,
+            $altitude,
+            row("bevelEmboss/highlightMode", To::Setting("highlight-mode", SHADOW_STYLE_MODES), Number, Absent),
+            row("bevelEmboss/highlightColor", To::Prop("highlight-color"), Color, Absent),
+            row("bevelEmboss/highlightOpacity", To::Prop("highlight-opacity"), Percent, Absent),
+            row("bevelEmboss/shadowMode", To::Setting("shadow-mode", SHADOW_STYLE_MODES), Number, Absent),
+            row("bevelEmboss/shadowColor", To::Prop("shadow-color"), Color, Absent),
+            row("bevelEmboss/shadowOpacity", To::Prop("shadow-opacity"), Percent, Absent),
+        ]
+    };
+}
+
+const BEVEL_EMBOSS_GLOBAL: &[Row] = bevel_emboss_rows!(
+    row(
+        "bevelEmboss/localLightingAngle",
+        To::Ignore("overridden by global lighting angle"),
+        Number,
+        Absent,
+    ),
+    row(
+        "bevelEmboss/localLightingAltitude",
+        To::Ignore("overridden by global lighting altitude"),
+        Number,
+        Absent,
+    )
+);
+
+const BEVEL_EMBOSS_LOCAL: &[Row] = bevel_emboss_rows!(
+    row("bevelEmboss/localLightingAngle", To::Prop("angle"), Number, Absent),
+    row("bevelEmboss/localLightingAltitude", To::Prop("altitude"), Number, Absent)
+);
 
 /// Layer-style knockout (`layerConceals`) codes.
 const SHADOW_KNOCKOUT: &[(i64, &str)] = &[(0, "off"), (1, "on")];
@@ -2371,6 +2471,92 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: SHADOW_STYLE_LOCAL,
         }),
+    },
+    // An outer glow layer style becomes a zero-distance `shadow` finish laid
+    // under the layer, screened by default.
+    Kind {
+        match_name: OUTER_GLOW_STYLE,
+        item: "shadow",
+        table: &FINISH,
+        rows: &[
+            row("outerGlow/mode2", To::Setting("mode", SHADOW_STYLE_MODES), Number, Absent),
+            row(
+                "outerGlow/color",
+                To::Prop("color"),
+                Color,
+                Missing::Color([1.0, 1.0, 190.0 / 255.0, 1.0]),
+            ),
+            row("outerGlow/opacity", To::Prop("opacity"), Percent, Absent),
+            row("outerGlow/blur", To::Prop("size"), Number, Absent),
+            row("outerGlow/chokeMatte", To::Prop("spread"), Percent, Absent),
+            row("outerGlow/noise", To::Prop("noise"), Percent, Absent),
+            row(
+                "outerGlow/glowTechnique",
+                To::Ignore("glow technique uses smooth blur"),
+                Number,
+                Absent,
+            ),
+            row(
+                "outerGlow/range",
+                To::Ignore("glow range uses Gaussian falloff"),
+                Number,
+                Absent,
+            ),
+            row(
+                "outerGlow/jitter",
+                To::Ignore("glow jitter is not modelled"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // A bevel and emboss layer style becomes a `bevel-emboss` finish laid
+    // where the layer lands.
+    Kind {
+        match_name: BEVEL_EMBOSS_STYLE,
+        item: "bevel-emboss",
+        table: &FINISH,
+        rows: BEVEL_EMBOSS_GLOBAL,
+        parts: &[],
+        switch: Some(Switch {
+            match_name: "bevelEmboss/useGlobalAngle",
+            missing: 0.0,
+            on: checked,
+            off_rows: BEVEL_EMBOSS_LOCAL,
+        }),
+    },
+    // A gradient overlay layer style becomes a `gradient-overlay` finish laid
+    // across the layer's landed bounding box.
+    Kind {
+        match_name: GRADIENT_OVERLAY_STYLE,
+        item: "gradient-overlay",
+        table: &FINISH,
+        rows: &[
+            row("gradientFill/mode2", To::Setting("mode", SHADOW_STYLE_MODES), Number, Absent),
+            row("gradientFill/opacity", To::Prop("opacity"), Percent, Absent),
+            row("gradientFill/gradient", To::Stops, Number, Absent),
+            row(
+                "gradientFill/gradientSmoothness",
+                To::Ignore("gradient stops interpolate smoothly"),
+                Number,
+                Absent,
+            ),
+            row("gradientFill/angle", To::Prop("angle"), Number, Absent),
+            row("gradientFill/type", To::Setting("style", GRADIENT_OVERLAY_STYLES), Number, Absent),
+            row("gradientFill/reverse", To::Setting("reverse", OFF_ON), Number, Absent),
+            row(
+                "gradientFill/align",
+                To::Ignore("gradient aligns to the layer's landed bounds"),
+                Number,
+                Absent,
+            ),
+            row("gradientFill/scale", To::Prop("scale"), Percent, Absent),
+            row("gradientFill/offset", To::Prop("offset"), PointPercent, Absent),
+        ],
+        parts: &[],
+        switch: None,
     },
     // A mask: its path in the mask space, which the import scales to the
     // layer's px; its mode and side come from its `mkif`. Its opacity is a
@@ -3094,6 +3280,8 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row("ADBE Text Rotation", To::Prop("rotate"), Number, Absent),
+            row("ADBE Text Rotation X", To::Prop("rotate-x"), Number, Absent),
+            row("ADBE Text Rotation Y", To::Prop("rotate-y"), Number, Absent),
             row("ADBE Text Skew", To::Prop("skew"), Number, Absent),
             row("ADBE Text Skew Axis", To::Prop("skew-axis"), Number, Absent),
             row("ADBE Text Blur", To::Prop("blur"), Point, Absent),

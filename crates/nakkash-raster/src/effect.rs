@@ -2026,9 +2026,9 @@ pub const EFFECTS: &[EffectSpec] = &[
             },
             ParamSpec {
                 name: "burst",
-                default: ParamValue::Choice(1),
+                default: ParamValue::Choice(0),
                 range: None,
-                choices: &["straight", "fade", "center"],
+                choices: &["fade", "straight", "center"],
                 doc: "weighting profile along each light ray",
             },
             ParamSpec {

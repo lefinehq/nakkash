@@ -1410,6 +1410,26 @@ impl Walk<'_> {
                 Child::Group(style) if style.enabled && style.match_name == rows::SHADOW_STYLE => {
                     finish.extend(self.child_items(style, place));
                 }
+                Child::Group(style)
+                    if style.enabled && style.match_name == rows::OUTER_GLOW_STYLE =>
+                {
+                    for mut item in self.child_items(style, place) {
+                        if let Some(obj) = item.as_object_mut() {
+                            obj.insert("shadow".into(), json!(0.0));
+                            if !obj.contains_key("mode") {
+                                obj.insert("mode".into(), json!("screen"));
+                            }
+                        }
+                        finish.push(item);
+                    }
+                }
+                Child::Group(style)
+                    if style.enabled
+                        && (style.match_name == rows::BEVEL_EMBOSS_STYLE
+                            || style.match_name == rows::GRADIENT_OVERLAY_STYLE) =>
+                {
+                    finish.extend(self.child_items(style, place));
+                }
                 Child::Group(style) if style.enabled && !style.match_name.starts_with("ADBE") => {
                     self.mapping.count(&style.match_name, Fate::Unsupported);
                     let what = style.match_name.split('/').next().unwrap_or_default();

@@ -714,7 +714,7 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
             let t = (s as f32 + 0.5) / STEPS as f32;
             let (u, wt) = match burst {
                 // straight: uniform along ray toward center
-                0 => (1.0 - t * span, 1.0),
+                1 => (1.0 - t * span, 1.0),
                 // center: symmetric both ways
                 2 => (1.0 + (t - 0.5) * span, 1.0 - (t - 0.5).abs() * 2.0),
                 // fade (default): decays toward center

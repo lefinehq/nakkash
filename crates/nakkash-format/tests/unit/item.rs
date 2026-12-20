@@ -54,7 +54,14 @@ fn every_kind_has_its_primary_settings_and_docs() {
         assert_eq!(
             kind.items().is_some(),
             matches!(kind.role, Role::Group | Role::Animator)
-                || ["parts", "gradient-fill", "gradient-stroke", "puppet"].contains(&kind.name),
+                || [
+                    "parts",
+                    "gradient-fill",
+                    "gradient-stroke",
+                    "gradient-overlay",
+                    "puppet",
+                ]
+                .contains(&kind.name),
             "only groups, animators, the `parts` selector, gradient paints and puppets hold \
              items: {}",
             kind.name
