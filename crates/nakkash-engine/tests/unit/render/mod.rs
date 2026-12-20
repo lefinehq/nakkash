@@ -1184,7 +1184,7 @@ fn nested_cards(mid_layers: &str) -> String {
 }
 
 /// A 3D layer two collapsed compositions deep takes each composition's
-/// move once (D257): the card in `inner`, collapsed into `mid`, draws where
+/// move once (D264): the card in `inner`, collapsed into `mid`, draws where
 /// the same card drawn in `mid` itself does, not the outer move lower
 /// again (m604's title, 80 px low under its card's matte).
 #[rstest]

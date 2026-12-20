@@ -1,4 +1,4 @@
-### D257. A 3D layer nested in collapsed compositions takes each move once
+### D264. A 3D layer nested in collapsed compositions takes each move once
 
 **Status:** accepted, 2026-12-20.
 

@@ -1925,13 +1925,13 @@ fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
 }
 
 /// The projective map from the canvas the camera sees to the coordinates
-/// the group a `comp` node `node` sits in is drawn in ([D257]): none for a
+/// the group a `comp` node `node` sits in is drawn in ([D264]): none for a
 /// node of that canvas, and for a node of a collapsed composition that is
 /// itself collapsed, what the outer compositions' moves undo, which
 /// [`joined`] carried into its plane. Without it, a 3D layer two collapsed
 /// compositions deep took the outer composition's move twice (m604).
 ///
-/// [D257]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D257-a-3d-layer-nested-in-collapsed-compositions-takes-each-move-once.md
+/// [D264]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D264-a-3d-layer-nested-in-collapsed-compositions-takes-each-move-once.md
 fn to_canvas_group(node: &NodeState, view: &View) -> glam::DMat3 {
     let (Some(world), Some(plane)) = (node.space, node.plane) else {
         return glam::DMat3::IDENTITY;
