@@ -187,7 +187,7 @@ impl<'p> Walk<'p> {
 
     /// Maps a lit 3D layer's `ADBE Material Options Group` onto D159 material
     /// properties, setting the project's default 3D material (`diffuse` 50 %,
-    /// `specular` 50 %, `shininess` 6.4 from 5 %, `metal` 100 %) when omitted.
+    /// `specular` 50 %, `shininess` 10 from 5 %, `metal` 100 %) when omitted.
     pub(super) fn material_options(
         &mut self,
         layer: &'p Layer,
@@ -218,7 +218,7 @@ impl<'p> Walk<'p> {
             row(
                 "ADBE Shininess Coefficient",
                 To::Prop("shininess"),
-                Convert::Times(1.28),
+                Convert::Times(2.0),
                 Missing::Number(5.0),
             ),
             row(
