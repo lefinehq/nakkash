@@ -6,6 +6,7 @@ import { HeroPlayer } from "~/components/site/player";
 import { Loop } from "~/components/site/loop";
 import { Engine } from "~/components/site/engine";
 import { Showcase } from "~/components/site/showcase";
+import { Compare } from "~/components/site/compare";
 import { GITHUB, START } from "~/content/site";
 import { entry } from "~/content/numbers";
 import { EndLight } from "~/components/site/end-light";
@@ -77,6 +78,15 @@ export default component$(() => (
         <p data-tt-in="follow">No runtime to install. One binary checks, edits and renders.</p>
       </div>
       <Engine />
+    </section>
+    {/* Trial, 2026-12-20 (removed once Fatih picks): nakkash next to HyperFrames and Remotion, three takes behind ?cmp=1|2|3
+        (root.tsx; hidden without it), components/site/compare.tsx, styles/compare.css. */}
+    <section class="sec cmp-sec" id="compare">
+      <div class="sec-head">
+        <Eyebrow icon="scales" text="Compared" tt="lead" />
+        <Title level={2} slug="side-by-side">Side by side</Title>
+      </div>
+      <Compare />
     </section>
     {/* The closing call (Fatih's pick 2026-12-20, the closing trial's take 1 with the T2d end light): the head left on
         full-bleed ruled rows, after tailwindcss.com's end of page, and the light on its right (on phones under the button),

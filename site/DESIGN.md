@@ -52,6 +52,15 @@ Five finished films made with nakkash sit between the hero and the loop ("What y
 
 The first showcase (placeholder cards for the repository's example scenes, the `/gallery/` route with chips and filter, `scenes.ts`, `SceneCard`, the card-to-detail view in `core.js`, the ledger entries `scenes.count` and `scene.social-916`) was removed on 2026-12-20; commit `45d2c1f0` is the last one with it. The legacy preview media (`public/media/made/`, `docs/media/examples/`) was removed the same day, and `/docs/guide/gallery/` now renders the five flagship films and four vertical reels (`components/docs/gallery.tsx`).
 
+## The comparison (trial, 2026-12-20)
+
+Fatih asked for nakkash next to HyperFrames and Remotion in place of the After Effects side-by-side, which he dropped. The section (`#compare`, "Side by side") sits between the Engine and the closing call. Until he picks a take it shows only with `?cmp=1|2|3` (`root.tsx` sets `data-cmp` before the first paint; without it `styles/compare.css` hides it).
+
+- **One table, three looks.** The words are in `content/compare.ts`, rendered once as a real `<table>` (`components/site/compare.tsx`: column and row headers, ticks and crosses as `role="img"` read "Yes" and "No"), so the landing's word count is the same for every take (348 with the section, under 350). `styles/compare.css` sets it three ways, each a port of a product site's comparison table: 1 bun.com's "Feature / Bun / Node.js / Deno" table (framed, our column tinted under a lit edge, marks in round chips); 2 linear.app/pricing's feature table (large column names that stick under the bar, grey labels, a hairline per column; on phones one column at a time from a menu); 3 resend.com/pricing's tables (a filled header bar, ruled rows, ringed ticks; on phones it scrolls sideways with its labels held). References, shots and the contact sheet: `reports/nakkash-landing/compare-tools/`.
+- **Every cell is sourced** in `proof/compare-tools.md` (the docs, repositories and licence files read on 2026-12-20, at the versions named). The digits come from the ledger: the render times and the Remotion License's free tier ("Up to 3 people"). Other tools are named only because the comparison is factual and reproducible (D18), without their logos.
+- **The measured row** is the median of five renders of one 10 s 1080p30 scene to H.264 on an M4 Max: nakkash 0.8 s, HyperFrames 3.7 s, Remotion 4.0 s. The scenes, harness, every run, a 60 s series and the fairness notes (encoders, start-up, memory) are in `proof/compare-bench.txt` and `proof/compare-bench/`; the row links to the method.
+- The title render "Side by side" was made with the other titles' t4 recipe (`reports/nakkash-landing/compare-tools/title/`).
+
 ## The end of the home page (2026-12-20)
 
 Fatih's pick from the closing trial (`reports/nakkash-landing/cta-footer`, rounds 1-3, and the Lué asset round's t2d page, `delight/lue-assets-ab/t2d`): round 1's take 1, after tailwindcss.com's end of page, with the T2d "end" light beside it. One end, on every width:

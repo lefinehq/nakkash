@@ -64,6 +64,7 @@ const GUIDE = "docs/guide/first-render.md";
 const MEASURE = "site/proof/engine-measure.txt";
 const MEASURED = "measured 30 frames at 1920x1080 on one thread drawn in 162 ms";
 const ENGINE_MEDIA = "site/proof/engine-media.txt";
+const CMP_BENCH = "site/proof/compare-bench.txt";
 
 const STATIC: Record<string, Entry> = {
   ...Object.fromEntries(LOOP.map((l) => [l.id, { value: l.value, source: PROOF }])),
@@ -82,6 +83,15 @@ const STATIC: Record<string, Entry> = {
   "layer.shape": { value: "Shape Layer 1", source: ENGINE_MEDIA, quote: 'layer 13 "Shape Layer 1" shape' },
   "layer.group": { value: "Polystar 1", source: ENGINE_MEDIA, quote: 'ADBE Vector Group "Polystar 1"' },
   "layer.path": { value: "Polystar Path 1", source: ENGINE_MEDIA, quote: 'ADBE Vector Shape - Star "Polystar Path 1"' },
+  // The comparison (content/compare.ts): the benchmark's scene and medians, as site/proof/compare-bench.txt records them
+  // (every run, the spread, the machine and the commands are there and in site/proof/compare-tools.md), and the Remotion
+  // License's free tier as Remotion's pricing page words it (quoted, with the licence file, in site/proof/compare-tools.md).
+  "cmp.bench.dur": { value: "10 s", source: CMP_BENCH, quote: "scene: 10 s at 1080p" },
+  "cmp.bench.size": { value: "1080p", source: CMP_BENCH, quote: "scene: 10 s at 1080p" },
+  "cmp.bench.nakkash": { value: "0.8 s", source: CMP_BENCH, quote: "nakkash median 0.8 s" },
+  "cmp.bench.hyperframes": { value: "3.7 s", source: CMP_BENCH, quote: "HyperFrames median 3.7 s" },
+  "cmp.bench.remotion": { value: "4.0 s", source: CMP_BENCH, quote: "Remotion median 4.0 s" },
+  "cmp.rm.free": { value: "Up to 3 people", source: "site/proof/compare-tools.md", quote: "For individuals and companies of up to 3 people" },
   // The star count (nav and closing call), as `scripts/github-stars.mjs` read it from GitHub's API at the start of this build.
   "github.stars": { value: String(GITHUB.stargazers_count), source: "site/proof/github.json", quote: `"stargazers_count": ${GITHUB.stargazers_count}` },
 };

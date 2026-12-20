@@ -1,0 +1,24 @@
+The comparison's benchmark (site/proof/compare-tools.md#benchmark has the scene, the commands, the method and the fairness notes).
+Machine: Apple M4 Max (14 cores, 36 GB), macOS 26.3, Node 24.22.1, FFmpeg 9.0.1. Measured 2026-12-20.
+Versions: nakkash 1.0.0 (origin/development 54efa6a3, release build), HyperFrames CLI 0.10.57, Remotion 4.0.550.
+Each: wall clock of one render to H.264 MP4, five rounds after one warm-up round, order rotated each round, parallelism capped at 5.
+
+scene: 10 s at 1080p (1920x1080, 30 fps, 300 frames)
+default encoders (nakkash: VideoToolbox H.264; HyperFrames and Remotion: libx264)
+nakkash median 0.8 s (0.822 s; min 0.779, max 0.859; runs 0.846, 0.783, 0.822, 0.779, 0.859; warm-up 0.861); peak memory median 230 MiB (min 226, max 231)
+HyperFrames median 3.7 s (3.737 s; min 3.485, max 4.044; runs 3.737, 4.044, 3.645, 3.485, 3.873; warm-up 6.210); peak memory median 2775 MiB (min 2724, max 2802)
+Remotion median 4.0 s (3.962 s; min 3.766, max 4.237; runs 4.051, 3.766, 3.962, 4.237, 3.806; warm-up 3.884); peak memory median 2449 MiB (min 2444, max 2451)
+
+the browser tools with their hardware encoders (VideoToolbox), same scene
+HyperFrames --gpu median 4.4 s (4.413 s; min 3.420, max 5.035; runs 3.420, 3.471, 5.035, 4.779, 4.413; warm-up 3.977); peak memory median 2685 MiB (min 2658, max 2768)
+Remotion --hardware-acceleration=if-possible median 4.1 s (4.146 s; min 3.644, max 5.118; runs 3.644, 3.682, 4.823, 4.146, 5.118; warm-up 3.822); peak memory median 1711 MiB (min 1704, max 1726)
+(`nakkash render --digest`, which hashes every frame and writes no file, was timed in the same rounds: median 4.4 s; it hashes the frames at full precision and is not a render-only time, so it is not used.)
+
+scene: 60 s at 1080p (1920x1080, 30 fps, 1800 frames; the same 10 s played six times: nakkash six comp layers, HyperFrames a timeline repeated five times, Remotion the frame modulo 300)
+default encoders
+nakkash median 5.2 s (5.248 s; min 4.805, max 5.586; runs 5.248, 5.180, 4.805, 5.586, 5.370; warm-up 4.115); peak memory median 227 MiB (min 222, max 246); load 10.9, 9.9, 15.1, 13.4, 12.1
+HyperFrames median 17.6 s (17.628 s; min 17.149, max 21.193; runs 17.711, 17.169, 17.628, 17.149, 21.193; warm-up 16.789); peak memory median 3006 MiB (min 2980, max 3044); load 10.2, 9.8, 14.7, 14.2, 11.9
+Remotion median 17.8 s (17.756 s; min 17.644, max 18.051; runs 18.051, 17.644, 17.756, 17.711, 17.887; warm-up 18.175); peak memory median 2559 MiB (min 2550, max 2563); load 12.8, 10.8, 16.8, 16.5, 13.3
+(The 60 s rounds ran while other jobs loaded the machine, load average 10 to 17 on 14 cores; the 10 s rounds ran at a load of about 3 to 10, not recorded per run. An earlier 60 s series under heavier load, with one Remotion render timing out at 30 s a frame, was discarded.)
+
+Install size (du -sk on APFS, 1 MB = 1,000,000 bytes): nakkash binary 51.3 MB; HyperFrames 341.7 MB (npx package 118.3 MB, chrome-headless-shell 223.4 MB; Node and FFmpeg not counted); Remotion 882.3 MB (node_modules of `npx create-video --blank`, Chrome Headless Shell 481.5 MB of it; Node not counted).
