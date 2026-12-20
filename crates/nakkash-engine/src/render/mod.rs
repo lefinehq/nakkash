@@ -25,7 +25,9 @@ mod mask;
 mod shape;
 mod text;
 
-use nakkash_format::item::props::{ECHO_COUNT, ECHO_TIME};
+use nakkash_format::item::props::{
+    ECHO_COUNT, ECHO_TIME, TIME_DISPLACE_MAX, TIME_DISPLACE_RESOLUTION,
+};
 use nakkash_format::key::{AUDIO, BLEND, IMAGE, VIDEO};
 use nakkash_format::property::Prop;
 use nakkash_format::shorthand::{MatteMode, RectShape};
@@ -34,8 +36,8 @@ use nakkash_format::{Input, Reads, Value};
 use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
     BlendMode, Blending, Clip, Color, DrawStyle, EchoSample, Effect, FillRule, Frame, Heard,
-    Homography, ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, PathDraw, Picture,
-    Projection, Shared, SolidDraw, SphereDraw, shade,
+    Homography, ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, ParamValue,
+    PathDraw, Picture, Projection, Shared, SolidDraw, SphereDraw, shade, time_displace_steps,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -539,6 +541,22 @@ fn canvas(comp: &CompGraph) -> Rect {
     Rect::new(0.0, 0.0, comp.width, comp.height)
 }
 
+/// The canvas of `comp` seen from `layer`, in its own coordinates, for a
+/// flat layer with effects and no box of its own ([`Layer::frame`]): its
+/// effects meet the box of the composition they are drawn in, which lands
+/// with the composition, rather than the grid they run on. `None` for a
+/// layer with a box, without effects, or seen through a camera.
+fn frame_seen(layer: &Layer, comp: &CompGraph) -> Option<Rect> {
+    if layer.bounds.is_some() || layer.effects.is_empty() || layer.projection.is_some() {
+        return None;
+    }
+    let det = layer.transform.determinant();
+    if !det.is_finite() || det.abs() <= 1e-12 {
+        return None;
+    }
+    Some((layer.transform.inverse() * canvas(comp).to_path(TOLERANCE)).bounding_box())
+}
+
 /// The coordinate space a layer's effects run in, used to place `echo`
 /// samples evaluated at offset moments into the same coordinates as the
 /// frame's layer.
@@ -655,6 +673,7 @@ fn layer_at(
     let Some(Node::Layer(mut drawn)) = drawn else {
         return Ok(None);
     };
+    drawn.frame = frame_seen(&drawn, ctx.at.graph(sources.graph));
     if compiled.adjust {
         echo_space = EchoSpace::Adjust(node.transform);
     }
@@ -678,20 +697,39 @@ fn layer_at(
     )?;
     attach_inputs(sources, list, ctx, node, fx_slice, &mut drawn)?;
     for (e, item) in fx_slice.iter().enumerate() {
-        if item.kind.name != "echo" || item.mix == 0.0 {
+        if item.mix == 0.0 {
             continue;
         }
-        let count = item.number(ECHO_COUNT).round().max(0.0) as usize;
-        let dt = item.number(ECHO_TIME);
-        if count == 0 {
+        // The frames the effect's samples are drawn at, in order; `None`
+        // for the current moment.
+        let moments: Vec<Option<f64>> = match item.kind.name {
+            "echo" => {
+                let count = item.number(ECHO_COUNT).round().max(0.0) as usize;
+                let dt = item.number(ECHO_TIME);
+                (1..=count)
+                    .map(|k| (dt != 0.0).then_some(ctx.frame + (k as f64) * dt * ctx.fps))
+                    .collect()
+            }
+            // Steps of 1/`resolution` s either way, `-n..=n`.
+            "time-displace" => {
+                let resolution = item.number(TIME_DISPLACE_RESOLUTION).max(1.0);
+                let n = time_displace_steps(item.number(TIME_DISPLACE_MAX), resolution) as i64;
+                (-n..=n)
+                    .map(|k| (k != 0).then_some(ctx.frame + k as f64 / resolution * ctx.fps))
+                    .collect()
+            }
+            _ => continue,
+        };
+        if moments.is_empty() {
             continue;
         }
-        let echoes = if dt == 0.0 {
-            vec![EchoSample::Current; count]
-        } else {
-            let mut samples = Vec::with_capacity(count);
-            for k in 1..=count {
-                let frame_k = ctx.frame + (k as f64) * dt * ctx.fps;
+        let echoes = {
+            let mut samples = Vec::with_capacity(moments.len());
+            for moment in moments {
+                let Some(frame_k) = moment else {
+                    samples.push(EchoSample::Current);
+                    continue;
+                };
                 let sample = match echo_space {
                     EchoSpace::Adjust(filter_tx) => {
                         let det = filter_tx.determinant();
@@ -861,7 +899,77 @@ fn layer_at(
         };
         drawn.effects[e] = drawn.effects[e].clone().with_echoes(echoes);
     }
+    if fx_limit.is_none() && !full_opacity {
+        drawn = dof_blur(drawn, node, compiled, seen, collapse)?;
+    }
     Ok(Some(Node::Layer(drawn)))
+}
+
+/// Blurs a 3D layer according to the camera's depth of field ([D244]) when its
+/// centre lies off the focus plane.
+///
+/// [D244]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D244-camera-depth-of-field-blurs-out-of-focus-3d-layers.md
+fn dof_blur(
+    mut drawn: Layer,
+    node: &NodeState,
+    compiled: &GraphNode,
+    seen: Sight<'_>,
+    collapse: bool,
+) -> Result<Layer> {
+    if seen.view.dof.is_none()
+        || compiled.adjust
+        || matches!(node.content, ContentState::Filter)
+        || (collapse && matches!(node.content, ContentState::Comp(..)))
+    {
+        return Ok(drawn);
+    }
+    let Some(world) = node.space else {
+        return Ok(drawn);
+    };
+    let depth = if matches!(node.content, ContentState::Sphere) {
+        let radius = node.number(Prop::RADIUS);
+        nakkash_scene::sphere::Ball::of(seen.view, world, radius).centre.z
+    } else if let Some(extrude) = extruded(node) {
+        nakkash_scene::solid::Slab::of(seen.view, world, node.local_bounds, extrude).depth()
+    } else {
+        seen.view.depth(world, node.local_bounds.center())
+    };
+    let coc = seen.view.coc(depth);
+    // Empirically calibrated on the corpus's depth-of-field cameras (`m595`,
+    // `m604`, `m787`): `0.12` blurriness units (`sigma = 0.036`) per unit of
+    // circle of confusion ([D244]).
+    let blurriness = (coc * 0.12).min(500.0);
+    if blurriness <= 0.1 {
+        return Ok(drawn);
+    }
+    let blur = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(blurriness as f32)),
+            ("dimensions", ParamValue::Choice(0)),
+            ("edges", ParamValue::Choice(0)),
+        ],
+    )?;
+    let opacity = drawn.opacity;
+    drawn.opacity = 1.0;
+    let group = to_group(node, world, seen.view);
+    if group != Affine::IDENTITY && group.determinant().abs() > 1e-12 {
+        Ok(Layer {
+            transform: group,
+            opacity,
+            effects: vec![blur],
+            ..Layer::new(vec![Node::Layer(Layer {
+                transform: group.inverse(),
+                ..Layer::new(vec![Node::Layer(drawn)])
+            })])
+        })
+    } else {
+        Ok(Layer {
+            opacity,
+            effects: vec![blur],
+            ..Layer::new(vec![Node::Layer(drawn)])
+        })
+    }
 }
 
 /// Attaches each effect's read input layer to `drawn.effects`.
@@ -1157,8 +1265,9 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     let node = &comp.nodes[i];
     let frame_node = &state.nodes[i];
     let shutter = comp.shutter;
-    if !shutter.open() {
-        return layer_at(
+    // The layer as the frame draws it, without blur.
+    let at_frame = || {
+        layer_at(
             sources,
             node,
             Sight::of(state),
@@ -1175,7 +1284,10 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 read: None,
                 state: Some(state),
             },
-        );
+        )
+    };
+    if !shutter.open() {
+        return at_frame();
     }
     // A picture without masks draws the same at every moment, so drawing it
     // once and moving it is exact, and it holds one drawing rather than one
@@ -1225,25 +1337,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         false => most,
     };
     if moved {
-        let Some(Node::Layer(drawn)) = layer_at(
-            sources,
-            node,
-            Sight::of(state),
-            frame_node,
-            nakkash_scene::pin::collapses(node, frame_node),
-            None,
-            false,
-            false,
-            EvalContext {
-                at,
-                frame: state.frame,
-                fps: state.fps,
-                i,
-                read: None,
-                state: Some(state),
-            },
-        )?
-        else {
+        let Some(Node::Layer(drawn)) = at_frame()? else {
             return Ok(None);
         };
         // A 3D node is laid through its plane at each moment, as a whole
@@ -1293,9 +1387,22 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         let at_moment = moment(frame);
         let sampled = &at_moment.node;
         let outside;
-        let sampled = match sampled.shown {
-            true => sampled,
-            false => {
+        let sampled = match (sampled.shown, timed) {
+            (true, true) => sampled,
+            // Only motion blurs ([D211]): the layer's own time and its
+            // effects' values are the frame's, so an effect drawing anew
+            // each moment, such as noise, draws the frame's pattern.
+            //
+            // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+            (true, false) => {
+                outside = NodeState {
+                    seconds: frame_node.seconds,
+                    fx: frame_node.fx.clone(),
+                    ..sampled.clone()
+                };
+                &outside
+            }
+            (false, _) => {
                 outside = NodeState {
                     transform: sampled.transform,
                     ..frame_node.clone()
@@ -1330,6 +1437,22 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 blend: BlendMode::Add,
                 ..drawn
             }));
+        }
+    }
+    // Moments that all draw alike are the layer standing still: drawn once,
+    // as the frame draws it, it keeps its colour to the bit, where a sum of
+    // shares of its opacity rounds otherwise ([D211]).
+    //
+    // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+    if samples.len() == n as usize
+        && let Some((first, rest)) = samples.split_first()
+    {
+        let first = nakkash_raster::node_identity(first);
+        if rest
+            .iter()
+            .all(|sample| nakkash_raster::node_identity(sample) == first)
+        {
+            return at_frame();
         }
     }
     Ok((!samples.is_empty()).then(|| {
@@ -1789,7 +1912,7 @@ fn drawing_up_to(
 fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
     let view = seen.view;
     let outer = node.space.unwrap_or_else(|| space::lift(node.transform));
-    let back = space::projective(node.transform).inverse();
+    let back = space::projective(node.transform).inverse() * to_canvas_group(node, view);
     let mut joined = inner.clone();
     joined.view = *view;
     joined.lights = seen.lights.to_vec();
@@ -1802,6 +1925,29 @@ fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
         inside.plane = inside.plane.map(|_| back * view.plane(world));
     }
     joined
+}
+
+/// The projective map from the canvas the camera sees to the coordinates
+/// the group a `comp` node `node` sits in is drawn in ([D264]): none for a
+/// node of that canvas, and for a node of a collapsed composition that is
+/// itself collapsed, what the outer compositions' moves undo, which
+/// [`joined`] carried into its plane. Without it, a 3D layer two collapsed
+/// compositions deep took the outer composition's move twice (m604).
+///
+/// [D264]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D264-a-3d-layer-nested-in-collapsed-compositions-takes-each-move-once.md
+fn to_canvas_group(node: &NodeState, view: &View) -> glam::DMat3 {
+    let (Some(world), Some(plane)) = (node.space, node.plane) else {
+        return glam::DMat3::IDENTITY;
+    };
+    let seen_plane = view.plane(world);
+    if plane == seen_plane {
+        return glam::DMat3::IDENTITY;
+    }
+    let m = plane * seen_plane.inverse();
+    match m.is_finite() {
+        true => m,
+        false => glam::DMat3::IDENTITY,
+    }
 }
 
 /// How a 3D node's drawing is laid onto its canvas: its plane through the

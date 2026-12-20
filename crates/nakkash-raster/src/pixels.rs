@@ -270,7 +270,14 @@ impl Pixels {
     }
 
     /// The pixels moved by `transform`, in pixels of the grid: the pixel at
-    /// a point is the one `transform` brings there, sampled bilinearly.
+    /// a point is the one `transform` brings there, sampled bilinearly. A
+    /// move that shrinks the pixels averages that many samples across each
+    /// pixel ([`footprint`]), as the original filters a shrunken layer over
+    /// the area each pixel covers: one sample would read every second or
+    /// third pixel, and a thin line would come out wider or narrower by
+    /// where it falls between them (m635, [D245]).
+    ///
+    /// [D245]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D245-a-shrinking-move-averages-the-area-each-pixel-covers.md
     pub fn transformed(&self, transform: Affine) -> Pixels {
         let back = transform.inverse();
         let mut out = Pixels::transparent(self.width, self.height);
@@ -288,6 +295,7 @@ impl Pixels {
         let Some([x0, y0, x1, y1]) = self.reached(transform) else {
             return out;
         };
+        let across = footprint(back);
         par::rows(
             &mut out.data,
             width,
@@ -297,12 +305,37 @@ impl Pixels {
                     return;
                 }
                 for (x, pixel) in row.iter_mut().enumerate().take(x1 + 1).skip(x0) {
-                    let from = back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
-                    *pixel = self.sample(from.x, from.y);
+                    *pixel = self.sample_across(back, across, x as f64, y as f64);
                 }
             },
         );
         out
+    }
+
+    /// The pixel at column `x`, row `y` of a move whose way back is `back`:
+    /// the mean of `across` samples ([`footprint`]) spread evenly over the
+    /// pixel's square, each blended bilinearly ([`Pixels::sample`]). One
+    /// sample a side reads the pixel's centre alone.
+    fn sample_across(&self, back: Affine, across: [u32; 2], x: f64, y: f64) -> Pixel {
+        let [nx, ny] = across;
+        if nx == 1 && ny == 1 {
+            let from = back * Point::new(x + 0.5, y + 0.5);
+            return self.sample(from.x, from.y);
+        }
+        let mut sum = [0.0f32; 4];
+        for j in 0..ny {
+            let dy = (f64::from(j) + 0.5) / f64::from(ny);
+            for i in 0..nx {
+                let dx = (f64::from(i) + 0.5) / f64::from(nx);
+                let from = back * Point::new(x + dx, y + dy);
+                let p = self.sample(from.x, from.y);
+                for c in 0..4 {
+                    sum[c] += p[c];
+                }
+            }
+        }
+        let share = 1.0 / (nx * ny) as f32;
+        sum.map(|c| c * share)
     }
 
     /// [`Pixels::transformed`] as it was before it worked out only the
@@ -317,10 +350,10 @@ impl Pixels {
             return out;
         }
         let width = usize::from(self.width);
+        let across = footprint(back);
         par::each(&mut out.data, |i, pixel| {
-            let (x, y) = ((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
-            let from = back * Point::new(x, y);
-            *pixel = self.sample(from.x, from.y);
+            let (x, y) = ((i % width) as f64, (i / width) as f64);
+            *pixel = self.sample_across(back, across, x, y);
         });
         out
     }
@@ -430,6 +463,24 @@ impl Pixels {
             }
         });
     }
+}
+
+/// How many samples a side [`Pixels::transformed`] averages over each pixel
+/// of a move whose way back is `back`: on each axis of the output, as many
+/// as the source pixels one output pixel spans, rounded up, from 1 for a
+/// move that does not shrink to 16 at most. A move that only turns or
+/// slides spans one pixel and keeps its single sample.
+pub fn footprint(back: Affine) -> [u32; 2] {
+    let [a, b, c, d, ..] = back.as_coeffs();
+    // A step of one output pixel along x moves `(a, b)` in the source.
+    let count = |span: f64| {
+        if !span.is_finite() {
+            return 1;
+        }
+        // A span a hair over a whole number from rounding is that number.
+        (span - 1e-6).ceil().clamp(1.0, 16.0) as u32
+    };
+    [count(a.hypot(b)), count(c.hypot(d))]
 }
 
 #[cfg(test)]

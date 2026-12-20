@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"480x240","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"warm","rect":"180x180","fill":"#6B8BA4","at":"120 120",
+ "fx":[{"photo-filter":0.4,"color":"#EC8A00","preserve-luminosity":"on","anim":{"density":"0 -> 0.6 @0-24f"}}]},
+{"id":"cool","rect":"180x180","fill":"#C8A078","at":"360 120",
+ "fx":[{"photo-filter":0.5,"color":"#006DFF","preserve-luminosity":"off"}]}
+]}

@@ -110,6 +110,11 @@ fn rest_comes_from_at_the_box_or_the_row() {
             Value::Number(0.0),
             Value::Number(0.0),
             Value::Color([0.0; 4]),
+            // Camera depth of field: default zoom focus, aperture 0 (sharp),
+            // blur level 1.
+            Value::Number(1920.0 * 50.0 / 36.0),
+            Value::Number(0.0),
+            Value::Number(1.0),
         ]
     );
 }
@@ -152,11 +157,14 @@ fn names_list_follows_registry_order() {
             "band-softness",
             "extrude",
             "bevel",
-            "side"
+            "side",
+            "focus-distance",
+            "aperture",
+            "blur-level"
         ]
     );
     assert_eq!(
-        target_names().skip(34).take(6).collect::<Vec<_>>(),
+        target_names().skip(37).take(6).collect::<Vec<_>>(),
         ["x", "y", "anchor-x", "anchor-y", "scale-x", "scale-y"]
     );
 }

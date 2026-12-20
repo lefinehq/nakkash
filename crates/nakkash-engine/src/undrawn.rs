@@ -67,7 +67,13 @@ impl Undrawn {
 pub fn drawn(item: &Item) -> bool {
     matches!(
         item.kind.name,
-        "shadow" | "outer-glow" | "inset-shadow" | "inner-glow" | "outline"
+        "shadow"
+            | "outer-glow"
+            | "inset-shadow"
+            | "inner-glow"
+            | "outline"
+            | "bevel-emboss"
+            | "gradient-overlay"
     ) || (item.kind.name == "overlay" && item.setting("mode") == "normal")
 }
 

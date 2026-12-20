@@ -216,10 +216,16 @@ fn venetian_blinds(@builtin(global_invocation_id) gid: vec3<u32>) {
         product(p.at.x - params.k2.y, params.k.y) + product(p.at.y - params.k2.z, params.k.z),
         width,
     );
-    let edge = product(params.k.x, width);
+    let edge = product(clamp(params.k.x, 0.0, 1.0), width);
     var shown: f32;
     if feather > 0.0 {
-        shown = clamp(divided(along - edge, feather) + 0.5, 0.0, 1.0);
+        let periods = floor(divided(feather, width));
+        let rem = feather - product(periods, width);
+        let a = rem_euclid(along - product(0.5, rem), width);
+        let b = a + rem;
+        let o1 = max(min(b, width) - max(a, edge), 0.0);
+        let o2 = max(min(b, width + width) - max(a, width + edge), 0.0);
+        shown = clamp(divided(product(periods, width - edge) + o1 + o2, feather), 0.0, 1.0);
     } else {
         shown = select(0.0, 1.0, along >= edge);
     }

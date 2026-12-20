@@ -11,6 +11,7 @@ use crate::pixels::Pixel;
 const ONE: Space = Space {
     transform: Affine::IDENTITY,
     bounds: None,
+    frame: None,
     input: None,
     time: 0.0,
     sound: None,
@@ -531,4 +532,46 @@ fn radial_fast_blur_darkest_is_dual_and_keeps_premultiplied_invariant() {
         "{:?}",
         dark_alpha.get(20, 12)
     );
+}
+
+#[test]
+fn light_burst_casts_rays_outward_from_center_and_zero_intensity_is_noop() {
+    let mut base = Pixels::transparent(48, 48);
+    for y in 20..28 {
+        for x in 20..28 {
+            base.data_mut()[y * 48 + x] = [1.0, 0.8, 0.4, 1.0];
+        }
+    }
+    let mut noop = base.clone();
+    light_burst(
+        &mut noop,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Point([24.0, 24.0]),
+            ParamValue::Number(60.0),
+            ParamValue::Color(crate::Color::WHITE),
+            ParamValue::Choice(1),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert_eq!(noop, base);
+
+    let mut rays = base.clone();
+    light_burst(
+        &mut rays,
+        &[
+            ParamValue::Number(100.0),
+            ParamValue::Point([24.0, 24.0]),
+            ParamValue::Number(80.0),
+            ParamValue::Color(crate::Color::WHITE),
+            ParamValue::Choice(1),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    // Pixels outside the bright square along rays from (24, 24) should now glow.
+    assert!(rays.get(32, 24)[0] > 0.05 && rays.get(32, 24)[3] > 0.05);
 }

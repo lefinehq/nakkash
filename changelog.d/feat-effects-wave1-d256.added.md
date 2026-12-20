@@ -1,0 +1,1 @@
+- Add `tiler` effect (`CC Tiler`) scaling and wrapping a layer seamlessly across its bounds (D256).

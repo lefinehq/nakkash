@@ -508,6 +508,100 @@ fn samples_of_a_reversed_layer_are_keyed_along_its_own_time() {
     assert_eq!(channels.len(), 1);
 }
 
+/// An effect space 200 px wide and 100 px high, its origin at the top left.
+const SPACE: Convert = Convert::Sized {
+    size: [200.0, 100.0],
+    origin: [0.0, 0.0],
+};
+
+/// A key of an effect's point at `time` at `[x, y]` in fractions of
+/// [`SPACE`], with `interpolation` and one ease of `speed` (fractions a
+/// second) and `influence` on both sides, and spatial handles `out` and
+/// `into` in fractions.
+fn effect_point(
+    time: f64,
+    value: [f64; 2],
+    (interpolation, speed, influence): (Interpolation, f64, f64),
+    out: [f64; 2],
+    into: [f64; 2],
+) -> Keyframe {
+    Keyframe {
+        spatial: Some(Spatial {
+            in_tangent: into.to_vec(),
+            out_tangent: out.to_vec(),
+            continuous: false,
+            auto_bezier: false,
+        }),
+        ..key(time, Value::Vector2(value), interpolation, speed, influence)
+    }
+}
+
+/// The values of `keys` keyed along their path at `fps`, by time.
+fn along_path(keys: &[Keyframe], fps: f64) -> Vec<(String, serde_json::Value, serde_json::Value)> {
+    let Some(Written::Track { keys, .. }) = sized_path(keys, SPACE, SAME, fps) else {
+        panic!("a track");
+    };
+    keys.as_array()
+        .expect("keys")
+        .iter()
+        .map(|k| {
+            (
+                k["t"].as_str().expect("a time").to_owned(),
+                k["v"].clone(),
+                k["curve"].clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn an_effect_point_moves_along_its_bent_path_in_px() {
+    let linear = (Interpolation::Linear, 0.0, 0.0);
+    // From the top left to the top right, bowing down half the height:
+    // the handles are a quarter and a half of the space's sides.
+    let keys = [
+        effect_point(0.0, [0.0, 0.0], linear, [0.0, 0.5], [0.0; 2]),
+        effect_point(1.0, [1.0, 0.0], linear, [0.0; 2], [0.0, 0.5]),
+    ];
+    let keyed = along_path(&keys, 4.0);
+    let times: Vec<&str> = keyed.iter().map(|(t, ..)| t.as_str()).collect();
+    assert_eq!(times, ["0s", "0.25s", "0.5s", "0.75s", "1s"]);
+    // Halfway along a symmetric path in px is its middle: 3/4 of the bow.
+    assert_eq!(keyed[2].1, json!([100, 37.5]));
+    assert_eq!(keyed[0].2, json!("linear"));
+    assert_eq!(keyed[4].1, json!([200, 0]));
+    assert!(keyed[4].2.is_null());
+}
+
+#[test]
+fn an_effect_points_speed_is_times_the_spaces_height() {
+    // 200 px in a second: a speed of 2 fractions a second times the
+    // height, 100 px, is the mean speed on both sides, so the move is even.
+    let eased = (Interpolation::Bezier, 2.0, 1.0 / 3.0);
+    let keys = [
+        effect_point(0.0, [0.0, 0.0], eased, [0.0; 2], [0.0; 2]),
+        effect_point(1.0, [1.0, 0.0], eased, [0.0; 2], [0.0; 2]),
+    ];
+    let keyed = along_path(&keys, 4.0);
+    let x = |i: usize| keyed[i].1[0].as_f64().expect("a number");
+    assert!((x(1) - 50.0).abs() < 1e-3, "{keyed:?}");
+    assert!((x(2) - 100.0).abs() < 1e-3, "{keyed:?}");
+    assert!((x(3) - 150.0).abs() < 1e-3, "{keyed:?}");
+}
+
+#[test]
+fn a_held_effect_point_holds_and_other_values_are_left_alone() {
+    let held = (Interpolation::Hold, 0.0, 0.0);
+    let keys = [
+        effect_point(0.0, [0.25, 0.5], held, [0.0; 2], [0.0; 2]),
+        effect_point(1.0, [1.0, 0.0], held, [0.0; 2], [0.0; 2]),
+    ];
+    let keyed = along_path(&keys, 4.0);
+    assert_eq!(keyed.len(), 2);
+    assert_eq!(keyed[0], ("0s".into(), json!([50, 50]), json!("hold")));
+    assert!(sized_path(&keys, Convert::Point, SAME, 4.0).is_none());
+}
+
 #[test]
 fn frames_between_keys_follow_the_keys_order() {
     assert_eq!(frames_between(0.0, 0.35, 10.0), vec![0.1, 0.2, 0.3]);

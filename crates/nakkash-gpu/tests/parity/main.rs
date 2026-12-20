@@ -166,6 +166,9 @@ const TOLERANCES: &[(&str, f32)] = &[
     // level, worked out in 32-bit floats here and 64 there, moves a radius
     // by its rounding.
     ("lens-blur", 2e-5),
+    // The compound blur is the lens blur's spread over a square, read
+    // through its map's luminance.
+    ("compound-blur", 2e-5),
     // The bevel's distances are whole numbers, found exactly; its slopes
     // and light differ by a float's rounding.
     ("bevel", 5e-6),
@@ -273,6 +276,7 @@ pub(crate) fn space(transform: Affine) -> Space {
     Space {
         transform,
         bounds: Some(Rect::new(0.0, 0.0, 400.0, 300.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -301,12 +305,14 @@ pub(crate) fn effect_matches(
     if let Some(Input {
         drawn: Drawing::Cpu(input),
         bounds,
+        origin,
     }) = &space.input
     {
         let reading = Space {
             input: Some(Input {
                 drawn: Drawing::Held(Arc::new(gpu.upload(input).expect("uploaded"))),
                 bounds: *bounds,
+                origin: *origin,
             }),
             ..space.clone()
         };

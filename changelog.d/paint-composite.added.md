@@ -1,0 +1,1 @@
+- Added `composite` (`below` | `above`) to shape paints (`fill`, `stroke`, `gradient-fill`, `gradient-stroke`) and mapped `ADBE Vector Composite Order` in the importer ([D240](docs/design/decisions/D240-paint-composite-order-in-a-group.md)).

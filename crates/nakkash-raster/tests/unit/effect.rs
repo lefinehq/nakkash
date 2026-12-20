@@ -148,7 +148,8 @@ fn left_out_parameters_take_their_defaults() {
             ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)),
             ParamValue::Number(1.0),
             ParamValue::Number(1.0),
-            ParamValue::Choice(0)
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
         ]
     );
     let blue = Effect::new(
@@ -180,7 +181,7 @@ fn unknown_names_wrong_types_and_ranges_are_reported_at_the_parameter() {
     );
     assert_eq!(
         e.expected.as_deref(),
-        Some("one of color, opacity, layer-opacity, inverted")
+        Some("one of color, opacity, layer-opacity, inverted, masks")
     );
 
     let e = Effect::new("fill", &[("color", ParamValue::Number(1.0))]).unwrap_err();
@@ -222,6 +223,7 @@ fn every_effect_gives_the_same_bits_on_one_thread_and_on_many() {
             * Affine::scale(0.5)
             * Affine::translate((-120.0, -80.0)),
         bounds: Some(Rect::new(0.0, 0.0, 240.0, 160.0)),
+        frame: None,
         input: Some(Input::new(textured(), None)),
         time: 0.75,
         sound: None,
@@ -258,6 +260,7 @@ fn only_the_effects_that_say_so_draw_their_layers_time() {
         let space = Space {
             transform: Affine::translate((30.0, 20.0)),
             bounds: Some(Rect::new(0.0, 0.0, 240.0, 160.0)),
+            frame: None,
             input: Some(Input::new(textured(), None)),
             time,
             sound: None,

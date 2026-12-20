@@ -10,9 +10,9 @@
 //! draws alone. Spectra come from our own radix-2 FFT of the Hann-windowed
 //! window, as amplitudes: a full-scale sine reaches 1, and `height` px.
 //! Bands, dashes, dots and lines are drawn by their distance to each
-//! pixel, faded over `softness` of their half thickness, coloured from
-//! `inside-color` along their middle to `outside-color` at their edges, and
-//! kept to the layer's box.
+//! pixel, faded over `softness` of their half thickness, `inside-color`
+//! up to where their edge starts to fade and turning to `outside-color`
+//! over the fade (D235), and kept to the layer's box.
 
 use std::f64::consts::TAU;
 
@@ -240,6 +240,7 @@ fn pen<'a>(
         f64::from(number(values, at::SOFTNESS)),
         [color(at::INSIDE), color(at::OUTSIDE)],
     )
+    .fringed()
 }
 
 /// How far a band must reach, in px, to draw: below it is the rounding
@@ -249,6 +250,9 @@ const SILENT: f64 = 1e-3;
 /// `audio-spectrum`.
 pub(crate) fn spectrum(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let composite = choice(values, 18) == 1;
+    let blend_overlapping = values
+        .get(19)
+        .is_some_and(|v| matches!(*v, ParamValue::Choice(1)));
     let Some(heard) = space.sound.as_deref() else {
         if !composite {
             pixels.data_mut().fill([0.0; 4]);
@@ -275,7 +279,7 @@ pub(crate) fn spectrum(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     );
     let path = Path::of(values, space, circle);
     let thickness = f64::from(number(values, at::THICKNESS));
-    let mut pen = pen(pixels, values, space, composite);
+    let mut pen = pen(pixels, values, space, composite).blended(blend_overlapping);
     for (k, amplitude) in amplitudes.iter().enumerate() {
         let (base, out) = path.at(k, bands);
         let turn = match bands > 1 {

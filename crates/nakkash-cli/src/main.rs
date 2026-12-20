@@ -399,7 +399,10 @@ enum Command {
         /// in name order.
         #[arg(long, value_name = "DIR")]
         reference: PathBuf,
-        /// The reference's frame rate, such as `59.94`.
+        /// The reference's frame rate, such as `59.94`. Each reference frame
+        /// is compared with the scene frame a render at another rate shows
+        /// then: the one at or before its time, or the next from 0.45 of a
+        /// frame before it starts (D192).
         #[arg(long)]
         fps: f64,
         /// The scene time of the first reference frame, in seconds.
@@ -735,6 +738,23 @@ impl Command {
     }
 }
 
+/// Offers the H.264 library the codec store keeps to the footage decoder,
+/// which has no system decoder off macOS (D225). A store that cannot be read
+/// leaves H.264 footage undecoded, as it was, and says why in the log.
+fn offer_h264_library() {
+    if cfg!(target_os = "macos") {
+        return;
+    }
+    match commands::render::codec_libraries() {
+        Ok(libraries) => {
+            if let Some(path) = libraries.h264() {
+                nakkash_engine::offer_h264_library(path);
+            }
+        }
+        Err(e) => warn!("H.264 footage is not decoded: {}", e.message),
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let stats = cli.stats.then(stats::Start::now);
@@ -750,6 +770,7 @@ fn main() -> ExitCode {
         format,
         timings: cli.timings,
     });
+    offer_h264_library();
     if std::env::var_os(CALLED_AS).is_some_and(|name| name == "motion") {
         warn!(
             target: nakkash_engine::telemetry::DEPRECATED_TARGET,

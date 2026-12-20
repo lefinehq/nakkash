@@ -551,6 +551,10 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, space| Plan::Lens(lens::lens_blur_plan(values, space)),
     },
     PlanSpec {
+        name: "compound-blur",
+        plan: |values, space| Plan::Lens(lens::compound_blur_plan(values, space)),
+    },
+    PlanSpec {
         name: "bevel",
         plan: |values, space| Plan::Bevel(light::bevel_plan(values, space)),
     },
@@ -561,6 +565,15 @@ impl Effect {
     /// [`PLANS`].
     pub fn plan(&self, space: &Space) -> Option<Plan> {
         let name = self.spec().name;
+        if name == "fill"
+            && matches!(self.values().get(4), Some(ParamValue::Choice(1)))
+            && space
+                .outline
+                .as_deref()
+                .is_some_and(|p| !p.elements().is_empty())
+        {
+            return None;
+        }
         PLANS
             .iter()
             .find(|row| row.name == name)

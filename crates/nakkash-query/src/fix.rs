@@ -11,7 +11,7 @@
 //!
 //! [D102]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D102-a-fix-line-applies-as-printed-and-clears-its-finding.md
 
-use crate::rules::{EPSILON, Rule, axis_amount, shift};
+use crate::rules::{EPSILON, Rule, axis_amount};
 use kurbo::{Affine, Point, Rect, Vec2};
 use nakkash_format::key::AT;
 use nakkash_format::property::Prop;
@@ -19,95 +19,295 @@ use nakkash_format::shorthand::{Coord, Position};
 use nakkash_format::{Address, Layer, fmt_num};
 use nakkash_scene::{CompGraph, Node, SceneGraph};
 
-/// What a layer covers on the canvas over the frames a fix must move.
+/// One frame of a [`Sweep`]: where the layer is, what moves with it and
+/// what does not.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Sweep {
-    /// The box it covers over the frames.
+pub(crate) struct Seen {
+    /// Its own box on the canvas, before anything cuts it: what a move of
+    /// its placement moves.
     pub bounds: Rect,
-    /// The box its anchor covers over the frames: what it scales about.
-    pub anchors: Rect,
-    /// Its widest and its tallest box at any one of the frames, before its
-    /// masks cut it: what tells a backdrop from a prop ([`Sweep::bleeds`]).
-    pub largest: Vec2,
+    /// The box its masks let it draw in ([`Visit::masked`]), which moves
+    /// with it, or `None` when no mask limits it.
+    ///
+    /// [`Visit::masked`]: nakkash_scene::Visit::masked
+    pub masked: Option<Rect>,
+    /// The box the compositions around it and its matte let it draw in
+    /// ([`Visit::clip`]), which stays where it is when the layer moves.
+    ///
+    /// [`Visit::clip`]: nakkash_scene::Visit::clip
+    pub clip: Option<Rect>,
+    /// Where its anchor is: what it scales about.
+    pub anchor: Point,
+}
+
+impl Seen {
+    /// The box that draws once the layer moves by `by`, before its masks
+    /// cut it, as [`Visit::drawn`] measures it: `None` when its clip cuts
+    /// all of it away.
+    ///
+    /// [`Visit::drawn`]: nakkash_scene::Visit::drawn
+    fn whole(&self, by: Vec2) -> Option<Rect> {
+        let moved = self.bounds + by;
+        match self.clip {
+            None => Some(moved),
+            Some(clip) => cut(moved, [clip]),
+        }
+    }
+
+    /// The part of it that can show once it moves by `by`, as
+    /// [`crate::rules::shows`] measures it.
+    fn shown(&self, by: Vec2) -> Option<Rect> {
+        match self.masked {
+            None => self.whole(by),
+            Some(masked) => cut(self.bounds + by, self.clip.into_iter().chain([masked + by])),
+        }
+    }
+
+    /// Its own box and its masks', with what cuts them, as they lie once the
+    /// layer is scaled by `k` about its anchor.
+    fn scaled(self, k: f64) -> Seen {
+        let about = |r: Rect| {
+            let a = self.anchor.to_vec2();
+            Rect::from_points(
+                ((r.origin().to_vec2() - a) * k + a).to_point(),
+                ((Point::new(r.x1, r.y1).to_vec2() - a) * k + a).to_point(),
+            )
+        };
+        Seen {
+            bounds: about(self.bounds),
+            masked: self.masked.map(about),
+            ..self
+        }
+    }
+}
+
+/// `rect` cut to each of `limits`, or `None` when that leaves no area, as
+/// the walk cuts a node's box.
+fn cut(rect: Rect, limits: impl IntoIterator<Item = Rect>) -> Option<Rect> {
+    let inside = limits
+        .into_iter()
+        .fold(rect, |rect, limit| rect.intersect(limit));
+    (inside.width() > 0.0 && inside.height() > 0.0).then_some(inside)
+}
+
+/// What a layer covers on the canvas over the frames a fix must move: each
+/// frame it was seen at, apart from one that repeats the frame before.
+///
+/// A fix moves the layer's own box on every frame by one amount, but not
+/// what clips it, and a frame larger than an area on an axis bleeds there
+/// by its own size, not by that of the others; so the move is worked out,
+/// and checked, frame by frame, as the rule measures each.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Sweep {
+    /// The frames.
+    pub frames: Vec<Seen>,
     /// Whether a box of it larger than an area is bleed on purpose, as a
     /// backdrop's is, rather than cut, as words are.
     pub bleeds: bool,
 }
 
 impl Sweep {
-    /// The sweep of one frame: the box `bounds` that can show, of the box
-    /// `whole` that draws before masks cut it, with its anchor at `anchor`.
-    pub fn of(bounds: Rect, whole: Rect, anchor: Point, bleeds: bool) -> Sweep {
+    /// The sweep of one frame.
+    pub fn of(seen: Seen, bleeds: bool) -> Sweep {
         Sweep {
-            bounds,
-            anchors: Rect::from_points(anchor, anchor),
-            largest: Vec2::new(whole.width(), whole.height()),
+            frames: vec![seen],
             bleeds,
         }
     }
 
-    /// The sweep after also covering `other`.
-    pub fn and(self, other: Sweep) -> Sweep {
+    /// Adds `other`'s frames.
+    pub fn add(&mut self, other: Sweep) {
+        for seen in other.frames {
+            if self.frames.last() != Some(&seen) {
+                self.frames.push(seen);
+            }
+        }
+        self.bleeds &= other.bleeds;
+    }
+
+    /// The box its own boxes, cut by their masks, cover over the frames:
+    /// what a scale must fit.
+    fn bounds(&self) -> Option<Rect> {
+        self.frames
+            .iter()
+            .filter_map(|seen| match seen.masked {
+                None => Some(seen.bounds),
+                Some(masked) => cut(seen.bounds, [masked]),
+            })
+            .reduce(|a, b| a.union(b))
+    }
+
+    /// The box its anchors cover over the frames.
+    fn anchors(&self) -> Option<Rect> {
+        self.frames
+            .iter()
+            .map(|seen| Rect::from_points(seen.anchor, seen.anchor))
+            .reduce(|a, b| a.union(b))
+    }
+
+    /// The sweep once every frame is scaled by `k` about its own anchor.
+    pub fn scaled(&self, k: f64) -> Sweep {
         Sweep {
-            bounds: self.bounds.union(other.bounds),
-            anchors: self.anchors.union(other.anchors),
-            largest: Vec2::new(
-                self.largest.x.max(other.largest.x),
-                self.largest.y.max(other.largest.y),
-            ),
-            bleeds: self.bleeds && other.bleeds,
+            frames: self.frames.iter().map(|seen| seen.scaled(k)).collect(),
+            bleeds: self.bleeds,
         }
     }
 
-    /// A box that holds the sweep once every frame is scaled by `k` about
-    /// its own anchor: each frame's edges move towards its anchor, so the
-    /// edges of the whole lie between those of the boxes and those of the
-    /// anchors, `k` of the way from the anchors.
-    pub fn scaled(self, k: f64) -> Sweep {
-        let between = |a: f64, b: f64| (1.0 - k) * a + k * b;
-        Sweep {
-            bounds: Rect::new(
-                between(self.anchors.x0, self.bounds.x0),
-                between(self.anchors.y0, self.bounds.y0),
-                between(self.anchors.x1, self.bounds.x1),
-                between(self.anchors.y1, self.bounds.y1),
-            ),
-            largest: self.largest * k,
-            ..self
-        }
-    }
-
-    /// Whether the sweep, moved by `by` on the canvas, lies in `area`: on
-    /// each axis inside it, or bleeding past it on both sides.
+    /// Whether every frame, moved by `by` on the canvas, lies in `area` as
+    /// the rule measures it ([`crate::rules::overshoot`]): still drawn, and
+    /// on each axis inside the area or bleeding past it.
     fn lands(&self, by: Vec2, area: Rect) -> bool {
-        let moved = self.bounds + by;
-        let lies = |moved: (f64, f64), largest: f64, area: (f64, f64)| {
-            (self.bleeds && largest > area.1 - area.0 + EPSILON)
-                || axis_amount(moved, area, false).is_none()
-        };
-        lies((moved.x0, moved.x1), self.largest.x, (area.x0, area.x1))
-            && lies((moved.y0, moved.y1), self.largest.y, (area.y0, area.y1))
+        self.frames.iter().all(|seen| {
+            let (Some(whole), Some(shown)) = (seen.whole(by), seen.shown(by)) else {
+                return false;
+            };
+            let lies = |span: (f64, f64), own: f64, area: (f64, f64)| {
+                (self.bleeds && own > area.1 - area.0 + EPSILON)
+                    || axis_amount(span, area, false).is_none()
+            };
+            lies((shown.x0, shown.x1), whole.width(), (area.x0, area.x1))
+                && lies((shown.y0, shown.y1), whole.height(), (area.y0, area.y1))
+        })
     }
+
+    /// Whether every frame, moved by `by` on the canvas, stays wholly off
+    /// `canvas`, where nothing of it is measured, or else lies in `area`
+    /// ([`Sweep::lands`]): a frame a fix brings onto the canvas is measured
+    /// there.
+    fn stays_off_or_lands(&self, by: Vec2, canvas: Rect, area: Rect) -> bool {
+        self.frames.iter().all(|seen| {
+            let off = seen.whole(by).is_none_or(|b| {
+                b.x1 <= canvas.x0 || b.y1 <= canvas.y0 || b.x0 >= canvas.x1 || b.y0 >= canvas.y1
+            });
+            off || Sweep {
+                frames: vec![*seen],
+                bleeds: self.bleeds,
+            }
+            .lands(by, area)
+        })
+    }
+
+    /// The move on the canvas that brings every frame into `aim`, else into
+    /// `area`, else nowhere, axis by axis.
+    fn shift(&self, area: Rect, aim: Rect) -> Vec2 {
+        let spans = |axis: usize| -> Vec<Span> {
+            self.frames
+                .iter()
+                .filter_map(|seen| {
+                    seen.shown(Vec2::ZERO)?;
+                    let whole = seen.whole(Vec2::ZERO)?;
+                    let clip = seen.clip.unwrap_or(Rect::new(
+                        f64::NEG_INFINITY,
+                        f64::NEG_INFINITY,
+                        f64::INFINITY,
+                        f64::INFINITY,
+                    ));
+                    let unclipped = match seen.masked {
+                        None => seen.bounds,
+                        Some(masked) => seen.bounds.intersect(masked),
+                    };
+                    Some(match axis {
+                        0 => Span {
+                            own: (unclipped.x0, unclipped.x1),
+                            clip: (clip.x0, clip.x1),
+                            size: whole.width(),
+                        },
+                        _ => Span {
+                            own: (unclipped.y0, unclipped.y1),
+                            clip: (clip.y0, clip.y1),
+                            size: whole.height(),
+                        },
+                    })
+                })
+                .collect()
+        };
+        let (x, y) = (spans(0), spans(1));
+        Vec2::new(
+            axis_shift(&x, self.bleeds, (area.x0, area.x1), (aim.x0, aim.x1)),
+            axis_shift(&y, self.bleeds, (area.y0, area.y1), (aim.y0, aim.y1)),
+        )
+    }
+}
+
+/// One frame of a sweep on one axis. All pairs are `(low edge, high edge)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Span {
+    /// Its own span, which a move moves.
+    pub own: (f64, f64),
+    /// What clips it, which stays.
+    pub clip: (f64, f64),
+    /// The size it draws, before its masks cut it: what tells whether it
+    /// bleeds past a target.
+    pub size: f64,
+}
+
+/// One axis of [`Sweep::shift`]: the move that brings each frame of
+/// `spans` into `aim`, else into `area`, else `0`.
+///
+/// A frame's low edge after a move `d` is the larger of its own edge plus
+/// `d` and its clip's edge, so it lies in a target when its own edge moves
+/// there or its clip's edge is there already; the high edge likewise. A
+/// frame that `bleeds` past the target by its own size asks nothing. The
+/// moves every frame allows make one range; of it, the move nearest to
+/// none is taken, in whole pixels where those stay in the range.
+pub(crate) fn axis_shift(spans: &[Span], bleeds: bool, area: (f64, f64), aim: (f64, f64)) -> f64 {
+    let range = |target: (f64, f64)| {
+        let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+        for span in spans {
+            if bleeds && span.size > target.1 - target.0 + EPSILON {
+                continue;
+            }
+            if span.clip.0 < target.0 - EPSILON {
+                lo = lo.max(target.0 - span.own.0);
+            }
+            if span.clip.1 > target.1 + EPSILON {
+                hi = hi.min(target.1 - span.own.1);
+            }
+        }
+        (lo <= hi + EPSILON).then_some((lo, hi))
+    };
+    let Some((lo, hi)) = [aim, area].into_iter().find_map(range) else {
+        return 0.0;
+    };
+    let exact = if lo > EPSILON {
+        lo
+    } else if hi < -EPSILON {
+        hi
+    } else {
+        return 0.0;
+    };
+    // Whole pixels read better, unless rounding leaves the range.
+    let whole = exact.signum() * (exact.abs() - EPSILON).ceil();
+    let inside = whole >= lo - EPSILON && whole <= hi + EPSILON;
+    if inside { whole } else { exact }
 }
 
 /// The transform a layer's placement is read through, over the frames
 /// seen so far: its parents' transform to the canvas, without its
 /// translation. A parent that only moves keeps it; one that scales or
-/// turns does not.
+/// turns does not, nor a camera that sees the layer: through it, a move
+/// of the layer's placement is not one move on the canvas, as its
+/// perspective draws what is farther smaller and the layer may carry the
+/// camera itself (cases `relation-fix-clears-10f24dff` and
+/// `relation-fix-clears-92c51e8e`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Frame {
     /// No visible frame yet.
     Unseen,
     /// The same scale and turn at every visible frame.
     Steady(Affine),
-    /// Its scale or turn changes, so no single edit moves every frame by
-    /// the same amount.
+    /// Its scale or turn changes, or a camera sees it, so no single edit
+    /// moves every frame by the same amount.
     Turning,
 }
 
 impl Frame {
-    /// The frame after also seeing the parents' transform `parent`.
-    pub fn and(self, parent: Affine) -> Frame {
+    /// The frame after also seeing the parents' transform `parent`, `None`
+    /// when a camera sees the layer.
+    pub fn and(self, parent: Option<Affine>) -> Frame {
+        let Some(parent) = parent else {
+            return Frame::Turning;
+        };
         let [a, b, c, d, _, _] = parent.as_coeffs();
         let linear = Affine::new([a, b, c, d, 0.0, 0.0]);
         match self {
@@ -126,13 +326,15 @@ fn same(a: Affine, b: Affine) -> bool {
         .all(|(x, y)| (x - y).abs() < EPSILON)
 }
 
-/// The edit that brings `sweep` into `rule`'s aim, else into its area, for
+/// The edit that brings `sweep` into `rule`'s aim, else into its area, and
+/// leaves the frames `off` the canvas there or brings them in as well, for
 /// the layer at `address`: the layer as the scene writes it, its node and
 /// the composition it sits in. `None` when no one edit does, or nothing
 /// needs to move.
 pub(crate) fn hint(
     rule: &Rule,
-    sweep: Sweep,
+    sweep: &Sweep,
+    off: Option<&Sweep>,
     frame: Frame,
     address: &Address,
     (layer, (node, comp)): (&Layer, (&Node, &CompGraph)),
@@ -143,8 +345,9 @@ pub(crate) fn hint(
     };
     let (area, aim) = (rule.areas)(graph);
     let scale = Scale::to_fit(sweep, aim, layer, node);
-    let sweep = sweep.scaled(scale.map_or(1.0, |s| s.factor));
-    let Vec2 { x: dx, y: dy } = shift(sweep.bounds, area, aim);
+    let k = scale.map_or(1.0, |s| s.factor);
+    let (sweep, off) = (sweep.scaled(k), off.map(|off| off.scaled(k)));
+    let Vec2 { x: dx, y: dy } = sweep.shift(area, aim);
     let wanted = linear.inverse() * Point::new(dx, dy);
     if !(wanted.x.is_finite() && wanted.y.is_finite()) {
         return None;
@@ -174,9 +377,16 @@ pub(crate) fn hint(
             .iter()
             .flat_map(|&x| choices[1].iter().map(move |&y| [x, y]))
     };
+    let canvas = graph.root.canvas();
+    let lands = |by: Vec2, target: Rect| {
+        sweep.lands(by, target)
+            && off
+                .as_ref()
+                .is_none_or(|off| off.stays_off_or_lands(by, canvas, target))
+    };
     let moved = [aim, area]
         .into_iter()
-        .find_map(|target| pairs().find(|&pair| sweep.lands(by(pair), target)))?;
+        .find_map(|target| pairs().find(|&pair| lands(by(pair), target)))?;
     let mut keys = Vec::new();
     if moved.iter().any(Option::is_some) {
         keys.push(placement.edit(moved));
@@ -285,7 +495,10 @@ impl Scale {
     /// for a layer that does not bleed and is larger than the aim; `None`
     /// when it fits already, or when its scale is animated, differs between
     /// its axes or cannot bring it in.
-    fn to_fit(sweep: Sweep, aim: Rect, layer: &Layer, node: &Node) -> Option<Scale> {
+    fn to_fit(sweep: &Sweep, aim: Rect, layer: &Layer, node: &Node) -> Option<Scale> {
+        let (Some(bounds), Some(anchors)) = (sweep.bounds(), sweep.anchors()) else {
+            return None;
+        };
         if sweep.bleeds {
             return None;
         }
@@ -294,9 +507,9 @@ impl Scale {
             true => Some(1.0),
             false => (anchors < room).then(|| (room - anchors) / (own - anchors)),
         };
-        let k = fit(sweep.bounds.width(), sweep.anchors.width(), aim.width())?.min(fit(
-            sweep.bounds.height(),
-            sweep.anchors.height(),
+        let k = fit(bounds.width(), anchors.width(), aim.width())?.min(fit(
+            bounds.height(),
+            anchors.height(),
             aim.height(),
         )?);
         // The resting scale is what draws only when nothing animates it.

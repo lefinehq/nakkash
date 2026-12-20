@@ -1,0 +1,45 @@
+{
+  "nakkash": 1,
+  "size": "160x120",
+  "fps": 30,
+  "dur": "1s",
+  "bg": "#121418",
+  "layers": [
+    {
+      "id": "lit",
+      "rect": "80x60",
+      "fill": "#C8D0DC",
+      "at": "45 35",
+      "fx": [
+        {"spotlight": 0.9, "from": [10, 5], "to": [40, 30], "height": 60, "cone-angle": 25, "edge-softness": 0.4, "color": "#FFF2CC", "render": "light-shadow"},
+        {"spotlight": 0.5, "render": "light-only", "hidden": true},
+        {"spotlight": 0.5, "render": "light-add", "hidden": true},
+        {"spotlight": 0.5, "render": "light-add-plus", "hidden": true},
+        {"vignette": 0.8, "angle-of-view": 60, "center": [40, 30], "pin-highlights": 0.2}
+      ]
+    },
+    {
+      "id": "cel",
+      "rect": "60x50",
+      "fill": "#E06040",
+      "at": "120 35",
+      "fx": [
+        {"cartoon": 4, "detail-threshold": 12, "shading-steps": 6, "shading-smoothness": 0.5, "edge-threshold": 1.5, "edge-width": 1.5, "edge-softness": 0.5, "edge-opacity": 0.9, "edge-enhancement": 10, "edge-black-level": 0.5, "edge-contrast": 0.8, "render": "fill-and-edges"},
+        {"cartoon": 4, "render": "fill", "hidden": true},
+        {"cartoon": 4, "render": "edges", "hidden": true}
+      ]
+    },
+    {
+      "id": "tc",
+      "rect": "160x40",
+      "fill": "#20242C",
+      "at": "80 95",
+      "fx": [
+        {"timecode": [80, 20], "time-units": 30, "starting-frame": 10, "size": 14, "color": "#FFFFFF", "box-color": "#000000", "opacity": 0.95, "display": "smpte", "source": "layer", "drop-frame": "off", "show-box": "on", "composite": "on"},
+        {"timecode": [80, 20], "display": "frames", "source": "composition", "drop-frame": "on", "show-box": "off", "composite": "off", "hidden": true},
+        {"timecode": [80, 20], "display": "feet-35mm", "source": "custom", "hidden": true},
+        {"timecode": [80, 20], "display": "feet-16mm", "hidden": true}
+      ]
+    }
+  ]
+}

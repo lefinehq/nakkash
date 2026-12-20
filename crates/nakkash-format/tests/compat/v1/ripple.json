@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"160x120","fps":10,"dur":"1s","bg":"#111827",
+"layers":[
+{"id":"a","rect":"100x80","fill":"#38BDF8","at":"80 60","fx":[
+  {"ripple":60,"center":[50,40],"wave-speed":2,"wave-width":18,"wave-height":24,"phase":45,"conversion":"asymmetric","anim":{"radius":"20 -> 80 @0-10f","wave-height":"10 -> 40 @0-10f"}},
+  {"ripple":50,"center":[50,40],"wave-speed":1,"wave-width":15,"wave-height":20,"phase":0,"conversion":"symmetric"}
+]}
+]}

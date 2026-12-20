@@ -1,0 +1,1 @@
+- Added the `light-sweep` effect (`intensity`, `center`, `direction`, `width`, `edge-intensity`, `edge-thickness`, `color`, `shape`, `reception`) and mapped `CC Light Sweep` in the importer ([D243](docs/design/decisions/D243-light-sweep-illuminates-a-directional-beam-and-alpha-edges.md)).

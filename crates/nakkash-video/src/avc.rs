@@ -73,11 +73,59 @@ impl Record {
     }
 }
 
+/// The parameter sets `avcC`'s body `record` carries, sequence ones first
+/// and then picture ones, each a NAL unit with its header byte: what a
+/// decoder that reads a byte stream is given before the first sample.
+///
+/// # Errors
+/// An invalid-value diagnostic when the record is cut short.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(crate) fn parameter_sets(record: &[u8]) -> Result<Vec<&[u8]>> {
+    let cut = || invalid("a cut-short `avcC`");
+    let mut at = 5;
+    let mut sets = Vec::new();
+    for mask in [31, 255] {
+        let count = record.get(at).ok_or_else(cut)? & mask;
+        at += 1;
+        for _ in 0..count {
+            let length = record.get(at..at + 2).ok_or_else(cut)?;
+            let length = usize::from(u16::from_be_bytes([length[0], length[1]]));
+            sets.push(record.get(at + 2..at + 2 + length).ok_or_else(cut)?);
+            at += 2 + length;
+        }
+    }
+    Ok(sets)
+}
+
+/// Whether `sample`, NAL units each after a `length_size`-byte length,
+/// holds an instantaneous decoding refresh: a picture after which nothing
+/// refers to one before, so a decoder can start from it with nothing else.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(crate) fn instant(sample: &[u8], length_size: usize) -> bool {
+    units(sample, length_size).any(|nal| nal.first().is_some_and(|h| h & 31 == 5))
+}
+
+/// The NAL units of `sample`, each after a `length_size`-byte length, up to
+/// the first one cut short.
+fn units(sample: &[u8], length_size: usize) -> impl Iterator<Item = &[u8]> {
+    let mut rest = sample;
+    std::iter::from_fn(move || {
+        if rest.len() <= length_size {
+            return None;
+        }
+        let length = rest[..length_size]
+            .iter()
+            .fold(0usize, |n, &b| n << 8 | usize::from(b));
+        let nal = rest.get(length_size..length_size + length)?;
+        rest = &rest[length_size + length..];
+        Some(nal)
+    })
+}
+
 /// Whether no other picture refers to the one in `sample`, NAL units each
 /// after a `length_size`-byte length: it has slices, and every one has a
 /// `nal_ref_idc` of 0. Such a sample can go undecoded when its own frame
 /// is not wanted. A sample cut short is not one.
-#[cfg(any(target_os = "macos", test))]
 pub(crate) fn disposable(sample: &[u8], length_size: usize) -> bool {
     let mut rest = sample;
     let mut slices = 0;

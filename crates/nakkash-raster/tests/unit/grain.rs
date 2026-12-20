@@ -9,6 +9,7 @@ fn at(time: f64) -> Space {
     Space {
         transform: Affine::IDENTITY,
         bounds: None,
+        frame: None,
         input: None,
         time,
         sound: None,

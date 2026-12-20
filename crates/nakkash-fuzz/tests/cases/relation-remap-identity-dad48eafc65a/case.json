@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "remap-identity"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation remap-identity",
+  "note": "found by the fuzz loop in case 67",
+  "reduction": {
+    "tests": 58,
+    "cached": 23,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 8,
+    "rounds": 3,
+    "before": {
+      "nodes": 100,
+      "fields": 46,
+      "bytes": 3119
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 1,
+      "bytes": 114
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 6.216336451
+  }
+}

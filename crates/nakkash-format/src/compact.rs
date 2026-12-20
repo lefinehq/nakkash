@@ -27,7 +27,7 @@ use crate::parse::key::{
     ANIM, COMPS, EASES, FINISH as FINISH_KEY, FX, ID, INHERITS, LAYERS, MASK, SHAPES as SHAPES_KEY,
     STYLES,
 };
-use crate::property::{PROPERTIES, PropertySpec, Rest};
+use crate::property::{PROPERTIES, Prop, PropertySpec, Rest, Target};
 use crate::{Curve, Id, Result, Value};
 
 /// What [`compact`] does; each part can be left out.
@@ -158,13 +158,32 @@ fn defaults(
     keep: &dyn Fn(&str) -> bool,
     met: &mut dyn FnMut(String),
 ) -> usize {
-    let mut left = 0;
-    layer.retain(|key, value| {
-        let at_rest = PROPERTIES
+    let at_rest = |key: &str, value: &Json| {
+        PROPERTIES
             .iter()
             .find(|spec| spec.name == key)
-            .is_some_and(|spec| rests(spec, value));
-        if !at_rest {
+            .is_some_and(|spec| rests(spec, value))
+    };
+    // A camera or a light aims when an aim row is written at all, even at
+    // its rest: the last such row is not a default while nothing else
+    // tells the aim.
+    let mut aim_told = layer
+        .iter()
+        .any(|(key, value)| is_aim(key) && !at_rest(key, value))
+        || layer
+            .get(ANIM)
+            .and_then(Json::as_object)
+            .is_some_and(|anim| {
+                anim.keys()
+                    .any(|name| Target::named(name).is_some_and(|t| Prop::AIM.contains(&t.prop)))
+            });
+    let mut left = 0;
+    layer.retain(|key, value| {
+        if !at_rest(key, value) {
+            return true;
+        }
+        if is_aim(key) && !aim_told {
+            aim_told = true;
             return true;
         }
         let row = format!("layer {key}");
@@ -187,6 +206,11 @@ fn defaults(
         }
     }
     left
+}
+
+/// Whether `key` is a row of the point a camera or a light looks at.
+fn is_aim(key: &str) -> bool {
+    Prop::AIM.iter().any(|prop| prop.name() == key)
 }
 
 /// Leaves out the keys of `item`, of one of `kinds`, at their defaults, and

@@ -404,7 +404,7 @@ mod effects {
 
     #[test]
     fn a_shape_adjustment_layer_without_a_drawn_effect_draws_nothing() {
-        let import = adjusting_shape(vec![group("ADBE Lens Flare", vec![])]);
+        let import = adjusting_shape(vec![group("ADBE Unsupported Example", vec![])]);
         let layer = &import.json["layers"][0];
         assert_eq!(layer["pivot"], true);
         assert!(
@@ -660,7 +660,6 @@ mod effects {
     }
 
     #[rstest::rstest]
-    #[case::particle_world("CC Particle World")]
     #[case::particular("tc Particular")]
     fn an_effect_drawing_in_place_of_its_layer_leaves_it_drawing_nothing(#[case] effect: &str) {
         let import = imported(vec![transform(vec![]), group(effect, vec![])]).expect("imports");
@@ -711,7 +710,10 @@ mod effects {
     #[case::line(Some(1.0), Some("line"))]
     #[case::star(Some(2.0), Some("star"))]
     #[case::shaded_sphere(Some(4.0), Some("disc"))]
-    #[case::textured(Some(11.0), None)]
+    #[case::motion_polygon(Some(9.0), Some("motion-polygon"))]
+    #[case::tri_polygon(Some(10.0), Some("tri-polygon"))]
+    #[case::quad_polygon(Some(11.0), Some("quad-polygon"))]
+    #[case::textured(Some(15.0), None)]
     fn a_particle_type_becomes_a_shape(#[case] code: Option<f64>, #[case] shape: Option<&str>) {
         let rows = code
             .map(|code| Child::Property(number("CC Particle Systems II-0018", code)))
@@ -728,6 +730,23 @@ mod effects {
             Some(shape) => assert!(fx["shape"] == json!(shape) && !reported, "{fx}"),
             None => assert!(fx.get("shape").is_none() && reported, "{fx}"),
         }
+    }
+
+    /// The particle producer's radii are in units of 10 px, read
+    /// off m563's comets and m827's bursts and logo reveal (D221).
+    #[test]
+    fn a_producer_radius_is_ten_px_a_unit() {
+        let import = imported(vec![group(
+            "CC Particle Systems II",
+            vec![
+                Child::Property(number("CC Particle Systems II-0005", 5.0)),
+                Child::Property(number("CC Particle Systems II-0006", 2.5)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(fx["radius-x"].as_f64(), Some(50.0), "{fx}");
+        assert_eq!(fx["radius-y"].as_f64(), Some(25.0), "{fx}");
     }
 
     /// The channel menu and the sliders of a levels effect only show the
@@ -797,8 +816,36 @@ mod effects {
         );
     }
 
+    /// A radial wipe takes its completion from percent, its start angle and
+    /// feather as they are, and its popup's way (1 clockwise, 2
+    /// anticlockwise, 3 both) as `direction`; its centre rests in the
+    /// middle of the layer.
+    #[test]
+    fn a_radial_wipe_keeps_its_way_round() {
+        let import = imported(vec![group(
+            "ADBE Radial Wipe",
+            vec![
+                Child::Property(number("ADBE Radial Wipe-0001", 30.0)),
+                Child::Property(number("ADBE Radial Wipe-0002", 45.0)),
+                Child::Property(number("ADBE Radial Wipe-0004", 2.0)),
+                Child::Property(number("ADBE Radial Wipe-0005", 12.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(fx["radial-wipe"], 0.3, "{fx}");
+        assert_eq!(fx["start-angle"], 45, "{fx}");
+        assert_eq!(fx["direction"], "anticlockwise", "{fx}");
+        assert_eq!(fx["feather"], 12, "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
     /// A laser is a beam: its length and time as they are, its thickness in
-    /// px, and a beam without 3D perspective reported.
+    /// px, and its 3D perspective flag mapped onto `perspective`.
     #[test]
     fn a_laser_is_a_beam() {
         let import = imported(vec![group(
@@ -818,10 +865,21 @@ mod effects {
         assert_eq!(fx["start-thickness"], 10.0, "{fx}");
         assert_eq!(fx["composite"], "on", "{fx}");
         assert!(import.json["layers"][0].get("pivot").is_none());
-        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
         assert!(
-            what.contains(&"a beam drawn flat, without 3D perspective"),
-            "{what:?}"
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+
+        let persp = imported(vec![group(
+            "ADBE Laser",
+            vec![Child::Property(number("ADBE Laser-0010", 1.0))],
+        )])
+        .expect("imports");
+        assert_eq!(
+            persp.json["layers"][0]["fx"][0]["perspective"], "on",
+            "{}",
+            persp.json["layers"][0]["fx"][0]
         );
     }
 
@@ -1079,6 +1137,32 @@ mod effects {
             "{:?}",
             import.mapping.unsupported
         );
+    }
+
+    #[test]
+    fn legacy_box_blur_maps_radius_iterations_and_settings() {
+        let import = imported(vec![group(
+            "ADBE Box Blur",
+            vec![
+                Child::Property(number("ADBE Box Blur-0000", 1.0)),
+                Child::Property(number("ADBE Box Blur-0001", 12.0)),
+                Child::Property(number("ADBE Box Blur-0002", 3.0)),
+                Child::Property(number("ADBE Box Blur-0003", 2.0)),
+                Child::Property(number("ADBE Box Blur-0004", 1.0)),
+                Child::Property(number("ADBE Force CPU GPU", 1.0)),
+            ],
+        )])
+        .expect("imports");
+        assert_eq!(
+            import.json["layers"][0]["fx"][0],
+            json!({
+                "box-blur": 12,
+                "iterations": 3,
+                "dimensions": "horizontal",
+                "edges": "repeat"
+            })
+        );
+        assert!(import.mapping.unsupported.is_empty());
     }
 
     /// A glow in its own A and B colours (D137) carries its colours and
@@ -1446,6 +1530,97 @@ mod effects {
         assert!(fx[1]["color"].is_null() || fx[1]["color"] == "on", "{fx}");
         assert_eq!(fx[1]["clipping"], "off", "{fx}");
         assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// Legacy Noise maps its amount in percent, colour-noise and clipping
+    /// checkboxes, GPU-rendering selector, built-in `mix`, and animated keys
+    /// onto `add-noise` (D210).
+    #[test]
+    fn legacy_noise_maps_to_add_noise() {
+        use crate::model::{Interpolation, Keyframe};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let definition = EffectDefinition {
+            name: "Noise".into(),
+            parameters: vec![
+                parameter("ADBE Noise-0000", Control::Layer),
+                parameter("ADBE Noise-0001", slider(0.0, 0.0, 100.0)),
+                parameter("ADBE Noise-0002", Control::Checkbox { default: true }),
+                parameter("ADBE Noise-0003", Control::Checkbox { default: true }),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Noise",
+                    vec![
+                        Child::Property(number("ADBE Noise-0000", 1.0)),
+                        Child::Property(number("ADBE Noise-0001", 2.0)),
+                        Child::Property(number("ADBE Force CPU GPU", 1.0)),
+                        Child::Group(group(
+                            "ADBE Effect Built In Params",
+                            vec![Child::Property(number("ADBE Effect Mask Opacity", 75.0))],
+                        )),
+                    ],
+                ),
+                group(
+                    "ADBE Noise",
+                    vec![
+                        Child::Property(number("ADBE Noise-0001", 3.0)),
+                        Child::Property(number("ADBE Noise-0002", 0.0)),
+                        Child::Property(number("ADBE Noise-0003", 0.0)),
+                    ],
+                ),
+                group(
+                    "ADBE Noise",
+                    vec![Child::Property(property(
+                        "ADBE Noise-0001",
+                        Stream::Animated(vec![key(0.0, 0.0), key(1.0, 33.0)]),
+                    ))],
+                ),
+            ],
+            vec![("ADBE Noise", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["add-noise"], 0.02, "{fx}");
+        assert_eq!(fx[0]["mix"], 0.75, "{fx}");
+        assert!(fx[0]["color"].is_null() || fx[0]["color"] == "on", "{fx}");
+        assert!(
+            fx[0]["clipping"].is_null() || fx[0]["clipping"] == "on",
+            "{fx}"
+        );
+        assert_eq!(fx[1]["add-noise"], 0.03, "{fx}");
+        assert_eq!(fx[1]["color"], "off", "{fx}");
+        assert_eq!(fx[1]["clipping"], "off", "{fx}");
+        assert_eq!(
+            fx[2],
+            json!({
+                "add-noise": 0,
+                "anim": {
+                    "amount": [
+                        {"t": "0s", "v": 0, "curve": "linear"},
+                        {"t": "1s", "v": 0.33}
+                    ]
+                }
+            }),
+            "{fx}"
+        );
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
     }
 
     /// A Fill whose Fill Mask names no mask (0, the path parameter's rest)
@@ -1903,6 +2078,70 @@ mod effects {
         assert_eq!(what, ["a `mode` the scene does not have"]);
     }
 
+    /// The particle world reads its animation, particle type and colour
+    /// map by its own menus, separators counted: a project's textured disc
+    /// is 25, past the 22 entries the type's menu has without them.
+    #[test]
+    fn a_particle_world_reads_its_menus_with_their_separators() {
+        let one = |animation: f64, shape: f64, colors: f64| {
+            group(
+                "CC Particle World",
+                vec![
+                    Child::Property(number("CC Particle World-0004", 2.0)),
+                    Child::Property(number("CC Particle World-0015", animation)),
+                    Child::Property(number("CC Particle World-0023", shape)),
+                    Child::Property(number("CC Particle World-0028", colors)),
+                ],
+            )
+        };
+        let import = imported(vec![
+            one(3.0, 5.0, 5.0),
+            one(11.0, 25.0, 1.0),
+            one(7.0, 12.0, 2.0),
+            one(13.0, 15.0, 2.0),
+            // A separator of each menu, then entries not established.
+            one(4.0, 3.0, 3.0),
+            one(14.0, 6.0, 4.0),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        let settings = |i: usize| {
+            ["animation", "shape", "color-map"].map(|key| fx[i][key].as_str().unwrap_or("-"))
+        };
+        assert_eq!(
+            settings(0),
+            ["cone-axis", "faded-sphere", "origin-constant"],
+            "{fx}"
+        );
+        assert_eq!(
+            settings(1),
+            ["jet-sideways", "textured-quad", "custom"],
+            "{fx}"
+        );
+        assert_eq!(
+            settings(2),
+            ["twirly", "quad-polygon", "birth-to-death"],
+            "{fx}"
+        );
+        assert_eq!(
+            settings(3),
+            ["fractal-omni", "tri-polygon", "birth-to-death"],
+            "{fx}"
+        );
+        assert_eq!(settings(4), ["-", "-", "-"], "{fx}");
+        assert_eq!(settings(5), ["-", "-", "-"], "{fx}");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            [
+                "a `animation` the scene does not have",
+                "a `color-map` the scene does not have",
+                "a `shape` the scene does not have",
+            ],
+            "{fx}"
+        );
+    }
+
     /// Each generator reads its blending mode by its own menu: fractal
     /// noise has no colour mode, and the grid's third is a stencil.
     #[test]
@@ -2089,6 +2328,199 @@ mod effects {
         assert_eq!(fx["edges"], "repeat", "{fx}");
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
         assert_eq!(what, ["highlights brightened before they spread"]);
+    }
+
+    /// A compound blur takes its maximum as its blurriness; a map centred
+    /// on the layer and an inverted blur are settings.
+    #[test]
+    fn a_compound_blur_takes_its_maximum_and_its_map_settings() {
+        let import = imported(vec![group(
+            "ADBE Compound Blur",
+            vec![
+                Child::Property(number("ADBE Compound Blur-0002", 40.0)),
+                Child::Property(number("ADBE Compound Blur-0003", 0.0)),
+                Child::Property(number("ADBE Compound Blur-0004", 1.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(
+            *fx,
+            json!({"compound-blur":40,"placement":"center","inverted":"on"}),
+            "{fx}"
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
+    /// CC Page Turn's definition as a project keeps it: its Classic UI and
+    /// Front Page are not the menus' defaults.
+    fn page_turn_definition() -> EffectDefinition {
+        let popup = |default, choices: &[&str]| Control::Popup {
+            default,
+            choices: choices.iter().map(|c| (*c).into()).collect(),
+        };
+        EffectDefinition {
+            name: "CC Page Turn".into(),
+            parameters: vec![
+                parameter("CC Page Turn-0000", Control::Layer),
+                parameter(
+                    "CC Page Turn-0008",
+                    popup(
+                        6,
+                        &[
+                            "Classic UI",
+                            "(-",
+                            "Top Left Corner",
+                            "Top Right Corner",
+                            "Bottom Left Corner",
+                            "Bottom Right Corner",
+                        ],
+                    ),
+                ),
+                parameter(
+                    "CC Page Turn-0001",
+                    Control::Point {
+                        default: vec![0.75, 0.5],
+                    },
+                ),
+                parameter("CC Page Turn-0002", Control::Angle { default: -60.0 }),
+                parameter("CC Page Turn-0003", slider(50.0, 4.0, 1_000.0)),
+                parameter("CC Page Turn-0004", Control::Angle { default: -60.0 }),
+                parameter(
+                    "CC Page Turn-0007",
+                    popup(1, &["Front & Back Page", "Back Page", "Front Page"]),
+                ),
+                parameter("CC Page Turn-0005", Control::Layer),
+                parameter("CC Page Turn-0009", slider(85.0, 0.0, 100.0)),
+            ],
+        }
+    }
+
+    /// A page turned by its Classic UI to its front page is a page-turn:
+    /// the fold position a point of the layer in px, its direction and
+    /// radius as they are (D230).
+    #[test]
+    fn a_classic_page_turn_drawing_its_front_is_a_page_turn() {
+        let import = defined(
+            vec![group(
+                "CC Page Turn",
+                vec![
+                    Child::Property(number("CC Page Turn-0008", 1.0)),
+                    Child::Property(property(
+                        "CC Page Turn-0001",
+                        Stream::Static(Value::Vector2([0.25, 0.5])),
+                    )),
+                    Child::Property(number("CC Page Turn-0002", -15.0)),
+                    Child::Property(number("CC Page Turn-0003", 180.0)),
+                    Child::Property(number("CC Page Turn-0007", 3.0)),
+                ],
+            )],
+            vec![("CC Page Turn", page_turn_definition())],
+        )
+        .expect("imports");
+        assert_eq!(
+            import.json["layers"][0]["fx"],
+            json!([{"page-turn":[50,50],"controls":"classic","direction":-15,"radius":180}])
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
+    /// Corner page-turn controls map to `controls`; a render with the back
+    /// still draws the front and reports the back as unsupported.
+    #[test]
+    fn a_page_turn_by_a_corner_maps_and_its_back_is_unsupported() {
+        let import = defined(
+            vec![
+                group(
+                    "CC Page Turn",
+                    vec![
+                        Child::Property(number("CC Page Turn-0008", 6.0)),
+                        Child::Property(number("CC Page Turn-0007", 3.0)),
+                    ],
+                ),
+                group(
+                    "CC Page Turn",
+                    vec![
+                        Child::Property(number("CC Page Turn-0008", 1.0)),
+                        Child::Property(number("CC Page Turn-0007", 1.0)),
+                    ],
+                ),
+                group("CC Page Turn", vec![]),
+            ],
+            vec![("CC Page Turn", page_turn_definition())],
+        )
+        .expect("imports");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(what, ["the back of a turned page (drawn as nothing)"]);
+        assert_eq!(import.mapping.unsupported.len(), 2);
+        assert_eq!(
+            import.json["layers"][0]["fx"],
+            json!([
+                {"page-turn":[150,50],"controls":"bottom-right","direction":-60},
+                {"page-turn":[150,50],"controls":"classic","direction":-60},
+                {"page-turn":[150,50],"controls":"bottom-right","direction":-60},
+            ])
+        );
+    }
+
+    /// Transition preset control effects draw nothing and emit no unsupported
+    /// diagnostics.
+    #[test]
+    fn transition_preset_controls_are_ignored_cleanly() {
+        let import = imported(vec![
+            group(
+                "ADBE CM TransCard",
+                vec![Child::Property(number("ADBE CM TransCard-0001", 50.0))],
+            ),
+            group(
+                "ADBE CM TransFade",
+                vec![Child::Property(number("ADBE CM TransFade-0001", 25.0))],
+            ),
+            group(
+                "ADBE CM TransDissolve",
+                vec![Child::Property(number("ADBE CM TransDissolve-0001", 75.0))],
+            ),
+        ])
+        .expect("imports");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
+    /// A time displacement takes its maximum time as its primary and its
+    /// resolution as a property; a map centred on the layer is a setting.
+    #[test]
+    fn a_time_displacement_takes_its_time_and_resolution() {
+        let import = imported(vec![group(
+            "ADBE Time Displacement",
+            vec![
+                Child::Property(number("ADBE Time Displacement-0002", 0.5)),
+                Child::Property(number("ADBE Time Displacement-0003", 30.0)),
+                Child::Property(number("ADBE Time Displacement-0004", 0.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(
+            *fx,
+            json!({"time-displace":0.5,"resolution":30,"placement":"center"}),
+            "{fx}"
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
     }
 
     /// A mirror's centre is a point of the layer's effect space, a flat
@@ -3105,6 +3537,62 @@ mod effects {
         );
     }
 
+    #[test]
+    fn pro_levels_maps_histogram_and_individual_channel_controls() {
+        use crate::map::levels::IDENTITY;
+        use crate::{Interpolation, Keyframe};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let data = crate::map::levels::tests::data(0, [IDENTITY; 5]);
+        let effect = group(
+            "ADBE Pro Levels2",
+            vec![
+                Child::Property(property(
+                    "ADBE Pro Levels2-0002",
+                    Stream::Static(Value::Data(data)),
+                )),
+                Child::Property(property(
+                    "ADBE Pro Levels2-0008",
+                    Stream::Static(Value::Number(0.51)),
+                )),
+                Child::Property(property(
+                    "ADBE Pro Levels2-0011",
+                    Stream::Static(Value::Number(0.1)),
+                )),
+                Child::Property(property(
+                    "ADBE Pro Levels2-0036",
+                    Stream::Animated(vec![key(0.0, 0.2), key(1.0, 0.9)]),
+                )),
+            ],
+        );
+        let import = imported(vec![effect]).expect("imports");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+        assert_eq!(
+            import.json["layers"][0]["fx"][0],
+            json!({"levels":1,"input-black":0.1,"channel":"red"})
+        );
+        assert_eq!(import.json["layers"][0]["fx"][1]["channel"], json!("alpha"));
+        assert!(import.json["layers"][0]["fx"][1]["anim"]["output-white"].is_array());
+        assert_eq!(
+            import.json["layers"][0]["fx"][2],
+            json!({"levels":1,"output-white":0.51})
+        );
+    }
+
     /// A 200 by 100 comp holding a 300 by 200 adjustment solid with the
     /// effect groups `effects`, imported.
     fn adjusting(effects: Vec<Group>) -> Import {
@@ -3207,7 +3695,7 @@ mod effects {
 
     #[test]
     fn an_adjustment_layer_without_an_effect_the_scene_draws_draws_nothing() {
-        let import = adjusting(vec![group("ADBE Lens Flare", vec![])]);
+        let import = adjusting(vec![group("ADBE Unsupported Example", vec![])]);
         let layer = &import.json["layers"][0];
         assert_eq!(layer["pivot"], true);
         assert!(
@@ -3215,7 +3703,7 @@ mod effects {
             "{layer}"
         );
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
-        assert_eq!(what, ["`ADBE Lens Flare`"]);
+        assert_eq!(what, ["`ADBE Unsupported Example`"]);
     }
 
     #[test]
@@ -3956,6 +4444,148 @@ fn a_range_in_index_units_takes_its_index_rows() {
 }
 
 #[test]
+fn text_path_options_name_the_mask_and_become_style_keys() {
+    use crate::model::{
+        Child, Group, Interpolation, Keyframe, MaskSettings, Path, Stream, Value, Vertex,
+    };
+    use crate::test_support::build::{group, number, property};
+    let arc = Path {
+        closed: false,
+        vertices: [[0.0, 0.0], [50.0, -20.0], [100.0, 0.0]]
+            .map(|point| Vertex {
+                point,
+                in_tangent: [0.0, 0.0],
+                out_tangent: [0.0, 0.0],
+            })
+            .to_vec(),
+    };
+    let masks = Child::Group(group(
+        "ADBE Mask Parade",
+        vec![Child::Group(Group {
+            name: Some("Arc".into()),
+            mask: Some(MaskSettings {
+                inverted: false,
+                motion_blur: 0,
+                linear_falloff: false,
+                mode: 0,
+                id: 7,
+            }),
+            ..group(
+                "ADBE Mask Atom",
+                vec![Child::Property(property(
+                    "ADBE Mask Shape",
+                    Stream::Static(Value::Path(arc)),
+                ))],
+            )
+        })],
+    ));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let imported = |mask: u32| {
+        let mut sample = sample_project();
+        let options = Child::Group(group(
+            "ADBE Text Path Options",
+            vec![
+                Child::Property(property(
+                    "ADBE Text Path",
+                    Stream::Static(Value::Mask(mask)),
+                )),
+                Child::Property(property("ADBE Text Reverse Path", number(1.0))),
+                Child::Property(property("ADBE Text Perpendicular To Path", number(0.0))),
+                Child::Property(property("ADBE Text Force Align Path", number(0.0))),
+                Child::Property(property("ADBE Text First Margin", number(12.0))),
+                Child::Property(property(
+                    "ADBE Text Last Margin",
+                    Stream::Animated(vec![key(0.0, 4.0), key(1.0, 40.0)]),
+                )),
+            ],
+        ));
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                for layer in &mut c.layers {
+                    let mut text = false;
+                    for child in &mut layer.properties.children {
+                        if let Child::Group(Group {
+                            match_name,
+                            children,
+                            ..
+                        }) = child
+                            && match_name == "ADBE Text Properties"
+                        {
+                            children.push(options.clone());
+                            text = true;
+                        }
+                    }
+                    if text {
+                        layer.properties.children.push(masks.clone());
+                    }
+                }
+            }
+        }
+        import(&sample, &Options::default()).expect("the sample imports")
+    };
+    let on_arc = imported(7);
+    let title = scene_layer(&on_arc, "title");
+    assert_eq!(title["mask"][0]["id"], "arc", "{title}");
+    let path: serde_json::Map<String, serde_json::Value> = title["style"]
+        .as_object()
+        .expect("a style")
+        .iter()
+        .filter(|(key, _)| key.starts_with("path"))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    assert_eq!(
+        serde_json::Value::Object(path),
+        serde_json::json!({
+            "path": "arc",
+            "path-reverse": true,
+            "path-perpendicular": false,
+            "path-margins": [12, 4]
+        }),
+    );
+    let reported: Vec<&str> = on_arc
+        .mapping
+        .unsupported
+        .iter()
+        .map(|f| f.at.as_str())
+        .collect();
+    assert!(
+        reported
+            .iter()
+            .all(|at| !at.contains("Path Options") || at.contains("ADBE Text Last Margin")),
+        "{reported:?}"
+    );
+    assert!(
+        reported
+            .iter()
+            .any(|at| at.contains("ADBE Text Last Margin")),
+        "an animated margin is reported: {reported:?}"
+    );
+    // A mask the layer does not have is reported, and the text stays straight.
+    let astray = imported(99);
+    assert!(scene_layer(&astray, "title")["style"].get("path").is_none());
+    assert!(
+        astray
+            .mapping
+            .unsupported
+            .iter()
+            .any(|f| f.at.contains("ADBE Text Path Options")),
+        "{:?}",
+        astray.mapping.unsupported
+    );
+}
+
+#[test]
 fn the_whole_text_options_become_style_keys_and_blending_is_reported() {
     use crate::model::{Child, Group};
     use crate::test_support::build::{group, number, point, property};
@@ -4201,6 +4831,58 @@ fn markers_become_labels_of_their_composition() {
             "m_2_go": "1.5s"
         })
     );
+}
+
+/// A stretched composition layer shows a composition with protected
+/// regions through a remap in its own time (D223): the regions at their
+/// speed, the time between them slower, so its keys keep the stretch.
+#[test]
+fn a_stretched_layer_remaps_a_composition_with_protected_regions() {
+    use crate::model::{CompMarker, Marker};
+    use crate::test_support::build::{comp, layer, project};
+    let region = |time: f64| CompMarker {
+        time,
+        marker: Marker {
+            duration: 1.0,
+            protected_region: true,
+            ..Marker::default()
+        },
+    };
+    let inner = crate::model::Composition {
+        markers: vec![region(0.0), region(3.0)],
+        ..comp(vec![], 6.0)
+    };
+    let mut shown = layer(2, "Inner", vec![]);
+    shown.source = Some(5);
+    (shown.in_point, shown.out_point, shown.stretch) = (0.0, 9.0, 1.5);
+    let main = comp(vec![shown], 9.0);
+    let imported = import(
+        &project(vec![(1, "Main", main), (5, "Inner", inner)]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    let layer = &imported.json["layers"][0];
+    assert_eq!(layer["stretch"], serde_json::json!(1.5));
+    let keys: Vec<(String, f64)> = layer["anim"]["remap"]
+        .as_array()
+        .expect("it remaps")
+        .iter()
+        .map(|k| {
+            (
+                k["t"].as_str().unwrap().to_owned(),
+                k["v"].as_f64().unwrap(),
+            )
+        })
+        .collect();
+    // In the layer's own time, which the stretch runs at two thirds.
+    let expected = [
+        ("0s", 0.0),
+        ("0.666667s", 1.0),
+        ("3s", 3.0),
+        ("3.666667s", 4.0),
+        ("6s", 6.0),
+    ];
+    assert_eq!(keys, expected.map(|(t, v)| (t.to_owned(), v)).to_vec());
 }
 
 #[test]
@@ -4668,7 +5350,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
             ..group("solidFill/enabled", values)
         })
     };
-    let bevel = Child::Group(group("bevelEmboss/enabled", vec![]));
+    let satin = Child::Group(group("chromeFX/enabled", vec![]));
     let imported = |styles: Vec<Child>| {
         let mut sample = sample_project();
         for item in &mut sample.items {
@@ -4708,7 +5390,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
         unsupported.iter().all(|w| !w.contains("solidFill")),
         "{unsupported:?}"
     );
-    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), bevel]);
+    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), satin]);
     assert!(finishes.is_empty(), "{finishes:?}");
     assert!(
         unsupported
@@ -4718,7 +5400,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
     assert!(
         unsupported
             .iter()
-            .any(|w| w == "the layer style `bevelEmboss`")
+            .any(|w| w == "the layer style `chromeFX`")
     );
 }
 
@@ -4856,6 +5538,127 @@ fn inset_glow_and_outline_styles_become_finishes() {
         "{:?}",
         res.mapping.unsupported
     );
+}
+
+#[test]
+fn outer_glow_bevel_emboss_and_gradient_overlay_styles_become_finishes() {
+    use crate::model::{AlphaStop, Child, ColorStop, GradientStops, Group, Stream, Value};
+    use crate::test_support::build::{group, property};
+    let imported = |styles: Vec<Child>| {
+        let mut sample = sample_project();
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                for layer in &mut c.layers {
+                    layer
+                        .properties
+                        .children
+                        .push(Child::Group(group("ADBE Layer Styles", styles.clone())));
+                }
+            }
+        }
+        import(&sample, &Options::default()).expect("the sample imports")
+    };
+    let finishes_of = |res: &Import| {
+        res.json["layers"]
+            .as_array()
+            .expect("layers")
+            .iter()
+            .find_map(|l| l.get("finish"))
+            .and_then(|f| f.as_array())
+            .expect("finish")
+            .clone()
+    };
+
+    let res = imported(vec![
+        Child::Group(Group {
+            enabled: true,
+            ..group(
+                "outerGlow/enabled",
+                vec![
+                    Child::Property(property(
+                        "outerGlow/opacity",
+                        Stream::Static(Value::Number(100.0)),
+                    )),
+                    Child::Property(property(
+                        "outerGlow/blur",
+                        Stream::Static(Value::Number(124.0)),
+                    )),
+                ],
+            )
+        }),
+        Child::Group(Group {
+            enabled: true,
+            ..group(
+                "bevelEmboss/enabled",
+                vec![
+                    Child::Property(property(
+                        "bevelEmboss/strengthRatio",
+                        Stream::Static(Value::Number(159.0)),
+                    )),
+                    Child::Property(property(
+                        "bevelEmboss/softness",
+                        Stream::Static(Value::Number(1.2)),
+                    )),
+                    Child::Property(property(
+                        "bevelEmboss/highlightOpacity",
+                        Stream::Static(Value::Number(100.0)),
+                    )),
+                ],
+            )
+        }),
+        Child::Group(Group {
+            enabled: true,
+            ..group(
+                "gradientFill/enabled",
+                vec![Child::Property(property(
+                    "gradientFill/gradient",
+                    Stream::Static(Value::Gradient(Box::new(GradientStops {
+                        colors: vec![
+                            ColorStop {
+                                offset: 0.0,
+                                midpoint: 0.5,
+                                color: [0.0, 0.0, 0.0, 1.0],
+                            },
+                            ColorStop {
+                                offset: 1.0,
+                                midpoint: 0.5,
+                                color: [1.0, 1.0, 1.0, 1.0],
+                            },
+                        ],
+                        alphas: vec![
+                            AlphaStop {
+                                offset: 0.0,
+                                midpoint: 0.5,
+                                alpha: 1.0,
+                            },
+                            AlphaStop {
+                                offset: 1.0,
+                                midpoint: 0.5,
+                                alpha: 1.0,
+                            },
+                        ],
+                    }))),
+                ))],
+            )
+        }),
+    ]);
+    assert!(
+        res.mapping.unsupported.iter().all(|u| {
+            !u.what.contains("outerGlow")
+                && !u.what.contains("bevelEmboss")
+                && !u.what.contains("gradientFill")
+        }),
+        "{:?}",
+        res.mapping.unsupported
+    );
+    let finishes = finishes_of(&res);
+    assert_eq!(finishes.len(), 3, "{finishes:?}");
+    assert_eq!(finishes[0]["outer-glow"], serde_json::json!(124));
+    assert_eq!(finishes[0]["opacity"], serde_json::json!(1));
+    assert_eq!(finishes[1]["bevel-emboss"], serde_json::json!(5));
+    assert_eq!(finishes[1]["depth"], serde_json::json!(1.59));
+    assert_eq!(finishes[1]["soften"], serde_json::json!(1.2));
+    assert!(finishes[2]["gradient-overlay"].is_array());
 }
 
 #[test]
@@ -6535,6 +7338,7 @@ fn apc_shatter_maps_extrusion_camera_and_lighting_and_reports_active_shatter() {
                 id: 99,
                 name: "Key Light".into(),
                 kind: LayerKind::Light,
+                light_type: Some(crate::model::LightType::Point),
                 source: None,
                 parent: None,
                 in_point: 0.0,
@@ -6592,4 +7396,364 @@ fn apc_shatter_maps_extrusion_camera_and_lighting_and_reports_active_shatter() {
         whats.contains(&"a shatter effect linked to a composition light"),
         "{whats:?}"
     );
+}
+
+#[test]
+fn zigzag_modifier_maps_size_ridges_and_points() {
+    use crate::model::{Child, LayerKind};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let mut shape = layer(1, "Shape", vec![]);
+    shape.kind = LayerKind::Shape;
+    shape.properties.children = vec![Child::Group(group(
+        "ADBE Root Vectors Group",
+        vec![
+            Child::Group(group("ADBE Vector Shape - Rect", vec![])),
+            Child::Group(group(
+                "ADBE Vector Filter - Zigzag",
+                vec![
+                    Child::Property(property("ADBE Vector Zigzag Size", number(14.0))),
+                    Child::Property(property("ADBE Vector Zigzag Detail", number(7.0))),
+                    Child::Property(property("ADBE Vector Zigzag Points", number(2.0))),
+                ],
+            )),
+            Child::Group(group("ADBE Vector Graphic - Stroke", vec![])),
+        ],
+    ))];
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp = import(
+        &project(vec![(2, "Main", comp(vec![shape], 2.0))]),
+        &options,
+    )
+    .expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let zz = &imp.json["layers"][0]["shapes"][1];
+    assert_eq!(zz["zigzag"], json!(14));
+    assert_eq!(zz["ridges"], json!(7));
+    assert_eq!(zz["points"], json!("smooth"));
+}
+
+#[test]
+fn paint_composite_order_maps_below_and_above() {
+    use crate::model::{Child, LayerKind};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let mut shape = layer(1, "Shape", vec![]);
+    shape.kind = LayerKind::Shape;
+    shape.properties.children = vec![Child::Group(group(
+        "ADBE Root Vectors Group",
+        vec![
+            Child::Group(group("ADBE Vector Shape - Rect", vec![])),
+            Child::Group(group(
+                "ADBE Vector Graphic - Fill",
+                vec![Child::Property(property(
+                    "ADBE Vector Composite Order",
+                    number(1.0),
+                ))],
+            )),
+            Child::Group(group(
+                "ADBE Vector Graphic - Stroke",
+                vec![Child::Property(property(
+                    "ADBE Vector Composite Order",
+                    number(2.0),
+                ))],
+            )),
+        ],
+    ))];
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp = import(
+        &project(vec![(2, "Main", comp(vec![shape], 2.0))]),
+        &options,
+    )
+    .expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let fill = &imp.json["layers"][0]["shapes"][1];
+    let stroke = &imp.json["layers"][0]["shapes"][2];
+    assert_eq!(fill["composite"], json!("below"));
+    assert_eq!(stroke["composite"], json!("above"));
+}
+
+#[test]
+fn text_line_spacing_maps_to_animator_line_spacing() {
+    use crate::model::{Child, LayerKind, Stream, Value};
+    use crate::test_support::build::{comp, group, layer, project, property};
+    use crate::test_support::sample_document;
+
+    let mut text = layer(1, "Copy", vec![]);
+    text.kind = LayerKind::Text;
+    let mut doc = sample_document();
+    doc.text = "Line 1\rLine 2".into();
+    text.properties.children = vec![Child::Group(group(
+        "ADBE Text Properties",
+        vec![
+            Child::Property(property(
+                "ADBE Text Document",
+                Stream::Static(Value::Text(Box::new(doc))),
+            )),
+            Child::Group(group(
+                "ADBE Text Animators",
+                vec![Child::Group(group(
+                    "ADBE Text Animator",
+                    vec![Child::Group(group(
+                        "ADBE Text Animator Properties",
+                        vec![Child::Property(property(
+                            "ADBE Text Line Spacing",
+                            Stream::Static(Value::Vector2([5.0, 40.0])),
+                        ))],
+                    ))],
+                ))],
+            )),
+        ],
+    ))];
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp =
+        import(&project(vec![(2, "Main", comp(vec![text], 2.0))]), &options).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let animator = &imp.json["layers"][0]["animate"][0];
+    assert_eq!(animator["line-spacing"], json!([5, 40]));
+}
+
+#[test]
+fn photo_filter_maps_color_density_and_preserve_luminosity() {
+    use crate::model::{Child, Color, Control, EffectDefinition, Parameter, Stream, Value};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let param = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let def = EffectDefinition {
+        name: "Photo Filter".into(),
+        parameters: vec![
+            param("ADBE PhotoFilterPS-0000", Control::Layer),
+            param(
+                "ADBE PhotoFilterPS-0001",
+                Control::Popup {
+                    default: 1,
+                    choices: vec!["Warming Filter (85)".into()],
+                },
+            ),
+            param(
+                "ADBE PhotoFilterPS-0002",
+                Control::Color {
+                    default: Color {
+                        r: 236.0 / 255.0,
+                        g: 138.0 / 255.0,
+                        b: 0.0,
+                        a: 0.0,
+                    },
+                },
+            ),
+            param(
+                "ADBE PhotoFilterPS-0003",
+                Control::Slider {
+                    default: 25.0,
+                    min: Some(0.0),
+                    max: Some(100.0),
+                    percent: true,
+                },
+            ),
+            param(
+                "ADBE PhotoFilterPS-0004",
+                Control::Checkbox { default: true },
+            ),
+        ],
+    };
+
+    let mut solid = layer(1, "CC", vec![]);
+    solid.properties.children.push(Child::Group(group(
+        "ADBE Effect Parade",
+        vec![Child::Group(group(
+            "ADBE PhotoFilterPS",
+            vec![
+                Child::Property(property("ADBE PhotoFilterPS-0001", number(4.0))),
+                Child::Property(property(
+                    "ADBE PhotoFilterPS-0002",
+                    Stream::Static(Value::Color(Color {
+                        r: 0.0,
+                        g: 0.5,
+                        b: 1.0,
+                        a: 0.0,
+                    })),
+                )),
+                Child::Property(property("ADBE PhotoFilterPS-0003", number(20.0))),
+                Child::Property(property("ADBE PhotoFilterPS-0004", number(0.0))),
+            ],
+        ))],
+    )));
+    let mut proj = project(vec![(2, "Main", comp(vec![solid], 2.0))]);
+    proj.effects.insert("ADBE PhotoFilterPS".into(), def);
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp = import(&proj, &options).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let fx = &imp.json["layers"][0]["fx"][0];
+    assert_eq!(fx["photo-filter"], json!(0.2));
+    assert_eq!(fx["color"], json!([0, 0.5, 1, 1]));
+    assert_eq!(fx["preserve-luminosity"], json!("off"));
+}
+
+#[test]
+fn light_sweep_maps_beam_and_edge_parameters() {
+    use crate::model::{Child, Color, Control, EffectDefinition, Parameter, Stream, Value};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let param = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let def = EffectDefinition {
+        name: "CC Light Sweep".into(),
+        parameters: vec![
+            param("CC Light Sweep-0000", Control::Layer),
+            param(
+                "CC Light Sweep-0001",
+                Control::Point {
+                    default: vec![0.5, 0.25],
+                },
+            ),
+            param("CC Light Sweep-0002", Control::Angle { default: -30.0 }),
+            param(
+                "CC Light Sweep-0003",
+                Control::Popup {
+                    default: 3,
+                    choices: vec!["Linear".into(), "Smooth".into(), "Sharp".into()],
+                },
+            ),
+            param(
+                "CC Light Sweep-0004",
+                Control::Slider {
+                    default: 50.0,
+                    min: Some(0.0),
+                    max: Some(4000.0),
+                    percent: false,
+                },
+            ),
+            param(
+                "CC Light Sweep-0005",
+                Control::Slider {
+                    default: 25.0,
+                    min: Some(0.0),
+                    max: Some(500.0),
+                    percent: false,
+                },
+            ),
+            param(
+                "CC Light Sweep-0006",
+                Control::Slider {
+                    default: 50.0,
+                    min: Some(0.0),
+                    max: Some(500.0),
+                    percent: false,
+                },
+            ),
+            param(
+                "CC Light Sweep-0007",
+                Control::Slider {
+                    default: 4.0,
+                    min: Some(0.0),
+                    max: Some(20.0),
+                    percent: false,
+                },
+            ),
+            param(
+                "CC Light Sweep-0008",
+                Control::Color {
+                    default: Color {
+                        r: 1.0,
+                        g: 250.0 / 255.0,
+                        b: 240.0 / 255.0,
+                        a: 1.0,
+                    },
+                },
+            ),
+            param(
+                "CC Light Sweep-0009",
+                Control::Popup {
+                    default: 1,
+                    choices: vec!["Add".into(), "Composite".into(), "Cutout".into()],
+                },
+            ),
+        ],
+    };
+
+    let mut solid = layer(1, "Logo", vec![]);
+    solid.properties.children.push(Child::Group(group(
+        "ADBE Effect Parade",
+        vec![Child::Group(group(
+            "CC Light Sweep",
+            vec![
+                Child::Property(property("CC Light Sweep-0002", number(-45.0))),
+                Child::Property(property("CC Light Sweep-0003", number(2.0))),
+                Child::Property(property("CC Light Sweep-0004", number(90.0))),
+                Child::Property(property("CC Light Sweep-0005", number(40.0))),
+                Child::Property(property("CC Light Sweep-0006", number(60.0))),
+                Child::Property(property("CC Light Sweep-0007", number(8.0))),
+                Child::Property(property(
+                    "CC Light Sweep-0008",
+                    Stream::Static(Value::Color(Color {
+                        r: 1.0,
+                        g: 0.5,
+                        b: 0.0,
+                        a: 1.0,
+                    })),
+                )),
+                Child::Property(property("CC Light Sweep-0009", number(3.0))),
+            ],
+        ))],
+    )));
+    let mut proj = project(vec![(2, "Main", comp(vec![solid], 2.0))]);
+    proj.effects.insert("CC Light Sweep".into(), def);
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp = import(&proj, &options).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let fx = &imp.json["layers"][0]["fx"][0];
+    assert_eq!(fx["light-sweep"], json!(0.4));
+    assert_eq!(fx["direction"], json!(-45));
+    assert_eq!(fx["shape"], json!("smooth"));
+    assert_eq!(fx["width"], json!(90));
+    assert_eq!(fx["edge-intensity"], json!(0.6));
+    assert_eq!(fx["edge-thickness"], json!(8));
+    assert_eq!(fx["color"], json!([1, 0.5, 0, 1]));
+    assert_eq!(fx["reception"], json!("cutout"));
 }

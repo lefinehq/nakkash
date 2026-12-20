@@ -159,7 +159,11 @@ impl Oracle {
         let layers: Vec<String> = std::iter::once(finding.layer.clone())
             .chain(others)
             .collect();
-        let ask = Ask::Ink { frame, layers };
+        let ask = Ask::Ink {
+            frame,
+            layers,
+            traded: false,
+        };
         let shown = match self.answers(&self.runner, c.scene, vec![ask]).as_deref() {
             Ok([Answer::Ink { pixels, shared }]) => match witness {
                 Witness::Unseen => pixels.first() == Some(&0),

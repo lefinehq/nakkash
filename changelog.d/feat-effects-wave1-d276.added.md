@@ -1,0 +1,1 @@
+- Add `rotate-x` and `rotate-y` text animator properties for per-character 3D pitch and yaw (D276).

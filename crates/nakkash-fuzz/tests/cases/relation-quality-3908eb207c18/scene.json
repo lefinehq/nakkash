@@ -1,0 +1,10 @@
+{"nakkash":1,"dur":"1f",
+"comps":{
+"w0":{"size":"122x114","dur":"8f",
+"layers":[
+{"id":"l2","text":"Ö","fill":"#1DA969"}
+]}},
+"layers":[
+{"id":"l2","comp":"w0"},
+{"id":"l4","text":"b","blend":"overlay"}
+]}

@@ -178,3 +178,36 @@ fn moved_pixels_have_the_bits_of_their_reference() {
         }
     }
 }
+
+#[test]
+fn a_move_samples_each_pixel_as_many_times_a_side_as_the_pixels_it_spans() {
+    let back = |t: Affine| footprint(t.inverse());
+    assert_eq!(back(Affine::IDENTITY), [1, 1]);
+    assert_eq!(back(Affine::translate((3.25, -1.5))), [1, 1]);
+    assert_eq!(back(Affine::rotate(0.5)), [1, 1]);
+    assert_eq!(back(Affine::scale(2.0)), [1, 1]);
+    assert_eq!(back(Affine::scale(0.5)), [2, 2]);
+    assert_eq!(back(Affine::scale_non_uniform(0.475, 1.0)), [3, 1]);
+    assert_eq!(back(Affine::scale(0.001)), [16, 16]);
+}
+
+/// m635 (D245): a 15 px line shrunk to 0.475 covers 7.125 px of the
+/// output wherever it lands between the output's pixels; one sample a
+/// pixel made it anything from about 6.4 to 7.8.
+#[test]
+fn a_shrinking_move_keeps_a_thin_lines_cover_wherever_it_lands() {
+    let mut line = Pixels::transparent(8, 96);
+    for y in 30..45 {
+        for x in 0..8 {
+            line.data_mut()[y * 8 + x] = [1.0, 1.0, 1.0, 1.0];
+        }
+    }
+    for step in 0..10 {
+        let shift = f64::from(step) / 10.0;
+        let moved = line.transformed(
+            Affine::translate((0.0, 20.0 + shift)) * Affine::scale_non_uniform(1.0, 0.475),
+        );
+        let cover: f32 = (0..96).map(|y| moved.data()[y * 8 + 4][3]).sum();
+        assert!((cover - 7.125).abs() < 0.05, "shift {shift}: cover {cover}");
+    }
+}

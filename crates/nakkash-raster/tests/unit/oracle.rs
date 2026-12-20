@@ -145,6 +145,7 @@ fn every_effect_gives_the_same_bits_however_its_work_is_split() {
             * Affine::scale(0.5)
             * Affine::translate((-120.0, -80.0)),
         bounds: Some(Rect::new(0.0, 0.0, 240.0, 160.0)),
+        frame: None,
         input: Some(crate::effect::Input::new(textured(), None)),
         time: 0.75,
         sound: None,

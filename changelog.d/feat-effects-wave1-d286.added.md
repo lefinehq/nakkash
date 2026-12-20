@@ -1,0 +1,1 @@
+- Add the remaining `fractal-noise` types (`dynamic`, `dynamic-progressive`, `dynamic-twist`, `max`, `cloudy`, `terrain`, `subscale`, `small-bumps`, `strings`, `threads`) and `center-subscale` setting (D286).

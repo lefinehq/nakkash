@@ -192,6 +192,19 @@ fn a_layer_shows_only_in_its_span() {
 }
 
 #[test]
+fn a_span_written_in_seconds_starts_on_its_frame() {
+    // Frame 15 at 29.97 is 0.5005005…s, written to six decimals past it.
+    let g = graph(
+        r#"{"nakkash":1,"fps":29.970001,"dur":"2s","layers":[{"id":"a","rect":"10x10","span":"0.500501s-0.734067s"}]}"#,
+    );
+    let shown = |f| evaluate(&g, f).nodes[0].shown;
+    assert_eq!(
+        (shown(14.0), shown(15.0), shown(21.0), shown(22.0)),
+        (false, true, true, false)
+    );
+}
+
+#[test]
 fn keys_run_on_the_layers_own_time() {
     let g = graph(
         r#"{"nakkash":1,"fps":10,"dur":"5s","layers":[{"id":"a","rect":"10x10","offset":"1s","stretch":2,
@@ -217,6 +230,24 @@ fn inner(state: &FrameState) -> Option<&FrameState> {
         ContentState::Comp(0, inner) => inner.as_deref(),
         other => panic!("not the card: {other:?}"),
     }
+}
+
+#[test]
+fn a_composition_drawn_from_another_rate_is_on_its_own_frames() {
+    // At frame 5 of a 30 fps list, a layer stretched to 0.8 and remapped
+    // over 1.083333s shows 0.208333…s of a 24 fps composition: by rates
+    // alone 4.999999999999999 of its frames, before a hold key on frame 5.
+    let g = graph(
+        r#"{"nakkash":1,"fps":30,"dur":"2s",
+        "comps":{"card":{"size":"10x10","fps":24,"dur":"1.125s","layers":[
+          {"id":"dot","rect":"10x10","anim":{"opacity":[
+            {"t":"0.166667s","v":0,"curve":"hold"},{"t":"0.208333s","v":1,"curve":"hold"},{"t":"0.25s","v":0}]}}]}},
+        "layers":[{"id":"c","comp":"card","stretch":0.8,
+          "anim":{"remap":[{"t":"0s","v":0,"curve":"linear"},{"t":"1.083333s","v":1.083333}]}}]}"#,
+    );
+    let state = evaluate(&g, 5.0);
+    let card = inner(&state).expect("the card is drawn");
+    assert_eq!(opacity(&card.nodes[0]), 1.0);
 }
 
 #[rstest]

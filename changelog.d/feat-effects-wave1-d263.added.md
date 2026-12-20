@@ -1,0 +1,1 @@
+- Add `stereo-3d` effect (`ADBE 3D Glasses2`) combining offset stereoscopic left and right views in anaglyph, interlaced, difference, and split modes (D263).

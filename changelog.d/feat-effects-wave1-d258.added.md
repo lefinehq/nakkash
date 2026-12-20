@@ -1,0 +1,1 @@
+- Add `cell-pattern` effect (`ADBE Cell Pattern`) generating procedural 2D cellular Voronoi noise (D258).

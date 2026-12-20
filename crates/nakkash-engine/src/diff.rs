@@ -37,12 +37,42 @@ mod frames;
 use frames::Origin;
 pub use frames::{FrameCounts, FrameLists, Replayer, frame_counts};
 
+/// How far into the frame before it a scene frame starts to show in a
+/// render at another rate, in frames: a reference time `0.45` of a frame
+/// or more short of a frame's start already shows that frame.
+///
+/// Measured on the corpus's 59.94 fps previews of 24 and 25 fps
+/// compositions, whose held frames switch at `0.440` and `0.458`–`0.462` of
+/// a frame short of the next frame's start (D192). It also covers the
+/// rounding of a stored frame rate (29.970001 for 30000/1001).
+const FRAME_LEAD: f64 = 0.45;
+
+/// The scene time a reference frame at `time` seconds shows, for a scene of
+/// `fps` frames a second: the start of the scene frame at or before
+/// `time` plus [`FRAME_LEAD`] of a frame.
+///
+/// A composition is drawn at its own frame rate; a render at another rate
+/// shows, at each of its frames, one of the composition's frames (D192). A
+/// 59.94 fps preview of a 30 fps composition shows each frame twice, and
+/// its frame at 4.5045 s shows the composition at 4.5 s, not between two of
+/// its frames. Of a 25 fps composition, the preview's frame at 2.5025 s
+/// (62.56 frames in) already shows frame 63. A reference whose rate is the
+/// scene's keeps its frames.
+#[must_use]
+pub fn shown_time(time: f64, fps: f64) -> f64 {
+    if !(fps.is_finite() && fps > 0.0) {
+        return time;
+    }
+    (time * fps + FRAME_LEAD).floor() / fps
+}
+
 /// What to compare with, and how.
 #[derive(Debug, Clone)]
 pub struct DiffOptions {
     /// The reference frames, in order: PNG files of the scene's size.
     pub frames: Vec<PathBuf>,
-    /// The reference's frame rate: frame `i` is at `start + i / fps` seconds.
+    /// The reference's frame rate: frame `i` is at `start + i / fps` seconds,
+    /// and shows the scene frame [`shown_time`] gives.
     pub fps: f64,
     /// The scene time of the first reference frame, in seconds.
     pub start: f64,
@@ -103,11 +133,12 @@ impl DiffOptions {
         self.record.is_some() || self.reuse.is_some() || self.report
     }
 
-    /// The scene time of each reference frame, in seconds: frame `i` at
-    /// `start + i / fps`.
-    pub fn times(&self) -> Vec<f64> {
+    /// The scene time each reference frame shows, in seconds, for a scene
+    /// of `scene_fps` frames a second: frame `i`, at `start + i / fps`,
+    /// shows the scene frame [`shown_time`] gives (D192).
+    pub fn times(&self, scene_fps: f64) -> Vec<f64> {
         (0..self.frames.len())
-            .map(|i| self.start + i as f64 / self.fps)
+            .map(|i| shown_time(self.start + i as f64 / self.fps, scene_fps))
             .collect()
     }
 
@@ -119,7 +150,7 @@ impl DiffOptions {
     pub fn replay(&self, session: &Session) -> Result<Replay> {
         let (width, height) = session.canvas()?;
         Ok(Replay {
-            times: self.times(),
+            times: self.times(session.scene().root.fps),
             ignore: self.ignore.clone(),
             width,
             height,

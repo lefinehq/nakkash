@@ -85,6 +85,22 @@ const CAPS: &[(nakkash_import::Caps, nakkash_text::Caps)] = &[
     (nakkash_import::Caps::AllSmall, nakkash_text::Caps::AllSmall),
 ];
 
+/// The project's script options and ours.
+const SCRIPTS: &[(nakkash_import::BaselineOption, nakkash_text::Script)] = &[
+    (
+        nakkash_import::BaselineOption::Normal,
+        nakkash_text::Script::Normal,
+    ),
+    (
+        nakkash_import::BaselineOption::Superscript,
+        nakkash_text::Script::Superscript,
+    ),
+    (
+        nakkash_import::BaselineOption::Subscript,
+        nakkash_text::Script::Subscript,
+    ),
+];
+
 fn lookup<A: PartialEq, B: Copy>(table: &[(A, B)], key: &A, default: B) -> B {
     table
         .iter()
@@ -109,6 +125,11 @@ fn styled(document: &TextDocument) -> StyledText {
                     },
                     baseline_shift: style.baseline_shift,
                     caps: lookup(CAPS, &style.caps, nakkash_text::Caps::Normal),
+                    script: lookup(
+                        SCRIPTS,
+                        &style.baseline_option,
+                        nakkash_text::Script::Normal,
+                    ),
                     faux_bold: style.faux_bold,
                     faux_italic: style.faux_italic,
                     ..CharacterStyle::new(FontQuery::PostScript(style.font.clone()), style.size)

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use vello_cpu::kurbo::{Rect, Shape};
 
 use super::*;
-use crate::effect::{Effect, ParamValue};
+use crate::effect::{Effect, Input, ParamValue, Space};
 use crate::identity::{Id, Identities};
 use crate::list::{Frame, Layer, Node, PathDraw};
 use crate::projected::{Extent, extent};
@@ -335,4 +335,132 @@ fn identity_and_extent_reflect_echo_samples() {
         extent(&c_layer),
         Extent::Box(Rect::new(0.0, 0.0, 30.0, 25.0))
     );
+}
+
+fn time_displace(max_time: f32, resolution: f32, placement: u8) -> Vec<ParamValue> {
+    vec![
+        ParamValue::Number(max_time),
+        ParamValue::Number(resolution),
+        ParamValue::Choice(placement),
+    ]
+}
+
+/// The steps either way are `max-time` × `resolution`, rounded and capped.
+#[test]
+fn time_displace_reaches_max_time_in_steps_of_its_resolution() {
+    assert_eq!(time_displace_steps(1.0, 60.0), 60);
+    assert_eq!(time_displace_steps(0.26, 10.0), 3);
+    assert_eq!(time_displace_steps(0.0, 60.0), 0);
+    assert_eq!(time_displace_steps(-1.0, 60.0), 0);
+    assert_eq!(time_displace_steps(100.0, 120.0), TIME_DISPLACE_MOST_STEPS);
+}
+
+/// A map's luminance on the 8-bit scale gives the step: 128 stays, black
+/// goes `max-time` back, white nearly `max-time` on; the map is stretched
+/// over the layer's box or centred on it.
+#[test]
+fn time_displace_steps_follow_the_maps_luminance() {
+    let grey = 128.0 / 255.0;
+    // A map in blocks of `block` px: black, grey, white, grey.
+    let map = |block: usize| {
+        Pixels::made((4 * block) as u16, 1, |i| {
+            let l = [0.0, grey, 1.0, grey][(i / block) % 4];
+            [l, l, l, 1.0]
+        })
+    };
+    let own = Pixels::transparent(16, 1);
+    let space = |map: Pixels| Space {
+        input: Some(Input::new(map, Some(Rect::new(0.0, 0.0, 16.0, 1.0)))),
+        bounds: Some(Rect::new(0.0, 0.0, 16.0, 1.0)),
+        ..Space::default()
+    };
+    // 1 s in tenths: black is 1 s back, white 127/128 s on, 10 steps.
+    let steps = time_steps(&time_displace(1.0, 10.0, 0), &space(map(4)), &own);
+    assert_eq!(&steps[1..3], &[-10, -10]);
+    assert_eq!(&steps[5..7], &[0, 0]);
+    assert_eq!(&steps[9..11], &[10, 10]);
+    // A map half the layer's size: stretched it doubles, centred it lies
+    // over the middle half; beyond it nothing is read, luminance 0.
+    let half = Space {
+        input: Some(Input::new(map(2), Some(Rect::new(0.0, 0.0, 8.0, 1.0)))),
+        ..space(map(2))
+    };
+    let stretched = time_steps(&time_displace(1.0, 10.0, 0), &half, &own);
+    assert_eq!((stretched[1], stretched[9]), (-10, 10));
+    let centred = time_steps(&time_displace(1.0, 10.0, 1), &half, &own);
+    assert_eq!(
+        (centred[0], centred[4], centred[8], centred[15]),
+        (-10, -10, 10, -10)
+    );
+}
+
+/// Each pixel is drawn from the sample its step names, the current moment
+/// at step 0; without a map the layer's own luminance picks, and a sample
+/// with nothing there leaves the pixel empty.
+#[test]
+fn time_displace_draws_each_pixel_from_its_steps_sample() {
+    let grey = 128.0 / 255.0;
+    let red = Arc::new(Node::Layer(Layer::new(vec![rect_node(
+        Rect::new(0.0, 0.0, 32.0, 32.0),
+        Color::rgba(1.0, 0.0, 0.0, 1.0),
+    )])));
+    let blue = Arc::new(Node::Layer(Layer::new(vec![rect_node(
+        Rect::new(0.0, 0.0, 32.0, 32.0),
+        Color::rgba(0.0, 0.0, 1.0, 1.0),
+    )])));
+    // Steps -1, 0, 1 for `max-time` 1 at `resolution` 1.
+    let effect = Effect::new(
+        "time-displace",
+        &[
+            ("max-time", ParamValue::Number(1.0)),
+            ("resolution", ParamValue::Number(1.0)),
+        ],
+    )
+    .unwrap()
+    .with_echoes([
+        EchoSample::Node(red),
+        EchoSample::Current,
+        EchoSample::Node(blue),
+    ]);
+    let draw = |effect: Effect| {
+        let layer = Layer {
+            effects: vec![effect],
+            ..Layer::new(vec![
+                rect_node(
+                    Rect::new(0.0, 0.0, 8.0, 32.0),
+                    Color::rgba(0.0, 0.0, 0.0, 1.0),
+                ),
+                rect_node(
+                    Rect::new(8.0, 0.0, 16.0, 32.0),
+                    Color::rgba(grey, grey, grey, 1.0),
+                ),
+                rect_node(
+                    Rect::new(16.0, 0.0, 24.0, 32.0),
+                    Color::rgba(1.0, 1.0, 1.0, 1.0),
+                ),
+            ])
+        };
+        let frame = Frame {
+            background: None,
+            nodes: vec![Node::Layer(layer)],
+            ..Frame::default()
+        };
+        render_with(&frame, 32, 32, RenderOptions::GOLDEN)
+            .unwrap()
+            .pixels()
+            .to_vec()
+    };
+    let rgba = draw(effect.clone());
+    // Black goes back to the red sample, grey stays, white goes on to blue.
+    assert_eq!(px_at(&rgba, 4, 16), [255, 0, 0, 255]);
+    assert_eq!(px_at(&rgba, 12, 16), [128, 128, 128, 255]);
+    assert_eq!(px_at(&rgba, 20, 16), [0, 0, 255, 255]);
+    // Where the layer draws nothing its luminance is 0: it goes back too.
+    assert_eq!(px_at(&rgba, 28, 16), [255, 0, 0, 255]);
+    // A step whose sample draws nothing leaves its pixels empty.
+    let rgba =
+        draw(effect.with_echoes([EchoSample::Empty, EchoSample::Current, EchoSample::Empty]));
+    assert_eq!(px_at(&rgba, 4, 16), [0, 0, 0, 0]);
+    assert_eq!(px_at(&rgba, 12, 16), [128, 128, 128, 255]);
+    assert_eq!(px_at(&rgba, 20, 16), [0, 0, 0, 0]);
 }

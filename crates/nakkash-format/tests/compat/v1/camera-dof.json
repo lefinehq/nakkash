@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"320x180","fps":10,"dur":"1s","bg":"#111827",
+"layers":[
+{"id":"near","rect":"80x60","fill":"#F59E0B","3d":true,"at":"100 90","z":-200},
+{"id":"mid","rect":"80x60","fill":"#3B82F6","3d":true,"at":"160 90","z":0},
+{"id":"far","rect":"80x60","fill":"#10B981","3d":true,"at":"220 90","z":400},
+{"id":"cam","camera":true,"zoom":400,"z":-400,"focus-distance":400,"aperture":120,"blur-level":1.2,"anim":{"focus-distance":"400 -> 800 @0-10f","aperture":"120 -> 180 @0-10f","blur-level":"1.2 -> 1.5 @0-10f"}}
+]}

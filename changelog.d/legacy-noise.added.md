@@ -1,0 +1,1 @@
+- The importer maps the legacy Noise effect's amount, colour-noise, and clipping controls onto `add-noise` ([D210](docs/design/decisions/D210-legacy-noise-maps-to-add-noise.md)).

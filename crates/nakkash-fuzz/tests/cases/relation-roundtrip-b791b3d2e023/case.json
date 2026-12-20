@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "roundtrip"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation roundtrip",
+  "note": "found by the fuzz loop in case 2013: a moving camera aimed only by `target-z: 0` lost its aim when compacting left the row out as a default, so it looked along its own axis instead of at the target; fixed by D214 (an aim row at its rest stays while nothing else tells the aim)",
+  "reduction": {
+    "tests": 56,
+    "cached": 40,
+    "refused": 11,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 3,
+    "before": {
+      "nodes": 49,
+      "fields": 48,
+      "bytes": 1943
+    },
+    "after": {
+      "nodes": 4,
+      "fields": 2,
+      "bytes": 162
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 6.6038291000000005
+  }
+}

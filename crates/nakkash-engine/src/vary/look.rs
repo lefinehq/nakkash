@@ -1180,7 +1180,10 @@ fn over_colour(layer: &mut Map<String, Json>, colour: &str) -> bool {
         else {
             continue;
         };
-        let Some(prop) = kind.primary_prop() else {
+        let Some(prop) = kind
+            .primary_prop()
+            .filter(|p| p.spec().ty == nakkash_format::ValueType::Color)
+        else {
             continue;
         };
         if item

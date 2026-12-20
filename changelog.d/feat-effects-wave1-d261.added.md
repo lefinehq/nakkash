@@ -1,0 +1,1 @@
+- Add `bender` effect (`CC Bender`) bending a layer laterally along a spine with `bend`, `marilyn`, `sharp`, and `boxer` profiles (D261).

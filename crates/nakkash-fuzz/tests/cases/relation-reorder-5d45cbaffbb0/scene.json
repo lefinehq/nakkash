@@ -1,0 +1,10 @@
+{"nakkash":1,"dur":"10f",
+"comps":{
+"w0":{"size":"162x302","dur":"20f",
+"layers":[
+{"id":"l0","text":"ç"}
+]}},
+"layers":[
+{"id":"l0","comp":"w0"},
+{"id":"l1","sphere":191.03,"color":"#000000"}
+]}

@@ -1,0 +1,20 @@
+{"nakkash":1,"size":"160x120","fps":30,"dur":"1s","bg":"#0b0f19","layers":[
+  {"id":"sprite","rect":"16x16","fill":"#88ddff","position":[80,60],"hidden":true},
+  {"id":"world","rect":"160x120","fill":"#000000","position":[80,60],
+   "fx":[
+     {"particle-world":40,"longevity":1.2,"position-x":0.0,"position-y":-0.1,"position-z":0.1,"radius-x":0.3,"radius-y":0.2,"radius-z":0.2,"velocity":0.6,"gravity":0.2,"gravity-x":0.05,"gravity-y":1.0,"gravity-z":0.0,"resistance":1.5,"extra":0.5,"extra-angle":30,"axis-x":0.1,"axis-y":1.0,"axis-z":0.0,"birth-size":0.15,"death-size":0.05,"size-variation":0.5,"max-opacity":0.9,"birth-color":"#ffff88","death-color":"#ff4422","custom-birth-color":"#ffffff","custom-25-color":"#ffff00","custom-50-color":"#ff8800","custom-75-color":"#ff0000","custom-death-color":"#220000","rotation-speed":180,"initial-rotation":90,"camera-distance":1.2,"camera-rotation-x":5,"camera-rotation-y":-5,"camera-rotation-z":10,"camera-fov":50,"seed":7,"animation":"explosive","shape":"textured-quad","color-map":"custom","opacity-map":"fade-in-out","transfer":"screen","texture":"sprite"}
+   ]},
+  {"id":"world-variants","rect":"24x24","fill":"#000000","position":[16,16],
+   "fx":[
+     {"particle-world":10,"animation":"direction-axis","shape":"line","color-map":"birth-to-death","opacity-map":"constant","transfer":"over"},
+     {"particle-world":10,"animation":"twirl","shape":"star","color-map":"origin-constant","opacity-map":"fade-out-sharp","transfer":"add"},
+     {"particle-world":10,"animation":"twirly","shape":"cube","opacity-map":"fade-out"},
+     {"particle-world":10,"animation":"vortex","shape":"sphere","opacity-map":"fade-in"},
+     {"particle-world":10,"animation":"fire","shape":"faded-sphere"},
+     {"particle-world":10,"animation":"jet-sideways","shape":"bubble"},
+     {"particle-world":10,"animation":"cone-axis","shape":"lens"},
+     {"particle-world":10,"animation":"viscous","shape":"tri-polygon"},
+     {"particle-world":10,"animation":"fractal-explosive","shape":"quad-polygon"},
+     {"particle-world":10,"animation":"fractal-omni","shape":"faded-sphere"}
+   ]}
+]}

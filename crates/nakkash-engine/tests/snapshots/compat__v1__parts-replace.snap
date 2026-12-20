@@ -1,0 +1,12 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: da8e70ed1b854b02
+  title [1 0 0 1 48.18 43.73] 60,35 | 11.82,-8.73 | 1,1 | 0 | 1 | 1
+
+frame 14: da8e70ed1b854b02
+  title [1 0 0 1 48.18 43.73] 60,35 | 11.82,-8.73 | 1,1 | 0 | 1 | 1
+
+frame 29: da8e70ed1b854b02
+  title [1 0 0 1 48.18 43.73] 60,35 | 11.82,-8.73 | 1,1 | 0 | 1 | 1

@@ -1561,3 +1561,56 @@ fn a_layer_drawn_as_pixels_at_its_size_or_smaller_draws_as_one_drawn_as_outlines
         }
     }
 }
+
+/// `inner` held by an isolated layer clipped to the 16 by 16 canvas, as an
+/// uncollapsed composition at its size holds its layers.
+fn held(inner: Layer, transform: Affine) -> Layer {
+    let side = 16.0;
+    Layer {
+        transform,
+        isolate: true,
+        rasterized: true,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, side, side))),
+        bounds: Some(Rect::new(0.0, 0.0, side, side)),
+        ..Layer::new(vec![Node::Layer(inner)])
+    }
+}
+
+#[rstest]
+// Magnified by its own transform.
+#[case::own(Affine::scale(4.0), Affine::IDENTITY, true)]
+// Magnified by what holds it.
+#[case::by_holder(Affine::IDENTITY, Affine::scale(4.0), true)]
+// At its size or smaller it is drawn where it lands.
+#[case::own_size(Affine::translate((2.0, 1.0)), Affine::IDENTITY, false)]
+#[case::shrunk(Affine::scale(0.5), Affine::IDENTITY, false)]
+fn a_layer_holds_one_drawn_on_its_own_px_where_that_one_lands_magnified(
+    #[case] own: Affine,
+    #[case] transform: Affine,
+    #[case] expected: bool,
+) {
+    let outer = held(halves(true, own), Affine::IDENTITY);
+    assert_eq!(holds_own_px(&outer.children, transform), expected);
+    // Under a layer between them too.
+    let deeper = held(outer, Affine::IDENTITY);
+    assert_eq!(holds_own_px(&deeper.children, transform), expected);
+}
+
+#[test]
+fn a_magnified_layer_drawn_as_pixels_is_resampled_inside_a_layer_at_its_size() {
+    // Moving layers into a composition shown at its size changes nothing
+    // (the fuzz relation `precomp`): the magnified composition inside it
+    // is resampled as it is at the root, not drawn sharp in the layer the
+    // context holds open.
+    let alone = row(halves(true, Affine::scale(4.0)), 8);
+    let inside = row(held(halves(true, Affine::scale(4.0)), Affine::IDENTITY), 8);
+    assert_eq!(inside, alone);
+    let twice = row(
+        held(
+            held(halves(true, Affine::scale(4.0)), Affine::IDENTITY),
+            Affine::IDENTITY,
+        ),
+        8,
+    );
+    assert_eq!(twice, alone);
+}

@@ -8,6 +8,7 @@ use crate::style::Color;
 const ONE: Space = Space {
     transform: Affine::IDENTITY,
     bounds: None,
+    frame: None,
     input: None,
     time: 0.0,
     sound: None,
@@ -85,6 +86,7 @@ fn a_blur_scales_with_the_layer() {
     let doubled = Space {
         transform: Affine::scale(2.0),
         bounds: None,
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -321,6 +323,27 @@ fn only_colours_past_the_threshold_glow() {
     assert!(bright.get(12, 0)[3] > 0.0);
     // The original stays, its light added to.
     assert_eq!(bright.get(10, 0)[3], 1.0);
+}
+
+/// A glow's radius spreads its light as a Gaussian of 0.4 px per unit,
+/// 4/3 of a blur's blurriness ([D193]): radius 10 plans the passes of a
+/// Gaussian of 4 px, and those of a blurriness of 40/3.
+///
+/// [D193]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D193-a-glow-spreads-four-thirds-as-far-as-a-blur.md
+#[test]
+fn a_glow_radius_spreads_four_thirds_as_far_as_a_blurriness() {
+    let plan = glow_plan(&glow_values(0.6), &ONE);
+    assert_eq!(plan.blur, Blur::gaussian([4.0, 4.0], Edges::Transparent));
+    let sigma = 10.0 * 4.0 / 3.0 * SIGMA_PER_BLURRINESS;
+    assert_eq!(
+        plan.blur,
+        Blur::gaussian([sigma, sigma], Edges::Transparent)
+    );
+    assert_ne!(
+        plan.blur,
+        Blur::gaussian([3.0, 3.0], Edges::Transparent),
+        "a radius of 10 no longer spreads as a blurriness of 10"
+    );
 }
 
 /// `glow`'s values: `threshold`, radius 10, intensity 1, both ways, laid
@@ -596,6 +619,31 @@ fn a_glow_light_keeps_the_channels_past_the_threshold() {
     assert_eq!(glow_light([0.0; 4], 0.0), [0.0; 4]);
     // At threshold 0 every covered pixel gives all of itself.
     assert_eq!(glow_light([0.0, 0.2, 0.0, 0.5], 0.0), [0.0, 0.2, 0.0, 0.5]);
+}
+
+#[test]
+fn a_glow_brighter_than_1_keeps_its_blurred_coverage() {
+    // A faint blurred edge, a tenth covered, at intensity 4: its colour
+    // brightens four times, but it stays a tenth covered rather than
+    // turning 0.4 opaque.
+    let edge = [0.05, 0.02, 0.0, 0.1];
+    let bright = glow_bright(edge, 4.0);
+    assert_eq!(bright[3], 0.1);
+    assert!(
+        (bright[0] - 0.1).abs() < 1e-6,
+        "red held to its coverage: {bright:?}"
+    );
+    assert!(
+        (bright[1] - 0.08).abs() < 1e-6,
+        "green four times: {bright:?}"
+    );
+    // Under 1, colour and coverage fade alike, as before.
+    let faded = glow_bright([0.4, 0.2, 0.0, 0.8], 0.5);
+    for (got, want) in faded.iter().zip([0.2, 0.1, 0.0, 0.4]) {
+        assert!((got - want).abs() < 1e-6, "{faded:?}");
+    }
+    // At 1 the light is as the blur left it.
+    assert_eq!(glow_bright([0.3, 0.6, 0.1, 0.7], 1.0), [0.3, 0.6, 0.1, 0.7]);
 }
 
 /// A grey bar with a white pixel in its middle, glowing by `composite`
@@ -1146,22 +1194,46 @@ fn minimax_1d_and_2d_match_naive_separable_box_reference() {
                                 .collect()
                         });
                         for &op in op_list {
-                            for plane in &mut planes {
+                            // A pixel keeps its own straight value; the window
+                            // reads its neighbours' as far as they are known.
+                            let extremum = if op(0.0, 1.0) == 1.0 {
+                                Extremum::Max
+                            } else {
+                                Extremum::Min
+                            };
+                            let alpha_before = planes[3].clone();
+                            for (c, plane) in planes.iter_mut().enumerate() {
+                                let mut known: Vec<f32> = if c == 3 {
+                                    plane.clone()
+                                } else {
+                                    plane
+                                        .iter()
+                                        .zip(&alpha_before)
+                                        .map(|(&v, &a)| extremum.known(v, a))
+                                        .collect()
+                                };
                                 if dim == 0 || dim == 1 {
                                     for y in 0..h {
-                                        let row = &plane[y * w..(y + 1) * w];
+                                        let row = &known[y * w..(y + 1) * w];
                                         let next = naive_morph_line(row, radius, op, edges);
-                                        plane[y * w..(y + 1) * w].copy_from_slice(&next);
+                                        known[y * w..(y + 1) * w].copy_from_slice(&next);
                                     }
                                 }
                                 if dim == 0 || dim == 2 {
                                     for x in 0..w {
                                         let col: Vec<f32> =
-                                            (0..h).map(|y| plane[y * w + x]).collect();
+                                            (0..h).map(|y| known[y * w + x]).collect();
                                         let next = naive_morph_line(&col, radius, op, edges);
                                         for y in 0..h {
-                                            plane[y * w + x] = next[y];
+                                            known[y * w + x] = next[y];
                                         }
+                                    }
+                                }
+                                if c == 3 {
+                                    *plane = known;
+                                } else {
+                                    for (v, &k) in plane.iter_mut().zip(&known) {
+                                        *v = op(*v, k);
                                     }
                                 }
                             }
@@ -1181,6 +1253,71 @@ fn minimax_1d_and_2d_match_naive_separable_box_reference() {
             }
         }
     }
+}
+
+/// An opaque row beside a row its layer's edge barely covers, as a
+/// composition's edge lands when the layer is moved by a fraction of a px.
+fn edge_rows(edge: [u8; 4]) -> Pixels {
+    let mut pixels = Pixels::transparent(1, 4);
+    let opaque = [199.0 / 255.0, 44.0 / 255.0, 111.0 / 255.0, 1.0];
+    let edge = edge.map(|v| f32::from(v) / 255.0);
+    pixels
+        .data_mut()
+        .copy_from_slice(&[[0.0; 4], edge, opaque, opaque]);
+    pixels
+}
+
+#[test]
+fn minimax_does_not_spread_the_rounding_of_a_barely_covered_edge() {
+    // 8/255 of the colour 199, 44, 111 rounds to 6, 1, 3 or 7, 2, 4 by
+    // how the 8 bits round; divided by 8/255 that reads 191 or 223 for
+    // 199. Neither reading may reach the opaque row, by a maximum or a
+    // minimum, while the edge's own straight colour stays as it was.
+    for edge in [[6, 1, 3, 8], [7, 2, 4, 8]] {
+        for op in [0u8, 1] {
+            let mut got = edge_rows(edge);
+            minimax(
+                &mut got,
+                &[
+                    ParamValue::Number(1.0),
+                    ParamValue::Choice(op),
+                    ParamValue::Choice(0), // color
+                    ParamValue::Choice(0), // both
+                    ParamValue::Choice(1), // repeat, so only the edge borders it
+                ],
+                &ONE,
+            );
+            let want = edge_rows(edge);
+            assert_eq!(got.data()[2], want.data()[2], "edge {edge:?} op {op}");
+            assert_eq!(got.data()[1][3], want.data()[1][3]);
+        }
+    }
+}
+
+#[test]
+fn minimax_spreads_an_opaque_neighbour_as_it_is() {
+    // Full alpha is known exactly, so its straight colour spreads whole.
+    let mut pixels = Pixels::transparent(3, 1);
+    pixels.data_mut().copy_from_slice(&[
+        [0.2, 0.2, 0.2, 1.0],
+        [0.9, 0.1, 0.4, 1.0],
+        [0.25, 0.25, 0.25, 0.5],
+    ]);
+    minimax(
+        &mut pixels,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Choice(0), // maximum
+            ParamValue::Choice(0), // color
+            ParamValue::Choice(1), // horizontal
+            ParamValue::Choice(1), // repeat
+        ],
+        &ONE,
+    );
+    let [r, g, b, a] = pixels.data()[0];
+    assert_eq!([r, g, b, a], [0.9, 0.2, 0.4, 1.0]);
+    // The half-covered pixel takes the opaque one's red whole, at its alpha.
+    assert!((pixels.data()[2][0] - 0.45).abs() < 1e-6);
 }
 
 #[test]
@@ -1343,4 +1480,148 @@ fn minimax_edge_mode_controls_border_shrink_and_scales_per_axis() {
         &ONE,
     );
     assert_eq!(untouched, before);
+}
+
+#[test]
+fn median_removes_isolated_spike_and_respects_alpha_toggle() {
+    let mut img = Pixels::made(9, 9, |i| {
+        if i == 4 * 9 + 4 {
+            [1.0, 1.0, 1.0, 1.0]
+        } else {
+            [0.2, 0.4, 0.6, 1.0]
+        }
+    });
+    let mut noop = img.clone();
+    median(
+        &mut noop,
+        &[ParamValue::Number(0.0), ParamValue::Choice(0)],
+        &ONE,
+    );
+    assert_eq!(noop, img);
+
+    median(
+        &mut img,
+        &[ParamValue::Number(1.0), ParamValue::Choice(0)],
+        &ONE,
+    );
+    let c = img.data()[4 * 9 + 4];
+    assert!((c[0] - 0.2).abs() < 0.01 && (c[1] - 0.4).abs() < 0.01 && (c[2] - 0.6).abs() < 0.01);
+
+    // Isolated transparent hole stays transparent with alpha=off, gets filled with alpha=on.
+    let hole = Pixels::made(9, 9, |i| {
+        if i == 4 * 9 + 4 {
+            [0.0, 0.0, 0.0, 0.0]
+        } else {
+            [0.5, 0.5, 0.5, 1.0]
+        }
+    });
+    let mut keep_a = hole.clone();
+    median(
+        &mut keep_a,
+        &[ParamValue::Number(1.0), ParamValue::Choice(0)],
+        &ONE,
+    );
+    assert_eq!(keep_a.data()[4 * 9 + 4][3], 0.0);
+
+    let mut filt_a = hole.clone();
+    median(
+        &mut filt_a,
+        &[ParamValue::Number(1.0), ParamValue::Choice(1)],
+        &ONE,
+    );
+    assert!((filt_a.data()[4 * 9 + 4][3] - 1.0).abs() < 0.01);
+}
+
+#[test]
+fn channel_blur_blurs_channels_independently() {
+    let img = Pixels::made(11, 11, |i| {
+        if i == 5 * 11 + 5 {
+            [1.0, 0.8, 0.6, 1.0]
+        } else {
+            [0.0, 0.0, 0.0, 1.0]
+        }
+    });
+    let mut red_only = img.clone();
+    channel_blur(
+        &mut red_only,
+        &[
+            ParamValue::Number(10.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    let center = red_only.data()[5 * 11 + 5];
+    let neighbor = red_only.data()[5 * 11 + 6];
+    assert!(center[0] < 0.9 && neighbor[0] > 0.01, "red should blur");
+    assert_eq!(center[1], 0.8);
+    assert_eq!(neighbor[1], 0.0);
+    assert_eq!(center[2], 0.6);
+    assert_eq!(center[3], 1.0);
+}
+
+#[test]
+fn matte_choker_expands_on_negative_choke_and_shrinks_on_positive() {
+    let img = Pixels::made(15, 15, |i| {
+        let (x, y) = (i % 15, i / 15);
+        if (5..=9).contains(&x) && (5..=9).contains(&y) {
+            [1.0, 0.2, 0.2, 1.0]
+        } else {
+            [0.0, 0.0, 0.0, 0.0]
+        }
+    });
+    let mut expanded = img.clone();
+    matte_choker(
+        &mut expanded,
+        &[
+            ParamValue::Number(4.0),
+            ParamValue::Number(-100.0),
+            ParamValue::Number(0.2),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(1.0),
+            ParamValue::Number(1.0),
+        ],
+        &ONE,
+    );
+    let mut shrunk = img.clone();
+    matte_choker(
+        &mut shrunk,
+        &[
+            ParamValue::Number(4.0),
+            ParamValue::Number(100.0),
+            ParamValue::Number(0.2),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(1.0),
+            ParamValue::Number(1.0),
+        ],
+        &ONE,
+    );
+    let sum_a = |p: &Pixels| p.data().iter().map(|px| px[3]).sum::<f32>();
+    assert!(sum_a(&expanded) > sum_a(&img));
+    assert!(sum_a(&shrunk) < sum_a(&img));
+}
+
+#[test]
+fn cross_blur_spreads_along_horizontal_and_vertical_axes() {
+    let mut img = Pixels::transparent(17, 17);
+    img.data_mut()[8 * 17 + 8] = [1.0, 1.0, 1.0, 1.0];
+    cross_blur(
+        &mut img,
+        &[
+            ParamValue::Number(10.0),
+            ParamValue::Number(10.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert!(img.get(8, 6)[3] > 0.01);
+    assert!(img.get(6, 8)[3] > 0.01);
+    // Diagonal remains zero since horizontal and vertical passes are independent.
+    assert_eq!(img.get(6, 6)[3], 0.0);
 }

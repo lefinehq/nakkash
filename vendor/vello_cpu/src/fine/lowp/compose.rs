@@ -3,10 +3,14 @@
 
 use crate::fine::Splat4thExt;
 use crate::peniko::{BlendMode, Compose};
+// Changed for nakkash (D301): each product of two 8-bit values is brought
+// back to 8 bits rounded to the nearest level (`div_255_round`,
+// `crate::util::normalized_mul_u8`), where it was rounded up.
+use crate::util::Div255RoundExt;
 use crate::util::NormalizedMulExt;
 use fearless_simd_macros::simd;
 use vello_common::fearless_simd::*;
-use vello_common::util::{Div255Ext, narrow, widen};
+use vello_common::util::{narrow, widen};
 
 pub(crate) trait ComposeExt {
     fn compose<S: Simd>(
@@ -50,7 +54,7 @@ impl ComposeExt for BlendMode {
             let alpha_mask_inv = 255 - alpha_mask;
             let p1 = widen(alpha_mask) * widen(res);
             let p2 = widen(alpha_mask_inv) * widen(bg_c);
-            res = narrow((p1 + p2).div_255());
+            res = narrow((p1 + p2).div_255_round());
         }
 
         res

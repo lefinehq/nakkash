@@ -215,7 +215,10 @@ fn after_effects(
             .enumerate()
             .fold((extent, bounds), |(drawn, bounds), (at, effect)| {
                 if let Some(movement) = effect.movement() {
-                    return (drawn.moved(movement.transform), bounds);
+                    return (
+                        drawn.moved(movement.transform),
+                        bounds.map(|b| effect.grown(b)),
+                    );
                 }
                 if effect.pins() {
                     let before = |layer: &Layer| match layer.clip_after(&effects[..at]) {
@@ -362,6 +365,14 @@ fn after_finishes(placed: Extent, finishes: &[Finish]) -> Extent {
             crate::finish::outline_reach(outline).ceil() + 1.0,
         ))),
         Finish::Inset(_) => drawn,
+        Finish::BevelEmboss(bevel) => match bevel.style {
+            crate::list::BevelStyle::InnerBevel => drawn,
+            _ => {
+                let [rx, ry] = crate::finish::bevel_reach(bevel, Affine::IDENTITY);
+                drawn.union(placed.inflate(f64::from(rx.max(ry))))
+            }
+        },
+        Finish::GradientOverlay(_) => drawn,
     })
 }
 
@@ -527,6 +538,23 @@ pub(crate) fn own_px(layer: &Layer, parent: Affine) -> Option<f64> {
     }
     let [a, b, c, d, ..] = (parent * layer.transform).as_coeffs();
     (a.hypot(b).max(c.hypot(d)) > 1.0 + MAGNIFIED).then_some(1.0)
+}
+
+/// Whether a layer among `children`, drawn in the coordinates `transform`
+/// takes to the grid, or a layer under one, is drawn on its own px
+/// ([`own_px`]). Such a layer is laid on the float canvas, which a layer
+/// the context holds open cannot hold, so whatever holds it is laid in
+/// floats too, as a layer that makes pixels is. A projected layer's
+/// children are drawn on a buffer of its own, which decides for them.
+pub(crate) fn holds_own_px(children: &[Node], transform: Affine) -> bool {
+    children.iter().any(|child| match child {
+        Node::Layer(layer) => {
+            own_px(layer, transform).is_some()
+                || (layer.projection.is_none()
+                    && holds_own_px(&layer.children, transform * layer.transform))
+        }
+        Node::Path(_) | Node::Glyphs(_) | Node::Image(_) | Node::Sphere(_) => false,
+    })
 }
 
 /// How far past 1 a layer's landed scale must be for [`own_px`] to count

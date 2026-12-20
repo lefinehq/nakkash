@@ -115,6 +115,7 @@ pub(crate) fn fill_plan(values: &[ParamValue], space: &Space) -> Fill {
         ParamValue::Number(opacity),
         ParamValue::Number(layer_opacity),
         ParamValue::Choice(invert),
+        ..,
     ] = values
     else {
         unreachable!("`Effect::new` checks the fill parameters");
@@ -222,6 +223,115 @@ pub(crate) fn tritone(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
             toned[0] + (r - toned[0]) * plan.blend,
             toned[1] + (g - toned[1]) * plan.blend,
             toned[2] + (b - toned[2]) * plan.blend,
+            a,
+        ]
+    });
+}
+
+/// `toner`: maps pixel luminance across 2 (`duotone`), 3 (`tritone`), or 5
+/// (`pentone`) tonal colour stops, or fills with `midtones` (`solid`), then
+/// blends back with the original colour by `blend`.
+pub(crate) fn toner(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
+    let shadows = rgb(values, 0);
+    let darktones = rgb(values, 1);
+    let midtones = rgb(values, 2);
+    let brights = rgb(values, 3);
+    let highlights = rgb(values, 4);
+    let blend = number(values, 5).clamp(0.0, 1.0);
+    let mode = choice(values, 6);
+    let lerp3 = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] {
+        [
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+        ]
+    };
+    each(pixels, |[r, g, b, a]| {
+        let luma = (r * LUMA[0] + g * LUMA[1] + b * LUMA[2]).clamp(0.0, 1.0);
+        let toned = match mode {
+            // duotone
+            1 => lerp3(shadows, highlights, luma),
+            // pentone
+            2 => {
+                let stops = [shadows, darktones, midtones, brights, highlights];
+                let scaled = luma * 4.0;
+                let i = (scaled.floor() as usize).min(3);
+                lerp3(stops[i], stops[i + 1], scaled - i as f32)
+            }
+            // solid
+            3 => midtones,
+            // tritone (default)
+            _ => {
+                if luma < 0.5 {
+                    lerp3(shadows, midtones, luma * 2.0)
+                } else {
+                    lerp3(midtones, highlights, luma * 2.0 - 1.0)
+                }
+            }
+        };
+        [
+            toned[0] + (r - toned[0]) * blend,
+            toned[1] + (g - toned[1]) * blend,
+            toned[2] + (b - toned[2]) * blend,
+            a,
+        ]
+    });
+}
+
+/// `color-threshold`: binarizes luminance, RGB, saturation, or alpha against
+/// `level`, optionally inverted, and blends back with the original by `blend`.
+pub(crate) fn color_threshold(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
+    let level = number(values, 0).clamp(0.0, 1.0);
+    let blend = number(values, 1).clamp(0.0, 1.0);
+    let channel = choice(values, 2);
+    let invert = choice(values, 3) == 1;
+    let pick = |v: f32| -> f32 {
+        let on = if invert { v < level } else { v >= level };
+        if on { 1.0 } else { 0.0 }
+    };
+    if channel == 3 {
+        // Alpha threshold: operates directly on premultiplied alpha while preserving RGB colour.
+        for p in pixels.data_mut() {
+            let a_in = p[3].clamp(0.0, 1.0);
+            let a_t = pick(a_in);
+            let a_out = a_t + (a_in - a_t) * blend;
+            if a_out <= 0.0 {
+                *p = [0.0; 4];
+            } else if a_in > 1e-5 {
+                let s = a_out / a_in;
+                p[0] = (p[0] * s).clamp(0.0, a_out);
+                p[1] = (p[1] * s).clamp(0.0, a_out);
+                p[2] = (p[2] * s).clamp(0.0, a_out);
+                p[3] = a_out;
+            } else {
+                *p = [0.0, 0.0, 0.0, a_out];
+            }
+        }
+        return;
+    }
+    each(pixels, |[r, g, b, a]| {
+        let out = match channel {
+            // rgb
+            1 => [pick(r), pick(g), pick(b)],
+            // saturation
+            2 => {
+                let hi = r.max(g).max(b);
+                let lo = r.min(g).min(b);
+                let sat = if hi > 1e-6 { (hi - lo) / hi } else { 0.0 };
+                let v = pick(sat);
+                [v, v, v]
+            }
+            // luminance (default)
+            _ => {
+                let luma = r * LUMA[0] + g * LUMA[1] + b * LUMA[2];
+                let v = pick(luma);
+                [v, v, v]
+            }
+        };
+        [
+            out[0] + (r - out[0]) * blend,
+            out[1] + (g - out[1]) * blend,
+            out[2] + (b - out[2]) * blend,
             a,
         ]
     });
@@ -497,6 +607,97 @@ pub(crate) fn brightness_contrast(pixels: &mut Pixels, values: &[ParamValue], sp
     each(pixels, |[r, g, b, a]| {
         [plan.level(r), plan.level(g), plan.level(b), a]
     });
+}
+
+/// `photo-filter`: physical optical filter in linear sRGB multiplying by
+/// `1 - density * (1 - filter_linear)` and, when `preserve-luminosity` is `on`,
+/// restoring each pixel's original CIE L*a*b* lightness (`L*`).
+pub(crate) fn photo_filter(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
+    let density = number(values, 0).clamp(0.0, 1.0);
+    if density <= 0.0 {
+        return;
+    }
+    let filter_lin = rgb(values, 1).map(srgb_to_linear);
+    let preserve = choice(values, 2) == 0;
+    let tint = filter_lin.map(|c| 1.0 - density * (1.0 - c));
+    each(pixels, |[r, g, b, a]| {
+        let src_lin = [srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b)];
+        let filtered = [
+            src_lin[0] * tint[0],
+            src_lin[1] * tint[1],
+            src_lin[2] * tint[2],
+        ];
+        let out_lin = if preserve {
+            let l_src = linear_to_lab(src_lin)[0];
+            let [_, la, lb] = linear_to_lab(filtered);
+            lab_to_linear([l_src, la, lb])
+        } else {
+            filtered
+        };
+        [
+            linear_to_srgb(out_lin[0]),
+            linear_to_srgb(out_lin[1]),
+            linear_to_srgb(out_lin[2]),
+            a,
+        ]
+    });
+}
+
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(c: f32) -> f32 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.003_130_8 {
+        12.92 * c
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn linear_to_lab([r, g, b]: [f32; 3]) -> [f32; 3] {
+    // D65 sRGB -> CIE XYZ normalized to D65 white point (0.95047, 1.0, 1.08883).
+    let x = (0.412_456_4 * r + 0.357_576_1 * g + 0.180_437_5 * b) / 0.950_47;
+    let y = 0.212_672_9 * r + 0.715_152_2 * g + 0.072_175 * b;
+    let z = (0.019_333_9 * r + 0.119_192 * g + 0.950_304_1 * b) / 1.088_83;
+    let f = |t: f32| {
+        const EPS: f32 = 216.0 / 24389.0;
+        const K: f32 = 24389.0 / 27.0;
+        if t > EPS {
+            t.cbrt()
+        } else {
+            (K * t + 16.0) / 116.0
+        }
+    };
+    let (fx, fy, fz) = (f(x.max(0.0)), f(y.max(0.0)), f(z.max(0.0)));
+    [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+}
+
+fn lab_to_linear([l, a, b]: [f32; 3]) -> [f32; 3] {
+    let fy = (l + 16.0) / 116.0;
+    let fx = fy + a / 500.0;
+    let fz = fy - b / 200.0;
+    let inv = |t: f32| {
+        const DELTA: f32 = 6.0 / 29.0;
+        if t > DELTA {
+            t * t * t
+        } else {
+            3.0 * DELTA * DELTA * (t - 4.0 / 29.0)
+        }
+    };
+    let x = inv(fx) * 0.950_47;
+    let y = inv(fy);
+    let z = inv(fz) * 1.088_83;
+    [
+        3.240_454_2 * x - 1.537_138_5 * y - 0.498_531_4 * z,
+        -0.969_266 * x + 1.876_010_8 * y + 0.041_556 * z,
+        0.055_643_4 * x - 0.204_025_9 * y + 1.057_225_2 * z,
+    ]
 }
 
 /// `levels`' plan: each level of the channels maps from `input_black`–
@@ -807,6 +1008,106 @@ pub(crate) fn straight(pixel: crate::pixels::Pixel) -> [f32; 4] {
     match a > 0.0 {
         true => [pixel[0] / a, pixel[1] / a, pixel[2] / a, a],
         false => [0.0; 4],
+    }
+}
+
+/// `broadcast-colors`: clamps or keys pixels whose composite NTSC/PAL signal
+/// amplitude exceeds `max-amplitude` IRE ([D251]).
+///
+/// [D251]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D251-broadcast-colors-constrains-composite-signal-amplitude.md
+pub(crate) fn broadcast_colors(pixels: &mut Pixels, values: &[ParamValue], _space: &Space) {
+    let limit = number(values, 0).clamp(0.0, 120.0);
+    let pal = choice(values, 1) == 1;
+    let action = choice(values, 2);
+    let (pedestal, gain, min_ire) = if pal {
+        (0.0_f32, 100.0_f32, -20.0_f32)
+    } else {
+        (7.5_f32, 92.5_f32, -20.0_f32)
+    };
+    par::each(pixels.data_mut(), |_, pixel| {
+        let a = pixel[3];
+        if a <= 0.0 {
+            return;
+        }
+        let inv = 1.0 / a;
+        let r = (pixel[0] * inv).clamp(0.0, 1.0);
+        let g = (pixel[1] * inv).clamp(0.0, 1.0);
+        let b = (pixel[2] * inv).clamp(0.0, 1.0);
+        // BT.601 YUV / YIQ luma + chroma vector magnitude.
+        let mut y: f32 = 0.299 * r + 0.587 * g + 0.114 * b;
+        let mut u: f32 = -0.14713 * r - 0.28886 * g + 0.436 * b;
+        let mut v: f32 = 0.615 * r - 0.51499 * g - 0.10001 * b;
+        let y_ire = pedestal + gain * y;
+        let c_ire = gain * u.hypot(v);
+        let hi = y_ire + c_ire;
+        let lo = y_ire - c_ire;
+        let unsafe_px = hi > limit || lo < min_ire;
+        match action {
+            // key-out-unsafe
+            2 => {
+                if unsafe_px {
+                    *pixel = [0.0; 4];
+                }
+                return;
+            }
+            // key-out-safe
+            3 => {
+                if !unsafe_px {
+                    *pixel = [0.0; 4];
+                }
+                return;
+            }
+            _ => {
+                if !unsafe_px {
+                    return;
+                }
+            }
+        }
+        if action == 1 {
+            // reduce-saturation: shrink chroma vector to fit within [min_ire, limit].
+            let max_c = (limit - y_ire).min(y_ire - min_ire).max(0.0);
+            let scale = if c_ire > 1e-6 {
+                (max_c / c_ire).min(1.0)
+            } else {
+                1.0
+            };
+            u *= scale;
+            v *= scale;
+        } else {
+            // reduce-luminance: lower Y to bring peak within limit.
+            let target_y_ire = (limit - c_ire).clamp(pedestal, pedestal + gain);
+            y = ((target_y_ire - pedestal) / gain).clamp(0.0, 1.0);
+        }
+        let nr = (y + 1.13983 * v).clamp(0.0, 1.0);
+        let ng = (y - 0.39465 * u - 0.58060 * v).clamp(0.0, 1.0);
+        let nb = (y + 2.03211 * u).clamp(0.0, 1.0);
+        *pixel = [nr * a, ng * a, nb * a, a];
+    });
+}
+
+/// `remove-color-matting`: un-premultiplies a background matte colour from
+/// semi-transparent pixels (`straight_out = (straight - bg * (1 - a)) / a`).
+pub(crate) fn remove_color_matting(pixels: &mut Pixels, values: &[ParamValue], _space: &Space) {
+    let bg = rgb(values, 0);
+    let clipping = choice(values, 1) == 0;
+    for pixel in pixels.data_mut() {
+        let a = pixel[3];
+        if a <= 1e-6 {
+            *pixel = [0.0; 4];
+            continue;
+        }
+        let s = [pixel[0] / a, pixel[1] / a, pixel[2] / a];
+        let inv_a = 1.0 / a;
+        let clear = 1.0 - a;
+        for c in 0..3 {
+            let mut u = (s[c] - bg[c] * clear) * inv_a;
+            u = if clipping {
+                u.clamp(0.0, 1.0)
+            } else {
+                u.max(0.0)
+            };
+            pixel[c] = u * a;
+        }
     }
 }
 

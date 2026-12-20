@@ -84,6 +84,7 @@ impl System {
             ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
             Number(0.0),
             Number(self.streak),
+            Number(0.0),
             Choice(self.animation),
             Choice(self.shape),
             Choice(1),
@@ -94,6 +95,7 @@ impl System {
         let space = Space {
             transform,
             bounds: None,
+            frame: None,
             input: None,
             time,
             sound: None,
@@ -313,4 +315,77 @@ fn a_star_turns_with_its_layer() {
     let star = sparkle(turned);
     assert!(star.get(35, 35)[3] > 0.1, "{:?}", star.get(35, 35));
     assert_eq!(star.get(37, 32)[3], 0.0);
+}
+
+#[test]
+fn particle_world_emits_3d_particles_and_advances_deterministically() {
+    use crate::effect::Effect;
+    let spec = crate::effect::EFFECTS
+        .iter()
+        .find(|e| e.name == "particle-world")
+        .expect("particle-world spec");
+    let defaults: Vec<ParamValue> = spec.params.iter().map(|p| p.default).collect();
+    let mut vals = defaults.clone();
+    // shape = faded-sphere (4), rate = 60, birth-size = 4.0, max-opacity = 1.0, opacity-map = constant (1)
+    vals[0] = ParamValue::Number(60.0);
+    vals[19] = ParamValue::Number(4.0);
+    vals[20] = ParamValue::Number(4.0);
+    vals[22] = ParamValue::Number(1.0);
+    vals[39] = ParamValue::Choice(4);
+    vals[41] = ParamValue::Choice(1);
+
+    let run = |time: f64| {
+        let mut pixels = Pixels::transparent(64, 64);
+        let space = Space {
+            bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 64.0, 64.0)),
+            time,
+            ..Space::default()
+        };
+        particle_world(&mut pixels, &vals, &space);
+        pixels
+    };
+    let t0 = run(0.3);
+    let t1 = run(0.6);
+    let _ = Effect::new("particle-world", &[]).expect("valid default effect");
+    assert!(
+        t0.data().iter().any(|p| p[3] > 0.1),
+        "t0 should draw particles"
+    );
+    assert!(
+        t1.data().iter().any(|p| p[3] > 0.1),
+        "t1 should draw particles"
+    );
+    assert_ne!(t0, t1);
+    assert_eq!(t1, run(0.6));
+}
+
+#[test]
+fn extended_particle_animations_and_polygon_shapes_draw_distinct_frames() {
+    for anim in 2u8..=6 {
+        let s = System {
+            rate: 30.0,
+            velocity: 25.0,
+            animation: anim,
+            ..Default::default()
+        };
+        let out = s.draw(0.4, None, Affine::IDENTITY);
+        assert!(
+            out.data().iter().any(|p| p[3] > 0.05),
+            "animation {anim} drew nothing"
+        );
+    }
+    for shape in 5u8..=10 {
+        let s = System {
+            rate: 25.0,
+            velocity: 20.0,
+            size: 10.0,
+            shape,
+            ..Default::default()
+        };
+        let out = s.draw(0.4, None, Affine::IDENTITY);
+        assert!(
+            out.data().iter().any(|p| p[3] > 0.05),
+            "shape {shape} drew nothing"
+        );
+    }
 }

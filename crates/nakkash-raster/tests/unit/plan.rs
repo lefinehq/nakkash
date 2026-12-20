@@ -6,6 +6,7 @@ fn space(scale: f64) -> Space {
     Space {
         transform: Affine::scale(scale),
         bounds: None,
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,

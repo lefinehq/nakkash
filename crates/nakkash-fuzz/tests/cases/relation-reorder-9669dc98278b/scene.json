@@ -1,0 +1,5 @@
+{"nakkash":1,"dur":"1f",
+"layers":[
+{"id":"l0","sphere":146.24},
+{"id":"l1","sphere":146.24,"fx":[{"solid-composite":"#000000"}]}
+]}

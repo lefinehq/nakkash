@@ -16,6 +16,7 @@ fn white() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 4.0, 1.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -233,4 +234,34 @@ fn a_full_alpha_fills_the_box_with_black_where_the_layer_drew_nothing() {
     assert_eq!(pixels.get(1, 0), [0.0, 0.0, 0.0, 1.0]);
     // Outside the box nothing is drawn.
     assert_eq!(pixels.get(5, 0), [0.0; 4]);
+}
+
+#[test]
+fn channel_combiner_max_rgb_to_alpha_and_remove_color_matting_unmults_cleanly() {
+    let (mut pixels, space) = white();
+    // Half-bright orange on opaque black: straight (0.5, 0.25, 0.0, 1.0).
+    pixels.data_mut()[0] = [0.5, 0.25, 0.0, 1.0];
+    // from=15 (max-rgb), to=4 (alpha), invert=0, solid-alpha=0
+    channel_combiner(
+        &mut pixels,
+        &[Choice(15), Choice(4), Choice(0), Choice(0)],
+        &space,
+    );
+    let after_cc = pixels.get(0, 0);
+    assert!((after_cc[3] - 0.5).abs() < 1e-5, "{after_cc:?}");
+    assert!((after_cc[0] - 0.25).abs() < 1e-5, "{after_cc:?}");
+
+    crate::colour::remove_color_matting(
+        &mut pixels,
+        &[
+            ParamValue::Color(crate::Color::rgba(0.0, 0.0, 0.0, 1.0)),
+            Choice(0),
+        ],
+        &space,
+    );
+    let after_rcm = pixels.get(0, 0);
+    // Straight colour is now (1.0, 0.5, 0.0) premultiplied by 0.5 => (0.5, 0.25, 0.0, 0.5).
+    assert!((after_rcm[0] - 0.5).abs() < 1e-5, "{after_rcm:?}");
+    assert!((after_rcm[1] - 0.25).abs() < 1e-5, "{after_rcm:?}");
+    assert!((after_rcm[3] - 0.5).abs() < 1e-5, "{after_rcm:?}");
 }

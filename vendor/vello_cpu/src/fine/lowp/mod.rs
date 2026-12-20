@@ -20,7 +20,11 @@ use crate::fine::{COLOR_COMPONENTS, FineKernel, Painter, Splat4thExt, TILE_HEIGH
 use crate::peniko::BlendMode;
 use crate::region::Region;
 use crate::util::NormalizedMulExt;
-use crate::util::scalar::div_255;
+// Changed for nakkash (D301): each product of two 8-bit values is brought
+// back to 8 bits rounded to the nearest level (`div_255_round`,
+// `crate::util::normalized_mul_u8`), where it was rounded up.
+use crate::util::normalized_mul_u8;
+use crate::util::scalar::div_255_round;
 use bytemuck::{cast_slice, cast_slice_mut};
 use core::iter;
 use fearless_simd_macros::simd;
@@ -32,7 +36,7 @@ use vello_common::mask::Mask;
 use vello_common::paint::{PremulColor, Tint, TintMode};
 use vello_common::pixmap::Pixmap;
 use vello_common::tile::Tile;
-use vello_common::util::{narrow, normalized_mul_u8};
+use vello_common::util::narrow;
 
 /// The kernel for doing rendering using u8/u16.
 #[derive(Clone, Copy, Debug)]
@@ -269,14 +273,14 @@ impl<S: Simd> FineKernel<S> for U8Kernel {
                 let iter = alpha_iter.map(|a1| {
                     let a2 = mask_iter.next().unwrap();
                     [
-                        div_255(a1[0] as u16 * a2[0] as u16) as u8,
-                        div_255(a1[1] as u16 * a2[1] as u16) as u8,
-                        div_255(a1[2] as u16 * a2[2] as u16) as u8,
-                        div_255(a1[3] as u16 * a2[3] as u16) as u8,
-                        div_255(a1[4] as u16 * a2[4] as u16) as u8,
-                        div_255(a1[5] as u16 * a2[5] as u16) as u8,
-                        div_255(a1[6] as u16 * a2[6] as u16) as u8,
-                        div_255(a1[7] as u16 * a2[7] as u16) as u8,
+                        div_255_round(a1[0] as u16 * a2[0] as u16) as u8,
+                        div_255_round(a1[1] as u16 * a2[1] as u16) as u8,
+                        div_255_round(a1[2] as u16 * a2[2] as u16) as u8,
+                        div_255_round(a1[3] as u16 * a2[3] as u16) as u8,
+                        div_255_round(a1[4] as u16 * a2[4] as u16) as u8,
+                        div_255_round(a1[5] as u16 * a2[5] as u16) as u8,
+                        div_255_round(a1[6] as u16 * a2[6] as u16) as u8,
+                        div_255_round(a1[7] as u16 * a2[7] as u16) as u8,
                     ]
                 });
                 alpha_fill::blend(simd, dest, src, blend_mode, iter);
@@ -467,9 +471,10 @@ mod fill {
     use crate::fine::lowp::blend;
     use crate::fine::lowp::compose::ComposeExt;
     use crate::peniko::{BlendMode, Mix};
+    use crate::util::normalized_mul_u8;
     use fearless_simd_macros::simd;
     use vello_common::fearless_simd::*;
-    use vello_common::util::{narrow, normalized_mul_u8};
+    use vello_common::util::narrow;
 
     /// Applies blend mode compositing to a buffer without per-pixel masks.
     #[simd]
@@ -553,9 +558,10 @@ mod alpha_fill {
     use crate::fine::lowp::compose::ComposeExt;
     use crate::fine::lowp::{blend, expand_alphas};
     use crate::peniko::{BlendMode, Mix};
+    use crate::util::Div255RoundExt;
     use fearless_simd_macros::simd;
     use vello_common::fearless_simd::*;
-    use vello_common::util::{Div255Ext, narrow, widen};
+    use vello_common::util::{narrow, widen};
 
     /// Applies blend mode compositing with per-pixel alpha masks.
     #[simd]
@@ -641,14 +647,14 @@ mod alpha_fill {
         let bg_v = u8x32::from_slice(s, dest);
         let mask_v = u64x2::splat(s, u64::from_ne_bytes(*masks)).to_bytes();
 
-        let src_a_mask_a = (src_a.widen().0 * mask_v.widen().0).div_255_exact();
+        let src_a_mask_a = (src_a.widen().0 * mask_v.widen().0).div_255_round();
         let inv_src_a_mask_a = !s.narrow_u16x8(src_a_mask_a, u16x8::splat(s, 0));
 
         let bg = widen(bg_v);
         let inv = widen(expand_alphas(s, inv_src_a_mask_a));
         let src = widen(src_c);
         let mask = widen(expand_alphas(s, mask_v));
-        let result = (bg * inv + src * mask).div_255();
+        let result = (bg * inv + src * mask).div_255_round();
         let res = narrow(result);
 
         res.store_slice(dest);

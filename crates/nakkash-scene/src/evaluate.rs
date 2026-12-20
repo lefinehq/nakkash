@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use kurbo::{Affine, Rect, Vec2};
 use nakkash_format::property::{PROPERTIES, Prop, PropertySpec};
+use nakkash_format::units::Time;
 use nakkash_format::value::ValueType;
 use nakkash_format::{AutoOrient, Value};
 use tracing::instrument;
@@ -361,14 +362,23 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             text,
             keys,
             animators,
+            path,
         } => {
             // Animators count the parts of the words shown now.
             // Keyed words change by jumps: a moment shows the
             // anchor's.
             let text = crate::text::shown(text, keys, local.anchor);
+            // Text set along a mask stands where its outline is now
+            // ([D302]); one of no length sets it on straight lines.
+            //
+            // [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
+            let along = path.as_ref().and_then(|mask| {
+                let outline = crate::ride::mask_outline(mask, local);
+                crate::along::Along::new(&outline, text.content.whole.path.reverse)
+            });
             ContentState::Text {
                 text: text.clone(),
-                glyphs: match animators.is_empty() {
+                glyphs: match animators.is_empty() && along.is_none() {
                     true => Vec::new(),
                     false => {
                         let animators: Vec<AnimatorState> = animators
@@ -381,17 +391,23 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
                                 time: local.frame / fps,
                             })
                             .collect();
-                        animate::glyph_states(text, &text.parts, &animators)
+                        animate::glyph_states(text, &text.parts, &animators, along.as_ref())
                     }
                 },
             }
         }
         NodeContent::Rect(r) => ContentState::Rect(*r),
-        NodeContent::Shapes(items) => ContentState::Shapes(shape::draws(items, local)),
+        NodeContent::Shapes(items) => ContentState::Shapes(shape::draws(items, local, fps)),
         NodeContent::Comp(index) => {
             let inner_comp = &graph.comps[*index];
-            // The node's own time, in seconds, is the composition's.
-            let inner = content.map(|frame| frame * inner_comp.fps / fps);
+            // The node's own time, in seconds, is the composition's, on
+            // its frames as any time in seconds is ([D282]): a remap to
+            // 0.208333…s of a 30 fps list is 6.249999999999999 of its
+            // frames, and frame 5 of a 24 fps composition, where a hold
+            // key on that frame applies.
+            //
+            // [D282]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D282-seconds-within-a-millionth-of-a-second-of-a-frame-are-on-it.md
+            let inner = content.map(|frame| Time::Seconds(frame / fps).to_frames(inner_comp.fps));
             // A remap may show the composition's very end, its last
             // moment included, as a layer's time cannot.
             shown &= match node.timing.remaps {
@@ -480,13 +496,20 @@ fn view_of(
     camera.map_or_else(
         || View::default_for(comp.width, comp.height),
         |i| {
-            let zoom = values[i][Prop::ZOOM.index()]
-                .as_number()
-                .expect("a number property");
+            let number = |prop: Prop| {
+                values[i][prop.index()]
+                    .as_number()
+                    .expect("a number property")
+            };
+            let zoom = number(Prop::ZOOM);
             let space = world[i]
                 .and_then(|placed| placed.space)
                 .expect("a camera is placed in space");
-            View::camera(space, zoom, comp.width, comp.height)
+            View::camera(space, zoom, comp.width, comp.height).with_dof(space::Dof {
+                focus_distance: number(Prop::FOCUS_DISTANCE),
+                aperture: number(Prop::APERTURE),
+                blur_level: number(Prop::BLUR_LEVEL),
+            })
         },
     )
 }

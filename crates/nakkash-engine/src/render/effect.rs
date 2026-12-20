@@ -9,8 +9,9 @@
 use nakkash_format::{Diagnostic, Kind, Result, Value};
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
-    BlendMode, Curve, Effect, Finish, InsetFinish, InsetSource, OutlineFinish, OutlinePosition,
-    ParamValue, ShadowFinish, Total, TotalPiece,
+    BevelFinish, BevelStyle, BlendMode, Curve, Effect, Finish, GradientOverlayFinish,
+    GradientStyle, InsetFinish, InsetSource, OutlineFinish, OutlinePosition, ParamValue,
+    ShadowFinish, Stop, Total, TotalPiece,
 };
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
@@ -120,19 +121,86 @@ fn overlay(item: &ItemState) -> Result<Option<Effect>> {
 /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
 pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
     use nakkash_format::item::props::{
-        INNER_GLOW_CHOKE, INNER_GLOW_COLOR, INNER_GLOW_NOISE, INNER_GLOW_OPACITY, INNER_GLOW_SIZE,
-        INSET_SHADOW_CHOKE, INSET_SHADOW_COLOR, INSET_SHADOW_DIRECTION, INSET_SHADOW_DISTANCE,
-        INSET_SHADOW_NOISE, INSET_SHADOW_OPACITY, INSET_SHADOW_SIZE, OUTER_GLOW_COLOR,
-        OUTER_GLOW_NOISE, OUTER_GLOW_OPACITY, OUTER_GLOW_SIZE, OUTER_GLOW_SPREAD, OUTLINE_COLOR,
-        OUTLINE_OPACITY, OUTLINE_SIZE, SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE,
-        SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE, SHADOW_SPREAD,
+        BEVEL_EMBOSS_ALTITUDE, BEVEL_EMBOSS_ANGLE, BEVEL_EMBOSS_DEPTH,
+        BEVEL_EMBOSS_HIGHLIGHT_COLOR, BEVEL_EMBOSS_HIGHLIGHT_OPACITY, BEVEL_EMBOSS_SHADOW_COLOR,
+        BEVEL_EMBOSS_SHADOW_OPACITY, BEVEL_EMBOSS_SIZE, BEVEL_EMBOSS_SOFTEN,
+        GRADIENT_OVERLAY_ANGLE, GRADIENT_OVERLAY_OFFSET, GRADIENT_OVERLAY_OPACITY,
+        GRADIENT_OVERLAY_SCALE, INNER_GLOW_CHOKE, INNER_GLOW_COLOR, INNER_GLOW_NOISE,
+        INNER_GLOW_OPACITY, INNER_GLOW_SIZE, INSET_SHADOW_CHOKE, INSET_SHADOW_COLOR,
+        INSET_SHADOW_DIRECTION, INSET_SHADOW_DISTANCE, INSET_SHADOW_NOISE, INSET_SHADOW_OPACITY,
+        INSET_SHADOW_SIZE, OUTER_GLOW_COLOR, OUTER_GLOW_NOISE, OUTER_GLOW_OPACITY,
+        OUTER_GLOW_SIZE, OUTER_GLOW_SPREAD, OUTLINE_COLOR, OUTLINE_OPACITY, OUTLINE_SIZE,
+        SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE,
+        SHADOW_SPREAD, STOP_COLOR, STOP_OFFSET, STOP_OPACITY,
     };
     let share = |item: &ItemState, prop| item.number(prop).clamp(0.0, 1.0) as f32;
     let length = |item: &ItemState, prop| item.number(prop).max(0.0) as f32;
     let mut out = Vec::new();
     for (i, item) in node.finish.iter().enumerate() {
-        if item.kind.name == "overlay" {
-            continue;
+        match item.kind.name {
+            "overlay" => continue,
+            "bevel-emboss" => {
+                let highlight_mode = BlendMode::named(item.setting("highlight-mode"))
+                    .map_err(|e| e.at("highlight-mode").under(format!("finish[{i}]")))?;
+                let shadow_mode = BlendMode::named(item.setting("shadow-mode"))
+                    .map_err(|e| e.at("shadow-mode").under(format!("finish[{i}]")))?;
+                let style = match item.setting("style") {
+                    "outer-bevel" => BevelStyle::OuterBevel,
+                    "emboss" => BevelStyle::Emboss,
+                    "pillow-emboss" => BevelStyle::PillowEmboss,
+                    _ => BevelStyle::InnerBevel,
+                };
+                out.push(Finish::BevelEmboss(BevelFinish {
+                    size: length(item, BEVEL_EMBOSS_SIZE),
+                    depth: length(item, BEVEL_EMBOSS_DEPTH),
+                    soften: length(item, BEVEL_EMBOSS_SOFTEN),
+                    angle: item.number(BEVEL_EMBOSS_ANGLE) as f32,
+                    altitude: item.number(BEVEL_EMBOSS_ALTITUDE).clamp(0.0, 90.0) as f32,
+                    highlight_color: color(item.color(BEVEL_EMBOSS_HIGHLIGHT_COLOR)),
+                    highlight_opacity: share(item, BEVEL_EMBOSS_HIGHLIGHT_OPACITY),
+                    highlight_mode,
+                    shadow_color: color(item.color(BEVEL_EMBOSS_SHADOW_COLOR)),
+                    shadow_opacity: share(item, BEVEL_EMBOSS_SHADOW_OPACITY),
+                    shadow_mode,
+                    style,
+                    up: item.setting("direction") != "down",
+                }));
+                continue;
+            }
+            "gradient-overlay" => {
+                let mode = BlendMode::named(item.setting("mode"))
+                    .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
+                let style = match item.setting("style") {
+                    "radial" => GradientStyle::Radial,
+                    "angle" => GradientStyle::Angle,
+                    "reflected" => GradientStyle::Reflected,
+                    "diamond" => GradientStyle::Diamond,
+                    _ => GradientStyle::Linear,
+                };
+                let mut stops: Vec<Stop> = item
+                    .items
+                    .iter()
+                    .map(|stop| Stop {
+                        offset: share(stop, STOP_OFFSET),
+                        color: color(stop.color(STOP_COLOR))
+                            .with_opacity(share(stop, STOP_OPACITY)),
+                    })
+                    .collect();
+                stops.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+                let offset = item.point(GRADIENT_OVERLAY_OFFSET);
+                out.push(Finish::GradientOverlay(GradientOverlayFinish {
+                    stops,
+                    opacity: share(item, GRADIENT_OVERLAY_OPACITY),
+                    angle: item.number(GRADIENT_OVERLAY_ANGLE) as f32,
+                    scale: item.number(GRADIENT_OVERLAY_SCALE).max(0.01) as f32,
+                    offset: [offset[0] as f32, offset[1] as f32],
+                    mode,
+                    style,
+                    reverse: item.setting("reverse") == "on",
+                }));
+                continue;
+            }
+            _ => {}
         }
         let mode = BlendMode::named(item.setting("mode"))
             .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;

@@ -1,0 +1,1 @@
+- Add vector `twist` shape modifier (`ADBE Vector Filter - Twist`) spiralling shape outlines about a centre (D265).

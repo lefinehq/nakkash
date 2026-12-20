@@ -387,7 +387,8 @@ impl Typesetter {
             let ascent = f64::from(metrics.baseline - metrics.content_block_min_coord);
             let descent = f64::from(metrics.content_block_max_coord - metrics.baseline);
             let (ascent, descent) = stretched(text, &line, ascent, descent);
-            let baseline = cursor.next_baseline(metrics.line_height.into(), || {
+            let leading = line_leading(text, paragraph, &line);
+            let baseline = cursor.next_baseline(leading, || {
                 self.below_top(text, faces, paragraph, &line, ascent)
             });
             // Where Parley starts the line's content, alignment and indent included.
@@ -562,19 +563,23 @@ impl Typesetter {
                 continue;
             };
             let face = faces[*run];
-            if range.end != next.start || faces[*next_run] != face {
+            let style = &text.runs[*run].style;
+            if range.end != next.start
+                || faces[*next_run] != face
+                || text.runs[*next_run].style.script != style.script
+            {
                 continue;
             }
-            let style = &text.runs[*run].style;
             let kern = self
                 .profiles
                 .kern(face, &self.fonts.faces()[face], *first, *second);
             if kern != 0.0 {
+                let scale = style.horizontal_scale * style.script.scale();
                 let size = match small {
                     true => style.size * text.small_caps_scale,
                     false => style.size,
-                } * style.horizontal_scale;
-                let tracking = tracking(style) / 1000.0 * style.size * style.horizontal_scale;
+                } * scale;
+                let tracking = tracking(style) / 1000.0 * style.size * scale;
                 out.push((range.clone(), tracking + kern * size));
             }
         }
@@ -598,10 +603,11 @@ impl<'a> Styler<'a> {
         let style = &self.text.runs[run].style;
         let face_index = self.faces[run];
         let face = &self.fonts.faces()[face_index];
-        // Characters scaled across are set at their scaled size, so their
-        // advances, tracking and glyphs all widen by it; automatic leading
-        // stays a multiple of the unscaled size.
-        let across = style.horizontal_scale;
+        // Characters scaled across or set as super/subscript are set at
+        // their scaled size, so their advances, tracking and glyphs all shrink
+        // or widen by it; automatic leading stays a multiple of the unscaled
+        // size.
+        let across = style.horizontal_scale * style.script.scale();
         let size = if small {
             style.size * self.text.small_caps_scale
         } else {
@@ -674,6 +680,26 @@ fn stretched(
         if plain > 0.0 { tall / plain } else { 1.0 }
     };
     (ascent * grown(|r| r.0), descent * grown(|r| r.1))
+}
+
+/// The vertical step from the previous line's baseline to `line`'s: the
+/// largest run leading among runs shown on `line`, unscaled by horizontal or
+/// script scale; an empty line takes the run its paragraph starts in.
+fn line_leading(text: &StyledText, paragraph: &Paragraph, line: &parley::Line<'_, usize>) -> f64 {
+    let of_run = |run: usize| {
+        let style = &text.runs[run].style;
+        match style.leading {
+            Leading::Auto => style.size * paragraph.style.auto_leading,
+            Leading::Px(px) => px,
+        }
+    };
+    line.items()
+        .filter_map(|item| match item {
+            PositionedLayoutItem::GlyphRun(glyph_run) => Some(of_run(glyph_run.style().brush)),
+            PositionedLayoutItem::InlineBox(_) => None,
+        })
+        .reduce(f64::max)
+        .unwrap_or_else(|| of_run(run_at(text, paragraph.source.start)))
 }
 /// The font feature setting that turns the font's kerning pairs off, in the
 /// form CSS writes it.
@@ -972,7 +998,7 @@ impl Reader<'_> {
     /// is ([`Styler::properties`]), without faux bold's extra advance.
     fn tracking_after(&self, source: &Range<usize>) -> f64 {
         let style = &self.text.runs[run_at(self.text, source.start)].style;
-        style.tracking / 1000.0 * style.size * style.horizontal_scale
+        style.tracking / 1000.0 * style.size * style.horizontal_scale * style.script.scale()
     }
 
     /// The line's glyph runs, each glyph tagged with the source bytes it shows.
@@ -997,7 +1023,8 @@ impl Reader<'_> {
             let same_face = self.registered[face_index]
                 .as_ref()
                 .is_some_and(|own| font.data.id() == own.data.id() && font.index == own.index);
-            let shift = self.text.runs[style_run].style.baseline_shift;
+            let style = &self.text.runs[style_run].style;
+            let shift = style.baseline_shift + style.script.shift() * style.size;
             let positioned: Vec<parley::Glyph> = glyph_run.positioned_glyphs().collect();
             let mut glyphs: Vec<Glyph> = Vec::with_capacity(positioned.len());
             let mut taken = 0;

@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "quality"
@@ -33,5 +33,5 @@
     ],
     "seconds": 4.244904709
   },
-  "note": "found by calibration (seed 7): a text scaled by a text animator drawn `fast` is more than two levels from `precise`; replays in an optimised build only: a debug build draws its `fast` frame within two levels"
+  "note": "found by calibration (seed 7): a text scaled by a text animator drawn `fast` is more than two levels from `precise`; replays in an optimised build only: a debug build draws its `fast` frame within two levels; fixed by D226 (the fast pipeline rounds each product of two 8-bit values to the nearest level, where it rounded every one up)"
 }

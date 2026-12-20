@@ -1,0 +1,17 @@
+{"nakkash":1,"size":"160x120","fps":30,"dur":"1s","bg":"#0c1018","layers":[
+  {"id":"beam-persp","rect":"140x40","fill":"#111111","position":[80,30],
+   "fx":[
+     {"beam":0.5,"start":[10,20],"end":[130,20],"length":0.4,"start-thickness":24,"end-thickness":4,"perspective":"on","composite":"off"},
+     {"beam":0.5,"start":[10,32],"end":[130,32],"length":0.4,"start-thickness":24,"end-thickness":4,"perspective":"off","composite":"on"}
+   ]},
+  {"id":"polly","rect":"60x40","fill":"#3b82f6","position":[45,85],
+   "fx":[
+     {"pixel-polly":80,"gravity":0.5,"spinning":90,"center":[30,20],"direction-randomness":0.25,"speed-randomness":0.25,"grid-spacing":15,"start-time":0.1,"object":"textured-polygons"}
+   ]},
+  {"id":"polly-variants","rect":"32x24","fill":"#e4572e","position":[120,85],
+   "fx":[
+     {"pixel-polly":40,"grid-spacing":12,"start-time":0.2,"object":"textured-squares"},
+     {"pixel-polly":40,"grid-spacing":12,"start-time":0.2,"object":"polygons"},
+     {"pixel-polly":40,"grid-spacing":12,"start-time":0.2,"object":"squares"}
+   ]}
+]}

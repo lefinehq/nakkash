@@ -492,3 +492,43 @@ fn comment_only_expressions_keep_their_own_values_and_report_nothing_unsupported
         Some(&1)
     );
 }
+
+/// A layer whose project leaves its position out, keeping only its parts
+/// at 0 beside it, rests at its composition's centre for an expression
+/// too: `toComp` reads the position the map writes, not the unread parts.
+#[test]
+fn to_comp_reads_a_left_out_position_at_its_rest_beside_stored_parts() {
+    use crate::test_support::build::property;
+    let anchor = layer(
+        1,
+        "Anchor",
+        vec![transform(vec![
+            property("ADBE Position_0", number(0.0)),
+            property("ADBE Position_1", number(0.0)),
+        ])],
+    );
+    let follower = layer(
+        2,
+        "Follower",
+        vec![transform(vec![expressed(
+            "ADBE Position",
+            point(0.0, 0.0),
+            "thisComp.layer(\"Anchor\").toComp([10, -5])",
+        )])],
+    );
+    let import = import(
+        &project(vec![(5, "Main", comp(vec![anchor, follower], 2.0))]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    let layers = import.json["layers"].as_array().expect("layers");
+    let follower = layers
+        .iter()
+        .find(|l| l["id"] == json!("follower"))
+        .expect("the follower is written");
+    assert_eq!(
+        follower["position"],
+        json!([110, 45]),
+        "the centre of 200 x 100, moved by (10, -5): {follower}"
+    );
+}

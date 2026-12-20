@@ -1,26 +1,27 @@
 //! Optical kerning: the space between two characters set from their shapes
-//! instead of the font's kerning pairs ([D176]).
+//! instead of the font's kerning pairs ([D176], [D216]).
 //!
 //! Each glyph is read as two profiles, the white space between its advance
 //! box and its ink on the left and on the right, in [`BANDS`] horizontal
-//! bands from the baseline to the face's capital height. The gap of a pair
-//! in one band is the first glyph's right space plus the second's left
-//! space, capped at [`CAP`]; a band where either glyph has no ink takes the
-//! pair's widest gap, so an open side (the arm of a `T`, the bowl under a
-//! `P`) reads as open. The pair's optical gap is the mean over the bands,
-//! and the pair moves part of the way ([`PULL`]) from it toward a share
-//! ([`OO_SHARE`]) of the face's own optical gap between two `o`s, the
-//! spacing its designer gave two round sides; a face without an `o` is moved
-//! toward [`TARGET`].
+//! bands from the baseline to the face's capital height, together with its
+//! highest inked band. The gap of a pair in one band is the first glyph's
+//! right space plus the second's left space, capped at [`CAP`]. Only bands
+//! where both glyphs have ink contribute; the pair's optical gap is the
+//! shifted Log-Sum-Exp soft minimum ([`SOFTNESS`]) over those overlapping
+//! bands, so tight horizontal encroachments dominate without ignoring near
+//! neighbors. The pair then moves part of the way ([`PULL`]) from that gap
+//! toward a share ([`OO_SHARE`]) of the face's own optical gap between `oo`
+//! and `OO`, linearly interpolated by the pair's mean inked height; a face
+//! without either uses whichever reference it has or [`TARGET`].
 //!
-//! A glyph that draws no ink but advances, such as a space, is white across
-//! its advance, so each of its bands is capped and a pair beside a space
-//! closes as far as one with the deepest open side. A glyph with neither ink
-//! nor advance is not kerned. The constants were fitted to the line widths
+//! A glyph that draws no ink, such as a space, has no profile and keeps the
+//! font's own advance; one with neither ink nor advance or absent from the
+//! face is also left unkerned. The constants were fitted to the line widths
 //! that projects store for optically kerned text
 //! (`docs/design/aep-evidence.md`, `OK1`).
 //!
 //! [D176]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D176-optical-kerning-from-glyph-profiles.md
+//! [D216]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md
 
 use std::collections::HashMap;
 
@@ -38,13 +39,17 @@ const BANDS: usize = 32;
 /// reads no wider.
 const CAP: f64 = 0.2;
 
-/// The optical gap a pair is moved toward when the face has no `o`, in ems.
+/// Soft-minimum temperature for band aggregation, in ems.
+const SOFTNESS: f64 = 0.03;
+
+/// The optical gap a pair is moved toward when the face has neither `o` nor
+/// `O`, in ems.
 const TARGET: f64 = 0.12;
 
 /// How far a pair moves from its optical gap toward its target.
-const PULL: f64 = 0.4;
+const PULL: f64 = 0.5;
 
-/// The share of the face's `oo` gap a pair is moved toward.
+/// The share of the face's `oo` / `OO` gap a pair is moved toward.
 const OO_SHARE: f64 = 0.9;
 
 /// How many straight pieces a curve is measured as.
@@ -54,48 +59,84 @@ const CURVE_PIECES: u16 = 8;
 const CAP_HEIGHT: f64 = 0.7;
 
 /// A glyph's white space on each side, in ems, per band from the baseline
-/// up; `None` where it has no ink.
+/// up, with its highest inked band as a fraction of capital height.
 #[derive(Debug, Clone)]
 struct Profile {
     left: [Option<f64>; BANDS],
     right: [Option<f64>; BANDS],
+    top: f64,
+}
+
+/// Optical target gaps for a face at lower-case and capital heights, in ems.
+#[derive(Debug, Clone, Copy, Default)]
+struct FaceTargets {
+    lower: Option<(f64, f64)>,
+    upper: Option<(f64, f64)>,
+}
+
+impl FaceTargets {
+    /// Target gap interpolated by the pair's mean inked height between `oo`
+    /// and `OO`, falling back to whichever reference exists or [`TARGET`].
+    fn for_pair(self, a: &Profile, b: &Profile) -> f64 {
+        let height = 0.5 * (a.top + b.top);
+        match (self.lower, self.upper) {
+            (Some((lo_h, lo_t)), Some((hi_h, hi_t))) => {
+                let span = hi_h - lo_h;
+                if span.abs() <= 1e-6 {
+                    0.5 * (lo_t + hi_t)
+                } else {
+                    let t = ((height - lo_h) / span).clamp(0.0, 1.0);
+                    lo_t + t * (hi_t - lo_t)
+                }
+            }
+            (Some((_, t)), None) | (None, Some((_, t))) => t,
+            (None, None) => TARGET,
+        }
+    }
 }
 
 /// The profiles of the glyphs measured so far, per face and character.
 #[derive(Debug, Default)]
 pub(crate) struct Profiles {
     glyphs: HashMap<(usize, char), Option<Profile>>,
-    /// The optical gap each face's pairs are moved toward, in ems.
-    targets: HashMap<usize, f64>,
+    /// The height-matched optical target gaps per face, in ems.
+    targets: HashMap<usize, FaceTargets>,
 }
 
 impl Profiles {
     /// How much the space between `first` and `second`, both in face `index`
     /// of `face`, changes, in ems: negative to set them closer; 0 when either
-    /// has neither ink nor advance or is not in the face.
+    /// has no ink, overlaps in no inked band, or is not in the face.
     pub(crate) fn kern(&mut self, index: usize, face: &Face, first: char, second: char) -> f64 {
-        let target = self.target(index, face);
+        let targets = self.targets(index, face);
         match (
             self.profile(index, face, first),
             self.profile(index, face, second),
         ) {
-            (Some(a), Some(b)) => pair(&a, &b).map_or(0.0, |gap| PULL * (target - gap)),
+            (Some(a), Some(b)) => {
+                let target = targets.for_pair(&a, &b);
+                pair(&a, &b).map_or(0.0, |gap| PULL * (target - gap))
+            }
             _ => 0.0,
         }
     }
 
-    /// The optical gap pairs of face `index` are moved toward: its `oo` gap,
-    /// else [`TARGET`].
-    fn target(&mut self, index: usize, face: &Face) -> f64 {
-        if let Some(&target) = self.targets.get(&index) {
-            return target;
+    /// The lower-case and capital target gaps of face `index`, measured once.
+    fn targets(&mut self, index: usize, face: &Face) -> FaceTargets {
+        if let Some(&targets) = self.targets.get(&index) {
+            return targets;
         }
-        let target = self
-            .profile(index, face, 'o')
-            .and_then(|o| pair(&o, &o))
-            .map_or(TARGET, |oo| OO_SHARE * oo);
-        self.targets.insert(index, target);
-        target
+        let mut sample = |c| {
+            let p = self.profile(index, face, c)?;
+            let gap = pair(&p, &p)?;
+            Some((p.top, OO_SHARE * gap))
+        };
+        let targets = FaceTargets {
+            lower: sample('o'),
+            upper: sample('O'),
+        };
+        self.targets.insert(index, targets);
+        targets
     }
 
     /// The profile of `c` in face `index`, measured once.
@@ -107,15 +148,30 @@ impl Profiles {
     }
 }
 
-/// The optical gap between `a` and `b`, in ems; `None` when no band has ink
+/// The optical gap between `a` and `b`, in ems: the shifted Log-Sum-Exp soft
+/// minimum over bands where both glyphs have ink; `None` when no band has ink
 /// on both sides.
 fn pair(a: &Profile, b: &Profile) -> Option<f64> {
-    let gaps: Vec<Option<f64>> = (0..BANDS)
-        .map(|i| Some((a.right[i]? + b.left[i]?).min(CAP)))
-        .collect();
-    let widest = gaps.iter().flatten().copied().reduce(f64::max)?;
-    let sum: f64 = gaps.iter().map(|g| g.unwrap_or(widest)).sum();
-    Some(sum / BANDS as f64)
+    let mut gaps = [0.0_f64; BANDS];
+    let mut count = 0usize;
+    let mut min_gap = f64::INFINITY;
+    for band in 0..BANDS {
+        let (Some(right), Some(left)) = (a.right[band], b.left[band]) else {
+            continue;
+        };
+        let gap = (right + left).min(CAP);
+        gaps[count] = gap;
+        count += 1;
+        min_gap = min_gap.min(gap);
+    }
+    if count == 0 {
+        return None;
+    }
+    let sum: f64 = gaps[..count]
+        .iter()
+        .map(|&gap| ((min_gap - gap) / SOFTNESS).exp())
+        .sum();
+    Some(min_gap - SOFTNESS * (sum / count as f64).ln())
 }
 
 /// The profile of `c` in `face`; `None` when the face does not have it or
@@ -146,7 +202,9 @@ fn measure(face: &Face, c: char) -> Option<Profile> {
     let mut profile = Profile {
         left: [None; BANDS],
         right: [None; BANDS],
+        top: 0.0,
     };
+    let mut highest = 0usize;
     for band in 0..BANDS {
         let y = cap * (band as f64 + 0.5) / BANDS as f64;
         let crossings = pen
@@ -160,17 +218,14 @@ fn measure(face: &Face, c: char) -> Option<Profile> {
         if min <= max {
             profile.left[band] = Some(min / em);
             profile.right[band] = Some((advance - max) / em);
+            highest = band + 1;
         }
     }
-    if profile.left.iter().all(Option::is_none) {
-        // A glyph without ink, such as a space, is white across its advance.
-        if advance <= 0.0 {
-            return None;
-        }
-        let white = Some(advance / em);
-        profile.left = [white; BANDS];
-        profile.right = [white; BANDS];
+    if highest == 0 {
+        // Non-inked glyphs such as spaces keep their font advance.
+        return None;
     }
+    profile.top = highest as f64 / BANDS as f64;
     Some(profile)
 }
 

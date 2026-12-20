@@ -617,3 +617,75 @@ fn body_reach_covers_size_blur_and_distance() {
     assert!(body_reach(&band) >= 5.0);
     assert_eq!(body_reach(&Finish::Shadow(default_shadow())), 0.0);
 }
+
+#[test]
+fn bevel_emboss_lights_upper_left_shades_lower_right_and_keeps_flat_interior() {
+    let mut layer = Layer::new(vec![fill_rect(
+        Rect::new(20.0, 20.0, 60.0, 60.0),
+        Color::rgba(0.5, 0.5, 0.5, 1.0),
+    )]);
+    layer.finishes = vec![Finish::BevelEmboss(BevelFinish {
+        size: 6.0,
+        depth: 1.5,
+        soften: 0.5,
+        angle: 135.0,
+        altitude: 30.0,
+        highlight_color: Color::WHITE,
+        highlight_opacity: 1.0,
+        highlight_mode: BlendMode::Screen,
+        shadow_color: Color::BLACK,
+        shadow_opacity: 1.0,
+        shadow_mode: BlendMode::Multiply,
+        style: BevelStyle::InnerBevel,
+        up: true,
+    })];
+    let img = render_over_white(80, 80, vec![Node::Layer(layer)]);
+    let top_edge = pixel_at(&img, 40, 22);
+    let bottom_edge = pixel_at(&img, 40, 58);
+    let center = pixel_at(&img, 40, 40);
+    let outside = pixel_at(&img, 10, 10);
+    assert!(
+        top_edge[0] > center[0] + 15,
+        "top bevel should brighten: top={top_edge:?} center={center:?}"
+    );
+    assert!(
+        bottom_edge[0] + 15 < center[0],
+        "bottom bevel should darken: bottom={bottom_edge:?} center={center:?}"
+    );
+    assert_eq!(center, [128, 128, 128, 255]);
+    assert_eq!(outside, [255, 255, 255, 255]);
+}
+
+#[test]
+fn gradient_overlay_spans_landed_bounds_and_preserves_alpha() {
+    let mut layer = Layer::new(vec![fill_rect(
+        Rect::new(20.0, 20.0, 60.0, 60.0),
+        Color::rgba(0.2, 0.2, 0.2, 1.0),
+    )]);
+    layer.finishes = vec![Finish::GradientOverlay(GradientOverlayFinish {
+        stops: vec![
+            Stop {
+                offset: 0.0,
+                color: Color::rgba(1.0, 0.0, 0.0, 1.0),
+            },
+            Stop {
+                offset: 1.0,
+                color: Color::rgba(0.0, 0.0, 1.0, 1.0),
+            },
+        ],
+        opacity: 1.0,
+        angle: 90.0,
+        scale: 1.0,
+        offset: [0.0, 0.0],
+        mode: BlendMode::Normal,
+        style: GradientStyle::Linear,
+        reverse: false,
+    })];
+    let img = render_over_white(80, 80, vec![Node::Layer(layer)]);
+    let bottom = pixel_at(&img, 40, 58);
+    let top = pixel_at(&img, 40, 22);
+    let outside = pixel_at(&img, 10, 10);
+    assert!(bottom[0] > 200 && bottom[2] < 50, "bottom={bottom:?}");
+    assert!(top[2] > 200 && top[0] < 50, "top={top:?}");
+    assert_eq!(outside, [255, 255, 255, 255]);
+}

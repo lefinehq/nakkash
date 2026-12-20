@@ -1,0 +1,12 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"120x120","fill":"#80A060","at":"100 100","fx":[
+  {"image-wipe":0.4,"softness":0.1,"blur":3,"auto-softness":"on","property":"luminance","polarity":"normal"},
+  {"image-wipe":0.2,"auto-softness":"off","property":"red","polarity":"inverted"},
+  {"image-wipe":0.1,"property":"green"},
+  {"image-wipe":0.1,"property":"blue"},
+  {"image-wipe":0.1,"property":"alpha"},
+  {"image-wipe":0.1,"property":"lightness"},
+  {"image-wipe":0.1,"property":"hue"},
+  {"image-wipe":0.1,"property":"saturation"}
+]}
+]}

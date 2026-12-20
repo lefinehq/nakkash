@@ -1167,6 +1167,50 @@ fn lit_box(scene: &str) -> (usize, usize, usize, usize) {
     )
 }
 
+/// A 200x100 scene drawing `mid`, a 200x60 collapsed 3D composition laid
+/// 20 px lower than its canvas's middle, whose layers are `mid_layers`;
+/// `inner`, a 200x60 composition, holds a white 20x10 3D card at its
+/// middle.
+fn nested_cards(mid_layers: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","bg":"#000000",
+        "comps":{{
+          "inner":{{"size":"200x60","dur":"1s","layers":[
+            {{"id":"card","rect":"20x10","fill":"#FFFFFF","3d":true,"position":[100,30]}}]}},
+          "mid":{{"size":"200x60","dur":"1s","layers":[{mid_layers}]}}}},
+        "layers":[{{"id":"m","comp":"mid","collapse":true,"3d":true,
+          "anchor":[100,30],"position":[100,70]}}]}}"##
+    )
+}
+
+/// A 3D layer two collapsed compositions deep takes each composition's
+/// move once (D264): the card in `inner`, collapsed into `mid`, draws where
+/// the same card drawn in `mid` itself does, not the outer move lower
+/// again (m604's title, 80 px low under its card's matte).
+#[rstest]
+#[case::flat_inner("")]
+#[case::inner_in_3d(r#","3d":true"#)]
+#[case::inner_moved(r#","3d":true,"anchor":[100,30],"position":[90,20]"#)]
+fn a_3d_layer_in_nested_collapsed_comps_takes_each_move_once(#[case] keys: &str) {
+    let direct = lit_box(&nested_cards(
+        r##"{"id":"card","rect":"20x10","fill":"#FFFFFF","3d":true,"position":[100,30]}"##,
+    ));
+    assert_eq!(direct, (90, 110, 65, 75));
+    let moved = keys.contains("position");
+    let nested = lit_box(&nested_cards(&format!(
+        r#"{{"id":"i","comp":"inner","collapse":true{keys}{}}}"#,
+        match moved {
+            true => "",
+            false => r#","position":[100,30],"anchor":[100,30]"#,
+        }
+    )));
+    let want = match moved {
+        true => (80, 100, 55, 65),
+        false => direct,
+    };
+    assert_eq!(nested, want);
+}
+
 #[test]
 fn a_3d_layer_at_depth_zero_draws_where_a_flat_one_does() {
     let flat = lit_box(&scene(r##"{"id":"c","rect":"80x40","fill":"#FFFFFF"}"##));
@@ -1342,8 +1386,11 @@ fn a_blurred_particles_layer_is_drawn_at_each_moment(#[case] more: &str) {
 
 /// How many moments the shutter of a still text layer "ab" takes at frame
 /// 5, with `keys` after its id, whose animator applies `moves` by an
-/// amount keyed from 1 to 0 over the first second.
-fn text_moments(keys: &str, moves: &str) -> usize {
+/// amount keyed from 1 to 0 over the first second; none when it is drawn
+/// once, its moments all alike ([D211]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+fn text_moments(keys: &str, moves: &str) -> Option<usize> {
     let frame = list(
         &scene(&format!(
             r##"{{"id":"t",{keys}"text":"ab","font":"Inter Variable 20","fill":"#FFFFFF","mblur":true,
@@ -1351,20 +1398,24 @@ fn text_moments(keys: &str, moves: &str) -> usize {
         )),
         5.0,
     );
-    only_layer(&frame).children.len()
+    let layer = only_layer(&frame);
+    layer.shutter.then_some(layer.children.len())
 }
 
 /// Animators move a text's glyphs while its layer's box stands still, so
 /// the glyphs' own travel sets how many moments the shutter takes: on a 3D
 /// layer, glyphs an animator flies at the camera grow about the point in
 /// line with it and sweep across the frame, which takes more than the
-/// setting's 16 moments, while glyphs it leaves in place take the setting.
+/// setting's 16 moments, while glyphs it leaves in place draw alike at
+/// every moment and are drawn once ([D211]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
 #[test]
 fn glyphs_an_animator_moves_in_depth_take_moments_by_their_own_travel() {
     let keys = r#""3d":true,"at":"20 50","#;
-    assert_eq!(text_moments(keys, r#""z":0"#), 16);
+    assert_eq!(text_moments(keys, r#""z":0"#), None);
     let flying = text_moments(keys, r#""z":-300"#);
-    assert!(flying > 16, "{flying} moments");
+    assert!(flying.is_some_and(|n| n > 16), "{flying:?} moments");
 }
 
 /// The lit pixels of `scene` at frame 2, and the brightest red.
@@ -1397,6 +1448,32 @@ fn drawn_at(scene: &str, frame: f64, quality: nakkash_raster::Quality) -> nakkas
         ..nakkash_raster::RenderOptions::GOLDEN
     };
     session(scene).render_with(frame, options).unwrap()
+}
+
+/// Motion blur blurs motion only ([D211]): a layer standing still over the
+/// shutter draws the bits it draws without blur, at either quality. The
+/// cases are the reduced fuzz scenes of the relation `still-blur`: a
+/// translucent shape, whose shares of its opacity summed rounded an edge
+/// px a level off, and a sphere with noise, which drew a new pattern at
+/// each moment.
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+#[rstest]
+#[case::translucent_shape(
+    r##"{"id":"l","shapes":[{"path":"M16.84,15.29 L80.23,8.7 L100.21,22.72 L93.54,37.93 L72.06,9.61 Z"},{"fill":"#FFFFFF","opacity":0.79}]"##,
+    6.0
+)]
+#[case::sphere_with_noise(r##"{"id":"l","sphere":237.85,"fx":[{"add-noise":1}]"##, 0.0)]
+fn a_layer_standing_still_draws_the_same_blurred(#[case] layer: &str, #[case] frame: f64) {
+    let scene = |blur: &str| format!(r#"{{"nakkash":1,"dur":"12f","layers":[{layer}{blur}}}]}}"#);
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let sharp = drawn_at(&scene(""), frame, quality);
+        let blurred = drawn_at(&scene(r#","mblur":true"#), frame, quality);
+        assert!(sharp == blurred, "{quality:?}");
+    }
 }
 
 /// One-file finding 1: six cards in `#F1EEE7` (one `#E2583E`), still at
@@ -1916,4 +1993,53 @@ fn a_solid_is_ordered_against_a_plane_and_lit_on_its_walls() {
     let lit = colours(&slab("#000000", 30, turned, sun), &[(30, 40)]);
     let unlit = colours(&slab("#000000", 30, turned, ""), &[(30, 40)]);
     assert_ne!(lit, unlit);
+}
+
+#[test]
+fn camera_depth_of_field_blurs_off_focus_planes_and_keeps_focus_plane_sharp() {
+    let scene = |aperture: f64| {
+        format!(
+            r##"{{"nakkash":1,"size":"160x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+                {{"id":"sharp","rect":"40x40","fill":"#FF0000","3d":true,"at":"40 40","z":0}},
+                {{"id":"blurred","rect":"40x40","fill":"#00FF00","3d":true,"at":"120 40","z":600}},
+                {{"id":"cam","camera":true,"zoom":400,"z":-400,"focus-distance":400,"aperture":{aperture},"blur-level":1.5}}
+            ]}}"##
+        )
+    };
+    let with_dof = session(&scene(200.0))
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    let without_dof = session(&scene(0.0))
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    let px = |pixels: &[u8], width: usize, x: usize, y: usize| {
+        let i = 4 * (y * width + x);
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let w = with_dof.width() as usize;
+    // The red card at z = 0 sits right at focus-distance 400 and stays sharp:
+    // outside its right edge (x = 62) stays black in both renders.
+    assert_eq!(px(with_dof.pixels(), w, 62, 40), [0, 0, 0]);
+    assert_eq!(
+        px(with_dof.pixels(), w, 40, 40),
+        px(without_dof.pixels(), w, 40, 40)
+    );
+    // The green card at z = 600 (depth 1000 vs focus 400) spills green outside
+    // its projected boundary only when depth of field is on.
+    let mut spill_with = 0usize;
+    let mut spill_without = 0usize;
+    for y in 0..80 {
+        for x in 80..160 {
+            if px(without_dof.pixels(), w, x, y)[1] == 0 && px(with_dof.pixels(), w, x, y)[1] > 5 {
+                spill_with += 1;
+            }
+            if px(without_dof.pixels(), w, x, y)[1] > 5 && px(with_dof.pixels(), w, x, y)[1] == 0 {
+                spill_without += 1;
+            }
+        }
+    }
+    assert!(
+        spill_with > 100 && spill_without == 0,
+        "expected out-of-focus blur spill (with={spill_with}, without={spill_without})"
+    );
 }

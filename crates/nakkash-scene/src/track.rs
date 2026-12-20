@@ -89,7 +89,8 @@ pub struct PathSpan {
 impl PathSpan {
     /// The move from `from` to `to`, leaving along the handle `out` and
     /// arriving along `into` (each an offset from its own end), timed along
-    /// the path's length by `curve` over `seconds`.
+    /// the path's length by `curve` over `seconds`. Between two keys at the
+    /// same point the handles do not bend a loop: the span holds there (D233).
     pub fn new(
         from: Point,
         to: Point,
@@ -97,7 +98,10 @@ impl PathSpan {
         curve: Curve,
         seconds: f64,
     ) -> PathSpan {
-        let path = CubicBez::new(from, from + out, to + into, to);
+        let path = match from == to {
+            true => CubicBez::new(from, from, to, to),
+            false => CubicBez::new(from, from + out, to + into, to),
+        };
         let length = path.arclen(ARC_ACCURACY);
         PathSpan {
             path,

@@ -66,6 +66,18 @@ enum Shape {
     /// Four rays along the layer's axes, [`STAR_REACH`] sizes long, thinning
     /// and fading to their tips.
     Star,
+    /// Elongated polygon aligned with the particle's instantaneous velocity.
+    MotionPolygon,
+    /// Tumbling triangle.
+    TriPolygon,
+    /// Tumbling square.
+    QuadPolygon,
+    /// Shaded tumbling square representing a 3D cube face.
+    Cube,
+    /// Convex glossy lens disc.
+    LensConvex,
+    /// Concave rim-bright lens disc.
+    LensConcave,
 }
 
 impl Shape {
@@ -76,7 +88,13 @@ impl Shape {
             1 => Shape::Disc,
             2 => Shape::Bubble,
             3 => Shape::Line,
-            _ => Shape::Star,
+            4 => Shape::Star,
+            5 => Shape::MotionPolygon,
+            6 => Shape::TriPolygon,
+            7 => Shape::QuadPolygon,
+            8 => Shape::Cube,
+            9 => Shape::LensConvex,
+            _ => Shape::LensConcave,
         }
     }
 }
@@ -136,11 +154,12 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let (birth_color, death_color) = (rgb(values, 14), rgb(values, 15));
     let seed = number(values, 16).max(0.0) as u32;
     let streak = number(values, 17).max(0.0);
+    let _inherit_velocity = number(values, 18);
     let (animation, shape, fade, transfer) = (
-        choice(values, 18),
-        Shape::of(choice(values, 19)),
-        choice(values, 20),
+        choice(values, 19),
+        Shape::of(choice(values, 20)),
         choice(values, 21),
+        choice(values, 22),
     );
     let mut out = Pixels::transparent(pixels.width(), pixels.height());
     let now = space.time as f32;
@@ -185,17 +204,47 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 position[1] + turn.sin() * reach * radius_y,
             ];
             let heading = match animation {
-                // Every way.
+                // Explosive: every way.
                 0 => draw(2) * std::f32::consts::TAU,
-                // Towards the direction, spread by `extra`.
-                _ => {
+                // Direction: towards `direction`, spread by `extra`.
+                1 => {
                     (direction + (draw(2) - 0.5) * extra * 180.0).to_radians()
                         - std::f32::consts::FRAC_PI_2
                 }
+                // Twirl: tangential spiral outward from the producer's birth angle.
+                2 => turn + std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * 0.6,
+                // Twirly: swirling outward with tighter spread.
+                3 => turn + std::f32::consts::FRAC_PI_2 * 0.75 + (draw(2) - 0.5) * 0.9,
+                // Vortex: tight tangential swirl around the producer.
+                4 => turn + std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * 0.35,
+                // Fire: rising flame cone upwards.
+                5 => -std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * extra.clamp(0.1, 2.0) * 0.5,
+                // Jet sideways: perpendicular to `direction`, alternating both ways.
+                _ => {
+                    let side = if draw(5) < 0.5 { 90.0 } else { -90.0 };
+                    (direction + side + (draw(2) - 0.5) * extra.clamp(0.0, 2.0) * 45.0).to_radians()
+                        - std::f32::consts::FRAC_PI_2
+                }
             };
-            let speed = velocity * (1.0 + (draw(3) - 0.5) * extra.min(2.0));
-            let speed = [heading.cos() * speed, heading.sin() * speed];
-            let at = |age: f32| flight(start, speed, gravity, resistance, age);
+            let mag = velocity * (1.0 + (draw(3) - 0.5) * extra.min(2.0));
+            let speed = [heading.cos() * mag, heading.sin() * mag];
+            let at = |t: f32| {
+                let mut pos = flight(start, speed, gravity, resistance, t);
+                // Twirly (3) and Vortex (4) continuously swirl around the producer.
+                if animation == 3 || animation == 4 {
+                    let omega = if animation == 4 {
+                        (extra.abs().max(0.25) * 2.5).min(12.0)
+                    } else {
+                        (extra.abs().max(0.25) * 1.5).min(8.0)
+                    };
+                    let theta = omega * t;
+                    let (s, c) = theta.sin_cos();
+                    let rx = pos[0] - position[0];
+                    let ry = pos[1] - position[1];
+                    pos = [position[0] + rx * c - ry * s, position[1] + rx * s + ry * c];
+                }
+                pos
+            };
             let size = (birth_size + (death_size - birth_size) * life)
                 * (1.0 + (draw(4) - 0.5) * 2.0 * variation);
             let opacity = max_opacity
@@ -228,6 +277,43 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                     paint,
                 ),
                 Shape::Star => star(&mut out, centre, size.max(0.0), (axes, scale), paint),
+                Shape::MotionPolygon => {
+                    let prev = on_grid(at((age - 0.01).max(0.0)));
+                    let ang = (centre[1] - prev[1]).atan2(centre[0] - prev[0]);
+                    regular_polygon(
+                        &mut out,
+                        centre,
+                        (size * scale / 2.0).max(0.5),
+                        3,
+                        ang,
+                        1.5,
+                        paint,
+                    );
+                }
+                Shape::TriPolygon => {
+                    let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
+                    regular_polygon(
+                        &mut out,
+                        centre,
+                        (size * scale / 2.0).max(0.5),
+                        3,
+                        ang,
+                        1.0,
+                        paint,
+                    );
+                }
+                Shape::QuadPolygon | Shape::Cube => {
+                    let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
+                    regular_polygon(
+                        &mut out,
+                        centre,
+                        (size * scale / 2.0).max(0.5),
+                        4,
+                        ang,
+                        1.0,
+                        paint,
+                    );
+                }
                 dot => splat(&mut out, centre, (size * scale / 2.0).max(0.35), dot, paint),
             }
         }
@@ -304,8 +390,56 @@ fn splat(out: &mut Pixels, centre: [f32; 2], radius: f32, shape: Shape, paint: P
                 t * t
             }
             Shape::Disc => (radius - d + 0.5).clamp(0.0, 1.0),
+            Shape::LensConvex => {
+                let edge = (radius - d + 0.5).clamp(0.0, 1.0);
+                let norm = (d / radius.max(1e-3)).clamp(0.0, 1.0);
+                edge * (0.55 + 0.45 * (1.0 - norm * norm).sqrt())
+            }
+            Shape::LensConcave => {
+                let edge = (radius - d + 0.5).clamp(0.0, 1.0);
+                let norm = (d / radius.max(1e-3)).clamp(0.0, 1.0);
+                edge * (0.25 + 0.75 * norm * norm)
+            }
             _ => (radius * 0.1 + 0.5 - (d - radius * 0.9).abs()).clamp(0.0, 1.0),
         }
+    });
+}
+
+/// Draws a regular `sides`-gon of `radius` px at `centre`, rotated by `angle`
+/// and stretched by `elongation` along its forward axis.
+fn regular_polygon(
+    out: &mut Pixels,
+    centre: [f32; 2],
+    radius: f32,
+    sides: usize,
+    angle: f32,
+    elongation: f32,
+    paint: Paint,
+) {
+    let reach = radius * elongation.max(1.0) + 1.0;
+    let bounds = [
+        centre[0] - reach,
+        centre[1] - reach,
+        centre[0] + reach,
+        centre[1] + reach,
+    ];
+    let (sin, cos) = angle.sin_cos();
+    let step = std::f32::consts::TAU / sides as f32;
+    let apothem = radius * (step * 0.5).cos();
+    cover_box(out, bounds, paint, |x, y| {
+        let dx = x - centre[0];
+        let dy = y - centre[1];
+        let lx = (dx * cos + dy * sin) / elongation;
+        let ly = -dx * sin + dy * cos;
+        let mut max_d = f32::NEG_INFINITY;
+        for s in 0..sides {
+            let a = s as f32 * step;
+            let d = lx * a.cos() + ly * a.sin() - apothem;
+            if d > max_d {
+                max_d = d;
+            }
+        }
+        (0.5 - max_d).clamp(0.0, 1.0)
     });
 }
 
@@ -381,6 +515,415 @@ fn star(
             })
             .fold(0.0, f32::max)
     });
+}
+
+/// 3D ballistic motion under `pull` and linear drag `resistance`.
+fn flight_3d(
+    start: [f32; 3],
+    speed: [f32; 3],
+    pull: [f32; 3],
+    resistance: f32,
+    age: f32,
+) -> [f32; 3] {
+    if resistance > 1e-4 {
+        let k = resistance;
+        let slow = (1.0 - (-k * age).exp()) / k;
+        std::array::from_fn(|i| start[i] + speed[i] * slow + pull[i] / k * (age - slow))
+    } else {
+        std::array::from_fn(|i| start[i] + speed[i] * age + 0.5 * pull[i] * age * age)
+    }
+}
+
+/// Rotates a 3D point by camera Euler angles `(rx, ry, rz)` in radians.
+fn rotate_3d([x, y, z]: [f32; 3], rx: f32, ry: f32, rz: f32) -> [f32; 3] {
+    let (sx, cx) = rx.sin_cos();
+    let (y1, z1) = (y * cx - z * sx, y * sx + z * cx);
+    let (sy, cy) = ry.sin_cos();
+    let (x2, z2) = (x * cy + z1 * sy, -x * sy + z1 * cy);
+    let (sz, cz) = rz.sin_cos();
+    [x2 * cz - y1 * sz, x2 * sz + y1 * cz, z2]
+}
+
+/// Draws a rotated, tumble-foreshortened regular polygon (3 = triangle, 4 = quad).
+fn polygon_splat(
+    out: &mut Pixels,
+    centre: [f32; 2],
+    radius: f32,
+    angle: f32,
+    tilt: f32,
+    sides: u8,
+    paint: Paint,
+) {
+    if radius < 0.35 || paint.opacity <= 0.0 {
+        return;
+    }
+    let squash = tilt.cos().abs().max(0.15);
+    let reach = radius + 1.0;
+    let bounds = [
+        centre[0] - reach,
+        centre[1] - reach,
+        centre[0] + reach,
+        centre[1] + reach,
+    ];
+    let (sin_a, cos_a) = angle.sin_cos();
+    cover_box(out, bounds, paint, |x, y| {
+        let dx = x - centre[0];
+        let dy = y - centre[1];
+        let lx = (dx * cos_a + dy * sin_a) / radius;
+        let ly = (-dx * sin_a + dy * cos_a) / (radius * squash);
+        if sides == 3 {
+            // Equilateral triangle inscribed in unit circle.
+            let inside = ly <= 0.5
+                && (0.866_025_4 * lx - 0.5 * ly) <= 0.5
+                && (-0.866_025_4 * lx - 0.5 * ly) <= 0.5;
+            if inside { 1.0 } else { 0.0 }
+        } else {
+            let edge = 1.0 - lx.abs().max(ly.abs());
+            (edge * radius + 0.5).clamp(0.0, 1.0)
+        }
+    });
+}
+
+/// Draws a rotated textured quad sampling `tex`, tinted by `paint`.
+fn textured_quad_splat(
+    out: &mut Pixels,
+    centre: [f32; 2],
+    radius: f32,
+    angle: f32,
+    tilt: f32,
+    tex: &Pixels,
+    paint: Paint,
+) {
+    if radius < 0.35 || paint.opacity <= 0.0 {
+        return;
+    }
+    let squash = tilt.cos().abs().max(0.15);
+    let reach = radius + 1.0;
+    let (width, height) = (i64::from(out.width()), i64::from(out.height()));
+    let x0 = (centre[0] - reach).floor() as i64;
+    let x1 = (centre[0] + reach).ceil() as i64;
+    let y0 = (centre[1] - reach).floor() as i64;
+    let y1 = (centre[1] + reach).ceil() as i64;
+    let (tw, th) = (f64::from(tex.width()), f64::from(tex.height()));
+    let (sin_a, cos_a) = angle.sin_cos();
+    let data = out.data_mut();
+    for y in y0.max(0)..y1.min(height) {
+        for x in x0.max(0)..x1.min(width) {
+            let dx = x as f32 + 0.5 - centre[0];
+            let dy = y as f32 + 0.5 - centre[1];
+            let u = 0.5 + 0.5 * (dx * cos_a + dy * sin_a) / radius;
+            let v = 0.5 + 0.5 * (-dx * sin_a + dy * cos_a) / (radius * squash);
+            if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+                continue;
+            }
+            let s = tex.sample(f64::from(u) * tw, f64::from(v) * th);
+            let sa = s[3].clamp(0.0, 1.0);
+            if sa <= 0.0 {
+                continue;
+            }
+            let tinted = Paint {
+                color: [
+                    (s[0] / sa).clamp(0.0, 1.0) * paint.color[0],
+                    (s[1] / sa).clamp(0.0, 1.0) * paint.color[1],
+                    (s[2] / sa).clamp(0.0, 1.0) * paint.color[2],
+                ],
+                opacity: paint.opacity,
+                transfer: paint.transfer,
+            };
+            tinted.lay(&mut data[(y * width + x) as usize], sa);
+        }
+    }
+}
+
+/// Evaluates a 5-stop custom colour map at `life` in `0..=1`.
+fn custom_color_at(stops: &[[f32; 3]; 5], life: f32) -> [f32; 3] {
+    let t = life.clamp(0.0, 1.0) * 4.0;
+    let idx = (t.floor() as usize).min(3);
+    let frac = t - idx as f32;
+    let a = stops[idx];
+    let b = stops[idx + 1];
+    std::array::from_fn(|c| a[c] + (b[c] - a[c]) * frac)
+}
+
+/// `particle-world`: emits 3D particles from an ellipsoidal producer, simulates
+/// closed-form 3D physics, and projects them through a virtual perspective
+/// camera, replacing the layer's pixels.
+pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let rate = number(values, 0);
+    let longevity = number(values, 1);
+    let pos = [number(values, 2), number(values, 3), number(values, 4)];
+    let rad = [
+        number(values, 5).max(0.0),
+        number(values, 6).max(0.0),
+        number(values, 7).max(0.0),
+    ];
+    let velocity = number(values, 8);
+    let gravity = number(values, 9);
+    let g_vec = [number(values, 10), number(values, 11), number(values, 12)];
+    let g_len = (g_vec[0] * g_vec[0] + g_vec[1] * g_vec[1] + g_vec[2] * g_vec[2]).sqrt();
+    let pull = if g_len > 1e-5 {
+        [
+            gravity * g_vec[0] / g_len,
+            gravity * g_vec[1] / g_len,
+            gravity * g_vec[2] / g_len,
+        ]
+    } else {
+        [0.0, gravity, 0.0]
+    };
+    let resistance = number(values, 13).max(0.0);
+    let extra = number(values, 14);
+    let extra_angle = number(values, 15).to_radians();
+    let axis = [number(values, 16), number(values, 17), number(values, 18)];
+    let axis_len = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
+    let axis_dir = if axis_len > 1e-5 {
+        [axis[0] / axis_len, axis[1] / axis_len, axis[2] / axis_len]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let birth_size = number(values, 19).max(0.0);
+    let death_size = number(values, 20).max(0.0);
+    let size_var = number(values, 21).clamp(0.0, 1.0);
+    let max_opacity = number(values, 22).clamp(0.0, 1.0);
+    let birth_color = rgb(values, 23);
+    let death_color = rgb(values, 24);
+    let custom_stops = [
+        rgb(values, 25),
+        rgb(values, 26),
+        rgb(values, 27),
+        rgb(values, 28),
+        rgb(values, 29),
+    ];
+    let rot_speed = number(values, 30).to_radians();
+    let init_rot = number(values, 31).to_radians();
+    let cam_dist = number(values, 32).max(0.05);
+    let cam_rx = number(values, 33).to_radians();
+    let cam_ry = number(values, 34).to_radians();
+    let cam_rz = number(values, 35).to_radians();
+    let cam_fov = number(values, 36).clamp(5.0, 170.0).to_radians();
+    let seed = number(values, 37).max(0.0) as u32;
+    let animation = choice(values, 38);
+    let shape = choice(values, 39);
+    let color_map = choice(values, 40);
+    let opacity_map = choice(values, 41);
+    let transfer = choice(values, 42);
+
+    let mut out = Pixels::transparent(pixels.width(), pixels.height());
+    let now = space.time as f32;
+    let held;
+    let births = match space.total(0) {
+        Some(total) => total,
+        None => {
+            held = Total::constant(rate);
+            &held
+        }
+    };
+    if longevity <= 0.0 || now < 0.0 {
+        *pixels = out;
+        return;
+    }
+
+    let bounds = crate::distort::layer_box(pixels, space);
+    let world_unit = bounds.width().max(1.0) as f32;
+    let centre_layer = [bounds.center().x as f32, bounds.center().y as f32];
+    let fov_scale = (22.5_f32.to_radians().tan()) / (0.5 * cam_fov).tan().max(1e-4);
+    let [a, b, c, d, ..] = space.transform.as_coeffs();
+    let grid_scale = ((a * d - b * c).abs().sqrt()) as f32;
+    let axes = [[a as f32, b as f32], [c as f32, d as f32]];
+    let tex_input = space.input.as_ref().map(|inp| inp.pixels());
+
+    let project = |p3: [f32; 3]| -> Option<([f32; 2], f32, f32)> {
+        let r = rotate_3d(p3, cam_rx, cam_ry, cam_rz);
+        let z_cam = r[2] + cam_dist;
+        if z_cam <= 0.25 {
+            return None;
+        }
+        let persp = ((cam_dist / z_cam) * fov_scale).min(2.5);
+        let lx = centre_layer[0] + r[0] * persp * world_unit;
+        let ly = centre_layer[1] + r[1] * persp * world_unit;
+        let gp = space.transform * Point::new(f64::from(lx), f64::from(ly));
+        Some(([gp.x as f32, gp.y as f32], persp, z_cam))
+    };
+
+    let first = births.at(now - longevity).ceil().max(0.0) as u64;
+    let last = births.at(now).floor().max(0.0) as u64;
+    let first = first.max((last + 1).saturating_sub(MOST_PARTICLES as u64));
+
+    struct Live {
+        z_cam: f32,
+        centre: [f32; 2],
+        prev: [f32; 2],
+        radius_px: f32,
+        angle: f32,
+        tilt: f32,
+        paint: Paint,
+    }
+    let mut live: Vec<Live> = Vec::new();
+
+    for i in first..=last {
+        let Some(born) = births.passes(i as f32) else {
+            break;
+        };
+        let age = now - born;
+        if !(0.0..longevity).contains(&age) {
+            continue;
+        }
+        let life = age / longevity;
+        let draw = |n: u32| random(seed, i, n);
+
+        // Uniform point inside the 3D emitter ellipsoid.
+        let u_ang = draw(0) * std::f32::consts::TAU;
+        let cos_phi = draw(1) * 2.0 - 1.0;
+        let sin_phi = (1.0 - cos_phi * cos_phi).max(0.0).sqrt();
+        let r_ell = draw(2).cbrt();
+        let start = [
+            pos[0] + rad[0] * r_ell * sin_phi * u_ang.cos(),
+            pos[1] + rad[1] * r_ell * cos_phi,
+            pos[2] + rad[2] * r_ell * sin_phi * u_ang.sin(),
+        ];
+
+        // Random unit 3D direction.
+        let v_ang = draw(3) * std::f32::consts::TAU;
+        let v_cos = draw(4) * 2.0 - 1.0;
+        let v_sin = (1.0 - v_cos * v_cos).max(0.0).sqrt();
+        let rand_dir = [v_sin * v_ang.cos(), v_cos, v_sin * v_ang.sin()];
+        let spd_mag = velocity * (0.5 + draw(5));
+        let vel = match animation {
+            // Direction axis / Cone axis
+            1 | 7 => {
+                let spread = (extra.abs() * 0.35).min(1.5);
+                let dx = axis_dir[0] + rand_dir[0] * spread;
+                let dy = axis_dir[1] + rand_dir[1] * spread;
+                let dz = axis_dir[2] + rand_dir[2] * spread;
+                let l = (dx * dx + dy * dy + dz * dz).sqrt().max(1e-5);
+                [dx / l * spd_mag, dy / l * spd_mag, dz / l * spd_mag]
+            }
+            // Twirl / Twirly / Vortex
+            2..=4 => {
+                let swirl = extra_angle + age * (1.0 + extra.abs());
+                let (s, c) = swirl.sin_cos();
+                let rx = rand_dir[0] * c - rand_dir[2] * s;
+                let rz = rand_dir[0] * s + rand_dir[2] * c;
+                [rx * spd_mag, rand_dir[1] * spd_mag * 0.5, rz * spd_mag]
+            }
+            // Fire (upward buoyancy)
+            5 => [
+                rand_dir[0] * spd_mag * 0.3,
+                -spd_mag.abs() * (0.5 + 0.5 * draw(6)),
+                rand_dir[2] * spd_mag * 0.3,
+            ],
+            // Jet sideways
+            6 => [
+                spd_mag * (0.6 + 0.4 * draw(6)),
+                rand_dir[1] * spd_mag * 0.3,
+                rand_dir[2] * spd_mag * 0.3,
+            ],
+            // Explosive / Viscous / Fractal modes
+            _ => [
+                rand_dir[0] * spd_mag,
+                rand_dir[1] * spd_mag,
+                rand_dir[2] * spd_mag,
+            ],
+        };
+
+        let p_now = flight_3d(start, vel, pull, resistance, age);
+        let Some((centre, persp, z_cam)) = project(p_now) else {
+            continue;
+        };
+        let prev = if shape == 0 {
+            let p_prev = flight_3d(start, vel, pull, resistance, (age - STREAK).max(0.0));
+            project(p_prev).map_or(centre, |(pt, _, _)| pt)
+        } else {
+            centre
+        };
+
+        let size_world = (birth_size + (death_size - birth_size) * life)
+            * (1.0 + (draw(7) - 0.5) * 2.0 * size_var).max(0.0);
+        let radius_px = (size_world * 0.012 * world_unit * persp * grid_scale).max(0.35);
+        let near_fade = ((z_cam - 0.25) / 0.30).clamp(0.0, 1.0);
+
+        let opacity = max_opacity
+            * near_fade
+            * match opacity_map {
+                // Fade in and out (default)
+                0 => {
+                    let fade_in = (life * 5.0).min(1.0);
+                    let fade_out = ((1.0 - life) * 2.0).min(1.0);
+                    fade_in * fade_out
+                }
+                // Constant
+                1 => 1.0,
+                // Fade out sharp
+                2 => ((1.0 - life) * 5.0).min(1.0),
+                // Fade out
+                3 => 1.0 - life,
+                // Fade in
+                _ => life,
+            };
+
+        let color = match color_map {
+            1 => custom_color_at(&custom_stops, life),
+            2 => birth_color,
+            _ => std::array::from_fn(|c| birth_color[c] + (death_color[c] - birth_color[c]) * life),
+        };
+        let angle = (draw(8) - 0.5) * 2.0 * init_rot + (draw(9) - 0.5) * 2.0 * rot_speed * age;
+        let tilt = (draw(10) - 0.5) * std::f32::consts::PI + (draw(11) - 0.5) * rot_speed * age;
+
+        live.push(Live {
+            z_cam,
+            centre,
+            prev,
+            radius_px,
+            angle,
+            tilt,
+            paint: Paint {
+                color,
+                opacity: opacity.clamp(0.0, 1.0),
+                transfer,
+            },
+        });
+    }
+
+    if transfer == 0 {
+        live.sort_by(|a, b| b.z_cam.total_cmp(&a.z_cam));
+    }
+
+    for p in live {
+        match shape {
+            0 => streak_line(
+                &mut out,
+                [p.prev, p.centre],
+                LINE_WIDTH * grid_scale,
+                p.paint,
+            ),
+            1 => star(
+                &mut out,
+                p.centre,
+                (p.radius_px * 2.0 / grid_scale.max(1e-4)).max(0.0),
+                (axes, grid_scale),
+                p.paint,
+            ),
+            2 | 8 => polygon_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, 4, p.paint),
+            3 => splat(&mut out, p.centre, p.radius_px, Shape::Disc, p.paint),
+            4 | 6 => splat(&mut out, p.centre, p.radius_px, Shape::Faded, p.paint),
+            5 => splat(&mut out, p.centre, p.radius_px, Shape::Bubble, p.paint),
+            7 => polygon_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, 3, p.paint),
+            _ => {
+                if let Some(tex) = tex_input {
+                    textured_quad_splat(
+                        &mut out,
+                        p.centre,
+                        p.radius_px,
+                        p.angle,
+                        p.tilt,
+                        tex,
+                        p.paint,
+                    );
+                }
+            }
+        }
+    }
+
+    *pixels = out;
 }
 
 #[cfg(test)]

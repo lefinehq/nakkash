@@ -13,14 +13,14 @@ use super::items::{Out, Place, Sink};
 use super::keys::{Clock, num};
 use super::report::Fate;
 use super::rows::{
-    CAMERA_AIMED, CAMERA_FREE, CAMERA_OPTIONS, LAYER_ROOT, LIGHT_TRANSFORM, Row, TRANSFORM,
-    TRANSFORM_3D,
+    CAMERA_AIMED, CAMERA_FREE, CAMERA_OPTIONS, CAMERA_OPTIONS_DOF, LAYER_ROOT, LIGHT_TRANSFORM,
+    Row, TRANSFORM, TRANSFORM_3D,
 };
 use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
 use crate::model::{
     AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer, LayerKind,
-    Property, Source, Stream, TrackMatte, Value,
+    LightType, Property, Source, Stream, TrackMatte, Value,
 };
 use nakkash_format::shorthand::MatteMode;
 
@@ -96,7 +96,7 @@ fn matte_layer(layer: &Layer, composition: &Composition) -> Option<u32> {
 /// The match names of the root groups a layer's content comes from.
 const TRANSFORM_GROUP: &str = "ADBE Transform Group";
 const VECTORS: &str = "ADBE Root Vectors Group";
-const TEXT: &str = "ADBE Text Properties";
+pub(super) const TEXT: &str = "ADBE Text Properties";
 pub(super) const EFFECTS: &str = "ADBE Effect Parade";
 pub(super) const MASKS: &str = "ADBE Mask Parade";
 const STYLES: &str = "ADBE Layer Styles";
@@ -272,6 +272,7 @@ impl<'p> Walk<'p> {
                         }
                         AUDIO_GROUP if hears => self.levels(group, composition, &mut out, &here),
                         CAMERA_OPTIONS_GROUP if layer.kind == LayerKind::Camera => {}
+                        super::light::LIGHT_OPTIONS_GROUP if layer.kind == LayerKind::Light => {}
                         EFFECTS => {
                             self.mapping.count(EFFECTS, Fate::Mapped);
                             let effects = self.items(group, &here);
@@ -309,7 +310,21 @@ impl<'p> Walk<'p> {
                 .collect();
             self.mapping.count(CAMERA_OPTIONS_GROUP, Fate::Mapped);
             let here = place.inside(CAMERA_OPTIONS_GROUP);
-            self.rows(&options, &CAMERA_OPTIONS, sink, &mut out, &here);
+            let dof_on = options
+                .iter()
+                .find(|p| p.match_name == "ADBE Camera Depth of Field")
+                .is_some_and(|p| {
+                    p.expression.as_ref().is_none_or(|e| !e.enabled)
+                        && matches!(p.value, Stream::Static(Value::Number(v)) if v != 0.0)
+                });
+            let rows = match dof_on {
+                true => &CAMERA_OPTIONS_DOF,
+                false => &CAMERA_OPTIONS,
+            };
+            self.rows(&options, rows, sink, &mut out, &here);
+        }
+        if layer.kind == LayerKind::Light {
+            self.light_options(layer, sink, &mut out, &place);
         }
         // Any layer can adjust: its content, a solid's, a shape's or a
         // text's, says where its effects apply to what is below it.
@@ -325,12 +340,23 @@ impl<'p> Walk<'p> {
         }
         // A finish lands on what its layer draws: a null, a camera, a sound
         // or an adjustment layer draws nothing of its own for it.
-        let draws_nothing = ["pivot", "camera", AUDIO, "adjust"]
+        let draws_nothing = ["pivot", "camera", "light", AUDIO, "adjust"]
             .iter()
             .any(|key| out.keys.contains_key(*key));
         if draws_nothing && out.keys.remove("finish").is_some() {
             self.mapping
                 .ignore(STYLES, "a finish on a layer that draws nothing of its own");
+        }
+        // In compositions with enabled lights, imported 3D layers default to
+        // 50 % diffuse reflectance (whereas the scene format defaults to 100 %).
+        if layer.switches.three_d
+            && !draws_nothing
+            && composition
+                .layers
+                .iter()
+                .any(|l| l.kind == LayerKind::Light && l.switches.enabled)
+        {
+            self.material_options(layer, sink, &mut out, &place);
         }
         if continuous
             && out.keys.contains_key("fx")
@@ -340,7 +366,7 @@ impl<'p> Walk<'p> {
         }
         self.switches(layer, composition, ids, &mut out, &place);
         self.audio_switch(layer, source, plays, &mut out);
-        self.timing(layer, composition, &mut out);
+        self.timing(layer, composition, source, &mut out, &place);
         if let Some(lines) = out.lines.take() {
             let id = ids[&layer.id].parse().expect("the import writes valid ids");
             self.texts.push(StoredText {
@@ -418,7 +444,13 @@ impl<'p> Walk<'p> {
                 out.keys.insert("camera".into(), json!(true));
                 self.mapping.count("layer: camera", Fate::Mapped);
             }
-            LayerKind::Light => pivot(self, out, Some("lights")),
+            LayerKind::Light => {
+                out.keys.insert(
+                    "light".into(),
+                    json!(super::light::kind_name(layer.light_type)),
+                );
+                self.mapping.count("layer: light", Fate::Mapped);
+            }
             other => pivot(self, out, Some(&format!("{other} layers"))),
         }
     }
@@ -744,10 +776,7 @@ impl<'p> Walk<'p> {
         }
         // A camera is always 3D, and a light is drawn as nothing in space.
         match layer.kind {
-            LayerKind::Camera => {}
-            LayerKind::Light => {
-                out.keys.insert("3d".into(), json!(true));
-            }
+            LayerKind::Camera | LayerKind::Light => {}
             _ if switches.three_d => {
                 out.keys.insert("3d".into(), json!(true));
             }
@@ -777,7 +806,11 @@ impl<'p> Walk<'p> {
         // A layer's switch blurs it only where its composition's is on. It
         // blurs the layer alone, so a pivot, whose blur blurs what it
         // carries, does not take it.
-        if switches.motion_blur && composition.motion_blur.on && !out.keys.contains_key("pivot") {
+        if switches.motion_blur
+            && composition.motion_blur.on
+            && !out.keys.contains_key("pivot")
+            && !out.keys.contains_key("light")
+        {
             out.keys.insert("mblur".into(), json!(true));
         }
         match blend(layer.blend_mode) {
@@ -807,8 +840,19 @@ impl<'p> Walk<'p> {
         }
     }
 
-    /// When the layer shows, where its own time starts and how fast it runs.
-    fn timing(&mut self, layer: &Layer, composition: &Composition, out: &mut Out) {
+    /// When the layer shows, where its own time starts and how fast it runs,
+    /// and, on a stretched composition layer, the time it shows of a
+    /// composition with protected regions ([D223]).
+    ///
+    /// [D223]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D223-a-stretched-composition-plays-its-protected-regions-at.md
+    fn timing(
+        &mut self,
+        layer: &Layer,
+        composition: &Composition,
+        source: Option<&Item>,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
         let (first, last) = layer.shown();
         let start = first.max(0.0);
         let end = last;
@@ -832,6 +876,24 @@ impl<'p> Walk<'p> {
         if layer.stretch != 1.0 {
             out.keys.insert("stretch".into(), num(layer.stretch));
         }
+        // A layer that remaps its time itself shows the time it remaps to.
+        let remapped = out.keys.contains_key("remap") || out.anim.contains_key("remap");
+        let protected = match source.map(|item| &item.kind) {
+            Some(ItemKind::Composition(inner)) if !remapped => inner.protected_time(layer.stretch),
+            _ => None,
+        };
+        if let Some(knots) = protected {
+            let keys = knots
+                .iter()
+                .map(|&[elapsed, shown]| {
+                    json!({
+                        "t": place.clock.time(layer.start_time + elapsed),
+                        "v": num(shown),
+                    })
+                })
+                .collect();
+            out.anim.insert("remap".into(), Json::Array(keys));
+        }
     }
 }
 
@@ -842,6 +904,15 @@ fn transform_rows(layer: &Layer) -> &'static [Row] {
     match layer.kind {
         LayerKind::Camera if layer.switches.orient == AutoOrient::TowardsPoint => &CAMERA_AIMED,
         LayerKind::Camera => &CAMERA_FREE,
+        LayerKind::Light
+            if layer.switches.orient == AutoOrient::TowardsPoint
+                && matches!(
+                    layer.light_type,
+                    Some(LightType::Spot | LightType::Parallel)
+                ) =>
+        {
+            &CAMERA_AIMED
+        }
         LayerKind::Light => &LIGHT_TRANSFORM,
         _ if layer.switches.three_d => &TRANSFORM_3D,
         _ => &TRANSFORM,

@@ -565,6 +565,51 @@ expression: text
       "broadcast": false,
       "spatial": false,
       "doc": "the colour of a solid's walls and back, laid by its alpha over the colour its front shows at the edge above; transparent at rest, so the walls carry on the front's colours"
+    },
+    {
+      "name": "focus-distance",
+      "type": "number",
+      "rest": {
+        "rule": "zoom"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "a camera's distance in px at which 3D planes are sharp; by default the default zoom"
+    },
+    {
+      "name": "aperture",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "a camera's lens opening in px for depth of field; 0 draws sharp at every depth"
+    },
+    {
+      "name": "blur-level",
+      "type": "number",
+      "rest": {
+        "value": "1"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "a multiplier on a camera's depth-of-field blur, 1 by default; 0 draws sharp"
     }
   ],
   "shapes": [
@@ -588,7 +633,10 @@ expression: text
           "round-corners",
           "puppet",
           "repeater",
-          "expand"
+          "expand",
+          "zigzag",
+          "twist",
+          "wiggle-paths"
         ]
       },
       "properties": [
@@ -1011,6 +1059,15 @@ expression: text
           ],
           "default": "nonzero",
           "doc": "which areas count as inside where outlines cross"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "below",
+            "above"
+          ],
+          "default": "below",
+          "doc": "`below` paints under earlier paints in its group; `above` paints over them"
         }
       ],
       "input": null,
@@ -1368,6 +1425,15 @@ expression: text
           ],
           "default": "layer",
           "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "below",
+            "above"
+          ],
+          "default": "below",
+          "doc": "`below` paints under earlier paints in its group; `above` paints over them"
         }
       ],
       "input": null,
@@ -1470,6 +1536,15 @@ expression: text
           ],
           "default": "nonzero",
           "doc": "which areas count as inside where outlines cross"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "below",
+            "above"
+          ],
+          "default": "below",
+          "doc": "`below` paints under earlier paints in its group; `above` paints over them"
         }
       ],
       "input": null,
@@ -1874,6 +1949,15 @@ expression: text
           ],
           "default": "layer",
           "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "below",
+            "above"
+          ],
+          "default": "below",
+          "doc": "`below` paints under earlier paints in its group; `above` paints over them"
         }
       ],
       "input": null,
@@ -2307,6 +2391,215 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "zigzag",
+      "role": "modifier",
+      "doc": "turns each segment of the outlines above it, and of those in the groups above it, into alternating ridges and valleys, for every paint that draws them",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each ridge moves off the outline, in px"
+        },
+        {
+          "name": "ridges",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many ridges sit along each segment of the outline"
+        }
+      ],
+      "settings": [
+        {
+          "name": "points",
+          "choices": [
+            "corner",
+            "smooth"
+          ],
+          "default": "corner",
+          "doc": "`corner` joins ridges with straight lines; `smooth` curves through them"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "twist",
+      "role": "modifier",
+      "doc": "rotates each point of the outlines above it about `center` proportionally to its distance from `center`, for every paint that draws them",
+      "primary": {
+        "property": "angle"
+      },
+      "properties": [
+        {
+          "name": "angle",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far points twist per 100 px from `center`, in degrees"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre about which the outline twists, in the group's px"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "wiggle-paths",
+      "role": "modifier",
+      "doc": "subdivides and displaces outline vertices smoothly over time",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each vertex may move from the outline, in px"
+        },
+        {
+          "name": "detail",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many wiggled vertices are placed along each segment"
+        },
+        {
+          "name": "wiggles",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many wiggles occur per second"
+        },
+        {
+          "name": "correlation",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how closely neighbouring vertices move together, 0 to 1"
+        },
+        {
+          "name": "temporal-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "starting phase of the temporal wiggle, in degrees"
+        },
+        {
+          "name": "spatial-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "spatial phase shift along the outline, in degrees"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "picks another wiggle pattern"
+        }
+      ],
+      "settings": [
+        {
+          "name": "points",
+          "choices": [
+            "corner",
+            "smooth"
+          ],
+          "default": "corner",
+          "doc": "`corner` joins displaced vertices with straight lines; `smooth` curves through them"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
     }
   ],
   "effects": [
@@ -2373,6 +2666,15 @@ expression: text
           ],
           "default": "off",
           "doc": "`on` fills where the layer does not draw instead, inside its box: the colour takes the layer's transparency as its coverage, and what the layer drew is cleared"
+        },
+        {
+          "name": "masks",
+          "choices": [
+            "off",
+            "all"
+          ],
+          "default": "off",
+          "doc": "`all` fills the union of every mask on the layer instead of the layer's own alpha"
         }
       ],
       "input": null,
@@ -3310,6 +3612,3159 @@ expression: text
       "timed": false
     },
     {
+      "name": "sphere-map",
+      "role": "effect",
+      "doc": "wraps the layer equirectangularly onto a lit, rotatable 3D sphere",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "200"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "radius of the projected sphere in px"
+        },
+        {
+          "name": "offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "centre of the projected sphere in px of the layer"
+        },
+        {
+          "name": "rotation-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "sphere X rotation in degrees"
+        },
+        {
+          "name": "rotation-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "sphere Y rotation in degrees"
+        },
+        {
+          "name": "rotation-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "sphere Z rotation in degrees"
+        },
+        {
+          "name": "light-intensity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "directional light intensity multiplier"
+        },
+        {
+          "name": "light-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour of the directional sphere light"
+        },
+        {
+          "name": "light-height",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": [
+            -90.0,
+            90.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "elevation angle of the light above the horizon, in degrees"
+        },
+        {
+          "name": "light-direction",
+          "type": "number",
+          "rest": {
+            "value": "-45"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "azimuth angle of the light in degrees"
+        },
+        {
+          "name": "ambient",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "ambient shading share"
+        },
+        {
+          "name": "diffuse",
+          "type": "number",
+          "rest": {
+            "value": "0.8"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "diffuse shading share"
+        },
+        {
+          "name": "specular",
+          "type": "number",
+          "rest": {
+            "value": "0.4"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "specular highlight strength"
+        },
+        {
+          "name": "roughness",
+          "type": "number",
+          "rest": {
+            "value": "0.05"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "surface roughness controlling specular spread, 0 to 1"
+        },
+        {
+          "name": "metal",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly specular reflections tint towards the surface colour, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "render",
+          "choices": [
+            "full",
+            "outside",
+            "inside"
+          ],
+          "default": "full",
+          "doc": "which hemisphere of the sphere to render"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "pixel-polly",
+      "role": "effect",
+      "doc": "shatters the layer into flying polygonal or square grid shards over time",
+      "primary": {
+        "property": "force"
+      },
+      "properties": [
+        {
+          "name": "force",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "outward explosion force applied to shards"
+        },
+        {
+          "name": "gravity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical acceleration pulling shards downwards"
+        },
+        {
+          "name": "spinning",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "angular velocity of tumbling shards, in degrees per second"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [
+            "x",
+            "y"
+          ],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "origin of the outward explosion force, in px of the layer"
+        },
+        {
+          "name": "direction-randomness",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random angular scatter added to shard launch directions, 0 to 1"
+        },
+        {
+          "name": "speed-randomness",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random speed spread applied to shards, 0 to 1"
+        },
+        {
+          "name": "grid-spacing",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            4.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "size of each grid cell before shattering, in px"
+        },
+        {
+          "name": "start-time",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -600.0,
+            600.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "layer time in seconds when the shatter begins"
+        }
+      ],
+      "settings": [
+        {
+          "name": "object",
+          "choices": [
+            "textured-polygons",
+            "textured-squares",
+            "polygons",
+            "squares"
+          ],
+          "default": "textured-polygons",
+          "doc": "whether shards are triangles or squares and whether they carry texture"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": true
+    },
+    {
+      "name": "particle-world",
+      "role": "effect",
+      "doc": "emits 3D particles from an ellipsoidal producer and projects them through a virtual camera",
+      "primary": {
+        "property": "rate"
+      },
+      "properties": [
+        {
+          "name": "rate",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many particles are born a second; its running total drives births"
+        },
+        {
+          "name": "longevity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            3000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how long each particle lives, in seconds"
+        },
+        {
+          "name": "position-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal emitter centre in world units (fraction of layer width)"
+        },
+        {
+          "name": "position-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical emitter centre in world units (fraction of layer width)"
+        },
+        {
+          "name": "position-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "depth of the emitter centre in world units"
+        },
+        {
+          "name": "radius-x",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal half-axis of the 3D emitter ellipsoid, in world units"
+        },
+        {
+          "name": "radius-y",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical half-axis of the 3D emitter ellipsoid, in world units"
+        },
+        {
+          "name": "radius-z",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "depth half-axis of the 3D emitter ellipsoid, in world units"
+        },
+        {
+          "name": "velocity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "initial particle speed in world units per second"
+        },
+        {
+          "name": "gravity",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "acceleration magnitude along the gravity vector, in world units per second squared"
+        },
+        {
+          "name": "gravity-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal component of the gravity direction vector"
+        },
+        {
+          "name": "gravity-y",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical component of the gravity direction vector"
+        },
+        {
+          "name": "gravity-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "depth component of the gravity direction vector"
+        },
+        {
+          "name": "resistance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "velocity damping factor per second"
+        },
+        {
+          "name": "extra",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "secondary physics parameter (spread, swirl, or turbulence)"
+        },
+        {
+          "name": "extra-angle",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "secondary physics angle in degrees"
+        },
+        {
+          "name": "axis-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal component of the directional emission axis"
+        },
+        {
+          "name": "axis-y",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical component of the directional emission axis"
+        },
+        {
+          "name": "axis-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "depth component of the directional emission axis"
+        },
+        {
+          "name": "birth-size",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle diameter at birth, in world units"
+        },
+        {
+          "name": "death-size",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle diameter at death, in world units"
+        },
+        {
+          "name": "size-variation",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random per-particle size variation, 0 to 1"
+        },
+        {
+          "name": "max-opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "peak particle opacity, 0 to 1"
+        },
+        {
+          "name": "birth-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFF00"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle colour at birth"
+        },
+        {
+          "name": "death-color",
+          "type": "color",
+          "rest": {
+            "value": "#FF0000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle colour at death"
+        },
+        {
+          "name": "custom-birth-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at birth (0 %)"
+        },
+        {
+          "name": "custom-25-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFF00"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at 25 % life"
+        },
+        {
+          "name": "custom-50-color",
+          "type": "color",
+          "rest": {
+            "value": "1,0.5,0,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at 50 % life"
+        },
+        {
+          "name": "custom-75-color",
+          "type": "color",
+          "rest": {
+            "value": "#FF0000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at 75 % life"
+        },
+        {
+          "name": "custom-death-color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at death (100 %)"
+        },
+        {
+          "name": "rotation-speed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle tumbling rotation speed, in degrees per second"
+        },
+        {
+          "name": "initial-rotation",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "initial random rotation spread at birth, in degrees"
+        },
+        {
+          "name": "camera-distance",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.05,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "distance from the virtual camera to the world origin"
+        },
+        {
+          "name": "camera-rotation-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera pitch angle in degrees"
+        },
+        {
+          "name": "camera-rotation-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera yaw angle in degrees"
+        },
+        {
+          "name": "camera-rotation-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera roll angle in degrees"
+        },
+        {
+          "name": "camera-fov",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": [
+            5.0,
+            170.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera horizontal field of view, in degrees"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random seed controlling particle trajectories and sizes"
+        }
+      ],
+      "settings": [
+        {
+          "name": "animation",
+          "choices": [
+            "explosive",
+            "direction-axis",
+            "twirl",
+            "twirly",
+            "vortex",
+            "fire",
+            "jet-sideways",
+            "cone-axis",
+            "viscous",
+            "fractal-explosive",
+            "fractal-omni"
+          ],
+          "default": "explosive",
+          "doc": "3D motion pattern governing emitted particles"
+        },
+        {
+          "name": "shape",
+          "choices": [
+            "line",
+            "star",
+            "cube",
+            "sphere",
+            "faded-sphere",
+            "bubble",
+            "lens",
+            "tri-polygon",
+            "quad-polygon",
+            "textured-quad"
+          ],
+          "default": "line",
+          "doc": "geometric or textured form of each particle"
+        },
+        {
+          "name": "color-map",
+          "choices": [
+            "birth-to-death",
+            "custom",
+            "origin-constant"
+          ],
+          "default": "birth-to-death",
+          "doc": "how each particle's colour evolves across its lifetime"
+        },
+        {
+          "name": "opacity-map",
+          "choices": [
+            "fade-in-out",
+            "constant",
+            "fade-out-sharp",
+            "fade-out",
+            "fade-in"
+          ],
+          "default": "fade-in-out",
+          "doc": "how each particle's opacity evolves across its lifetime"
+        },
+        {
+          "name": "transfer",
+          "choices": [
+            "over",
+            "screen",
+            "add"
+          ],
+          "default": "over",
+          "doc": "how overlapping particles blend together"
+        }
+      ],
+      "input": {
+        "key": "texture",
+        "reads": "drawing"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": true
+    },
+    {
+      "name": "shape-warp",
+      "role": "effect",
+      "doc": "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",
+      "primary": {
+        "property": "bend"
+      },
+      "properties": [
+        {
+          "name": "bend",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "warp bend strength, -1 to 1"
+        },
+        {
+          "name": "h-distort",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal perspective distortion, -1 to 1"
+        },
+        {
+          "name": "v-distort",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical perspective distortion, -1 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "warp-style",
+          "choices": [
+            "arc",
+            "arc-lower",
+            "arc-upper",
+            "arch",
+            "bulge",
+            "shell-lower",
+            "shell-upper",
+            "flag",
+            "wave",
+            "fish",
+            "rise",
+            "fisheye",
+            "inflate",
+            "squeeze",
+            "twist"
+          ],
+          "default": "arc",
+          "doc": "the parametric warp envelope applied across the layer"
+        },
+        {
+          "name": "warp-axis",
+          "choices": [
+            "horizontal",
+            "vertical"
+          ],
+          "default": "horizontal",
+          "doc": "which axis the warp envelope runs along"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "card-wipe",
+      "role": "effect",
+      "doc": "splits the layer into a grid of cards that flip away in sequence",
+      "primary": {
+        "property": "completion"
+      },
+      "properties": [
+        {
+          "name": "completion",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "overall card flip transition progress, 0 to 1"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "share of the transition duration over which each card flips, 0 to 1"
+        },
+        {
+          "name": "rows",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "number of horizontal card rows"
+        },
+        {
+          "name": "columns",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "number of vertical card columns"
+        },
+        {
+          "name": "card-scale",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "scale factor applied to each card about its centre"
+        },
+        {
+          "name": "randomness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "timing randomness across cards, 0 to 1"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random seed for per-card timing and flip choices"
+        },
+        {
+          "name": "camera-distance",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.05,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera distance to the card plane; 2 matches the unscaled layer"
+        },
+        {
+          "name": "camera-rotation-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera pitch angle around the card plane, in degrees"
+        },
+        {
+          "name": "camera-rotation-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera yaw angle around the card plane, in degrees"
+        },
+        {
+          "name": "camera-rotation-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera roll angle around the card plane, in degrees"
+        }
+      ],
+      "settings": [
+        {
+          "name": "flip-axis",
+          "choices": [
+            "x",
+            "y",
+            "random"
+          ],
+          "default": "x",
+          "doc": "axis about which each card flips"
+        },
+        {
+          "name": "flip-direction",
+          "choices": [
+            "positive",
+            "negative",
+            "random"
+          ],
+          "default": "positive",
+          "doc": "direction of card rotation"
+        },
+        {
+          "name": "order",
+          "choices": [
+            "left-to-right",
+            "right-to-left",
+            "top-to-bottom",
+            "bottom-to-top",
+            "top-left-to-bottom-right",
+            "top-right-to-bottom-left",
+            "bottom-left-to-top-right",
+            "bottom-right-to-top-left",
+            "gradient"
+          ],
+          "default": "left-to-right",
+          "doc": "order in which cards begin flipping across the grid"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "glass",
+      "role": "effect",
+      "doc": "refracts and shades a layer through a smoothed height-map glass surface",
+      "primary": {
+        "property": "height"
+      },
+      "properties": [
+        {
+          "name": "height",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            -1000.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "bump surface height multiplier"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "Gaussian smoothing radius on the bump height map, in px"
+        },
+        {
+          "name": "displacement",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            -1000.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "refractive displacement strength along surface normals"
+        },
+        {
+          "name": "light-intensity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "directional light intensity multiplier"
+        },
+        {
+          "name": "light-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour of the directional glass light"
+        },
+        {
+          "name": "light-height",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": [
+            -90.0,
+            90.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "elevation angle of the light above the surface, in degrees"
+        },
+        {
+          "name": "light-direction",
+          "type": "number",
+          "rest": {
+            "value": "-45"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "azimuth angle of the light in degrees"
+        },
+        {
+          "name": "ambient",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "ambient shading share"
+        },
+        {
+          "name": "diffuse",
+          "type": "number",
+          "rest": {
+            "value": "0.8"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "diffuse shading share"
+        },
+        {
+          "name": "specular",
+          "type": "number",
+          "rest": {
+            "value": "0.4"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "specular highlight strength"
+        },
+        {
+          "name": "roughness",
+          "type": "number",
+          "rest": {
+            "value": "0.05"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "surface roughness controlling specular spread, 0 to 1"
+        },
+        {
+          "name": "metal",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly specular reflections tint towards the surface colour, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "property",
+          "choices": [
+            "alpha",
+            "red",
+            "green",
+            "blue",
+            "luminance",
+            "lightness"
+          ],
+          "default": "alpha",
+          "doc": "which channel supplies the glass bump height map"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "image-wipe",
+      "role": "effect",
+      "doc": "wipes away pixels progressively according to a blurred channel gradient map",
+      "primary": {
+        "property": "completion"
+      },
+      "properties": [
+        {
+          "name": "completion",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the layer has been wiped away, 0 to 1"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "width of the soft transition band along the wipe edge, 0 to 1"
+        },
+        {
+          "name": "blur",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "Gaussian blur applied to the wipe gradient map before thresholding, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "auto-softness",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether edge softness tapers automatically near 0 and 1 completion"
+        },
+        {
+          "name": "property",
+          "choices": [
+            "luminance",
+            "red",
+            "green",
+            "blue",
+            "alpha",
+            "lightness",
+            "hue",
+            "saturation"
+          ],
+          "default": "luminance",
+          "doc": "which image channel drives the wipe gradient"
+        },
+        {
+          "name": "polarity",
+          "choices": [
+            "normal",
+            "inverted"
+          ],
+          "default": "normal",
+          "doc": "whether the wipe gradient is inverted"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "color-threshold",
+      "role": "effect",
+      "doc": "binarizes luminance, RGB, saturation, or alpha against `level`",
+      "primary": {
+        "property": "level"
+      },
+      "properties": [
+        {
+          "name": "level",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "cutoff level below which pixels become black or transparent, 0 to 1"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original image to keep, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "channel",
+          "choices": [
+            "luminance",
+            "rgb",
+            "saturation",
+            "alpha"
+          ],
+          "default": "luminance",
+          "doc": "which channel or metric is thresholded against `level`"
+        },
+        {
+          "name": "polarity",
+          "choices": [
+            "normal",
+            "inverted"
+          ],
+          "default": "normal",
+          "doc": "whether the threshold comparison is inverted"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "stereo-3d",
+      "role": "effect",
+      "doc": "combines shifted left and right stereoscopic views as anaglyph, difference, interlaced, or split views",
+      "primary": {
+        "property": "convergence"
+      },
+      "properties": [
+        {
+          "name": "convergence",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal shift between left and right views as a fraction of layer width"
+        },
+        {
+          "name": "vertical",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical shift between left and right views as a fraction of layer height"
+        },
+        {
+          "name": "balance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "crosstalk reduction balance in balanced anaglyph views, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "view",
+          "choices": [
+            "stereo-pair",
+            "over-under",
+            "interlace",
+            "difference",
+            "red-green",
+            "red-blue",
+            "balanced-red-green",
+            "balanced-red-blue",
+            "balanced-colored-red-blue"
+          ],
+          "default": "stereo-pair",
+          "doc": "how left and right views combine into the output image"
+        },
+        {
+          "name": "swap",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the left and right views are swapped"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "hex-tile",
+      "role": "effect",
+      "doc": "tiles or folds the layer across a regular hexagonal lattice about `center`",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the circumradius of each hexagonal tile, in px"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre of the hexagonal lattice, in px of the layer"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the hexagonal lattice rotates, in degrees"
+        },
+        {
+          "name": "smearing",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "edge feathering across tile seams, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "render",
+          "choices": [
+            "tile",
+            "fold-aligned",
+            "fold-seamlessly"
+          ],
+          "default": "tile",
+          "doc": "whether hexagonal tiles repeat directly or mirror across tile boundaries"
+        },
+        {
+          "name": "lock-center",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the centre hexagon stays unrotated"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "bender",
+      "role": "effect",
+      "doc": "bends a layer sideways perpendicular to the spine between `base` and `top`",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1000.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the layer bends sideways perpendicular to the spine: 10 px of the layer a unit at the most bent row"
+        },
+        {
+          "name": "top",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the top endpoint of the bending spine, in px of the layer"
+        },
+        {
+          "name": "base",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the anchored base endpoint of the bending spine, in px of the layer"
+        }
+      ],
+      "settings": [
+        {
+          "name": "curve",
+          "choices": [
+            "bend",
+            "marilyn",
+            "sharp",
+            "boxer"
+          ],
+          "default": "bend",
+          "doc": "the bending profile along the spine from `base` to `top`"
+        },
+        {
+          "name": "proportional",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "off",
+          "doc": "whether bend deflection scales with the distance between `base` and `top` over 100 px"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "lens-flare",
+      "role": "effect",
+      "doc": "renders an optical lens flare burst and coaxial ghost rings around `center`",
+      "primary": {
+        "property": "brightness"
+      },
+      "properties": [
+        {
+          "name": "brightness",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "flare intensity multiplier (1 is 100%)"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the light source position in px of the layer"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original image to keep, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "optic",
+          "choices": [
+            "zoom-50-300",
+            "prime-35",
+            "prime-105"
+          ],
+          "default": "zoom-50-300",
+          "doc": "the optical lens profile controlling halo tint, diffraction spikes, and ghost rings"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "matte-choker",
+      "role": "effect",
+      "doc": "softens and chokes or expands a layer's alpha matte in two iterative passes",
+      "primary": {
+        "property": "softness-1"
+      },
+      "properties": [
+        {
+          "name": "softness-1",
+          "type": "number",
+          "rest": {
+            "value": "3"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "first pass geometric alpha softness, in px"
+        },
+        {
+          "name": "choke-1",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -127.0,
+            127.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "first pass matte choke (-127 expands, +127 shrinks)"
+        },
+        {
+          "name": "gray-softness-1",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "first pass grey-level transition softness, 0 to 1"
+        },
+        {
+          "name": "softness-2",
+          "type": "number",
+          "rest": {
+            "value": "3"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "second pass geometric alpha softness, in px"
+        },
+        {
+          "name": "choke-2",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -127.0,
+            127.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "second pass matte choke (-127 expands, +127 shrinks)"
+        },
+        {
+          "name": "gray-softness-2",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "second pass grey-level transition softness, 0 to 1"
+        },
+        {
+          "name": "iterations",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "number of choke pass pairs to apply"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "cell-pattern",
+      "role": "effect",
+      "doc": "generates procedural 2D cellular Voronoi noise in cells of `size` px",
+      "primary": {
+        "property": "evolution"
+      },
+      "properties": [
+        {
+          "name": "evolution",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the phase of the cellular pattern, in degrees"
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far levels spread from mid grey, 1 as they are"
+        },
+        {
+          "name": "disperse",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far cell centres scatter from a regular grid, 0 to 1.5"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "60"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            2000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the spacing between neighbouring cells, in px"
+        },
+        {
+          "name": "offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the cell lattice is anchored, in px of the layer"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "picks another cellular layout"
+        }
+      ],
+      "settings": [
+        {
+          "name": "pattern",
+          "choices": [
+            "bubbles",
+            "crystals",
+            "plates",
+            "static-plates",
+            "crystallize",
+            "separator",
+            "pillow",
+            "tubular"
+          ],
+          "default": "bubbles",
+          "doc": "which cellular distance field or Voronoi plate shading to generate"
+        },
+        {
+          "name": "polarity",
+          "choices": [
+            "normal",
+            "inverted"
+          ],
+          "default": "normal",
+          "doc": "whether the generated levels are inverted before contrast"
+        },
+        {
+          "name": "overflow",
+          "choices": [
+            "clip",
+            "soft-clamp",
+            "wrap-back"
+          ],
+          "default": "clip",
+          "doc": "how levels outside 0 to 1 come back"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "toner",
+      "role": "effect",
+      "doc": "maps luminance across 2, 3, or 5 tonal colour stops (or a solid tone), blended with the original",
+      "primary": {
+        "property": "midtones"
+      },
+      "properties": [
+        {
+          "name": "shadows",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour black maps to"
+        },
+        {
+          "name": "darktones",
+          "type": "color",
+          "rest": {
+            "value": "0.25,0.2,0.04,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour dark grey (25% luma) maps to in `pentone`"
+        },
+        {
+          "name": "midtones",
+          "type": "color",
+          "rest": {
+            "value": "0.5,0.39,0.27,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour mid grey maps to"
+        },
+        {
+          "name": "brights",
+          "type": "color",
+          "rest": {
+            "value": "0.75,0.67,0.47,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour bright grey (75% luma) maps to in `pentone`"
+        },
+        {
+          "name": "highlights",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour white maps to"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original colour stays, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "tones",
+          "choices": [
+            "tritone",
+            "duotone",
+            "pentone",
+            "solid"
+          ],
+          "default": "tritone",
+          "doc": "how many tonal stops luminance maps across (`tritone`: 3, `duotone`: 2, `pentone`: 5, `solid`: flat `midtones`)"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "tiler",
+      "role": "effect",
+      "doc": "scales the layer about `center` by `scale` and tiles it seamlessly across its bounds",
+      "primary": {
+        "property": "scale"
+      },
+      "properties": [
+        {
+          "name": "scale",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the tile scale relative to the layer size; 0.5 tiles two across"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre about which the layer scales and tiles, in px of the layer"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original image to keep, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "channel-blur",
+      "role": "effect",
+      "doc": "blurs each colour and alpha channel independently with a Gaussian",
+      "primary": {
+        "property": "red"
+      },
+      "properties": [
+        {
+          "name": "red",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the red channel blurs, in px"
+        },
+        {
+          "name": "green",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the green channel blurs, in px"
+        },
+        {
+          "name": "blue",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the blue channel blurs, in px"
+        },
+        {
+          "name": "alpha",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the alpha channel blurs, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "edges",
+          "choices": [
+            "transparent",
+            "repeat"
+          ],
+          "default": "transparent",
+          "doc": "what lies beyond the edges"
+        },
+        {
+          "name": "dimensions",
+          "choices": [
+            "both",
+            "horizontal",
+            "vertical"
+          ],
+          "default": "both",
+          "doc": "which way each channel blurs"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "light-burst",
+      "role": "effect",
+      "doc": "casts volumetric radial light rays outward from `center`",
+      "primary": {
+        "property": "intensity"
+      },
+      "properties": [
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the source point the light rays radiate from, in px of the layer"
+        },
+        {
+          "name": "ray-length",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            -1000.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "length of the light rays radiating from `center`"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "tint colour applied to the rays when `colorize` is `on`"
+        }
+      ],
+      "settings": [
+        {
+          "name": "burst",
+          "choices": [
+            "fade",
+            "straight",
+            "center"
+          ],
+          "default": "fade",
+          "doc": "weighting profile along each light ray"
+        },
+        {
+          "name": "halo",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "adds a soft inner halo around `center`"
+        },
+        {
+          "name": "colorize",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "tints the light rays by `color`"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "broadcast-colors",
+      "role": "effect",
+      "doc": "constrains pixel colours to stay within NTSC or PAL composite broadcast signal limits",
+      "primary": {
+        "property": "max-amplitude"
+      },
+      "properties": [
+        {
+          "name": "max-amplitude",
+          "type": "number",
+          "rest": {
+            "value": "110"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            120.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "maximum composite broadcast signal amplitude in IRE (0 to 120)"
+        }
+      ],
+      "settings": [
+        {
+          "name": "locale",
+          "choices": [
+            "ntsc",
+            "pal"
+          ],
+          "default": "ntsc",
+          "doc": "broadcast standard defining pedestal and signal scaling"
+        },
+        {
+          "name": "action",
+          "choices": [
+            "reduce-luminance",
+            "reduce-saturation",
+            "key-out-unsafe",
+            "key-out-safe"
+          ],
+          "default": "reduce-luminance",
+          "doc": "how pixels exceeding `max-amplitude` IRE are brought within broadcast limits"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "median",
+      "role": "effect",
+      "doc": "replaces each pixel's colour with the median of its square `radius` neighbourhood",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "half-width of the square neighbourhood in px of the layer; 0 leaves pixels unchanged"
+        }
+      ],
+      "settings": [
+        {
+          "name": "alpha",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the median filter also replaces the alpha channel"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "scale-wipe",
+      "role": "effect",
+      "doc": "stretches pixels on the `direction` side of `center` along `direction`",
+      "primary": {
+        "property": "stretch"
+      },
+      "properties": [
+        {
+          "name": "stretch",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly pixels past the wipe line stretch along `direction`; 0 leaves pixels unchanged"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "a point on the wipe line, in px of the layer"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "direction of the stretch in degrees clockwise from up"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "twirl",
+      "role": "effect",
+      "doc": "rotates pixels around `center` by `angle` degrees falling off smoothly to `radius`",
+      "primary": {
+        "property": "angle"
+      },
+      "properties": [
+        {
+          "name": "angle",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "twirl rotation at the centre, in degrees; 0 leaves pixels unchanged"
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "twirl extent as a percentage of the layer's half-diagonal"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre of the twirl, in px of the layer"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "pixel-scatter",
+      "role": "effect",
+      "doc": "randomly displaces pixels within `amount` px along `dimensions` axes",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "maximum pixel scatter distance in px of the layer; 0 leaves pixels unchanged"
+        }
+      ],
+      "settings": [
+        {
+          "name": "dimensions",
+          "choices": [
+            "both",
+            "horizontal",
+            "vertical"
+          ],
+          "default": "both",
+          "doc": "which axes pixels scatter along"
+        },
+        {
+          "name": "randomize",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the scatter pattern changes each frame from the layer's time"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "ripple",
+      "role": "effect",
+      "doc": "displaces pixels with concentric animated waves radiating from `center`",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "extent of the ripple as a percentage of the layer's half-diagonal; 0 draws unchanged"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre of the ripples, in px of the layer"
+        },
+        {
+          "name": "wave-speed",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many wave cycles travel outward each second"
+        },
+        {
+          "name": "wave-width",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.1,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "relative wavelength of the ripples"
+        },
+        {
+          "name": "wave-height",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            400.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "peak-to-trough wave displacement amplitude, in px"
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "starting wave phase, in degrees"
+        }
+      ],
+      "settings": [
+        {
+          "name": "conversion",
+          "choices": [
+            "asymmetric",
+            "symmetric"
+          ],
+          "default": "asymmetric",
+          "doc": "whether the wave displaces asymmetrically across axes or radially from `center`"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "photo-filter",
+      "role": "effect",
+      "doc": "applies an optical colour filter of `color` at `density`, optionally preserving luminosity",
+      "primary": {
+        "property": "density"
+      },
+      "properties": [
+        {
+          "name": "density",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly the filter tints the layer, 0 to 1"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#EC8A00"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the filter's optical colour"
+        }
+      ],
+      "settings": [
+        {
+          "name": "preserve-luminosity",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "`on` keeps each pixel's original luminosity after filtering; `off` darkens it by the filter's transmission"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "light-sweep",
+      "role": "effect",
+      "doc": "sweeps a directional beam of light across the layer and highlights its alpha edges",
+      "primary": {
+        "property": "intensity"
+      },
+      "properties": [
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "strength of the swept light beam"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [
+            "center-x",
+            "center-y"
+          ],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "a point on the beam's centre line, in layer px"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "-30"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "angle of the beam in degrees clockwise from vertical"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "width of the light beam in layer px"
+        },
+        {
+          "name": "edge-intensity",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "extra brightness added along the layer's alpha edges"
+        },
+        {
+          "name": "edge-thickness",
+          "type": "number",
+          "rest": {
+            "value": "4"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            20.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "thickness of the highlighted edge band in layer px"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFAF0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour of the swept light"
+        }
+      ],
+      "settings": [
+        {
+          "name": "shape",
+          "choices": [
+            "sharp",
+            "smooth",
+            "linear"
+          ],
+          "default": "sharp",
+          "doc": "falloff profile across the beam's width"
+        },
+        {
+          "name": "reception",
+          "choices": [
+            "add",
+            "composite",
+            "cutout"
+          ],
+          "default": "add",
+          "doc": "`add` adds light onto the layer; `composite` blends it over; `cutout` outputs only the swept light"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "levels",
       "role": "effect",
       "doc": "maps the levels from `input-black`–`input-white` to `output-black`–`output-white` through `gamma`, clipped to 0 to 1",
@@ -3665,6 +7120,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how far back in time a `line` particle reaches along its path, in seconds: one frame of the composition, as After Effects draws its lines"
+        },
+        {
+          "name": "inherit-velocity",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "share of the producer's velocity inherited by newly born particles"
         }
       ],
       "settings": [
@@ -3672,10 +7142,15 @@ expression: text
           "name": "animation",
           "choices": [
             "explosive",
-            "direction"
+            "direction",
+            "twirl",
+            "twirly",
+            "vortex",
+            "fire",
+            "jet-sideways"
           ],
           "default": "explosive",
-          "doc": "how particles leave: every way, or towards `direction`"
+          "doc": "how particles leave: every way, towards `direction`, spiralling (`twirl`, `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)"
         },
         {
           "name": "shape",
@@ -3684,10 +7159,16 @@ expression: text
             "disc",
             "bubble",
             "line",
-            "star"
+            "star",
+            "motion-polygon",
+            "tri-polygon",
+            "quad-polygon",
+            "cube",
+            "lens-convex",
+            "lens-concave"
           ],
           "default": "faded",
-          "doc": "what a particle looks like: a soft dot, a solid one, a ring, a streak `streak` seconds of its path long whatever its size, or a star of four rays reaching twice its size"
+          "doc": "what a particle looks like: soft/solid/ring/lens dot, streak, star, or tumbling polygon"
         },
         {
           "name": "opacity-map",
@@ -4337,6 +7818,15 @@ expression: text
           ],
           "default": "off",
           "doc": "whether the layer's own drawing stays under the bands"
+        },
+        {
+          "name": "blend-overlapping",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether overlapping bands screen-blend their colours instead of painting over"
         }
       ],
       "input": {
@@ -4834,6 +8324,15 @@ expression: text
           ],
           "default": "all",
           "doc": "which edges of the layer's box stay put"
+        },
+        {
+          "name": "resize",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether displaced pixels may extend past the layer's original box"
         }
       ],
       "input": null,
@@ -5030,6 +8529,73 @@ expression: text
         }
       ],
       "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "page-turn",
+      "role": "effect",
+      "doc": "turns the layer as a page rolled up off a line through `position` round a cylinder of `radius`, and draws its front: the flat part, and the curl's quarter that still faces the front, squeezed towards its rim",
+      "primary": {
+        "property": "position"
+      },
+      "properties": [
+        {
+          "name": "position",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "a point of the fold line, in px of the layer"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which way the page turns, in degrees clockwise from up: the side of the fold line it points to lies flat, the other side curls"
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the radius of the cylinder the page rolls round, in px of the layer"
+        }
+      ],
+      "settings": [
+        {
+          "name": "controls",
+          "choices": [
+            "classic",
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ],
+          "default": "classic",
+          "doc": "whether the fold follows `direction` (`classic`) or pulls a corner of the layer's box towards `position`"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,
@@ -6345,6 +9911,15 @@ expression: text
           ],
           "default": "off",
           "doc": "whether the layer's own drawing stays under the beam"
+        },
+        {
+          "name": "perspective",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether beam motion and thickness follow 3D perspective foreshortening"
         }
       ],
       "input": null,
@@ -7273,6 +10848,86 @@ expression: text
       "timed": false
     },
     {
+      "name": "radial-wipe",
+      "role": "effect",
+      "doc": "hides the layer in a wedge that opens about `center`, from 0 (all shown) to 1 (all hidden)",
+      "primary": {
+        "property": "completion"
+      },
+      "properties": [
+        {
+          "name": "completion",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the wedge has opened, 0 to 1 of a full turn"
+        },
+        {
+          "name": "start-angle",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the wedge opens from, in degrees clockwise from up"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the point the wedge turns about, in px of the layer"
+        },
+        {
+          "name": "feather",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide the edges' fade is, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "direction",
+          "choices": [
+            "clockwise",
+            "anticlockwise",
+            "both"
+          ],
+          "default": "clockwise",
+          "doc": "which way the wedge opens from `start-angle`: clockwise, anticlockwise, or both ways at once, half as far each"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "fractal-noise",
       "role": "effect",
       "doc": "fills the layer with grey noise in octaves",
@@ -7500,10 +11155,21 @@ expression: text
             "turbulent-basic",
             "turbulent-sharp",
             "smeary",
-            "swirly"
+            "swirly",
+            "rocky",
+            "dynamic",
+            "dynamic-progressive",
+            "dynamic-twist",
+            "max",
+            "cloudy",
+            "terrain",
+            "subscale",
+            "small-bumps",
+            "strings",
+            "threads"
           ],
           "default": "basic",
-          "doc": "how octaves sum: as they are, folded about mid grey, or each moved by the octaves before it (`smeary` across, `swirly` turning)"
+          "doc": "how octaves sum: basic, turbulent, ridged, warped, max, cloudy, terrain, subscale, small-bumps, strings, or threads"
         },
         {
           "name": "noise",
@@ -7560,6 +11226,15 @@ expression: text
           ],
           "default": "over",
           "doc": "`over` lays it over the layer; `replace` draws it alone where the layer is; the others blend it with the layer by the operation of that name, then lay that over by its opacity"
+        },
+        {
+          "name": "center-subscale",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether sub-octaves scale about the layer's centre instead of the noise offset"
         }
       ],
       "input": null,
@@ -8094,6 +11769,58 @@ expression: text
           ],
           "default": "transparent",
           "doc": "what lies beyond the frame's edges while blurring: nothing, or the edge pixels repeated"
+        }
+      ],
+      "input": {
+        "key": "map",
+        "reads": "drawing"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "compound-blur",
+      "role": "effect",
+      "doc": "averages each pixel over a square `blurriness` times the luminance of a map there each way, evenly without one",
+      "primary": {
+        "property": "blurriness"
+      },
+      "properties": [
+        {
+          "name": "blurriness",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the most a pixel spreads, in px each way: where the map's level is 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "placement",
+          "choices": [
+            "stretch",
+            "center"
+          ],
+          "default": "stretch",
+          "doc": "how `map`'s box lies on the layer's: stretched over it, or centred on it"
+        },
+        {
+          "name": "inverted",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether `map`'s luminance is taken from 1, so that dark parts blur most"
         }
       ],
       "input": {
@@ -9926,6 +13653,64 @@ expression: text
       "timed": false
     },
     {
+      "name": "time-displace",
+      "role": "effect",
+      "doc": "draws each pixel as the layer was or will be at another moment, `max-time` times (2 × the luminance of a map there − 1) seconds away, in steps of 1/`resolution`; the layer's own luminance without a map",
+      "primary": {
+        "property": "max-time"
+      },
+      "properties": [
+        {
+          "name": "max-time",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the most a pixel is moved in time, in seconds either way: where the map is white or black"
+        },
+        {
+          "name": "resolution",
+          "type": "number",
+          "rest": {
+            "value": "60"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            120.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many steps a second the moments a pixel is moved to lie on"
+        }
+      ],
+      "settings": [
+        {
+          "name": "placement",
+          "choices": [
+            "stretch",
+            "center"
+          ],
+          "default": "stretch",
+          "doc": "how `map`'s box lies on the layer's: stretched over it, or centred on it"
+        }
+      ],
+      "input": {
+        "key": "map",
+        "reads": "drawing"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "posterize-time",
       "role": "clock",
       "doc": "holds the layer on steps of its own time, `frame-rate` steps a second: its content, masks, effects and own transform change only on a step, as drawn on twos or threes, while its parents and the camera move on",
@@ -9954,6 +13739,746 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "channel-combiner",
+      "role": "effect",
+      "doc": "converts colour spaces or copies a channel/level (such as `max-rgb` or `luminance`) into another channel",
+      "primary": {
+        "setting": "from"
+      },
+      "properties": [],
+      "settings": [
+        {
+          "name": "from",
+          "choices": [
+            "rgb-to-hls",
+            "hls-to-rgb",
+            "rgb-to-yuv",
+            "yuv-to-rgb",
+            "straight-to-premultiplied",
+            "red",
+            "green",
+            "blue",
+            "alpha",
+            "hue",
+            "lightness",
+            "luminance",
+            "saturation",
+            "saturation-multiplied",
+            "min-rgb",
+            "max-rgb"
+          ],
+          "default": "rgb-to-hls",
+          "doc": "source colour-space conversion or channel/level to read"
+        },
+        {
+          "name": "to",
+          "choices": [
+            "lightness",
+            "red",
+            "green",
+            "blue",
+            "alpha",
+            "hue",
+            "saturation",
+            "red-only",
+            "green-only",
+            "blue-only",
+            "alpha-only",
+            "hue-only",
+            "lightness-only",
+            "saturation-only"
+          ],
+          "default": "lightness",
+          "doc": "destination channel or colour component for scalar sources"
+        },
+        {
+          "name": "inverted",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the combined value is inverted (`1 - v`) before writing"
+        },
+        {
+          "name": "solid-alpha",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether output alpha is forced to 1 inside the layer's box"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "remove-color-matting",
+      "role": "effect",
+      "doc": "un-premultiplies a background matte colour from semi-transparent pixels",
+      "primary": {
+        "property": "background"
+      },
+      "properties": [
+        {
+          "name": "background",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the matte background colour to remove from partially transparent pixels"
+        }
+      ],
+      "settings": [
+        {
+          "name": "clipping",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether un-premultiplied channel values are clamped to `[0, 1]`"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "cross-blur",
+      "role": "effect",
+      "doc": "runs independent horizontal and vertical blurs and combines them into a cross-shaped bloom",
+      "primary": {
+        "property": "radius-x"
+      },
+      "properties": [
+        {
+          "name": "radius-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal blur radius, in px"
+        },
+        {
+          "name": "radius-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical blur radius, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "transfer",
+          "choices": [
+            "blend",
+            "add",
+            "screen",
+            "multiply",
+            "lighten",
+            "darken"
+          ],
+          "default": "blend",
+          "doc": "how the horizontal and vertical blur passes combine"
+        },
+        {
+          "name": "edges",
+          "choices": [
+            "transparent",
+            "repeat"
+          ],
+          "default": "transparent",
+          "doc": "whether pixels beyond the layer's edge read transparent or repeat edge pixels"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "spotlight",
+      "role": "effect",
+      "doc": "illuminates the layer with a 3D cone spotlight aimed from `from` to `to`",
+      "primary": {
+        "property": "intensity"
+      },
+      "properties": [
+        {
+          "name": "from",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "light source position on the layer plane, in px"
+        },
+        {
+          "name": "to",
+          "type": "point",
+          "rest": {
+            "value": "100,100"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "target point on the layer plane aimed at by the cone, in px"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "elevation of the light above the layer plane, 0 to 100"
+        },
+        {
+          "name": "cone-angle",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            360.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "half-angle of the spotlight cone, in degrees"
+        },
+        {
+          "name": "edge-softness",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "softness share of the cone edge, 0 to 1"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "spotlight light colour"
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            2.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "spotlight intensity multiplier, 0 to 2"
+        }
+      ],
+      "settings": [
+        {
+          "name": "render",
+          "choices": [
+            "light-shadow",
+            "light-only",
+            "light-add",
+            "light-add-plus"
+          ],
+          "default": "light-shadow",
+          "doc": "how the spotlight cone illumination combines with the layer"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "vignette",
+      "role": "effect",
+      "doc": "applies optical cos^4 lens vignetting around `center` according to `angle-of-view`",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vignette darkening strength (negative brightens edges)"
+        },
+        {
+          "name": "angle-of-view",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            120.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual lens angle of view controlling falloff steepness, in degrees"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "optical axis centre on the layer, in px"
+        },
+        {
+          "name": "pin-highlights",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "share by which bright highlights resist vignetting, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "cartoon",
+      "role": "effect",
+      "doc": "simplifies detail into cel-shaded bands and overlays Sobel ink outlines",
+      "primary": {
+        "property": "detail-radius"
+      },
+      "properties": [
+        {
+          "name": "detail-radius",
+          "type": "number",
+          "rest": {
+            "value": "8"
+          },
+          "components": [],
+          "range": [
+            0.001,
+            40.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "pre-smoothing radius before shading and edge detection, in px"
+        },
+        {
+          "name": "detail-threshold",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.001,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "detail threshold separating flat fills from preserved edges"
+        },
+        {
+          "name": "shading-steps",
+          "type": "number",
+          "rest": {
+            "value": "8"
+          },
+          "components": [],
+          "range": [
+            2.0,
+            30.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "number of quantised luminance shading bands"
+        },
+        {
+          "name": "shading-smoothness",
+          "type": "number",
+          "rest": {
+            "value": "0.7"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "softness of transitions between shading bands, 0 to 1"
+        },
+        {
+          "name": "edge-threshold",
+          "type": "number",
+          "rest": {
+            "value": "1.6"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "gradient threshold for drawing ink outlines"
+        },
+        {
+          "name": "edge-width",
+          "type": "number",
+          "rest": {
+            "value": "1.5"
+          },
+          "components": [],
+          "range": [
+            0.001,
+            20.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "thickness scale of detected ink outlines"
+        },
+        {
+          "name": "edge-softness",
+          "type": "number",
+          "rest": {
+            "value": "0.6"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "edge transition softness, 0 to 1"
+        },
+        {
+          "name": "edge-opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "opacity of detected ink outlines, 0 to 1"
+        },
+        {
+          "name": "edge-enhancement",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "percentage boost or suppression of edge gradients"
+        },
+        {
+          "name": "edge-black-level",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "offset added to detected edge strength"
+        },
+        {
+          "name": "edge-contrast",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "contrast gain applied to detected edge strength"
+        }
+      ],
+      "settings": [
+        {
+          "name": "render",
+          "choices": [
+            "fill-and-edges",
+            "fill",
+            "edges"
+          ],
+          "default": "fill-and-edges",
+          "doc": "whether to render posterised fill, Sobel ink edges, or both"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "timecode",
+      "role": "effect",
+      "doc": "renders a formatted timecode or frame counter driven by the layer's time",
+      "primary": {
+        "property": "position"
+      },
+      "properties": [
+        {
+          "name": "time-units",
+          "type": "number",
+          "rest": {
+            "value": "30"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "timebase in frames per second"
+        },
+        {
+          "name": "starting-frame",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            10000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "frame number added at time 0"
+        },
+        {
+          "name": "position",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "centre of the timecode overlay in layer coordinates, in px"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "36"
+          },
+          "components": [],
+          "range": [
+            8.0,
+            128.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "character height in px of the layer"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "timecode digit colour"
+        },
+        {
+          "name": "box-color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "backing box colour when `show-box` is `on`"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "overlay opacity, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "display",
+          "choices": [
+            "smpte",
+            "frames",
+            "feet-35mm",
+            "feet-16mm"
+          ],
+          "default": "smpte",
+          "doc": "timecode formatting mode"
+        },
+        {
+          "name": "source",
+          "choices": [
+            "layer",
+            "composition",
+            "custom"
+          ],
+          "default": "layer",
+          "doc": "time source selection"
+        },
+        {
+          "name": "drop-frame",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether SMPTE drop-frame punctuation is shown"
+        },
+        {
+          "name": "show-box",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether a solid backing box is drawn behind the digits"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether the overlay composites over the layer's original pixels"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": true
     }
   ],
   "masks": [
@@ -10787,6 +15312,360 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "bevel-emboss",
+      "role": "over",
+      "doc": "shades a raised or recessed bevel along the layer's landed silhouette",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            250.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "width of the bevel slope from the layer's edge, in px where the layer lands"
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "steepness of the bevel slope, 1 at 100 %"
+        },
+        {
+          "name": "soften",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            16.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "blur applied to the bevel height before shading, in px"
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "rest": {
+            "value": "120"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "light azimuth in degrees counter-clockwise from right"
+        },
+        {
+          "name": "altitude",
+          "type": "number",
+          "rest": {
+            "value": "30"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            90.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "light elevation above the layer plane, in degrees"
+        },
+        {
+          "name": "highlight-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour laid on bevel slopes facing the light"
+        },
+        {
+          "name": "highlight-opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "strength of the highlight shading, 0 to 1"
+        },
+        {
+          "name": "shadow-color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour laid on bevel slopes facing away from the light"
+        },
+        {
+          "name": "shadow-opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "strength of the shadow shading, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "style",
+          "choices": [
+            "inner-bevel",
+            "outer-bevel",
+            "emboss",
+            "pillow-emboss"
+          ],
+          "default": "inner-bevel",
+          "doc": "whether the bevel slopes inside, outside, or across the layer's edge"
+        },
+        {
+          "name": "direction",
+          "choices": [
+            "up",
+            "down"
+          ],
+          "default": "up",
+          "doc": "whether the bevel rises (`up`) or sinks (`down`)"
+        },
+        {
+          "name": "highlight-mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "screen",
+          "doc": "how highlight shading lays on the layer's pixels"
+        },
+        {
+          "name": "shadow-mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "multiply",
+          "doc": "how shadow shading lays on the layer's pixels"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "gradient-overlay",
+      "role": "over",
+      "doc": "lays a colour gradient across the layer's landed pixels, keeping its alpha",
+      "primary": {
+        "items": [
+          "stop"
+        ]
+      },
+      "properties": [
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the gradient lays on the layer's pixels, 0 to 1"
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "rest": {
+            "value": "90"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "direction of the gradient ramp in degrees counter-clockwise from right"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.01,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "size of the gradient ramp relative to the layer's landed bounds, 1 at 100 %"
+        },
+        {
+          "name": "offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [
+            "x",
+            "y"
+          ],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "shift of the gradient centre as a fraction of the layer's landed bounds"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "normal",
+          "doc": "how the gradient lays on the layer's pixels, one of the layer blend modes"
+        },
+        {
+          "name": "style",
+          "choices": [
+            "linear",
+            "radial",
+            "angle",
+            "reflected",
+            "diamond"
+          ],
+          "default": "linear",
+          "doc": "shape of the gradient ramp across the layer's landed bounds"
+        },
+        {
+          "name": "reverse",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "`on` reverses the order of the gradient stops"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
     }
   ],
   "animators": [
@@ -11080,6 +15959,45 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "where on its line the space this animator's `tracking` adds is held still, as a fraction of the line's growth: 0 keeps the line's start in place, 0.5 its middle, 1 its end; without it the line keeps its paragraph's alignment"
+        },
+        {
+          "name": "line-spacing",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [
+            "line-spacing-x",
+            "line-spacing-y"
+          ],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "extra offset between successive lines of text, in px: the first line stays in place and each following line shifts cumulatively by its spacing"
+        },
+        {
+          "name": "rotate-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each part pitches about its anchor's x axis, in degrees"
+        },
+        {
+          "name": "rotate-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each part yaws about its anchor's y axis, in degrees"
         }
       ],
       "settings": [
@@ -11507,10 +16425,11 @@ expression: text
             "intersect",
             "min",
             "max",
-            "difference"
+            "difference",
+            "replace"
           ],
           "default": "add",
-          "doc": "how it combines with the selectors before it"
+          "doc": "how it combines with the selectors before it (`replace` overwrites them)"
         }
       ],
       "input": null,
@@ -11693,6 +16612,12 @@ expression: text
       "on_layer": false
     },
     {
+      "name": "script",
+      "form": "`normal`, `superscript` or `subscript`",
+      "doc": "script position: on the baseline, or reduced and shifted as superscript or subscript",
+      "on_layer": false
+    },
+    {
       "name": "faux-bold",
       "form": "`true` or `false`",
       "doc": "thickens the glyphs, for a face without a bold",
@@ -11762,6 +16687,36 @@ expression: text
       "name": "anchor-align",
       "form": "`[x, y]`, fractions, e.g. `[0, -0.3]`",
       "doc": "how far every part's anchor moves from the middle of its baseline: across by fractions of the part's width, down by fractions of its font's size",
+      "on_layer": false
+    },
+    {
+      "name": "path",
+      "form": "the id of one of the layer's masks, e.g. `\"arc\"`",
+      "doc": "sets the characters along that mask's outline instead of on straight lines: each character's middle as far along the outline as it is along its line, its baseline on the outline",
+      "on_layer": false
+    },
+    {
+      "name": "path-reverse",
+      "form": "`true` or `false`",
+      "doc": "runs `path` text from the outline's end back to its start, on the other side of it",
+      "on_layer": false
+    },
+    {
+      "name": "path-perpendicular",
+      "form": "`true` or `false`",
+      "doc": "turns each character of `path` text square to the outline where it stands; `false` keeps them upright; `true` by default",
+      "on_layer": false
+    },
+    {
+      "name": "path-force-align",
+      "form": "`true` or `false`",
+      "doc": "spreads `path` text so that its first character starts at the first margin and its last ends at the last",
+      "on_layer": false
+    },
+    {
+      "name": "path-margins",
+      "form": "`[first, last]` in px, e.g. `[20, 0]`",
+      "doc": "how far from the outline's start `path` text begins and from its end it ends: aligned left a line starts at the first, right it ends at the last, centred it centres between them",
       "on_layer": false
     },
     {

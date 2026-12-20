@@ -1,0 +1,19 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"120x120","fill":"#3B82F6","at":"100 100","fx":[
+  {"shape-warp":0.3,"h-distort":0.1,"v-distort":0.1,"warp-style":"arc","warp-axis":"horizontal"},
+  {"shape-warp":0.2,"warp-style":"arc-lower","warp-axis":"vertical"},
+  {"shape-warp":0.2,"warp-style":"arc-upper"},
+  {"shape-warp":0.2,"warp-style":"arch"},
+  {"shape-warp":0.2,"warp-style":"bulge"},
+  {"shape-warp":0.2,"warp-style":"shell-lower"},
+  {"shape-warp":0.2,"warp-style":"shell-upper"},
+  {"shape-warp":0.2,"warp-style":"flag"},
+  {"shape-warp":0.2,"warp-style":"wave"},
+  {"shape-warp":0.2,"warp-style":"fish"},
+  {"shape-warp":0.2,"warp-style":"rise"},
+  {"shape-warp":0.2,"warp-style":"fisheye"},
+  {"shape-warp":0.2,"warp-style":"inflate"},
+  {"shape-warp":0.2,"warp-style":"squeeze"},
+  {"shape-warp":0.2,"warp-style":"twist"}
+]}
+]}
