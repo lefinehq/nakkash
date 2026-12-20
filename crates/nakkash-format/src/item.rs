@@ -3289,6 +3289,37 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the light burst effect.
+pub static LIGHT_BURST: Registry = Registry {
+    kind: "light-burst",
+    rows: &[
+        number(
+            "intensity",
+            100.0,
+            Some((0.0, 30_000.0)),
+            "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the source point the light rays radiate from, in px of the layer",
+        ),
+        number(
+            "ray-length",
+            50.0,
+            Some((-1000.0, 1000.0)),
+            "length of the light rays radiating from `center`",
+        ),
+        color(
+            "color",
+            [1.0, 1.0, 1.0, 1.0],
+            "tint colour applied to the rays when `colorize` is `on`",
+        ),
+    ],
+};
+
 /// The properties of the broadcast colors effect.
 pub static BROADCAST_COLORS: Registry = Registry {
     kind: "broadcast-colors",
@@ -4290,7 +4321,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 85] = [
+pub static EFFECTS: [ItemKind; 86] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4564,6 +4595,37 @@ pub static EFFECTS: [ItemKind; 85] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "light-burst",
+        role: Role::Effect,
+        registry: &LIGHT_BURST,
+        primary: Primary::Property("intensity"),
+        settings: &[
+            SettingSpec {
+                name: "burst",
+                choices: &["straight", "fade", "center"],
+                default: "fade",
+                doc: "weighting profile along each light ray",
+            },
+            SettingSpec {
+                name: "halo",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "adds a soft inner halo around `center`",
+            },
+            SettingSpec {
+                name: "colorize",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "tints the light rays by `color`",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "casts volumetric radial light rays outward from `center`",
     },
     ItemKind {
         name: "broadcast-colors",

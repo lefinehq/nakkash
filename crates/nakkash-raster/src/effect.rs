@@ -1994,6 +1994,66 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "light-burst",
+        params: &[
+            ParamSpec {
+                name: "intensity",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the source point the light rays radiate from, in px of the layer",
+            },
+            ParamSpec {
+                name: "ray-length",
+                default: ParamValue::Number(50.0),
+                range: Some((-1000.0, 1000.0)),
+                choices: &[],
+                doc: "length of the light rays radiating from `center`",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::WHITE),
+                range: None,
+                choices: &[],
+                doc: "tint colour applied to the rays when `colorize` is `on`",
+            },
+            ParamSpec {
+                name: "burst",
+                default: ParamValue::Choice(1),
+                range: None,
+                choices: &["straight", "fade", "center"],
+                doc: "weighting profile along each light ray",
+            },
+            ParamSpec {
+                name: "halo",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "adds a soft inner halo around `center`",
+            },
+            ParamSpec {
+                name: "colorize",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "tints the light rays by `color`",
+            },
+        ],
+        doc: "casts volumetric radial light rays outward from `center`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: radial::light_burst,
+        },
+    },
+    EffectSpec {
         name: "broadcast-colors",
         params: &[
             ParamSpec {
