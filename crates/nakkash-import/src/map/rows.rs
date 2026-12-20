@@ -692,7 +692,7 @@ const CC_OPACITY_MAPS: &[(i64, &str)] = &[
     (4, "fade-in"),
     (5, "fade-in-out"),
 ];
-const CC_WORLD_RATE: f64 = 25.0;
+const CC_WORLD_RATE: f64 = 12.0;
 const CC_WORLD_ANIMATIONS: &[(i64, &str)] = &[
     (1, "explosive"),
     (2, "direction-axis"),

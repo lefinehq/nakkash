@@ -594,10 +594,10 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
     let project = |p3: [f32; 3]| -> Option<([f32; 2], f32, f32)> {
         let r = rotate_3d(p3, cam_rx, cam_ry, cam_rz);
         let z_cam = r[2] + cam_dist;
-        if z_cam <= 0.05 {
+        if z_cam <= 0.25 {
             return None;
         }
-        let persp = (cam_dist / z_cam) * fov_scale;
+        let persp = ((cam_dist / z_cam) * fov_scale).min(2.5);
         let lx = centre_layer[0] + r[0] * persp * world_unit;
         let ly = centre_layer[1] + r[1] * persp * world_unit;
         let gp = space.transform * Point::new(f64::from(lx), f64::from(ly));
@@ -698,9 +698,11 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
 
         let size_world = (birth_size + (death_size - birth_size) * life)
             * (1.0 + (draw(7) - 0.5) * 2.0 * size_var).max(0.0);
-        let radius_px = (size_world * 0.05 * world_unit * persp * grid_scale).max(0.35);
+        let radius_px = (size_world * 0.018 * world_unit * persp * grid_scale).max(0.35);
+        let near_fade = ((z_cam - 0.25) / 0.30).clamp(0.0, 1.0);
 
         let opacity = max_opacity
+            * near_fade
             * match opacity_map {
                 // Fade in and out (default)
                 0 => {
@@ -760,12 +762,11 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
             4 | 6 => splat(&mut out, p.centre, p.radius_px, Shape::Faded, p.paint),
             5 => splat(&mut out, p.centre, p.radius_px, Shape::Bubble, p.paint),
             7 => polygon_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, 3, p.paint),
-            _ => match tex_input {
-                Some(tex) => {
-                    textured_quad_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, tex, p.paint)
+            _ => {
+                if let Some(tex) = tex_input {
+                    textured_quad_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, tex, p.paint);
                 }
-                None => polygon_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, 4, p.paint),
-            },
+            }
         }
     }
 

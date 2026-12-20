@@ -349,6 +349,17 @@ impl<'p> Walk<'p> {
                 "a finish on a layer that draws nothing of its own",
             );
         }
+        // In compositions with enabled lights, imported 3D layers default to
+        // 50 % diffuse reflectance (whereas the scene format defaults to 100 %).
+        if layer.switches.three_d
+            && !draws_nothing
+            && composition
+                .layers
+                .iter()
+                .any(|l| l.kind == LayerKind::Light && l.switches.enabled)
+        {
+            self.material_options(layer, sink, &mut out, &place);
+        }
         if continuous
             && out.keys.contains_key("fx")
             && (out.keys.contains_key("shapes") || out.keys.contains_key("text"))

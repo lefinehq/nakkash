@@ -121,11 +121,26 @@ impl<'p> Walk<'p> {
             .collect();
         self.rows(&filtered, rows, sink, out, &here);
 
-        // Clamp intensity >= 0, cone in 0..=180, radius >= 1 (D159 schema bounds).
+        // Clamp intensity >= 0 (static and animated), cone in 0..=180, radius >= 1 (D159 bounds).
         if let Some(v) = out.keys.get("intensity").and_then(|v| v.as_f64())
             && v < 0.0
         {
             out.keys.insert("intensity".into(), json!(0.0));
+        }
+        if let Some(serde_json::Value::Array(keys)) = out.anim.get_mut("intensity") {
+            for key in keys.iter_mut() {
+                if let Some(arr) = key.as_array_mut()
+                    && let Some(v) = arr.get(1).and_then(|x| x.as_f64())
+                    && v < 0.0
+                {
+                    arr[1] = json!(0.0);
+                } else if let Some(obj) = key.as_object_mut()
+                    && let Some(v) = obj.get("v").and_then(|x| x.as_f64())
+                    && v < 0.0
+                {
+                    obj.insert("v".into(), json!(0.0));
+                }
+            }
         }
         if let Some(v) = out.keys.get("cone").and_then(|v| v.as_f64()) {
             let clamped = v.clamp(0.0, 180.0);
@@ -168,5 +183,65 @@ impl<'p> Walk<'p> {
                     .insert("cone-feather".into(), super::keys::num(feather_deg));
             }
         }
+    }
+
+    /// Maps a lit 3D layer's `ADBE Material Options Group` onto D159 material
+    /// properties, setting the project's default 50 % diffuse reflectance when
+    /// omitted.
+    pub(super) fn material_options(
+        &mut self,
+        layer: &'p Layer,
+        sink: Sink,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
+        const MATERIAL_GROUP: &str = "ADBE Material Options Group";
+        static MATERIAL_ROWS: [Row; 4] = [
+            row(
+                "ADBE Ambient Coefficient",
+                To::Prop("ambient"),
+                Convert::Percent,
+                Missing::Absent,
+            ),
+            row(
+                "ADBE Diffuse Coefficient",
+                To::Prop("diffuse"),
+                Convert::Percent,
+                Missing::Number(50.0),
+            ),
+            row(
+                "ADBE Specular Coefficient",
+                To::Prop("specular"),
+                Convert::Percent,
+                Missing::Absent,
+            ),
+            row(
+                "ADBE Metal Coefficient",
+                To::Prop("metal"),
+                Convert::Percent,
+                Missing::Absent,
+            ),
+        ];
+        let props: Vec<&Property> = layer
+            .properties
+            .children
+            .iter()
+            .filter_map(|child| match child {
+                Child::Group(group) if group.match_name == MATERIAL_GROUP => Some(group),
+                _ => None,
+            })
+            .flat_map(Group::properties)
+            .filter(|p| {
+                matches!(
+                    p.match_name.as_str(),
+                    "ADBE Ambient Coefficient"
+                        | "ADBE Diffuse Coefficient"
+                        | "ADBE Specular Coefficient"
+                        | "ADBE Metal Coefficient"
+                )
+            })
+            .collect();
+        let here = place.inside(MATERIAL_GROUP);
+        self.rows(&props, &MATERIAL_ROWS, sink, out, &here);
     }
 }
