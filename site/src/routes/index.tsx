@@ -25,7 +25,7 @@ export default component$(() => (
   <main id="content">
     <section class="hero" data-glow>
       <div class="hero-copy" data-first-screen>
-        <Eyebrow icon="cpu" text="Running in this tab, compiled to WebAssembly" tt="lead" />
+        <Eyebrow icon="play-circle" text="Running in this tab, compiled to WebAssembly" tt="lead" />
         <Title level={1} slug="hero">
           Write a scene.
         </Title>

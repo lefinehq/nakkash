@@ -373,3 +373,31 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 @media (max-width: 560px) { .sc-info { grid-template-columns: 1fr auto; } .sc-blurb { grid-column: 1 / -1; grid-row: 2; }
   .sc-dlg.is-tall .sc-win { flex-direction: column; align-items: stretch; } .sc-dlg.is-tall .sc-stage { height: auto; width: min(100%, calc(72vh * 9 / 16)); margin: 0 auto; } .sc-dlg.is-tall .sc-info { width: auto; } }
 @media (prefers-reduced-motion: reduce) { .sc-m video, .sc-play, .sc-card:active .sc-m, .sc-info { transform: none !important; transition: opacity .3s ease !important; } }
+
+/* ---------- trial, 2026-12-20 (root.tsx sets html[data-eb] and html[data-seam] from ?eb= and ?seam=) ----------
+   eyebrow icons: the Phosphor fill glyph, 1 bare in ice, 2 on a small ice key tile (the nav's key, scaled), 3 in a glass disc */
+.eb-t { flex: none; display: grid; place-items: center; }
+.eb-t .ix { display: block; fill: currentColor; }
+[data-eb="1"] .eb-t { color: var(--acc); } [data-eb="1"] .eb-t .ix { width: 13px; height: 13px; }
+[data-eb="2"] .eyebrow:has(.eb-t) { padding-left: 4px; gap: 8px; }
+[data-eb="2"] .eb-t { width: 20px; height: 20px; border-radius: 7px; color: var(--acc-ink); background: var(--acc);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), inset 0 -1.5px 0 var(--acc-d); }
+[data-eb="2"] .eb-t .ix { width: 12px; height: 12px; }
+[data-eb="3"] .eyebrow:has(.eb-t) { padding-left: 4px; gap: 8px; }
+[data-eb="3"] .eb-t { width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--acc); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip); }
+[data-eb="3"] .eb-t .ix { width: 11px; height: 11px; }
+/* seams: 1 rails (the content column's two edges, top to bottom) and a full-width seam over each section; 2 a seam over
+   each section, the column's width, faded at both ends; 3 rails and seams, brighter inside the column, faint outside;
+   4 one lit seam per section, ice in the middle, fading out, a soft glow under it */
+[data-seam] main { position: relative; }
+[data-seam="1"] main::before, [data-seam="3"] main::before { content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none;
+  border-left: var(--hair); border-right: var(--hair);
+  -webkit-mask-image: linear-gradient(transparent, #000 220px, #000 calc(100% - 160px), transparent); mask-image: linear-gradient(transparent, #000 220px, #000 calc(100% - 160px), transparent); }
+[data-seam] .sec::after { content: ''; position: absolute; top: 70px; height: 1px; pointer-events: none; } /* halfway between the last section and this head */
+[data-seam="1"] .sec::after { left: 50%; width: 100vw; transform: translateX(-50%); background: var(--line); }
+[data-seam="2"] .sec::after { left: 0; right: 0; background: linear-gradient(90deg, transparent, var(--line-2) 22%, var(--line-2) 78%, transparent); }
+[data-seam="3"] .sec::after { left: 50%; width: 100vw; transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, var(--line) calc(50% - 600px), var(--line-2) calc(50% - 600px), var(--line-2) calc(50% + 600px), var(--line) calc(50% + 600px), transparent); }
+[data-seam="4"] .sec::after { left: 8%; right: 8%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .1) 25%, oklch(0.9 0.08 235 / .55) 50%, rgb(255 255 255 / .1) 75%, transparent);
+  box-shadow: 0 0 18px 1px oklch(0.72 0.14 250 / .18); }
+@media (max-width: 760px) { [data-seam] main::before { display: none; } [data-seam] .sec::after { top: 48px; } }
