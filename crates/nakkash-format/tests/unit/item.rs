@@ -46,7 +46,13 @@ fn particles_and_the_starfield_are_the_effects_that_run_on_with_time() {
         .collect();
     assert_eq!(
         timed,
-        ["pixel-polly", "particle-world", "particles", "starfield"]
+        [
+            "pixel-polly",
+            "particle-world",
+            "particles",
+            "starfield",
+            "timecode",
+        ]
     );
 }
 

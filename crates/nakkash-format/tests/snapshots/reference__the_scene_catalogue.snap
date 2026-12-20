@@ -13873,6 +13873,561 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "spotlight",
+      "role": "effect",
+      "doc": "illuminates the layer with a 3D cone spotlight aimed from `from` to `to`",
+      "primary": {
+        "property": "intensity"
+      },
+      "properties": [
+        {
+          "name": "from",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "light source position on the layer plane, in px"
+        },
+        {
+          "name": "to",
+          "type": "point",
+          "rest": {
+            "value": "100,100"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "target point on the layer plane aimed at by the cone, in px"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "elevation of the light above the layer plane, 0 to 100"
+        },
+        {
+          "name": "cone-angle",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            360.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "half-angle of the spotlight cone, in degrees"
+        },
+        {
+          "name": "edge-softness",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "softness share of the cone edge, 0 to 1"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "spotlight light colour"
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            2.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "spotlight intensity multiplier, 0 to 2"
+        }
+      ],
+      "settings": [
+        {
+          "name": "render",
+          "choices": [
+            "light-shadow",
+            "light-only",
+            "light-add",
+            "light-add-plus"
+          ],
+          "default": "light-shadow",
+          "doc": "how the spotlight cone illumination combines with the layer"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "vignette",
+      "role": "effect",
+      "doc": "applies optical cos^4 lens vignetting around `center` according to `angle-of-view`",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vignette darkening strength (negative brightens edges)"
+        },
+        {
+          "name": "angle-of-view",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            120.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual lens angle of view controlling falloff steepness, in degrees"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "optical axis centre on the layer, in px"
+        },
+        {
+          "name": "pin-highlights",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "share by which bright highlights resist vignetting, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "cartoon",
+      "role": "effect",
+      "doc": "simplifies detail into cel-shaded bands and overlays Sobel ink outlines",
+      "primary": {
+        "property": "detail-radius"
+      },
+      "properties": [
+        {
+          "name": "detail-radius",
+          "type": "number",
+          "rest": {
+            "value": "8"
+          },
+          "components": [],
+          "range": [
+            0.001,
+            40.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "pre-smoothing radius before shading and edge detection, in px"
+        },
+        {
+          "name": "detail-threshold",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.001,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "detail threshold separating flat fills from preserved edges"
+        },
+        {
+          "name": "shading-steps",
+          "type": "number",
+          "rest": {
+            "value": "8"
+          },
+          "components": [],
+          "range": [
+            2.0,
+            30.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "number of quantised luminance shading bands"
+        },
+        {
+          "name": "shading-smoothness",
+          "type": "number",
+          "rest": {
+            "value": "0.7"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "softness of transitions between shading bands, 0 to 1"
+        },
+        {
+          "name": "edge-threshold",
+          "type": "number",
+          "rest": {
+            "value": "1.6"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "gradient threshold for drawing ink outlines"
+        },
+        {
+          "name": "edge-width",
+          "type": "number",
+          "rest": {
+            "value": "1.5"
+          },
+          "components": [],
+          "range": [
+            0.001,
+            20.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "thickness scale of detected ink outlines"
+        },
+        {
+          "name": "edge-softness",
+          "type": "number",
+          "rest": {
+            "value": "0.6"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "edge transition softness, 0 to 1"
+        },
+        {
+          "name": "edge-opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "opacity of detected ink outlines, 0 to 1"
+        },
+        {
+          "name": "edge-enhancement",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "percentage boost or suppression of edge gradients"
+        },
+        {
+          "name": "edge-black-level",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "offset added to detected edge strength"
+        },
+        {
+          "name": "edge-contrast",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "contrast gain applied to detected edge strength"
+        }
+      ],
+      "settings": [
+        {
+          "name": "render",
+          "choices": [
+            "fill-and-edges",
+            "fill",
+            "edges"
+          ],
+          "default": "fill-and-edges",
+          "doc": "whether to render posterised fill, Sobel ink edges, or both"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "timecode",
+      "role": "effect",
+      "doc": "renders a formatted timecode or frame counter driven by the layer's time",
+      "primary": {
+        "property": "position"
+      },
+      "properties": [
+        {
+          "name": "time-units",
+          "type": "number",
+          "rest": {
+            "value": "30"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "timebase in frames per second"
+        },
+        {
+          "name": "starting-frame",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            10000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "frame number added at time 0"
+        },
+        {
+          "name": "position",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "centre of the timecode overlay in layer coordinates, in px"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "36"
+          },
+          "components": [],
+          "range": [
+            8.0,
+            128.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "character height in px of the layer"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "timecode digit colour"
+        },
+        {
+          "name": "box-color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "backing box colour when `show-box` is `on`"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "overlay opacity, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "display",
+          "choices": [
+            "smpte",
+            "frames",
+            "feet-35mm",
+            "feet-16mm"
+          ],
+          "default": "smpte",
+          "doc": "timecode formatting mode"
+        },
+        {
+          "name": "source",
+          "choices": [
+            "layer",
+            "composition",
+            "custom"
+          ],
+          "default": "layer",
+          "doc": "time source selection"
+        },
+        {
+          "name": "drop-frame",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether SMPTE drop-frame punctuation is shown"
+        },
+        {
+          "name": "show-box",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether a solid backing box is drawn behind the digits"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether the overlay composites over the layer's original pixels"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": true
     }
   ],
   "masks": [

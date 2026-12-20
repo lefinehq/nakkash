@@ -70,6 +70,7 @@ mod sphere;
 mod starfield;
 mod stroke;
 mod style;
+mod stylize;
 pub mod taper;
 mod total;
 mod vector;

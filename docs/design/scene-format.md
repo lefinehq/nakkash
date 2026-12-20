@@ -537,6 +537,10 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `channel-combiner` | `from` | | `to`: `lightness`, `red`, `green`, `blue`, `alpha`, `hue`, `saturation`, `red-only`, `green-only`, `blue-only`, `alpha-only`, `hue-only`, `lightness-only`, `saturation-only`; `inverted`: `off`, `on`; `solid-alpha`: `off`, `on` |
 | `remove-color-matting` | `background` | `background` | `clipping`: `on`, `off` |
 | `cross-blur` | `radius-x` | `radius-x`, `radius-y` | `transfer`: `blend`, `add`, `screen`, `multiply`, `lighten`, `darken`; `edges`: `transparent`, `repeat` |
+| `spotlight` | `intensity` | `from`, `to`, `height`, `cone-angle`, `edge-softness`, `color`, `intensity` | `render`: `light-shadow`, `light-only`, `light-add`, `light-add-plus` |
+| `vignette` | `amount` | `amount`, `angle-of-view`, `center`, `pin-highlights` | |
+| `cartoon` | `detail-radius` | `detail-radius`, `detail-threshold`, `shading-steps`, `shading-smoothness`, `edge-threshold`, `edge-width`, `edge-softness`, `edge-opacity`, `edge-enhancement`, `edge-black-level`, `edge-contrast` | `render`: `fill-and-edges`, `fill`, `edges` |
+| `timecode` | `position` | `time-units`, `starting-frame`, `position`, `size`, `color`, `box-color`, `opacity` | `display`: `smpte`, `frames`, `feet-35mm`, `feet-16mm`; `source`: `layer`, `composition`, `custom`; `drop-frame`: `off`, `on`; `show-box`: `on`, `off`; `composite`: `on`, `off` |
 
 **Effect mix.** Every drawing effect (every entry above except `posterize-time`) also takes an optional, animatable `mix` property from `0` to `1` (`1` at rest), blending in premultiplied RGBA between what came before the effect (`0`, leaving it untouched) and the effect's full result (`1`) ([D167](decisions/D167-an-effect-may-mix-its-result-with-what-came-before-it.md)).
 

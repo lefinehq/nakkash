@@ -3037,6 +3037,196 @@ pub static CROSS_BLUR: Registry = Registry {
     ],
 };
 
+/// The properties of `spotlight`: a 3D cone light projected onto the layer.
+pub static SPOTLIGHT: Registry = Registry {
+    kind: "spotlight",
+    rows: &[
+        point(
+            "from",
+            [0.0, 0.0],
+            &[],
+            false,
+            "light source position on the layer plane, in px",
+        ),
+        point(
+            "to",
+            [100.0, 100.0],
+            &[],
+            false,
+            "target point on the layer plane aimed at by the cone, in px",
+        ),
+        number(
+            "height",
+            50.0,
+            Some((0.0, 100.0)),
+            "elevation of the light above the layer plane, 0 to 100",
+        ),
+        number(
+            "cone-angle",
+            10.0,
+            Some((0.0, 360.0)),
+            "half-angle of the spotlight cone, in degrees",
+        ),
+        number(
+            "edge-softness",
+            0.25,
+            Some((0.0, 1.0)),
+            "softness share of the cone edge, 0 to 1",
+        ),
+        color("color", [1.0, 1.0, 1.0, 1.0], "spotlight light colour"),
+        number(
+            "intensity",
+            0.75,
+            Some((0.0, 2.0)),
+            "spotlight intensity multiplier, 0 to 2",
+        ),
+    ],
+};
+
+/// The properties of `vignette`: optical lens falloff around `center`.
+pub static VIGNETTE: Registry = Registry {
+    kind: "vignette",
+    rows: &[
+        number(
+            "amount",
+            1.0,
+            Some((-10.0, 10.0)),
+            "vignette darkening strength (negative brightens edges)",
+        ),
+        number(
+            "angle-of-view",
+            45.0,
+            Some((0.0, 120.0)),
+            "virtual lens angle of view controlling falloff steepness, in degrees",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "optical axis centre on the layer, in px",
+        ),
+        number(
+            "pin-highlights",
+            0.0,
+            Some((0.0, 1.0)),
+            "share by which bright highlights resist vignetting, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `cartoon`: cel-shaded fill and Sobel ink edges.
+pub static CARTOON: Registry = Registry {
+    kind: "cartoon",
+    rows: &[
+        number(
+            "detail-radius",
+            8.0,
+            Some((0.001, 40.0)),
+            "pre-smoothing radius before shading and edge detection, in px",
+        ),
+        number(
+            "detail-threshold",
+            10.0,
+            Some((0.001, 100.0)),
+            "detail threshold separating flat fills from preserved edges",
+        ),
+        number(
+            "shading-steps",
+            8.0,
+            Some((2.0, 30.0)),
+            "number of quantised luminance shading bands",
+        ),
+        number(
+            "shading-smoothness",
+            0.7,
+            Some((0.0, 1.0)),
+            "softness of transitions between shading bands, 0 to 1",
+        ),
+        number(
+            "edge-threshold",
+            1.6,
+            Some((1.0, 10.0)),
+            "gradient threshold for drawing ink outlines",
+        ),
+        number(
+            "edge-width",
+            1.5,
+            Some((0.001, 20.0)),
+            "thickness scale of detected ink outlines",
+        ),
+        number(
+            "edge-softness",
+            0.6,
+            Some((0.0, 1.0)),
+            "edge transition softness, 0 to 1",
+        ),
+        number(
+            "edge-opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "opacity of detected ink outlines, 0 to 1",
+        ),
+        number(
+            "edge-enhancement",
+            1.0,
+            Some((-100.0, 100.0)),
+            "percentage boost or suppression of edge gradients",
+        ),
+        number(
+            "edge-black-level",
+            0.0,
+            Some((-10.0, 10.0)),
+            "offset added to detected edge strength",
+        ),
+        number(
+            "edge-contrast",
+            0.5,
+            Some((0.0, 5.0)),
+            "contrast gain applied to detected edge strength",
+        ),
+    ],
+};
+
+/// The properties of `timecode`: formatted timecode / frame-counter overlay.
+pub static TIMECODE: Registry = Registry {
+    kind: "timecode",
+    rows: &[
+        number(
+            "time-units",
+            30.0,
+            Some((1.0, 1000.0)),
+            "timebase in frames per second",
+        ),
+        number(
+            "starting-frame",
+            0.0,
+            Some((-100_000.0, 10_000_000.0)),
+            "frame number added at time 0",
+        ),
+        point(
+            "position",
+            [0.0, 0.0],
+            &[],
+            false,
+            "centre of the timecode overlay in layer coordinates, in px",
+        ),
+        number(
+            "size",
+            36.0,
+            Some((8.0, 128.0)),
+            "character height in px of the layer",
+        ),
+        color("color", [1.0, 1.0, 1.0, 1.0], "timecode digit colour"),
+        color(
+            "box-color",
+            [0.0, 0.0, 0.0, 1.0],
+            "backing box colour when `show-box` is `on`",
+        ),
+        number("opacity", 1.0, Some((0.0, 1.0)), "overlay opacity, 0 to 1"),
+    ],
+};
+
 /// The properties of `simple-choker`.
 pub static SIMPLE_CHOKER: Registry = Registry {
     kind: "simple-choker",
@@ -5283,7 +5473,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 106] = [
+pub static EFFECTS: [ItemKind; 110] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -8118,6 +8308,95 @@ pub static EFFECTS: [ItemKind; 106] = [
         timed: false,
         doc: "runs independent horizontal and vertical blurs and combines them into a cross-shaped \
               bloom",
+    },
+    ItemKind {
+        name: "spotlight",
+        role: Role::Effect,
+        registry: &SPOTLIGHT,
+        primary: Primary::Property("intensity"),
+        settings: &[SettingSpec {
+            name: "render",
+            choices: &["light-shadow", "light-only", "light-add", "light-add-plus"],
+            default: "light-shadow",
+            doc: "how the spotlight cone illumination combines with the layer",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "illuminates the layer with a 3D cone spotlight aimed from `from` to `to`",
+    },
+    ItemKind {
+        name: "vignette",
+        role: Role::Effect,
+        registry: &VIGNETTE,
+        primary: Primary::Property("amount"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "applies optical cos^4 lens vignetting around `center` according to `angle-of-view`",
+    },
+    ItemKind {
+        name: "cartoon",
+        role: Role::Effect,
+        registry: &CARTOON,
+        primary: Primary::Property("detail-radius"),
+        settings: &[SettingSpec {
+            name: "render",
+            choices: &["fill-and-edges", "fill", "edges"],
+            default: "fill-and-edges",
+            doc: "whether to render posterised fill, Sobel ink edges, or both",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "simplifies detail into cel-shaded bands and overlays Sobel ink outlines",
+    },
+    ItemKind {
+        name: "timecode",
+        role: Role::Effect,
+        registry: &TIMECODE,
+        primary: Primary::Property("position"),
+        settings: &[
+            SettingSpec {
+                name: "display",
+                choices: &["smpte", "frames", "feet-35mm", "feet-16mm"],
+                default: "smpte",
+                doc: "timecode formatting mode",
+            },
+            SettingSpec {
+                name: "source",
+                choices: &["layer", "composition", "custom"],
+                default: "layer",
+                doc: "time source selection",
+            },
+            SettingSpec {
+                name: "drop-frame",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether SMPTE drop-frame punctuation is shown",
+            },
+            SettingSpec {
+                name: "show-box",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether a solid backing box is drawn behind the digits",
+            },
+            SettingSpec {
+                name: "composite",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether the overlay composites over the layer's original pixels",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: true,
+        doc: "renders a formatted timecode or frame counter driven by the layer's time",
     },
 ];
 
