@@ -73,7 +73,6 @@ export function wireNav(bar) {
   };
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(true); if (!sh.hidden) setSheet(false); } });
   addEventListener('pointerdown', (e) => { if (!e.target.closest('.nv-pan,[data-menu]')) close(); });
-  addEventListener('resize', () => { if (cur) place(); });
   mb.addEventListener('click', () => setSheet(sh.hidden));
   sh.addEventListener('click', (e) => { if (e.target.closest('a')) setSheet(false); });
 }
@@ -188,5 +187,6 @@ function wireMenus(bar) {
     if (e.key === 'Tab') close();
   });
 
+  addEventListener('resize', () => { if (cur) place(); });
   return close;
 }
