@@ -698,7 +698,7 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
 
         let size_world = (birth_size + (death_size - birth_size) * life)
             * (1.0 + (draw(7) - 0.5) * 2.0 * size_var).max(0.0);
-        let radius_px = (size_world * 0.018 * world_unit * persp * grid_scale).max(0.35);
+        let radius_px = (size_world * 0.012 * world_unit * persp * grid_scale).max(0.35);
         let near_fade = ((z_cam - 0.25) / 0.30).clamp(0.0, 1.0);
 
         let opacity = max_opacity

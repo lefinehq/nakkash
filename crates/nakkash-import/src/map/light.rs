@@ -186,8 +186,8 @@ impl<'p> Walk<'p> {
     }
 
     /// Maps a lit 3D layer's `ADBE Material Options Group` onto D159 material
-    /// properties, setting the project's default 50 % diffuse reflectance when
-    /// omitted.
+    /// properties, setting the project's default 3D material (`diffuse` 50 %,
+    /// `specular` 50 %, `shininess` 6.4 from 5 %, `metal` 100 %) when omitted.
     pub(super) fn material_options(
         &mut self,
         layer: &'p Layer,
@@ -196,7 +196,7 @@ impl<'p> Walk<'p> {
         place: &Place<'_>,
     ) {
         const MATERIAL_GROUP: &str = "ADBE Material Options Group";
-        static MATERIAL_ROWS: [Row; 4] = [
+        static MATERIAL_ROWS: [Row; 5] = [
             row(
                 "ADBE Ambient Coefficient",
                 To::Prop("ambient"),
@@ -213,13 +213,19 @@ impl<'p> Walk<'p> {
                 "ADBE Specular Coefficient",
                 To::Prop("specular"),
                 Convert::Percent,
-                Missing::Absent,
+                Missing::Number(50.0),
+            ),
+            row(
+                "ADBE Shininess Coefficient",
+                To::Prop("shininess"),
+                Convert::Times(1.28),
+                Missing::Number(5.0),
             ),
             row(
                 "ADBE Metal Coefficient",
                 To::Prop("metal"),
                 Convert::Percent,
-                Missing::Absent,
+                Missing::Number(100.0),
             ),
         ];
         let props: Vec<&Property> = layer
@@ -237,11 +243,17 @@ impl<'p> Walk<'p> {
                     "ADBE Ambient Coefficient"
                         | "ADBE Diffuse Coefficient"
                         | "ADBE Specular Coefficient"
+                        | "ADBE Shininess Coefficient"
                         | "ADBE Metal Coefficient"
                 )
             })
             .collect();
         let here = place.inside(MATERIAL_GROUP);
         self.rows(&props, &MATERIAL_ROWS, sink, out, &here);
+        if let Some(v) = out.keys.get("shininess").and_then(|v| v.as_f64())
+            && v < 1.0
+        {
+            out.keys.insert("shininess".into(), json!(1.0));
+        }
     }
 }
