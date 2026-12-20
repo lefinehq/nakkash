@@ -959,6 +959,11 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const LENS_OPTICS: &[(i64, &str)] = &[
+    (1, "zoom-50-300"),
+    (2, "prime-35"),
+    (3, "prime-105"),
+];
 const CELL_PATTERNS: &[(i64, &str)] = &[
     (1, "bubbles"),
     (2, "crystals"),
@@ -6529,6 +6534,51 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "ADBE Lens Flare",
+        item: "lens-flare",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Lens Flare-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Lens Flare-0001",
+                To::Prop("center"),
+                Point,
+                SourceCentre,
+            ),
+            row(
+                "ADBE Lens Flare-0002",
+                To::Prop("brightness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Lens Flare-0003",
+                To::Prop("blend"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Lens Flare-0004",
+                To::Setting("optic", LENS_OPTICS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "ADBE Matte Choker",

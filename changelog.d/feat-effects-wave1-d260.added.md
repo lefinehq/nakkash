@@ -1,0 +1,1 @@
+- Add `lens-flare` effect (`ADBE Lens Flare`) rendering optical flare bursts, diffraction spikes, and coaxial ghost discs (D260).

@@ -979,6 +979,126 @@ pub(crate) fn cell_pattern(pixels: &mut Pixels, values: &[ParamValue], space: &S
     });
 }
 
+/// `lens-flare`: renders an optical flare core, diffraction spikes, halo ring,
+/// and coaxial bokeh ghosts along the line from `center` through the layer
+/// centre, screened onto the layer and blended by `blend`.
+pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let brightness = number(values, 0).max(0.0);
+    let blend = number(values, 2).clamp(0.0, 1.0);
+    let gain = brightness * (1.0 - blend);
+    if gain <= 1e-5 {
+        return;
+    }
+    let center = point(values, 1);
+    let optic = choice(values, 3);
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let mid = [
+        ((bounds.x0 + bounds.x1) * 0.5) as f32,
+        ((bounds.y0 + bounds.y1) * 0.5) as f32,
+    ];
+    let axis = [mid[0] - center[0], mid[1] - center[1]];
+    let diag = w.hypot(h).max(1.0);
+    let scale = (diag * 0.28 * brightness.sqrt().clamp(0.25, 2.5)).max(8.0);
+    let (core_tint, halo_tint, spikes, ghosts) = match optic {
+            // prime-35
+            1 => (
+                [1.0, 0.94, 0.86],
+                [1.0, 0.65, 0.35],
+                8.0,
+                [
+                    (0.55, 0.045, [0.45, 0.85, 0.55], 0.16),
+                    (1.15, 0.075, [0.95, 0.65, 0.30], 0.14),
+                    (1.55, 0.035, [0.35, 0.65, 1.0], 0.12),
+                    (-0.30, 0.055, [1.0, 0.45, 0.35], 0.10),
+                ],
+            ),
+            // prime-105
+            2 => (
+                [0.92, 0.96, 1.0],
+                [0.60, 0.65, 1.0],
+                6.0,
+                [
+                    (0.60, 0.04, [0.75, 0.50, 1.0], 0.14),
+                    (1.25, 0.07, [0.45, 0.70, 1.0], 0.12),
+                    (1.70, 0.05, [0.95, 0.55, 0.75], 0.10),
+                    (-0.35, 0.04, [0.65, 0.80, 1.0], 0.09),
+                ],
+            ),
+            // zoom-50-300 (default)
+            _ => (
+                [1.0, 0.97, 0.90],
+                [1.0, 0.55, 0.30],
+                12.0,
+                [
+                    (0.50, 0.04, [0.35, 0.85, 0.85], 0.15),
+                    (1.10, 0.08, [0.95, 0.50, 0.30], 0.13),
+                    (1.60, 0.05, [0.55, 0.45, 0.95], 0.11),
+                    (-0.25, 0.035, [0.95, 0.75, 0.35], 0.10),
+                ],
+            ),
+        };
+    let back = space.transform.inverse();
+    each_in_layer(pixels, back, |p, under, _at| {
+        let dx = p[0] - center[0];
+        let dy = p[1] - center[1];
+        let r = dx.hypot(dy);
+        let rn = r / scale;
+        // Core glow + softer corona
+        let core = (-rn * 7.5).exp() * 1.15 + (-rn * 2.4).exp() * 0.40;
+        // Subtle radial diffraction rays
+        let theta = dy.atan2(dx);
+        let ray_mod = (theta * spikes).cos().abs().powi(6);
+        let rays = (-rn * 3.2).exp() * ray_mod * 0.32;
+        // Soft chromatic ring around the flare
+        let ring_d = (rn - 0.55).abs() * 9.0;
+        let ring = (-ring_d * ring_d).exp() * 0.14;
+
+        let mut f = [
+            core * core_tint[0] + (rays + ring) * halo_tint[0],
+            core * core_tint[1] + (rays + ring) * halo_tint[1],
+            core * core_tint[2] + (rays + ring) * halo_tint[2],
+        ];
+
+        // Coaxial optical ghost discs
+        for &(t, rad_frac, tint, strength) in &ghosts {
+            let gx = center[0] + axis[0] * t;
+            let gy = center[1] + axis[1] * t;
+            let gr = (diag * rad_frac).max(4.0);
+            let gd = (p[0] - gx).hypot(p[1] - gy) / gr;
+            if gd < 1.3 {
+                let disc = (1.0 - gd * gd).clamp(0.0, 1.0);
+                let rim = (-((gd - 0.85) * 6.0).powi(2)).exp() * 0.45;
+                let g_val = (disc * 0.55 + rim) * strength;
+                f[0] += g_val * tint[0];
+                f[1] += g_val * tint[1];
+                f[2] += g_val * tint[2];
+            }
+        }
+
+        let a = under[3];
+        if a <= 1e-6 {
+            return under;
+        }
+        let inv_a = 1.0 / a;
+        let mut out = [0.0f32; 4];
+        for c in 0..3 {
+            let u = (under[c] * inv_a).clamp(0.0, 1.0);
+            let fc = (f[c] * gain).clamp(0.0, 1.0);
+            let screened = u + fc - u * fc;
+            out[c] = screened * a;
+        }
+        out[3] = a;
+        out
+    });
+}
+
 impl FractalNoise {
     /// How many octaves it sums.
     pub fn octaves(&self) -> u32 {

@@ -3897,6 +3897,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "lens-flare",
+        params: &[
+            ParamSpec {
+                name: "brightness",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 30.0)),
+                choices: &[],
+                doc: "flare intensity multiplier (1 is 100%)",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the light source position in px of the layer",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original image to keep, 0 to 1",
+            },
+            ParamSpec {
+                name: "optic",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["zoom-50-300", "prime-35", "prime-105"],
+                doc: "the optical lens profile controlling halo tint, diffraction spikes, and ghost rings",
+            },
+        ],
+        doc: "renders an optical lens flare burst and coaxial ghost rings around `center`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: generate::lens_flare,
+        },
+    },
+    EffectSpec {
         name: "matte-choker",
         params: &[
             ParamSpec {

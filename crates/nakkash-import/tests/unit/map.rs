@@ -404,7 +404,7 @@ mod effects {
 
     #[test]
     fn a_shape_adjustment_layer_without_a_drawn_effect_draws_nothing() {
-        let import = adjusting_shape(vec![group("ADBE Lens Flare", vec![])]);
+        let import = adjusting_shape(vec![group("ADBE Unsupported Example", vec![])]);
         let layer = &import.json["layers"][0];
         assert_eq!(layer["pivot"], true);
         assert!(
@@ -3604,7 +3604,7 @@ mod effects {
 
     #[test]
     fn an_adjustment_layer_without_an_effect_the_scene_draws_draws_nothing() {
-        let import = adjusting(vec![group("ADBE Lens Flare", vec![])]);
+        let import = adjusting(vec![group("ADBE Unsupported Example", vec![])]);
         let layer = &import.json["layers"][0];
         assert_eq!(layer["pivot"], true);
         assert!(
@@ -3612,7 +3612,7 @@ mod effects {
             "{layer}"
         );
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
-        assert_eq!(what, ["`ADBE Lens Flare`"]);
+        assert_eq!(what, ["`ADBE Unsupported Example`"]);
     }
 
     #[test]

@@ -3444,6 +3444,74 @@ expression: text
       "timed": false
     },
     {
+      "name": "lens-flare",
+      "role": "effect",
+      "doc": "renders an optical lens flare burst and coaxial ghost rings around `center`",
+      "primary": {
+        "property": "brightness"
+      },
+      "properties": [
+        {
+          "name": "brightness",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "flare intensity multiplier (1 is 100%)"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the light source position in px of the layer"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original image to keep, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "optic",
+          "choices": [
+            "zoom-50-300",
+            "prime-35",
+            "prime-105"
+          ],
+          "default": "zoom-50-300",
+          "doc": "the optical lens profile controlling halo tint, diffraction spikes, and ghost rings"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "matte-choker",
       "role": "effect",
       "doc": "softens and chokes or expands a layer's alpha matte in two iterative passes",

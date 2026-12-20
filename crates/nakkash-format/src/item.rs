@@ -3289,6 +3289,32 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `lens-flare`.
+pub static LENS_FLARE: Registry = Registry {
+    kind: "lens-flare",
+    rows: &[
+        number(
+            "brightness",
+            1.0,
+            Some((0.0, 30.0)),
+            "flare intensity multiplier (1 is 100%)",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the light source position in px of the layer",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original image to keep, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of `matte-choker`.
 pub static MATTE_CHOKER: Registry = Registry {
     kind: "matte-choker",
@@ -4505,7 +4531,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 91] = [
+pub static EFFECTS: [ItemKind; 92] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4779,6 +4805,23 @@ pub static EFFECTS: [ItemKind; 91] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "lens-flare",
+        role: Role::Effect,
+        registry: &LENS_FLARE,
+        primary: Primary::Property("brightness"),
+        settings: &[SettingSpec {
+            name: "optic",
+            choices: &["zoom-50-300", "prime-35", "prime-105"],
+            default: "zoom-50-300",
+            doc: "the optical lens profile controlling halo tint, diffraction spikes, and ghost rings",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "renders an optical lens flare burst and coaxial ghost rings around `center`",
     },
     ItemKind {
         name: "matte-choker",
