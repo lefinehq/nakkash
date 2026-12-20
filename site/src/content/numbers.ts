@@ -91,6 +91,9 @@ const STATIC: Record<string, Entry> = {
   "cmp.bench.nakkash": { value: "0.8 s", source: CMP_BENCH, quote: "nakkash median 0.8 s" },
   "cmp.bench.hyperframes": { value: "3.7 s", source: CMP_BENCH, quote: "HyperFrames median 3.7 s" },
   "cmp.bench.remotion": { value: "4.0 s", source: CMP_BENCH, quote: "Remotion median 4.0 s" },
+  "cmp.size.nakkash": { value: "51 MB", source: "site/proof/compare-tools.md", quote: "nakkash 51 MB" },
+  "cmp.size.hyperframes": { value: "342 MB", source: "site/proof/compare-tools.md", quote: "HyperFrames 342 MB" },
+  "cmp.size.remotion": { value: "882 MB", source: "site/proof/compare-tools.md", quote: "Remotion 882 MB" },
   "cmp.rm.free": { value: "Up to 3 people", source: "site/proof/compare-tools.md", quote: "For individuals and companies of up to 3 people" },
   // The star count (nav and closing call), as `scripts/github-stars.mjs` read it from GitHub's API at the start of this build.
   "github.stars": { value: String(GITHUB.stargazers_count), source: "site/proof/github.json", quote: `"stargazers_count": ${GITHUB.stargazers_count}` },

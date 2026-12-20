@@ -36,13 +36,15 @@ Every cell of the home page's comparison (`#compare`, `src/content/compare.ts`) 
 | HyperFrames | Node, FFmpeg | README, "By hand, with the CLI": "Requirements: Node.js 22.19+ and FFmpeg." Chrome is downloaded by the CLI. |
 | Remotion | Node | `getting-started.mdx`: "To use Remotion, you need at least Node … or Bun". FFmpeg ships inside Remotion (`packages/docs/docs/acknowledgements.mdx`: "Remotion distributes a compiled FFmpeg binary"); Chrome Headless Shell is downloaded into `node_modules`. |
 
-### .aep import
+### Install size
 
 | | Cell | Source |
 |---|---|---|
-| nakkash | Yes, Beta | `nakkash import` ("Import an `.aep` project or a `.mogrt` template as a scene", `nakkash --help`); `docs/design/aep-import.md`; marked Beta as on the Engine section. |
-| HyperFrames | No | No `.aep` reader in its docs, skills or packages (searched 2026-12-20). After Effects work comes in as Lottie, exported with the Bodymovin plug-in. |
-| Remotion | No | `packages/docs/docs/after-effects.mdx`, "Import from After Effects": export the composition as Lottie JSON with the Bodymovin plug-in and play it with `@remotion/lottie`. The project file itself is not read. |
+| nakkash | 51 MB | measured, "Measuring install size" below: the `nakkash` binary, 51.3 MB |
+| HyperFrames | 342 MB | measured, "Measuring install size" below: the CLI's package and the Chrome it downloads, 341.7 MB; Node and FFmpeg are not counted |
+| Remotion | 882 MB | measured, "Measuring install size" below: the project's `node_modules` with its Chrome, 882.3 MB; Node is not counted |
+
+This row replaced ".aep import" on 2026-12-20 (Fatih). What that row said, for the record: nakkash imports `.aep` projects and `.mogrt` templates (`nakkash import`, Beta); HyperFrames has no `.aep` reader; Remotion's `after-effects.mdx` goes through Lottie exported with Bodymovin, so neither browser tool reads the project file.
 
 ### Pre-render check
 
@@ -128,24 +130,28 @@ The column heads show each tool's logo, named for the tool (an `<img alt>`, or a
 | File on the site | Source | Commit | SHA-256 |
 |---|---|---|---|
 | `hyperframes-dark.svg` (lockup) | <https://github.com/heygen-com/hyperframes/blob/a784bad052dde4912725867c09f490ff6160881c/docs/logo/dark.svg>, the file the project's README shows on a dark background (`<source media="(prefers-color-scheme: dark)" srcset="docs/logo/dark.svg">`) | `a784bad0` | `2501965bacf385b4…` |
-| `hyperframes-symbol-dark.svg` (symbol, on phones in take 1) | <https://github.com/heygen-com/hyperframes/blob/a784bad052dde4912725867c09f490ff6160881c/docs/logo/symbol-dark.svg> | `a784bad0` | `cde038469b062f04…` |
 | `remotion-withtitle-white.png` (lockup) | <https://github.com/remotion-dev/brand/blob/f55359daeace072d45a1f0cf3f05abf3a05fffa1/withtitle-dark/logo-dark.png>, "With title (dark mode)" in the brand repository's README ("Remotion Brand Assets: This repo includes the logo, logo with title, and a social preview image") | `f55359da` | `7ccf5c526d3b6f6e…` |
-| `remotion-logo-white.svg` (symbol, on phones in take 1) | <https://github.com/remotion-dev/remotion/blob/f7bf0e882db6f7b06e0069bb418c6792f1ec2473/packages/brand/public/logo/remotion/logo-white.svg>, the same file as "SVG logo (dark mode)" in `remotion-dev/brand` | `f7bf0e88` | `7814c09f86a8e6af…` |
 
-nakkash's head is the site's own L17 key tile beside the wordmark W22 (`src/brand/`); in take 1 on phones, the tile alone.
+nakkash's head is the site's own L17 key tile beside the wordmark W22 (`src/brand/`).
 
 **Terms.**
 
-- **HyperFrames.** The repository is Apache License 2.0, whose section 6 says: "This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work". The project publishes no logo guidelines of its own. HeyGen's brand kit (<https://www.heygen.com/brand-kit>) covers HeyGen's brand assets and does not name HyperFrames; it forbids altering them ("change colors, distort proportions, crop, or add effects"), combining them with one's own branding, and using them "in a way that suggests sponsorship, endorsement, or partnership without written permission". It states no minimum size. HyperFrames publishes no monochrome logo, only the light and dark versions in colour, so the dark version is shown as published: its cyan-to-green mark (`#06E3FA` to `#4FDB5E`) and white wordmark, outside the site's one hue. The phone symbol is the published one, on its own black square. Shown next to ours in a factual comparison, with no claim of partnership.
+- **HyperFrames.** The repository is Apache License 2.0, whose section 6 says: "This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work". The project publishes no logo guidelines of its own. HeyGen's brand kit (<https://www.heygen.com/brand-kit>) covers HeyGen's brand assets and does not name HyperFrames; it forbids altering them ("change colors, distort proportions, crop, or add effects"), combining them with one's own branding, and using them "in a way that suggests sponsorship, endorsement, or partnership without written permission". It states no minimum size. HyperFrames publishes no monochrome logo, only the light and dark versions in colour, so the dark version is shown as published: its cyan-to-green mark (`#06E3FA` to `#4FDB5E`) and white wordmark, outside the site's one hue. Shown next to ours in a factual comparison, with no claim of partnership.
 - **Remotion.** `remotion-dev/brand` has no licence file and publishes no usage rules; <https://www.remotion.dev/brand> showed no terms when read. The repository offers white versions for dark backgrounds, which are used unchanged. The lockup PNG has wide transparent margins; the page frames it to its ink with an SVG `viewBox` (`61 141 920 217`, the box of every pixel above alpha 8) and leaves the file as published. Remotion's licence (`LICENSE.md`) is about the software and does not cover its marks.
-- **Sizes.** Neither project states a minimum size. The heads balance the three wordmarks by x-height (`styles/compare.css`, "the logos in the column heads"): nakkash's tile is 18 px in take 1, 26 px in take 2 and 15 px in take 3 (24 px in take 2's phone picker, 22 px for take 1's phone symbols, 13 px in take 3 on phones), and the others follow from it.
+- **Sizes.** Neither project states a minimum size. The heads balance the three wordmarks by x-height (`styles/compare.css`, "the logos in the column heads"): nakkash's tile is 15 px (13 px on phones) and the others follow from it: HyperFrames' lockup is 0.92 of that tall, Remotion's framed lockup 1.12.
 
-## Install size (measured, not on the page)
+## Measuring install size
 
-| Tool | What | Size |
-|---|---|---|
-| nakkash | the `nakkash` binary (release build) | 51.3 MB |
-| HyperFrames | the CLI's `npx` package with its dependencies (118.3 MB) and its downloaded `chrome-headless-shell` 158 (223.4 MB); plus Node and FFmpeg, not counted | 341.7 MB |
-| Remotion | `node_modules` of the `npx create-video --blank` project, its development tools included, with Chrome Headless Shell (481.5 MB of it); plus Node, not counted | 882.3 MB |
+What the "Install size" row counts: the disk taken by each tool once installed for the benchmark above, on the same Mac.
 
-Measured with `du -sk` on APFS, 1 MB = 1,000,000 bytes.
+| Tool | What is counted | Measured | Shown |
+|---|---|---|---|
+| nakkash | the `nakkash` binary (release build); nothing else is needed to render | 51.3 MB | 51 MB |
+| HyperFrames | the CLI's `npx` package with its dependencies (118.3 MB) and the `chrome-headless-shell` 158 it downloads (223.4 MB) | 341.7 MB | 342 MB |
+| Remotion | `node_modules` of the `npx create-video --blank` project, its development tools included, with the Chrome Headless Shell it downloads (481.5 MB of it); FFmpeg ships inside it | 882.3 MB | 882 MB |
+
+Not counted: Node, which both HyperFrames and Remotion need, and FFmpeg, which HyperFrames needs installed separately. Their sizes depend on how they were installed (a package manager, an installer, a version manager), so no one figure is fair; with them, both browser tools would be larger than shown. The page does not carry this note (the word budget has no room for it); its "Install size" label links here.
+
+Shown on the page, rounded to whole MB: nakkash 51 MB, HyperFrames 342 MB, Remotion 882 MB.
+
+Measured with `du -sk` on APFS, 1 MB = 1,000,000 bytes (`compare-bench.txt`).

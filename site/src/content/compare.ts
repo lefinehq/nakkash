@@ -3,7 +3,7 @@
  * the two tools an agent is most often handed to make a video from code. Every cell is sourced in
  * `site/proof/compare-tools.md` (the docs, repositories and licence files read on 2026-12-20, at the versions named
  * there); the render times are the benchmark in `site/proof/compare-bench.txt`. Other tools are named only in a factual,
- * reproducible comparison (D18), without their logos.
+ * reproducible comparison (D18); the column heads are the three tools' logos, the others' as published.
  *
  * A cell is a word or two, or a mark: `yes` and `no` are drawn as a tick and a cross and read as "Yes" and "No" by a
  * screen reader. A cell or label with a digit in it names its ledger entry (`content/numbers.ts`), as every numeral on
@@ -11,15 +11,15 @@
  */
 
 export type Mark = "yes" | "no";
-/** A cell: a mark, words, or both ("yes" with a note, as nakkash's ".aep" import is "Beta"); `n` is a ledger id. */
+/** A cell: a mark or words; `n` is a ledger id. */
 export type Cell = { mark?: Mark; text?: string; n?: string };
 /** A row label: plain words, or parts of which some are ledger entries, optionally a link to its method. */
 export type Label = { parts: { text: string; n?: string }[]; href?: string };
 
 export const TOOLS = [
-  { id: "nakkash", name: "nakkash", us: true },
-  { id: "hyperframes", name: "HyperFrames", us: false },
-  { id: "remotion", name: "Remotion", us: false },
+  { id: "nakkash", name: "nakkash" },
+  { id: "hyperframes", name: "HyperFrames" },
+  { id: "remotion", name: "Remotion" },
 ] as const;
 
 const w = (text: string): Label => ({ parts: [{ text }] });
@@ -29,6 +29,8 @@ const t = (text: string, n?: string): Cell => ({ text, n });
 
 /** The benchmark's method and every run, on the repository (the page links its row there). */
 export const METHOD = "https://github.com/lefinehq/nakkash/blob/development/site/proof/compare-tools.md#benchmark";
+/** What the install sizes count (Node, and FFmpeg for HyperFrames, are not counted), on the repository. */
+export const SIZES = "https://github.com/lefinehq/nakkash/blob/development/site/proof/compare-tools.md#measuring-install-size";
 
 export const ROWS: { id: string; label: Label; cells: [Cell, Cell, Cell] }[] = [
   // what an agent writes: a JSON scene; an HTML page (CSS, JS, GSAP or another seekable runtime); React components
@@ -37,9 +39,14 @@ export const ROWS: { id: string; label: Label; cells: [Cell, Cell, Cell] }[] = [
   { id: "draw", label: w("Renders in"), cells: [t("Rust"), t("Chrome"), t("Chrome")] },
   // what must be on the machine before the first render (both browser tools download their Chrome themselves)
   { id: "install", label: w("To install"), cells: [t("One binary"), t("Node, FFmpeg"), t("Node")] },
-  // reading After Effects project files: nakkash reads .aep itself (in beta, as the Engine section says); both others take
-  // a Lottie export from the Bodymovin plug-in, not the project file
-  { id: "aep", label: w(".aep import"), cells: [{ mark: "yes", text: "Beta" }, N, N] },
+  // what the install weighs on disk, as measured (site/proof/compare-tools.md, "Measuring install size"): the nakkash binary; the
+  // HyperFrames CLI with the Chrome it downloads; the Remotion project's node_modules with its Chrome. Node, and FFmpeg for
+  // HyperFrames, are not counted
+  {
+    id: "size",
+    label: { parts: [{ text: "Install size" }], href: SIZES },
+    cells: [t("51 MB", "cmp.size.nakkash"), t("342 MB", "cmp.size.hyperframes"), t("882 MB", "cmp.size.remotion")],
+  },
   // a check of the video itself before rendering, with fixes: `nakkash check`, `hyperframes lint` and `check`; Remotion's
   // template lints the code (ESLint, TypeScript), which does not look at the frames
   { id: "check", label: w("Pre-render check"), cells: [Y, Y, t("Code lint")] },
