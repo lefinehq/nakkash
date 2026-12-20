@@ -242,6 +242,7 @@ fn layer() -> (Pixels, Space) {
     let space = Space {
         transform: vello_cpu::kurbo::Affine::IDENTITY,
         bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 3.0, 1.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -305,6 +306,7 @@ fn the_solid_covers_the_share_of_a_pixel_its_box_does() {
     let space = Space {
         transform: vello_cpu::kurbo::Affine::IDENTITY,
         bounds: Some(vello_cpu::kurbo::Rect::new(0.25, 0.0, 2.5, 1.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,

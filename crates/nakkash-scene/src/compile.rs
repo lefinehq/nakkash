@@ -346,6 +346,12 @@ impl Build<'_> {
                         .filter(|item| !item.hidden)
                         .map(|item| item_node(item, fps, ear))
                         .collect(),
+                    // Validation has checked that `path` names one of the
+                    // layer's masks.
+                    path: content.whole.path.mask.as_deref().and_then(|id| {
+                        let mask = layer.mask.iter().find(|m| m.id.as_deref() == Some(id))?;
+                        Some(Box::new(item_node(mask, fps, ear)))
+                    }),
                 }
             }
             Content::Rect(r) => NodeContent::Rect(*r),

@@ -254,24 +254,47 @@ fn a_camera_left_at_its_defaults_sees_the_plane_at_depth_0_at_full_size() {
 }
 
 #[test]
-fn depth_of_field_is_reported_where_it_is_on() {
+fn depth_of_field_is_mapped_where_it_is_on() {
     let options = |on: f64| {
         vec![
             property("ADBE Camera Depth of Field", number(on)),
             property("ADBE Camera Focus Distance", number(900.0)),
             property("ADBE Camera Aperture", number(25.3)),
+            property("ADBE Camera Blur Level", number(150.0)),
         ]
     };
     let on = imported(vec![camera(AutoOrient::TowardsPoint, vec![], options(1.0))]);
-    assert_eq!(reported(&on), ["depth of field (drawn sharp)"]);
+    assert!(reported(&on).is_empty(), "{:?}", reported(&on));
+    let cam = &on.json["layers"][0];
+    assert_eq!(cam["focus-distance"], json!(900));
+    assert_eq!(cam["aperture"], json!(25.3));
+    assert_eq!(cam["blur-level"], json!(1.5));
+
     let off = imported(vec![camera(AutoOrient::TowardsPoint, vec![], options(0.0))]);
     assert!(reported(&off).is_empty(), "{:?}", reported(&off));
+    let cam_off = &off.json["layers"][0];
+    assert!(cam_off.get("aperture").is_none());
+    assert!(cam_off.get("focus-distance").is_none());
 }
 
 #[test]
-fn a_light_stays_reported_and_turning_by_itself_is_carried() {
-    let mut light = layer(1, "Light", vec![]);
+fn a_light_maps_to_a_scene_light_and_turning_by_itself_is_carried() {
+    let mut light = layer(
+        1,
+        "Light",
+        vec![Child::Group(group(
+            "ADBE Light Options Group",
+            vec![
+                Child::Property(property("ADBE Light Intensity", number(150.0))),
+                Child::Property(property("ADBE Light Cone Angle", number(60.0))),
+                Child::Property(property("ADBE Light Cone Feather 2", number(50.0))),
+                Child::Property(property("ADBE Light Falloff Type", number(2.0))),
+                Child::Property(property("ADBE Light Falloff Distance", number(800.0))),
+            ],
+        ))],
+    );
     light.kind = LayerKind::Light;
+    light.light_type = Some(crate::model::LightType::Spot);
     light.switches.three_d = true;
     light.switches.orient = AutoOrient::TowardsPoint;
     let mut along = layer(2, "Arrow", vec![]);
@@ -283,7 +306,19 @@ fn a_light_stays_reported_and_turning_by_itself_is_carried() {
     flat.id = 4;
     flat.switches.orient = AutoOrient::TowardsCamera;
     let import = imported(vec![light, along, facing, flat]);
-    assert_eq!(reported(&import), ["lights (drawn as nothing)"]);
+    assert!(reported(&import).is_empty(), "{:?}", reported(&import));
+    let imported_light = import.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .find(|l| l.get("light").is_some())
+        .expect("imported light layer");
+    assert_eq!(imported_light["light"], json!("spot"));
+    assert_eq!(imported_light["intensity"], json!(1.5));
+    assert_eq!(imported_light["cone"], json!(60));
+    assert_eq!(imported_light["cone-feather"], json!(15));
+    assert_eq!(imported_light["falloff"], json!("smooth"));
+    assert_eq!(imported_light["radius"], json!(800));
     // The flat layer facing the camera takes nothing: the original ignores
     // the setting there.
     let mut orients: Vec<&Json> = import.json["layers"]

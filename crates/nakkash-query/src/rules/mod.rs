@@ -25,7 +25,7 @@ pub(crate) mod push_in;
 pub(crate) mod text_hold;
 
 use crate::report::{Code, Measure, Severity};
-use kurbo::{Affine, Point, Rect, Vec2};
+use kurbo::{Affine, Point, Rect};
 use nakkash_format::{Address, Layer};
 use nakkash_scene::{CompGraph, ContentState, FrameState, Node, SceneGraph, Visit};
 
@@ -306,34 +306,6 @@ pub(crate) fn axis_amount((lo, hi): (f64, f64), area: (f64, f64), bleeds: bool) 
     }
     let amount = (area.0 - lo).max(hi - area.1);
     (amount > EPSILON).then_some(amount)
-}
-
-/// The move that clamps `sweep`, the box a node covers over its visible frames,
-/// into `aim`, else into `area`, else nowhere, axis by axis.
-pub(crate) fn shift(sweep: Rect, area: Rect, aim: Rect) -> Vec2 {
-    Vec2::new(
-        axis_shift((sweep.x0, sweep.x1), (area.x0, area.x1), (aim.x0, aim.x1)),
-        axis_shift((sweep.y0, sweep.y1), (area.y0, area.y1), (aim.y0, aim.y1)),
-    )
-}
-
-/// One axis of [`shift`]. All pairs are `(low edge, high edge)`.
-fn axis_shift(sweep: (f64, f64), area: (f64, f64), aim: (f64, f64)) -> f64 {
-    let fits = |r: (f64, f64)| sweep.1 - sweep.0 <= r.1 - r.0 + EPSILON;
-    let Some(target) = [aim, area].into_iter().find(|&r| fits(r)) else {
-        return 0.0;
-    };
-    let exact = if sweep.0 < target.0 - EPSILON {
-        target.0 - sweep.0
-    } else if sweep.1 > target.1 + EPSILON {
-        target.1 - sweep.1
-    } else {
-        return 0.0;
-    };
-    // Whole pixels read better, unless rounding pushes the far edge out of the target.
-    let whole = exact.signum() * (exact.abs() - EPSILON).ceil();
-    let inside = sweep.0 + whole >= target.0 - EPSILON && sweep.1 + whole <= target.1 + EPSILON;
-    if inside { whole } else { exact }
 }
 
 #[cfg(test)]

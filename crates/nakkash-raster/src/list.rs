@@ -100,6 +100,12 @@ pub struct Layer {
     /// an image's or video's frame, a composition's canvas. Effects that
     /// wrap, tile or pin at a layer's edges read it.
     pub bounds: Option<Rect>,
+    /// The canvas it sits on, in its own coordinates: the box of the
+    /// composition whose px it is drawn into. Effects that meet a layer's
+    /// box read it where [`Layer::bounds`] is `None`, such as a shape,
+    /// text or sphere layer's, so that box lands with the composition
+    /// rather than with the grid the effect runs on. `None`: that grid.
+    pub frame: Option<Rect>,
     /// Its own time, in seconds, which effects that run over time read.
     pub time: f64,
     /// Motion blur of a drawing made once: moves in its parent's
@@ -299,6 +305,10 @@ pub enum Finish {
     ///
     /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
     Outline(OutlineFinish),
+    /// A raised or recessed bevel shaded along the layer's landed silhouette.
+    BevelEmboss(BevelFinish),
+    /// A colour gradient laid across the layer's landed bounds.
+    GradientOverlay(GradientOverlayFinish),
 }
 
 /// Where an inset finish's shade comes from ([D226]).
@@ -374,6 +384,86 @@ pub struct OutlineFinish {
     pub mode: BlendMode,
 }
 
+/// Which side of the layer's silhouette a bevel slopes across.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BevelStyle {
+    /// Slopes inward inside the layer's silhouette.
+    InnerBevel,
+    /// Slopes outward outside the layer's silhouette.
+    OuterBevel,
+    /// Slopes across both sides of the layer's edge.
+    Emboss,
+    /// Slopes inward then outward for a recessed edge.
+    PillowEmboss,
+}
+
+/// A bevel-and-emboss finish laid where a layer lands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BevelFinish {
+    /// Width of the bevel slope, in composition px where the layer lands.
+    pub size: f32,
+    /// Steepness of the bevel slope, 1 at 100 %.
+    pub depth: f32,
+    /// Gaussian soften radius applied to the height field, in px.
+    pub soften: f32,
+    /// Light azimuth in degrees counter-clockwise from right.
+    pub angle: f32,
+    /// Light elevation above the layer plane, in degrees.
+    pub altitude: f32,
+    /// Colour laid on slopes facing the light.
+    pub highlight_color: Color,
+    /// Highlight opacity, 0 to 1.
+    pub highlight_opacity: f32,
+    /// Blend mode for highlight shading.
+    pub highlight_mode: BlendMode,
+    /// Colour laid on slopes facing away from the light.
+    pub shadow_color: Color,
+    /// Shadow opacity, 0 to 1.
+    pub shadow_opacity: f32,
+    /// Blend mode for shadow shading.
+    pub shadow_mode: BlendMode,
+    /// Whether the bevel slopes inside, outside, or across the edge.
+    pub style: BevelStyle,
+    /// `true` for a raised bevel (`up`), `false` for recessed (`down`).
+    pub up: bool,
+}
+
+/// Shape of a gradient overlay finish ramp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GradientStyle {
+    /// Linear ramp along `angle`.
+    Linear,
+    /// Radial ramp from the centre outward.
+    Radial,
+    /// Angular sweep around the centre starting at `angle`.
+    Angle,
+    /// Symmetric linear ramp reflected about the centre.
+    Reflected,
+    /// Diamond-shaped ramp from the centre outward.
+    Diamond,
+}
+
+/// A gradient overlay finish laid across the layer's landed bounding box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GradientOverlayFinish {
+    /// Sorted colour stops along `0..=1`.
+    pub stops: Vec<crate::style::Stop>,
+    /// Overall opacity, 0 to 1.
+    pub opacity: f32,
+    /// Ramp direction in degrees counter-clockwise from right.
+    pub angle: f32,
+    /// Scale relative to the layer's landed bounding box.
+    pub scale: f32,
+    /// Centre shift as a fraction of the layer's landed bounding box.
+    pub offset: [f32; 2],
+    /// How the gradient lays on the layer's pixels.
+    pub mode: BlendMode,
+    /// Shape of the gradient ramp.
+    pub style: GradientStyle,
+    /// Whether the stops run in reverse order.
+    pub reverse: bool,
+}
+
 /// A drop shadow finish ([D99], [D171]): the layer's landed alpha moved
 /// `distance` px towards `direction`, dilated by `size * spread`, blurred by
 /// `size * (1 - spread)`, jittered by `noise`, and laid under the layer by
@@ -435,6 +525,7 @@ impl Layer {
             matte: None,
             adjust: false,
             bounds: None,
+            frame: None,
             time: 0.0,
             motion: Vec::new(),
             shutter: false,
@@ -509,13 +600,11 @@ impl Layer {
         if !grow(effects) {
             return Some(clip.clone());
         }
-        let outline = match clip {
-            Clip::Rect(rect) => *rect,
-            Clip::Path(path, _) => path.bounding_box(),
-        };
-        Some(Clip::Rect(
-            effects.iter().fold(outline, |b, effect| effect.grown(b)),
-        ))
+        Some(
+            effects
+                .iter()
+                .fold(clip.clone(), |clip, effect| clip.after(effect)),
+        )
     }
 
     /// Whether an effect of it draws beyond its box.
@@ -542,6 +631,35 @@ impl Layer {
 }
 
 impl Clip {
+    /// The clip once `effect` has run: where a move takes it, outline and
+    /// all, or the box it grows its box to; itself when it grows nothing.
+    fn after(self, effect: &Effect) -> Clip {
+        if !grow(std::slice::from_ref(effect)) {
+            return self;
+        }
+        if let Some(movement) = effect.movement() {
+            return self.moved(movement.transform);
+        }
+        let outline = match &self {
+            Clip::Rect(rect) => *rect,
+            Clip::Path(path, _) => path.bounding_box(),
+        };
+        Clip::Rect(effect.grown(outline))
+    }
+
+    /// The clip moved by `transform`: a rectangle stays one under a move
+    /// that neither turns nor shears it.
+    fn moved(self, transform: Affine) -> Clip {
+        let [_, b, c, ..] = transform.as_coeffs();
+        match self {
+            Clip::Rect(rect) if b == 0.0 && c == 0.0 => {
+                Clip::Rect(transform.transform_rect_bbox(rect))
+            }
+            Clip::Rect(rect) => Clip::Path(transform * rect.to_path(0.1), FillRule::NonZero),
+            Clip::Path(path, rule) => Clip::Path(transform * path, rule),
+        }
+    }
+
     /// The clip as an outline and the rule that says what is inside.
     pub(crate) fn outline(&self) -> (BezPath, FillRule) {
         match self {

@@ -83,6 +83,9 @@ pub struct BlendSpec {
     pub mode: BlendMode,
     vello: Option<peniko::BlendMode>,
     laying: Laying,
+    /// How many times a change in the layer's colour its mix makes at most
+    /// in what is laid: 1 for most modes, 2 for one that doubles it.
+    slope: f32,
 }
 
 /// An unpremultiplied colour, red, green and blue from 0 to 1.
@@ -124,6 +127,7 @@ const fn spec(
         mode,
         vello: Some(peniko::BlendMode { mix, compose }),
         laying,
+        slope: 1.0,
     }
 }
 
@@ -134,6 +138,23 @@ const fn floats_only(name: &'static str, mode: BlendMode, laying: Laying) -> Ble
         mode,
         vello: None,
         laying,
+        slope: 1.0,
+    }
+}
+
+/// A mode the float canvas lays whose mix moves what is laid `slope` times
+/// as far as the layer's colour moves ([D274]).
+///
+/// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
+const fn floats_only_steep(
+    name: &'static str,
+    mode: BlendMode,
+    laying: Laying,
+    slope: f32,
+) -> BlendSpec {
+    BlendSpec {
+        slope,
+        ..floats_only(name, mode, laying)
     }
 }
 
@@ -242,10 +263,12 @@ pub const BLEND_MODES: &[BlendSpec] = &[
         (Mix::Normal, Laying::Plus),
         Compose::Plus,
     ),
-    floats_only(
+    // `b + 2s - 1`: twice the layer's colour.
+    floats_only_steep(
         "linear-light",
         BlendMode::LinearLight,
         Laying::Over(linear_light),
+        2.0,
     ),
     floats_only("subtract", BlendMode::Subtract, Laying::Over(subtract)),
     floats_only(
@@ -299,6 +322,16 @@ impl BlendMode {
     /// floats, at either quality.
     pub fn laid_in_floats(self) -> bool {
         self.spec().vello.is_none()
+    }
+
+    /// Whether its mix moves what is laid farther than the layer's colour
+    /// moves, so the 8-bit rounding of a layer drawn `fast` would show
+    /// past a level: such a layer is drawn in floats at either quality
+    /// ([D274]).
+    ///
+    /// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
+    pub fn steep(self) -> bool {
+        self.spec().slope > 1.0
     }
 
     /// Whether it changes what is below also where the layer draws

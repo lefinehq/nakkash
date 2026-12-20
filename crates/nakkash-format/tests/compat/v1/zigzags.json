@@ -1,0 +1,10 @@
+{"nakkash":1,"size":"480x480","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"sawtooth","at":"240 140","shapes":[
+ {"path":"M-160,0 L160,0"},
+ {"zigzag":14,"points":"corner","ridges":6,"anim":{"size":"4 -> 18 @0-18f out-cubic"}},
+ {"stroke":"#101010","width":4,"cap":"round"}]},
+{"id":"wave","at":"240 320","shapes":[
+ {"group":[{"path":"M-160,0 C-160,0 160,0 160,0"},{"stroke":"#3B82F6","width":8,"cap":"round"}]},
+ {"zigzag":16,"points":"smooth","ridges":7}]}
+]}

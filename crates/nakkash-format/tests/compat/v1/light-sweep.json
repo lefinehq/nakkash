@@ -1,0 +1,9 @@
+{"nakkash":1,"size":"480x320","fps":24,"dur":"1s","bg":"#101010",
+"layers":[
+{"id":"sharp-add","rect":"120x120","fill":"#C89B3C","at":"100 160",
+ "fx":[{"light-sweep":0.5,"center":[60,60],"direction":-45,"width":60,"edge-intensity":0.8,"edge-thickness":6,"color":"#FFFAF0","shape":"sharp","reception":"add","anim":{"center-x":"0 -> 120 @0-24f","center-y":"60 -> 60 @0-24f"}}]},
+{"id":"smooth-comp","rect":"120x120","fill":"#3B82F6","at":"240 160",
+ "fx":[{"light-sweep":0.6,"center":[60,60],"direction":30,"width":50,"edge-intensity":0.4,"edge-thickness":4,"color":"#FFFFFF","shape":"smooth","reception":"composite"}]},
+{"id":"linear-cut","rect":"120x120","fill":"#E4572E","at":"380 160",
+ "fx":[{"light-sweep":0.8,"center":[60,60],"direction":0,"width":40,"edge-intensity":0.5,"edge-thickness":5,"color":"#FFE000","shape":"linear","reception":"cutout"}]}
+]}

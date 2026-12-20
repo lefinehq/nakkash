@@ -448,10 +448,17 @@ pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space:
     each_in_layer(pixels, back, |[x, y], under, _| {
         // Counted from the centre of the layer's box (D197).
         let along = ((x - cx) * cos + (y - cy) * sin).rem_euclid(width);
-        let edge = completion * width;
-        let shown = match feather > 0.0 {
-            true => ((along - edge) / feather + 0.5).clamp(0.0, 1.0),
-            false => f32::from(u8::from(along >= edge)),
+        let edge = completion.clamp(0.0, 1.0) * width;
+        let shown = if feather > 0.0 {
+            let periods = (feather / width).floor();
+            let rem = feather - periods * width;
+            let a = (along - 0.5 * rem).rem_euclid(width);
+            let b = a + rem;
+            let o1 = (b.min(width) - a.max(edge)).max(0.0);
+            let o2 = (b.min(width + width) - a.max(width + edge)).max(0.0);
+            ((periods * (width - edge) + o1 + o2) / feather).clamp(0.0, 1.0)
+        } else {
+            f32::from(u8::from(along >= edge))
         };
         [under[0], under[1], under[2], shown]
     });
@@ -682,6 +689,55 @@ fn signed_distance(outline: &[[f32; 2]], [x, y]: [f32; 2]) -> f32 {
     if inside { -distance } else { distance }
 }
 
+/// `radial-wipe`: the layer hidden in a wedge about `center` that opens
+/// from `start-angle` (degrees clockwise from up) as `completion` goes
+/// from 0 to 1, turning `direction`'s way: clockwise, anticlockwise, or
+/// both ways at once, half as far each. The wedge's edges fade over
+/// `feather` px about them (a hard edge still covers a pixel in part);
+/// 0 shows the whole layer and 1 hides it.
+pub(crate) fn radial_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let completion = number(values, 0);
+    if completion <= 0.0 {
+        return;
+    }
+    let start = number(values, 1);
+    let center = point(values, 2);
+    let feather = number(values, 3);
+    let wedge = completion.min(1.0) * 360.0;
+    let from = match choice(values, 4) {
+        0 => start,
+        1 => start - wedge,
+        _ => start - wedge / 2.0,
+    };
+    each_in_layer(pixels, space.transform.inverse(), |at, under, _| {
+        let shown = match completion >= 1.0 {
+            true => 0.0,
+            false => shown(wedge_distance(at, center, from, wedge), feather),
+        };
+        [under[0], under[1], under[2], shown]
+    });
+}
+
+/// How far `at` lies outside the wedge about `center` that turns `wedge`
+/// degrees clockwise from `from` (degrees clockwise from up), in px:
+/// negative inside. A point's distance to an edge is to the ray from
+/// `center`, so past a right angle it is the distance to `center`.
+fn wedge_distance([x, y]: [f32; 2], [cx, cy]: [f32; 2], from: f32, wedge: f32) -> f32 {
+    let (dx, dy) = (x - cx, y - cy);
+    let radius = dx.hypot(dy);
+    let turn = dx.atan2(-dy).to_degrees();
+    let into = (turn - from).rem_euclid(360.0);
+    let to_ray = |degrees: f32| {
+        let off = (degrees + 180.0).rem_euclid(360.0) - 180.0;
+        radius * off.abs().min(90.0).to_radians().sin()
+    };
+    let nearest = to_ray(into).min(to_ray(into - wedge));
+    match into < wedge {
+        true => -nearest,
+        false => nearest,
+    }
+}
+
 /// The layer's px across one noise cell at a `scale` of 1.
 pub const NOISE_CELL: f32 = 100.0;
 
@@ -701,6 +757,28 @@ pub enum Fractal {
     Smeary,
     /// Each octave curled by the level of those before it.
     Swirly,
+    /// Each octave ridged into sharp crags (`(1 - |2n - 1|)^2`).
+    Rocky,
+    /// Octaves warped diagonally by the preceding octave's level.
+    Dynamic,
+    /// Octaves progressively warped by the accumulated level.
+    DynamicProgressive,
+    /// Octaves progressively curled by the accumulated level.
+    DynamicTwist,
+    /// Takes the maximum weighted octave value at each pixel.
+    Max,
+    /// Smooth soft-billowed cloud ridges.
+    Cloudy,
+    /// Hybrid multifractal terrain: higher octaves weighted by lower-octave height.
+    Terrain,
+    /// High-frequency sub-octave emphasis.
+    Subscale,
+    /// Fine ridged bumps emphasized on higher octaves.
+    SmallBumps,
+    /// Thin dark valleys between broad bright bands.
+    Strings,
+    /// Ultra-thin bright filament ridges.
+    Threads,
 }
 
 /// How value noise blends between lattice values, by `noise`'s choices.
@@ -771,11 +849,18 @@ pub struct FractalNoise {
     pub opacity: f32,
     /// How the noise combines with the layer.
     pub operation: Operation,
+    /// Whether sub-octaves scale about the layer's centre instead of `offset`.
+    pub center_subscale: bool,
+    /// Layer box centre in layer coordinates (used when `center_subscale`).
+    pub layer_center: [f32; 2],
 }
 
 /// [`FractalNoise`] from `fractal-noise`'s values in `space`.
 pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> FractalNoise {
     let scale = number(values, 3);
+    let layer_center = space.bounds.map_or([0.0, 0.0], |b| {
+        [(b.x0 + b.x1) as f32 * 0.5, (b.y0 + b.y1) as f32 * 0.5]
+    });
     FractalNoise {
         back: space.transform.inverse(),
         contrast: number(values, 0),
@@ -800,7 +885,18 @@ pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> Fracta
             2 => Fractal::TurbulentBasic,
             3 => Fractal::TurbulentSharp,
             4 => Fractal::Smeary,
-            _ => Fractal::Swirly,
+            5 => Fractal::Swirly,
+            6 => Fractal::Rocky,
+            7 => Fractal::Dynamic,
+            8 => Fractal::DynamicProgressive,
+            9 => Fractal::DynamicTwist,
+            10 => Fractal::Max,
+            11 => Fractal::Cloudy,
+            12 => Fractal::Terrain,
+            13 => Fractal::Subscale,
+            14 => Fractal::SmallBumps,
+            15 => Fractal::Strings,
+            _ => Fractal::Threads,
         },
         kind: match choice(values, 16) {
             0 => NoiseKind::Spline,
@@ -816,6 +912,10 @@ pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> Fracta
         invert: choice(values, 18) == 1,
         opacity: number(values, 14),
         operation: mode(NOISE_MODES, values, 19),
+        center_subscale: values
+            .get(20)
+            .is_some_and(|v| matches!(*v, ParamValue::Choice(1))),
+        layer_center,
     }
 }
 
@@ -834,6 +934,221 @@ pub(crate) fn fractal_noise(pixels: &mut Pixels, values: &[ParamValue], space: &
     });
 }
 
+/// `cell-pattern`: procedural 2D Worley/Voronoi cellular noise with animated
+/// feature-point evolution, pattern modes, inversion, contrast, and overflow.
+pub(crate) fn cell_pattern(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let evolution = number(values, 0).to_radians();
+    let contrast = number(values, 1);
+    let disperse = number(values, 2).clamp(0.0, 1.5);
+    let size = number(values, 3).max(1.0);
+    let offset = point(values, 4);
+    let seed = number(values, 5).max(0.0) as u32;
+    let pattern = choice(values, 6);
+    let invert = choice(values, 7) == 1;
+    let overflow = match choice(values, 8) {
+        1 => Overflow::SoftClamp,
+        2 => Overflow::WrapBack,
+        _ => Overflow::Clip,
+    };
+    let back = space.transform.inverse();
+    let hash_u32 = |cx: i32, cy: i32, s: u32| -> u32 {
+        let mut h = (cx as u32).wrapping_mul(0x9E37_79B9)
+            ^ (cy as u32).wrapping_mul(0x85EB_CA6B)
+            ^ s.wrapping_mul(0xC2B2_AE35);
+        h ^= h >> 16;
+        h = h.wrapping_mul(0x2C1B_3C6D);
+        h ^= h >> 15;
+        h = h.wrapping_mul(0x297A_2D39);
+        h ^ (h >> 15)
+    };
+    let hash_f32 = |cx: i32, cy: i32, s: u32| -> f32 {
+        (hash_u32(cx, cy, s) >> 8) as f32 * (1.0 / 16_777_216.0)
+    };
+    each_in_layer(pixels, back, |p, under, at| {
+        let u = (p[0] - offset[0]) / size;
+        let v = (p[1] - offset[1]) / size;
+        let x0 = u.floor() as i32;
+        let y0 = v.floor() as i32;
+        let mut f1 = f32::MAX;
+        let mut f2 = f32::MAX;
+        let mut shade = 0.5f32;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let cx = x0 + dx;
+                let cy = y0 + dy;
+                let phase = hash_f32(cx, cy, seed ^ 0x11) * std::f32::consts::TAU;
+                let amp_x = hash_f32(cx, cy, seed ^ 0x22) * 0.5 * disperse;
+                let amp_y = hash_f32(cx, cy, seed ^ 0x33) * 0.5 * disperse;
+                let (sin_e, cos_e) = (phase + evolution).sin_cos();
+                let fx = cx as f32 + 0.5 + amp_x * cos_e;
+                let fy = cy as f32 + 0.5 + amp_y * sin_e;
+                let dist = (u - fx).hypot(v - fy);
+                if dist < f1 {
+                    f2 = f1;
+                    f1 = dist;
+                    shade = if pattern == 3 {
+                        // static-plates: cell grey independent of evolution
+                        hash_f32(cx, cy, seed ^ 0x44)
+                    } else {
+                        0.5 + 0.5
+                            * (hash_f32(cx, cy, seed ^ 0x44) * std::f32::consts::TAU + evolution)
+                                .sin()
+                    };
+                } else if dist < f2 {
+                    f2 = dist;
+                }
+            }
+        }
+        let raw = match pattern {
+            // bubbles
+            0 => (1.0 - f1).clamp(0.0, 1.0),
+            // crystals
+            1 => f1.clamp(0.0, 1.0),
+            // plates / static-plates
+            2 | 3 => shade.clamp(0.0, 1.0),
+            // crystallize
+            4 => (f2 - f1).clamp(0.0, 1.0),
+            // separator
+            5 => (1.0 - (f2 - f1)).clamp(0.0, 1.0),
+            // pillow
+            6 => (1.0 - f1 * f1).clamp(0.0, 1.0),
+            // tubular
+            _ => (f2 - f1).clamp(0.0, 1.0).sqrt(),
+        };
+        let level = if invert { 1.0 - raw } else { raw };
+        let level = (level - 0.5) * contrast + 0.5;
+        let out = match overflow {
+            Overflow::SoftClamp => 1.0 / (1.0 + (-4.0 * (level - 0.5)).exp()),
+            Overflow::WrapBack => {
+                let t = level.rem_euclid(2.0);
+                if t > 1.0 { 2.0 - t } else { t }
+            }
+            Overflow::Clip => level.clamp(0.0, 1.0),
+        };
+        composite(Operation::Replace, under, [out; 3], 1.0, at)
+    });
+}
+
+/// `lens-flare`: renders an optical flare core, diffraction spikes, halo ring,
+/// and coaxial bokeh ghosts along the line from `center` through the layer
+/// centre, screened onto the layer and blended by `blend`.
+pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let brightness = number(values, 0).max(0.0);
+    let blend = number(values, 2).clamp(0.0, 1.0);
+    let gain = brightness * (1.0 - blend);
+    if gain <= 1e-5 {
+        return;
+    }
+    let center = point(values, 1);
+    let optic = choice(values, 3);
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let mid = [
+        ((bounds.x0 + bounds.x1) * 0.5) as f32,
+        ((bounds.y0 + bounds.y1) * 0.5) as f32,
+    ];
+    let axis = [mid[0] - center[0], mid[1] - center[1]];
+    let diag = w.hypot(h).max(1.0);
+    let scale = (diag * 0.28 * brightness.sqrt().clamp(0.25, 2.5)).max(8.0);
+    let (core_tint, halo_tint, spikes, ghosts) = match optic {
+        // prime-35
+        1 => (
+            [1.0, 0.94, 0.86],
+            [1.0, 0.65, 0.35],
+            8.0,
+            [
+                (0.55, 0.045, [0.45, 0.85, 0.55], 0.16),
+                (1.15, 0.075, [0.95, 0.65, 0.30], 0.14),
+                (1.55, 0.035, [0.35, 0.65, 1.0], 0.12),
+                (-0.30, 0.055, [1.0, 0.45, 0.35], 0.10),
+            ],
+        ),
+        // prime-105
+        2 => (
+            [0.92, 0.96, 1.0],
+            [0.60, 0.65, 1.0],
+            6.0,
+            [
+                (0.60, 0.04, [0.75, 0.50, 1.0], 0.14),
+                (1.25, 0.07, [0.45, 0.70, 1.0], 0.12),
+                (1.70, 0.05, [0.95, 0.55, 0.75], 0.10),
+                (-0.35, 0.04, [0.65, 0.80, 1.0], 0.09),
+            ],
+        ),
+        // zoom-50-300 (default)
+        _ => (
+            [1.0, 0.97, 0.90],
+            [1.0, 0.55, 0.30],
+            12.0,
+            [
+                (0.50, 0.04, [0.35, 0.85, 0.85], 0.15),
+                (1.10, 0.08, [0.95, 0.50, 0.30], 0.13),
+                (1.60, 0.05, [0.55, 0.45, 0.95], 0.11),
+                (-0.25, 0.035, [0.95, 0.75, 0.35], 0.10),
+            ],
+        ),
+    };
+    let back = space.transform.inverse();
+    each_in_layer(pixels, back, |p, under, _at| {
+        let dx = p[0] - center[0];
+        let dy = p[1] - center[1];
+        let r = dx.hypot(dy);
+        let rn = r / scale;
+        // Core glow + softer corona
+        let core = (-rn * 7.5).exp() * 1.15 + (-rn * 2.4).exp() * 0.40;
+        // Subtle radial diffraction rays
+        let theta = dy.atan2(dx);
+        let ray_mod = (theta * spikes).cos().abs().powi(6);
+        let rays = (-rn * 3.2).exp() * ray_mod * 0.32;
+        // Soft chromatic ring around the flare
+        let ring_d = (rn - 0.55).abs() * 9.0;
+        let ring = (-ring_d * ring_d).exp() * 0.14;
+
+        let mut f = [
+            core * core_tint[0] + (rays + ring) * halo_tint[0],
+            core * core_tint[1] + (rays + ring) * halo_tint[1],
+            core * core_tint[2] + (rays + ring) * halo_tint[2],
+        ];
+
+        // Coaxial optical ghost discs
+        for &(t, rad_frac, tint, strength) in &ghosts {
+            let gx = center[0] + axis[0] * t;
+            let gy = center[1] + axis[1] * t;
+            let gr = (diag * rad_frac).max(4.0);
+            let gd = (p[0] - gx).hypot(p[1] - gy) / gr;
+            if gd < 1.3 {
+                let disc = (1.0 - gd * gd).clamp(0.0, 1.0);
+                let rim = (-((gd - 0.85) * 6.0).powi(2)).exp() * 0.45;
+                let g_val = (disc * 0.55 + rim) * strength;
+                f[0] += g_val * tint[0];
+                f[1] += g_val * tint[1];
+                f[2] += g_val * tint[2];
+            }
+        }
+
+        let a = under[3];
+        if a <= 1e-6 {
+            return under;
+        }
+        let inv_a = 1.0 / a;
+        let mut out = [0.0f32; 4];
+        for c in 0..3 {
+            let u = (under[c] * inv_a).clamp(0.0, 1.0);
+            let fc = (f[c] * gain).clamp(0.0, 1.0);
+            let screened = u + fc - u * fc;
+            out[c] = screened * a;
+        }
+        out[3] = a;
+        out
+    });
+}
+
 impl FractalNoise {
     /// How many octaves it sums.
     pub fn octaves(&self) -> u32 {
@@ -848,6 +1163,19 @@ impl FractalNoise {
             (dx * cos + dy * sin) / self.scale[0],
             (-dx * sin + dy * cos) / self.scale[1],
         ];
+        // Pivot in noise-cell space when scaling sub-octaves about the layer's centre.
+        let pivot = if self.center_subscale {
+            let (cdx, cdy) = (
+                self.layer_center[0] - self.offset[0],
+                self.layer_center[1] - self.offset[1],
+            );
+            [
+                (cdx * cos + cdy * sin) / self.scale[0],
+                (-cdx * sin + cdy * cos) / self.scale[1],
+            ]
+        } else {
+            [0.0, 0.0]
+        };
         let (sub_sin, sub_cos) = self.sub_rotation.sin_cos();
         let turbulent = matches!(
             self.fractal,
@@ -855,31 +1183,72 @@ impl FractalNoise {
         );
         let warp = Warp::of(self.fractal);
         let (mut sum, mut total, mut weight) = (0.0f32, 0.0f32, 1.0f32);
+        let mut max_val = 0.0f32;
+        let mut prev_n = 1.0f32;
         let octaves = self.octaves();
         for octave in 0..octaves {
             // The last octave weighs by the fraction of complexity left.
             let share = (self.complexity - octave as f32).min(1.0);
-            let n = value_noise(
+            let raw_n = value_noise(
                 [p[0], p[1], self.evolution],
                 self.seed.wrapping_add(octave),
                 self.kind as usize,
             );
-            let n = if turbulent { (2.0 * n - 1.0).abs() } else { n };
-            sum += n * weight * share;
-            total += weight * share;
+            let n = match self.fractal {
+                Fractal::Rocky => {
+                    let r = 1.0 - (2.0 * raw_n - 1.0).abs();
+                    r * r
+                }
+                Fractal::Cloudy => {
+                    let r = 1.0 - (2.0 * raw_n - 1.0).abs();
+                    r * r * (3.0 - 2.0 * r)
+                }
+                Fractal::SmallBumps => {
+                    let r = 1.0 - (2.0 * raw_n - 1.0).abs();
+                    r * r * r
+                }
+                Fractal::Strings => 1.0 - (2.0 * raw_n - 1.0).abs().powf(0.45),
+                Fractal::Threads => (1.0 - (2.0 * raw_n - 1.0).abs()).powi(4),
+                _ if turbulent => (2.0 * raw_n - 1.0).abs(),
+                _ => raw_n,
+            };
+            let w = match self.fractal {
+                Fractal::Terrain if octave > 0 => weight * prev_n.clamp(0.05, 1.0),
+                Fractal::Subscale if octave > 0 => weight * 1.25,
+                _ => weight,
+            };
+            if self.fractal == Fractal::Max {
+                max_val = max_val.max(n * (1.0 - 0.15 * octave as f32).max(0.2) * share);
+            }
+            sum += n * w * share;
+            total += w * share;
+            prev_n = n;
             weight *= self.influence;
-            let mut scaled = [p[0] / self.scaling, p[1] / self.scaling];
+            let mut scaled = [
+                pivot[0] + (p[0] - pivot[0]) / self.scaling,
+                pivot[1] + (p[1] - pivot[1]) / self.scaling,
+            ];
             // A warping type moves the next octave by the level so far.
             if let Some(warp) = warp {
-                let [dx, dy] = warp.by(sum / total.max(f32::EPSILON));
-                scaled = [scaled[0] + dx, scaled[1] + dy];
+                let basis = match self.fractal {
+                    Fractal::Dynamic => raw_n,
+                    _ => sum / total.max(f32::EPSILON),
+                };
+                let [wx, wy] = warp.by(basis);
+                scaled = [scaled[0] + wx, scaled[1] + wy];
             }
             p = [
                 scaled[0] * sub_cos + scaled[1] * sub_sin + self.sub_offset[0] / NOISE_CELL,
                 -scaled[0] * sub_sin + scaled[1] * sub_cos + self.sub_offset[1] / NOISE_CELL,
             ];
         }
-        let mut v = if total > 0.0 { sum / total } else { 0.5 };
+        let mut v = if self.fractal == Fractal::Max {
+            max_val
+        } else if total > 0.0 {
+            sum / total
+        } else {
+            0.5
+        };
         if self.fractal == Fractal::TurbulentSmooth {
             // Turbulent smooth: the creases rounded off.
             v = v * v * (3.0 - 2.0 * v);
@@ -919,8 +1288,8 @@ impl Warp {
     /// The warp of the fractal type `fractal`, if it warps.
     fn of(fractal: Fractal) -> Option<Warp> {
         match fractal {
-            Fractal::Smeary => Some(Warp::Smear),
-            Fractal::Swirly => Some(Warp::Swirl),
+            Fractal::Smeary | Fractal::Dynamic | Fractal::DynamicProgressive => Some(Warp::Smear),
+            Fractal::Swirly | Fractal::DynamicTwist => Some(Warp::Swirl),
             _ => None,
         }
     }
@@ -1027,13 +1396,36 @@ pub(crate) fn beam_plan(values: &[ParamValue], space: &Space) -> Beam {
     let (length, time) = (number(values, 2), number(values, 3));
     let front = (time * (1.0 + length)).clamp(0.0, 1.0);
     let back = (time * (1.0 + length) - length).clamp(0.0, 1.0);
+    let (from, to) = (number(values, 4), number(values, 5));
+    let perspective = choice(values, 10) == 1 && from > 0.0 && to > 0.0 && (from - to).abs() > 1e-4;
     let along = |k: f32| {
-        let k = f64::from(k);
-        let at = |i: usize| f64::from(start[i]) + (f64::from(end[i]) - f64::from(start[i])) * k;
+        let u = if perspective {
+            let denom = (1.0 - k) * to + k * from;
+            if denom.abs() > 1e-6 {
+                (k * from / denom).clamp(0.0, 1.0)
+            } else {
+                k
+            }
+        } else {
+            k
+        };
+        let u = f64::from(u);
+        let at = |i: usize| f64::from(start[i]) + (f64::from(end[i]) - f64::from(start[i])) * u;
         Point::new(at(0), at(1))
     };
-    let (from, to) = (number(values, 4), number(values, 5));
-    let thickness = |k: f32| f64::from(from + (to - from) * k);
+    let thickness = |k: f32| {
+        let w = if perspective {
+            let denom = (1.0 - k) * to + k * from;
+            if denom.abs() > 1e-6 {
+                (from * to) / denom
+            } else {
+                from + (to - from) * k
+            }
+        } else {
+            from + (to - from) * k
+        };
+        f64::from(w)
+    };
     let color = |i: usize| {
         let [r, g, b] = rgb(values, i);
         [r, g, b, alpha(values, i)]

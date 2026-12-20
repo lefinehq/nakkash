@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "found by the fuzz loop in case 447: `minimax` on a composition a 3D layer moves by a fraction of a px drawn `fast` is 24 levels from `precise` on its top and bottom rows; the edge row's 8-bit premultiplied colour divided by its alpha of 8/255 was spread onto the opaque row; replays in an optimised build only; fixed by D213 (minimax reads a neighbour's straight colour as far as its rounding lets it be known)",
+  "reduction": {
+    "tests": 44,
+    "cached": 31,
+    "refused": 17,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 3,
+    "before": {
+      "nodes": 101,
+      "fields": 53,
+      "bytes": 3117
+    },
+    "after": {
+      "nodes": 3,
+      "fields": 3,
+      "bytes": 176
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 5.413501223
+  }
+}

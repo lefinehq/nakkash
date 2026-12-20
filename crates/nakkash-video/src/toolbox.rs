@@ -8,7 +8,7 @@ use nakkash_videotoolbox::{Biplanar, Error, Record, Samples};
 use crate::avc;
 use crate::colour::Colour;
 use crate::ycbcr::{self, Planes};
-use crate::{Decoder, Frame, Picture};
+use crate::{Decoder, Frame, Output, Picture};
 
 /// One clip's decompression session.
 pub(crate) struct Avc {
@@ -50,7 +50,7 @@ impl Decoder for Avc {
         avc::disposable(sample, self.length_size)
     }
 
-    fn decode(&mut self, sample: &[u8]) -> Result<Box<dyn Picture>> {
+    fn decode(&mut self, sample: &[u8]) -> Result<Output> {
         let picture = self
             .decoder
             .decode(sample)
@@ -59,10 +59,10 @@ impl Decoder for Avc {
                 Diagnostic::new(Kind::Invalid, "H.264: the system's decoder dropped a frame")
                     .expected("a frame it decodes")
             })?;
-        Ok(Box::new(Decoded {
+        Ok(Output::Own(Box::new(Decoded {
             picture,
             colour: self.colour,
-        }))
+        })))
     }
 }
 

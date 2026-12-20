@@ -10,7 +10,7 @@ use nakkash_expr::{
 
 use super::host::{Baked, ProjectHost, Target};
 use super::{Bake, Bakes, Layouts, MAX_DEPTH, Sampled, Samples, UNMEASURED, address, dialect};
-use crate::model::{Composition, ItemKind, Path, Project, Property, Stream, Value, Vertex};
+use crate::model::{Composition, ItemKind, Path, Project, Property, Stream, Value, Vertex, along};
 use crate::parts;
 
 /// The most frames one expression is evaluated at.
@@ -505,7 +505,11 @@ fn spans(project: &Project, root: Option<u32>) -> HashMap<u32, (f64, f64)> {
             let (a, b) = match remaps || layer.stretch == 0.0 {
                 true => (0.0, inner.1.duration),
                 false => {
-                    let local = |t: f64| (t - layer.start_time) / layer.stretch;
+                    let protected = inner.1.protected_time(layer.stretch);
+                    let local = |t: f64| match &protected {
+                        Some(knots) => along(knots, t - layer.start_time),
+                        None => (t - layer.start_time) / layer.stretch,
+                    };
                     let (a, b) = (local(shown_from), local(shown_to));
                     (a.min(b).max(0.0), a.max(b).min(inner.1.duration))
                 }

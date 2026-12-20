@@ -84,6 +84,20 @@ fn check(
                 );
             });
         }
+        To::ChannelLevel(channel, target) => {
+            assert!(
+                registry.target(target).is_some(),
+                "{at}: `{}` writes the channel level `{target}`, which `{}` lacks",
+                row.match_name,
+                registry.kind
+            );
+            let channels = kind.and_then(|kind| kind.setting("channel"));
+            assert!(
+                channels.is_some_and(|setting| setting.choices.contains(&channel)),
+                "{at}: `{}` writes the channel `{channel}`, which is no `channel`",
+                row.match_name
+            );
+        }
         To::Input => assert!(
             kind.is_some_and(|kind| kind.input.is_some()),
             "{at}: `{}` names a layer, which its kind does not read",
@@ -114,7 +128,11 @@ fn check(
             "{at}: `{}` writes stops, which its kind does not hold",
             row.match_name
         ),
-        To::Ignore(_) | To::OnlyDefault(_) | To::OnlyDefaultWith(..) => {}
+        To::Ignore(_)
+        | To::OnlyDefault(_)
+        | To::OnlyDefaultWith(..)
+        | To::OnlyAt(..)
+        | To::DrawnOnlyAt(..) => {}
     });
 }
 
@@ -157,6 +175,7 @@ fn every_row_targets_a_property_or_setting_the_scene_has() {
         check(rows, &LAYER, None, at);
     }
     check(&CAMERA_OPTIONS, &LAYER, None, "camera options");
+    check(&CAMERA_OPTIONS_DOF, &LAYER, None, "camera options dof");
     check(&LAYER_ROOT, &LAYER, None, "layer");
     check(
         &EFFECT_BUILT_IN_ROWS,

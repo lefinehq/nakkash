@@ -30,6 +30,31 @@ pub(crate) struct Counted {
     pub by: &'static str,
     /// How many parts the layer's text has in it.
     pub total: usize,
+    /// Whether this expression selector follows another visible selector and
+    /// therefore replaces the prior selection (`mode: "replace"`).
+    pub replaces_prior: bool,
+}
+
+/// Whether a visible preceding selector is a default full-range selector
+/// (choosing every part at 100%, so `selectorValue` is `[100, 100, 100]`).
+fn is_default_full_range(group: &Group) -> bool {
+    group.match_name == "ADBE Text Selector"
+        && group.properties().all(|p| {
+            if p.expression.as_ref().is_some_and(|e| e.enabled) {
+                return false;
+            }
+            match (p.match_name.as_str(), &p.value) {
+                (
+                    "ADBE Text Percent Start" | "ADBE Text Percent Offset",
+                    Stream::Static(Value::Number(n)),
+                ) => n.abs() < 1e-6,
+                (
+                    "ADBE Text Percent End" | "ADBE Text Max Amount",
+                    Stream::Static(Value::Number(n)),
+                ) => (*n - 100.0).abs() < 1e-6,
+                _ => false,
+            }
+        })
 }
 
 /// What the expression selector holding `amount` counts, in `text`, a text
@@ -38,18 +63,31 @@ pub(crate) struct Counted {
 pub(crate) fn count(text: &Group, amount: &Property) -> Result<Counted, String> {
     let (selectors, selector) = find(text, amount)
         .ok_or_else(|| "its expression selector could not be found".to_owned())?;
-    // `selectorValue` reads what the selectors before it choose, which the
-    // bake can only know when there are none.
-    let first = selectors.children.iter().find_map(|child| match child {
-        Child::Group(group) if !group.hidden => Some(group),
-        _ => None,
-    });
-    if !first.is_some_and(|group| std::ptr::eq(group, selector)) {
-        return Err(
-            "its expression selector comes after other selectors, whose choice it \
-                    replaces and reads as `selectorValue`"
-                .into(),
-        );
+    let mut prior_visible = Vec::new();
+    for child in &selectors.children {
+        if let Child::Group(group) = child {
+            if std::ptr::eq(group, selector) {
+                break;
+            }
+            if !group.hidden {
+                prior_visible.push(group);
+            }
+        }
+    }
+    let replaces_prior = !prior_visible.is_empty();
+    if replaces_prior {
+        let reads_selector_value = amount
+            .expression
+            .as_ref()
+            .is_some_and(|e| e.enabled && e.text.contains("selectorValue"));
+        let prior_is_full = prior_visible.iter().all(|g| is_default_full_range(g));
+        if reads_selector_value && !prior_is_full {
+            return Err(
+                "its expression selector comes after other selectors, whose choice it \
+                        replaces and reads as `selectorValue`"
+                    .into(),
+            );
+        }
     }
     let based_on = selector
         .properties()
@@ -68,6 +106,7 @@ pub(crate) fn count(text: &Group, amount: &Property) -> Result<Counted, String> 
     Ok(Counted {
         by,
         total: total(document, by),
+        replaces_prior,
     })
 }
 

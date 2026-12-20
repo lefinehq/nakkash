@@ -37,6 +37,10 @@ pub(super) enum To {
     /// The five sets of levels of a levels effect, from the data the
     /// project keeps for them in its histogram parameter.
     Levels,
+    /// One individual channel control of a levels effect: the channel name
+    /// (`"red"`, `"green"`, `"blue"`, or `"alpha"`) and its level property,
+    /// written onto that channel's step before the RGB levels item.
+    ChannelLevel(&'static str, &'static str),
     /// The master hue, saturation and lightness of a hue/saturation
     /// effect, from the data the project keeps for its channel ranges.
     HueSaturation,
@@ -53,6 +57,18 @@ pub(super) enum To {
     /// it only says how that property applies. Otherwise it is reported as
     /// unsupported, for the reason given first.
     OnlyDefaultWith(&'static str, &'static str),
+    /// Nowhere, which is right only while the project's menu holds the code
+    /// given, whether it stores it or leaves the menu at its default; any
+    /// other code is reported as unsupported, for this reason. It names the
+    /// one choice of a menu the item draws, where the menu's default is
+    /// another.
+    OnlyAt(i64, &'static str),
+    /// Nowhere, and the item is drawn only while the project's menu holds
+    /// the code given, stored or left at its default: at any other code the
+    /// item draws something else, so it is left out whole and reported as
+    /// unsupported, for this reason.
+    #[allow(dead_code)]
+    DrawnOnlyAt(i64, &'static str),
 }
 
 /// Why a hue/saturation effect's master sliders are not read: they show
@@ -286,6 +302,7 @@ pub(super) const MASK_MODES: &[(u32, &str)] = &[
 
 const LINE_CAPS: &[(i64, &str)] = &[(1, "butt"), (2, "round"), (3, "square")];
 const LINE_JOINS: &[(i64, &str)] = &[(1, "miter"), (2, "round"), (3, "bevel")];
+const ZIGZAG_POINTS: &[(i64, &str)] = &[(1, "corner"), (2, "smooth")];
 const FILL_RULES: &[(i64, &str)] = &[(1, "nonzero"), (2, "evenodd")];
 const GRADIENT_TYPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 
@@ -505,9 +522,9 @@ const STROKE_OWN: [Row; 15] = [
     ),
     row(
         "ADBE Vector Composite Order",
-        To::OnlyDefault("drawing over earlier paints"),
+        To::Setting("composite", COMPOSITES),
         Number,
-        Missing::Number(1.0),
+        Absent,
     ),
     DASH_ROWS[0],
     DASH_ROWS[1],
@@ -591,9 +608,9 @@ const GRADIENT_STROKE_OWN: [Row; 20] = [
     ),
     row(
         "ADBE Vector Composite Order",
-        To::OnlyDefault("drawing over earlier paints"),
+        To::Setting("composite", COMPOSITES),
         Number,
-        Missing::Number(1.0),
+        Absent,
     ),
     DASH_ROWS[0],
     DASH_ROWS[1],
@@ -643,12 +660,14 @@ const EXPOSURE_SPACES: &[(i64, &str)] = &[(0, "linear"), (1, "gamma")];
 // The scene's particle units per one of CC Particle Systems II's: births
 // a second per unit of birth rate, px a second (and a second per second)
 // per unit of velocity and gravity, drag a second per unit of resistance,
-// px per unit of size. Read off the corpus's reference frames.
+// px per unit of size and per unit of the producer's radius. Read off the
+// corpus's reference frames.
 const CC_RATE: f64 = 120.0;
 const CC_SPEED: f64 = 800.0;
 const CC_GRAVITY: f64 = 250.0;
 const CC_RESISTANCE: f64 = 0.138;
 const CC_SIZE: f64 = 100.0;
+const CC_RADIUS: f64 = 10.0;
 // Legacy Gaussian Blur (`ADBE Gaussian Blur`) blurs at ~0.4 px sigma per
 // unit of blurriness versus 0.3 px for `ADBE Gaussian Blur 2` and
 // `ADBE Fast Blur` (`SIGMA_PER_BLURRINESS = 0.3`).
@@ -656,8 +675,13 @@ const LEGACY_GAUSSIAN_BLUR: f64 = 4.0 / 3.0;
 const CC_ANIMATIONS: &[(i64, &str)] = &[
     (1, "explosive"),
     (2, "explosive"),
+    (3, "twirl"),
+    (4, "twirly"),
+    (5, "vortex"),
+    (6, "fire"),
     (8, "direction"),
     (9, "direction"),
+    (11, "jet-sideways"),
 ];
 const CC_SHAPES: &[(i64, &str)] = &[
     (1, "line"),
@@ -666,6 +690,16 @@ const CC_SHAPES: &[(i64, &str)] = &[
     (5, "faded"),
     (6, "faded"),
     (7, "bubble"),
+    (9, "motion-polygon"),
+    (10, "tri-polygon"),
+    (11, "quad-polygon"),
+    (12, "cube"),
+    (13, "tri-polygon"),
+    (17, "lens-convex"),
+    (18, "lens-concave"),
+    (19, "faded"),
+    (20, "faded"),
+    (21, "bubble"),
 ];
 const CC_OPACITY_MAPS: &[(i64, &str)] = &[
     (1, "constant"),
@@ -674,6 +708,54 @@ const CC_OPACITY_MAPS: &[(i64, &str)] = &[
     (4, "fade-in"),
     (5, "fade-in-out"),
 ];
+const CC_WORLD_RATE: f64 = 12.0;
+/// The particle world's animations by the project's codes: its menu read
+/// in order, each separator taking a code. `Fractal Uni` (14) is not
+/// established, so it is reported.
+const CC_WORLD_ANIMATIONS: &[(i64, &str)] = &[
+    (1, "explosive"),
+    (2, "direction-axis"),
+    (3, "cone-axis"),
+    (5, "viscous"),
+    (6, "twirl"),
+    (7, "twirly"),
+    (8, "vortex"),
+    (9, "fire"),
+    (11, "jet-sideways"),
+    (13, "fractal-omni"),
+];
+/// The particle world's particle types by the project's codes, its menu
+/// read in order, each separator taking a code: the flat polygons as the
+/// polygon they show, the lenses as one lens and the textured shapes as a
+/// textured quad. `Darken&Faded Sphere` (6) and `Textured TriPolygon` (13)
+/// are not established, so they are reported.
+const CC_WORLD_SHAPES: &[(i64, &str)] = &[
+    (1, "line"),
+    (2, "star"),
+    (4, "sphere"),
+    (5, "faded-sphere"),
+    (7, "bubble"),
+    (9, "tri-polygon"),
+    (10, "quad-polygon"),
+    (11, "tri-polygon"),
+    (12, "quad-polygon"),
+    (14, "textured-quad"),
+    (15, "tri-polygon"),
+    (16, "cube"),
+    (18, "lens"),
+    (19, "lens"),
+    (20, "lens"),
+    (21, "lens"),
+    (22, "lens"),
+    (24, "textured-quad"),
+    (25, "textured-quad"),
+    (26, "textured-quad"),
+];
+/// The particle world's colour maps by the project's codes. `Origin to
+/// Death` (3) and `Birth to Origin` (4) are not established, so they are
+/// reported.
+const CC_WORLD_COLOR_MAPS: &[(i64, &str)] =
+    &[(1, "custom"), (2, "birth-to-death"), (5, "origin-constant")];
 const CC_TRANSFERS: &[(i64, &str)] = &[(1, "over"), (2, "screen"), (3, "add")];
 const MAP_LEVELS: &[(i64, &str)] = &[
     (1, "red"),
@@ -728,6 +810,9 @@ const SHIFT_LEVELS: &[(i64, &str)] = &[
 /// A matte's box stretched over the layer's when their sizes differ, or
 /// centred on it.
 const MATTE_LAYS: &[(i64, &str)] = &[(0, "center"), (1, "stretch")];
+/// A blur map's box stretched over the layer's when their sizes differ
+/// (the checkbox on), or centred on it.
+const MAP_STRETCHES: &[(i64, &str)] = &[(1, "stretch"), (0, "center")];
 /// The levels a colour cycle's phase is read from, by the project's codes.
 const PHASE_LEVELS: &[(i64, &str)] = &[
     (1, "intensity"),
@@ -766,6 +851,11 @@ const STROKE_MASKS: &[(i64, &str)] = &[(0, "selected"), (1, "all")];
 const STROKE_PAINT_STYLES: &[(i64, &str)] =
     &[(1, "on-original"), (2, "on-transparent"), (3, "reveal")];
 /// A checkbox whose scene setting lists `on` first.
+/// `CC Light Sweep`'s falloff profiles, in the popup's order.
+const LIGHT_SWEEP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "smooth"), (3, "sharp")];
+/// `CC Light Sweep`'s light reception modes, in the popup's order.
+const LIGHT_SWEEP_RECEPTION: &[(i64, &str)] = &[(1, "add"), (2, "composite"), (3, "cutout")];
+
 const ON_OFF: &[(i64, &str)] = &[(1, "on"), (0, "off")];
 /// Whether a colour cycle runs smoothly between its stops.
 const INTERPOLATIONS: &[(i64, &str)] = &[(1, "on"), (0, "off")];
@@ -813,7 +903,77 @@ const WAVE_PINNINGS: &[(i64, &str)] = &[
     (8, "top-bottom"),
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
+const FILL_MASKS: &[(i64, &str)] = &[(0, "off"), (1, "all")];
+const PAGE_TURN_CONTROLS: &[(i64, &str)] = &[
+    (1, "classic"),
+    (3, "top-left"),
+    (4, "top-right"),
+    (5, "bottom-left"),
+    (6, "bottom-right"),
+];
+const CHANNEL_COMBINER_FROM: &[(i64, &str)] = &[
+    (1, "rgb-to-hls"),
+    (2, "hls-to-rgb"),
+    (3, "rgb-to-yuv"),
+    (4, "yuv-to-rgb"),
+    (5, "straight-to-premultiplied"),
+    (7, "red"),
+    (8, "green"),
+    (9, "blue"),
+    (10, "alpha"),
+    (12, "hue"),
+    (13, "lightness"),
+    (14, "luminance"),
+    (15, "saturation"),
+    (16, "saturation-multiplied"),
+    (18, "min-rgb"),
+    (19, "max-rgb"),
+];
+const CHANNEL_COMBINER_TO: &[(i64, &str)] = &[
+    (1, "red"),
+    (2, "green"),
+    (3, "blue"),
+    (4, "alpha"),
+    (6, "hue"),
+    (7, "lightness"),
+    (8, "saturation"),
+    (10, "red-only"),
+    (11, "green-only"),
+    (12, "blue-only"),
+    (13, "alpha-only"),
+    (15, "hue-only"),
+    (16, "lightness-only"),
+    (17, "saturation-only"),
+];
+const CROSS_BLUR_TRANSFERS: &[(i64, &str)] = &[
+    (1, "blend"),
+    (2, "add"),
+    (3, "screen"),
+    (4, "multiply"),
+    (5, "lighten"),
+    (6, "darken"),
+];
+const SPOTLIGHT_RENDERS: &[(i64, &str)] = &[
+    (1, "light-only"),
+    (2, "light-add"),
+    (3, "light-add-plus"),
+    (4, "light-shadow"),
+    (6, "light-only"),
+    (7, "light-add"),
+    (8, "light-add-plus"),
+    (9, "light-shadow"),
+];
+const CARTOON_RENDERS: &[(i64, &str)] = &[(1, "fill"), (2, "edges"), (3, "fill-and-edges")];
+const TIMECODE_DISPLAYS: &[(i64, &str)] = &[
+    (1, "smpte"),
+    (2, "frames"),
+    (3, "feet-35mm"),
+    (4, "feet-16mm"),
+];
+const TIMECODE_SOURCES: &[(i64, &str)] = &[(1, "layer"), (2, "composition"), (3, "custom")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+// A radial wipe's popup counts from 1.
+const RADIAL_WIPES: &[(i64, &str)] = &[(1, "clockwise"), (2, "anticlockwise"), (3, "both")];
 // Soft edges off; on is reported until soft edges are drawn.
 const BLOCK_EDGES: &[(i64, &str)] = &[(0, "hard")];
 // An extract's invert keeps the levels outside its range.
@@ -928,13 +1088,110 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const SPHERE_RENDER: &[(i64, &str)] = &[(1, "full"), (2, "outside"), (3, "inside")];
+const WARP_STYLES: &[(i64, &str)] = &[
+    (1, "arc"),
+    (2, "arc-lower"),
+    (3, "arc-upper"),
+    (4, "arch"),
+    (5, "bulge"),
+    (6, "shell-lower"),
+    (7, "shell-upper"),
+    (8, "flag"),
+    (9, "wave"),
+    (10, "fish"),
+    (11, "rise"),
+    (12, "fisheye"),
+    (13, "inflate"),
+    (14, "squeeze"),
+    (15, "twist"),
+];
+const WARP_AXES: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical")];
+const CARD_FLIP_AXES: &[(i64, &str)] = &[(1, "x"), (2, "y"), (3, "random")];
+const CARD_FLIP_DIRS: &[(i64, &str)] = &[(1, "positive"), (2, "negative"), (3, "random")];
+const CARD_FLIP_ORDERS: &[(i64, &str)] = &[
+    (1, "left-to-right"),
+    (2, "right-to-left"),
+    (3, "top-to-bottom"),
+    (4, "bottom-to-top"),
+    (5, "top-left-to-bottom-right"),
+    (6, "top-right-to-bottom-left"),
+    (7, "bottom-left-to-top-right"),
+    (8, "bottom-right-to-top-left"),
+    (9, "gradient"),
+];
+const GLASS_PROPS: &[(i64, &str)] = &[
+    (1, "red"),
+    (2, "green"),
+    (3, "blue"),
+    (4, "alpha"),
+    (5, "luminance"),
+    (6, "lightness"),
+];
+const IMAGE_WIPE_PROPS: &[(i64, &str)] = &[
+    (1, "red"),
+    (2, "green"),
+    (3, "blue"),
+    (4, "alpha"),
+    (5, "luminance"),
+    (6, "lightness"),
+    (7, "hue"),
+    (8, "saturation"),
+];
+const THRESHOLD_CHANNELS: &[(i64, &str)] = &[
+    (1, "luminance"),
+    (2, "rgb"),
+    (3, "saturation"),
+    (4, "alpha"),
+];
+const STEREO_VIEWS: &[(i64, &str)] = &[
+    (1, "stereo-pair"),
+    (2, "over-under"),
+    (3, "interlace"),
+    (4, "difference"),
+    (6, "red-green"),
+    (7, "red-blue"),
+    (9, "balanced-red-green"),
+    (10, "balanced-red-blue"),
+    (12, "balanced-colored-red-blue"),
+];
+const HEX_RENDER: &[(i64, &str)] = &[(1, "tile"), (2, "fold-aligned"), (3, "fold-seamlessly")];
+const BENDER_CURVES: &[(i64, &str)] = &[(1, "bend"), (2, "marilyn"), (3, "sharp"), (4, "boxer")];
+const LENS_OPTICS: &[(i64, &str)] = &[(1, "zoom-50-300"), (2, "prime-35"), (3, "prime-105")];
+const CELL_PATTERNS: &[(i64, &str)] = &[
+    (1, "bubbles"),
+    (2, "crystals"),
+    (3, "plates"),
+    (4, "static-plates"),
+    (5, "crystallize"),
+    (6, "separator"),
+    (7, "pillow"),
+    (8, "crystals"),
+    (9, "plates"),
+    (10, "static-plates"),
+    (11, "crystallize"),
+    (12, "crystallize"),
+    (13, "tubular"),
+];
+const TONER_TONES: &[(i64, &str)] = &[(1, "duotone"), (2, "tritone"), (3, "pentone"), (5, "solid")];
 const FRACTALS: &[(i64, &str)] = &[
     (1, "basic"),
     (3, "turbulent-smooth"),
     (4, "turbulent-basic"),
     (5, "turbulent-sharp"),
+    (7, "dynamic"),
+    (8, "dynamic-progressive"),
+    (9, "dynamic-twist"),
+    (11, "max"),
     (12, "smeary"),
     (13, "swirly"),
+    (14, "rocky"),
+    (15, "cloudy"),
+    (16, "terrain"),
+    (17, "subscale"),
+    (18, "small-bumps"),
+    (19, "strings"),
+    (20, "threads"),
 ];
 const NOISES: &[(i64, &str)] = &[
     (1, "block"),
@@ -1450,7 +1707,7 @@ macro_rules! fractal_noise_rows {
             ),
             row(
                 "ADBE Fractal Noise-0021",
-                To::OnlyDefault("a sub-scale about the centre"),
+                To::Setting("center-subscale", OFF_ON),
                 Number,
                 Parameter,
             ),
@@ -1556,6 +1813,214 @@ static FRACTAL_NOISE_APART: [Row; 33] = fractal_noise_rows!(
     ),
     row(
         "ADBE Fractal Noise-0012",
+        To::Prop("scale-height"),
+        Percent,
+        Parameter,
+    )
+);
+
+macro_rules! turbulent_noise_rows {
+    ($($scale:expr),+) => {
+        [
+            row(
+                "ADBE AIF Perlin Noise 3D-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0001",
+                To::Setting("fractal", FRACTALS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0002",
+                To::Setting("noise", NOISES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0003",
+                To::Setting("polarity", INVERTED),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0004",
+                To::Prop("contrast"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0005",
+                To::Prop("brightness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0006",
+                To::Setting("overflow", OVERFLOWS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0007",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0008",
+                To::Prop("rotation"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0009",
+                To::Ignore("whether the scale is uniform, which decides where it goes"),
+                Number,
+                Absent,
+            ),
+            $($scale,)+
+            row(
+                "ADBE AIF Perlin Noise 3D-0013",
+                To::Prop("offset"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0027",
+                To::OnlyDefault("a perspective offset"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0014",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0015",
+                To::Prop("complexity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0016",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0017",
+                To::Prop("sub-influence"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0018",
+                To::Prop("sub-scaling"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0019",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0020",
+                To::Prop("evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0021",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0022",
+                To::Ignore("turbulence evolution factor"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0023",
+                To::Prop("seed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0024",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0025",
+                To::Prop("opacity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0026",
+                To::Setting("mode", NOISE_MODES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ]
+    };
+}
+
+/// Turbulent noise with a uniform scale.
+static TURBULENT_NOISE_UNIFORM: [Row; 29] = turbulent_noise_rows!(
+    row(
+        "ADBE AIF Perlin Noise 3D-0010",
+        To::Prop("scale"),
+        Percent,
+        Parameter,
+    ),
+    row(
+        "ADBE AIF Perlin Noise 3D-0011",
+        To::Ignore("the width of a uniform scale"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE AIF Perlin Noise 3D-0012",
+        To::Ignore("the height of a uniform scale"),
+        Number,
+        Absent,
+    )
+);
+
+/// Turbulent noise with a width and height apart.
+static TURBULENT_NOISE_APART: [Row; 29] = turbulent_noise_rows!(
+    row(
+        "ADBE AIF Perlin Noise 3D-0010",
+        To::Ignore("the scale of a scale apart on each axis"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE AIF Perlin Noise 3D-0011",
+        To::Prop("scale-width"),
+        Percent,
+        Parameter,
+    ),
+    row(
+        "ADBE AIF Perlin Noise 3D-0012",
         To::Prop("scale-height"),
         Percent,
         Parameter,
@@ -1776,11 +2241,13 @@ pub(super) static LIGHT_TRANSFORM: [Row; 12] = viewer_transform!(
     "the scale and opacity of a light, which is drawn as nothing",
 );
 
-/// Why the settings of depth of field are ignored.
-const DEPTH_OF_FIELD: &str = "a setting of depth of field, which is reported where it is on";
+/// Why the settings of depth of field are ignored when depth of field is off.
+const DEPTH_OF_FIELD_OFF: &str = "a setting of depth of field, which is off on this camera";
 
-/// A camera's options, in `ADBE Camera Options Group`: its zoom, and depth
-/// of field, which the scene does not draw.
+/// Why the iris shape settings of depth of field are ignored.
+const IRIS_SHAPE: &str = "iris aperture shape, drawn as a Gaussian blur";
+
+/// A camera's options when depth of field is off (`ADBE Camera Options Group`).
 pub(super) static CAMERA_OPTIONS: [Row; 12] = [
     row("ADBE Camera Zoom", To::Prop("zoom"), Number, CameraZoom),
     row(
@@ -1791,61 +2258,112 @@ pub(super) static CAMERA_OPTIONS: [Row; 12] = [
     ),
     row(
         "ADBE Camera Focus Distance",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(DEPTH_OF_FIELD_OFF),
         Number,
         Absent,
     ),
     row(
         "ADBE Camera Aperture",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(DEPTH_OF_FIELD_OFF),
         Number,
         Absent,
     ),
     row(
         "ADBE Camera Blur Level",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(DEPTH_OF_FIELD_OFF),
         Number,
         Absent,
     ),
-    row(
-        "ADBE Iris Shape",
-        To::Ignore(DEPTH_OF_FIELD),
-        Number,
-        Absent,
-    ),
-    row(
-        "ADBE Iris Rotation",
-        To::Ignore(DEPTH_OF_FIELD),
-        Number,
-        Absent,
-    ),
+    row("ADBE Iris Shape", To::Ignore(IRIS_SHAPE), Number, Absent),
+    row("ADBE Iris Rotation", To::Ignore(IRIS_SHAPE), Number, Absent),
     row(
         "ADBE Iris Roundness",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),
     row(
         "ADBE Iris Aspect Ratio",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),
     row(
         "ADBE Iris Diffraction Fringe",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),
     row(
         "ADBE Iris Highlight Gain",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),
     row(
         "ADBE Iris Highlight Threshold",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+];
+
+/// A camera's options when depth of field is on (`ADBE Camera Options Group`).
+pub(super) static CAMERA_OPTIONS_DOF: [Row; 12] = [
+    row("ADBE Camera Zoom", To::Prop("zoom"), Number, CameraZoom),
+    row(
+        "ADBE Camera Depth of Field",
+        To::Ignore("enables camera depth of field"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Camera Focus Distance",
+        To::Prop("focus-distance"),
+        Number,
+        CameraZoom,
+    ),
+    row(
+        "ADBE Camera Aperture",
+        To::Prop("aperture"),
+        Number,
+        Missing::Number(50.0),
+    ),
+    row(
+        "ADBE Camera Blur Level",
+        To::Prop("blur-level"),
+        Percent,
+        Missing::Number(100.0),
+    ),
+    row("ADBE Iris Shape", To::Ignore(IRIS_SHAPE), Number, Absent),
+    row("ADBE Iris Rotation", To::Ignore(IRIS_SHAPE), Number, Absent),
+    row(
+        "ADBE Iris Roundness",
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Iris Aspect Ratio",
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Iris Diffraction Fringe",
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Iris Highlight Gain",
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Iris Highlight Threshold",
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),
@@ -1898,9 +2416,163 @@ pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 /// The match name of a drop shadow layer style, which becomes a `shadow` finish.
 pub(super) const SHADOW_STYLE: &str = "dropShadow/enabled";
 
-/// Layer-style shadow blend mode codes verified against decoded `.aep`
-/// instances (`1` = Normal; omitted = Multiply, matching `SHADOW`'s default).
-const SHADOW_STYLE_MODES: &[(i64, &str)] = &[(1, "normal")];
+/// The match name of a bevel and emboss layer style, which becomes a `bevel-emboss` finish.
+pub(super) const BEVEL_EMBOSS_STYLE: &str = "bevelEmboss/enabled";
+
+/// The match name of a gradient overlay layer style, which becomes a `gradient-overlay` finish.
+pub(super) const GRADIENT_OVERLAY_STYLE: &str = "gradientFill/enabled";
+
+/// Layer-style blend mode codes (`1` = Normal, `4` = Multiply, `9` = Screen, etc.).
+const SHADOW_STYLE_MODES: &[(i64, &str)] = &[
+    (1, "normal"),
+    (3, "darken"),
+    (4, "multiply"),
+    (5, "color-burn"),
+    (8, "lighten"),
+    (9, "screen"),
+    (10, "color-dodge"),
+    (11, "add"),
+    (13, "overlay"),
+    (14, "soft-light"),
+    (15, "hard-light"),
+    (17, "linear-light"),
+    (20, "difference"),
+    (21, "exclusion"),
+    (22, "hue"),
+    (23, "saturation"),
+    (24, "color"),
+    (25, "luminosity"),
+];
+
+/// Bevel and emboss style codes (`bevelEmboss/bevelStyle`).
+const BEVEL_STYLE_CHOICES: &[(i64, &str)] = &[
+    (1, "outer-bevel"),
+    (2, "inner-bevel"),
+    (3, "emboss"),
+    (4, "pillow-emboss"),
+];
+
+/// Bevel and emboss direction codes (`bevelEmboss/bevelDirection`).
+const BEVEL_DIRECTION_CHOICES: &[(i64, &str)] = &[(1, "up"), (2, "down")];
+
+/// Gradient overlay style codes (`gradientFill/type`).
+const GRADIENT_OVERLAY_STYLES: &[(i64, &str)] = &[
+    (1, "linear"),
+    (2, "radial"),
+    (3, "angle"),
+    (4, "reflected"),
+    (5, "diamond"),
+];
+
+/// Common rows of `bevelEmboss/enabled` shared between global and local light modes.
+macro_rules! bevel_emboss_rows {
+    ($angle:expr, $altitude:expr) => {
+        &[
+            row(
+                "bevelEmboss/bevelStyle",
+                To::Setting("style", BEVEL_STYLE_CHOICES),
+                Number,
+                Absent,
+            ),
+            row(
+                "bevelEmboss/bevelTechnique",
+                To::Ignore("bevel technique uses smooth shading"),
+                Number,
+                Absent,
+            ),
+            row(
+                "bevelEmboss/strengthRatio",
+                To::Prop("depth"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "bevelEmboss/bevelDirection",
+                To::Setting("direction", BEVEL_DIRECTION_CHOICES),
+                Number,
+                Absent,
+            ),
+            row("bevelEmboss/blur", To::Prop("size"), Number, Absent),
+            row("bevelEmboss/softness", To::Prop("soften"), Number, Absent),
+            row(
+                "bevelEmboss/useGlobalAngle",
+                To::Ignore(
+                    "global light angle uses the scene default (120° azimuth, 30° altitude)",
+                ),
+                Number,
+                Absent,
+            ),
+            $angle,
+            $altitude,
+            row(
+                "bevelEmboss/highlightMode",
+                To::Setting("highlight-mode", SHADOW_STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row(
+                "bevelEmboss/highlightColor",
+                To::Prop("highlight-color"),
+                Color,
+                Absent,
+            ),
+            row(
+                "bevelEmboss/highlightOpacity",
+                To::Prop("highlight-opacity"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "bevelEmboss/shadowMode",
+                To::Setting("shadow-mode", SHADOW_STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row(
+                "bevelEmboss/shadowColor",
+                To::Prop("shadow-color"),
+                Color,
+                Absent,
+            ),
+            row(
+                "bevelEmboss/shadowOpacity",
+                To::Prop("shadow-opacity"),
+                Percent,
+                Absent,
+            ),
+        ]
+    };
+}
+
+const BEVEL_EMBOSS_GLOBAL: &[Row] = bevel_emboss_rows!(
+    row(
+        "bevelEmboss/localLightingAngle",
+        To::Ignore("overridden by global lighting angle"),
+        Number,
+        Absent,
+    ),
+    row(
+        "bevelEmboss/localLightingAltitude",
+        To::Ignore("overridden by global lighting altitude"),
+        Number,
+        Absent,
+    )
+);
+
+const BEVEL_EMBOSS_LOCAL: &[Row] = bevel_emboss_rows!(
+    row(
+        "bevelEmboss/localLightingAngle",
+        To::Prop("angle"),
+        Number,
+        Absent
+    ),
+    row(
+        "bevelEmboss/localLightingAltitude",
+        To::Prop("altitude"),
+        Number,
+        Absent
+    )
+);
 
 /// Layer-style knockout (`layerConceals`) codes.
 const SHADOW_KNOCKOUT: &[(i64, &str)] = &[(0, "off"), (1, "on")];
@@ -2168,6 +2840,72 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // A bevel and emboss layer style becomes a `bevel-emboss` finish laid
+    // where the layer lands.
+    Kind {
+        match_name: BEVEL_EMBOSS_STYLE,
+        item: "bevel-emboss",
+        table: &FINISH,
+        rows: BEVEL_EMBOSS_GLOBAL,
+        parts: &[],
+        switch: Some(Switch {
+            match_name: "bevelEmboss/useGlobalAngle",
+            missing: 0.0,
+            on: checked,
+            off_rows: BEVEL_EMBOSS_LOCAL,
+        }),
+    },
+    // A gradient overlay layer style becomes a `gradient-overlay` finish laid
+    // across the layer's landed bounding box.
+    Kind {
+        match_name: GRADIENT_OVERLAY_STYLE,
+        item: "gradient-overlay",
+        table: &FINISH,
+        rows: &[
+            row(
+                "gradientFill/mode2",
+                To::Setting("mode", SHADOW_STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("gradientFill/opacity", To::Prop("opacity"), Percent, Absent),
+            row("gradientFill/gradient", To::Stops, Number, Absent),
+            row(
+                "gradientFill/gradientSmoothness",
+                To::Ignore("gradient stops interpolate smoothly"),
+                Number,
+                Absent,
+            ),
+            row("gradientFill/angle", To::Prop("angle"), Number, Absent),
+            row(
+                "gradientFill/type",
+                To::Setting("style", GRADIENT_OVERLAY_STYLES),
+                Number,
+                Absent,
+            ),
+            row(
+                "gradientFill/reverse",
+                To::Setting("reverse", OFF_ON),
+                Number,
+                Absent,
+            ),
+            row(
+                "gradientFill/align",
+                To::Ignore("gradient aligns to the layer's landed bounds"),
+                Number,
+                Absent,
+            ),
+            row("gradientFill/scale", To::Prop("scale"), Percent, Absent),
+            row(
+                "gradientFill/offset",
+                To::Prop("offset"),
+                PointPercent,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     // A mask: its path in the mask space, which the import scales to the
     // layer's px; its mode and side come from its `mkif`. Its opacity is a
     // fraction in the file, as a layer's is (`0.8` for 80 %), not percent
@@ -2382,9 +3120,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Vector Composite Order",
-                To::OnlyDefault("drawing over earlier paints"),
+                To::Setting("composite", COMPOSITES),
                 Number,
-                Missing::Number(1.0),
+                Absent,
             ),
         ],
         parts: &[],
@@ -2458,9 +3196,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Vector Composite Order",
-                To::OnlyDefault("drawing over earlier paints"),
+                To::Setting("composite", COMPOSITES),
                 Number,
-                Missing::Number(1.0),
+                Absent,
             ),
         ],
         parts: &[],
@@ -2609,6 +3347,101 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Vector Filter - Roughen",
+        item: "wiggle-paths",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector Roughen Size",
+                To::Prop("size"),
+                Number,
+                Missing::Number(10.0),
+            ),
+            row(
+                "ADBE Vector Roughen Detail",
+                To::Prop("detail"),
+                Number,
+                Missing::Number(10.0),
+            ),
+            row(
+                "ADBE Vector Roughen Points",
+                To::Setting("points", ZIGZAG_POINTS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Temporal Freq",
+                To::Prop("wiggles"),
+                Number,
+                Missing::Number(2.0),
+            ),
+            row(
+                "ADBE Vector Correlation",
+                To::Prop("correlation"),
+                Percent,
+                Missing::Number(50.0),
+            ),
+            row(
+                "ADBE Vector Temporal Phase",
+                To::Prop("temporal-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Spatial Phase",
+                To::Prop("spatial-phase"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Vector Random Seed", To::Prop("seed"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Vector Filter - Twist",
+        item: "twist",
+        table: &SHAPES,
+        rows: &[
+            row("ADBE Vector Twist Angle", To::Prop("angle"), Number, Absent),
+            row(
+                "ADBE Vector Twist Center",
+                To::Prop("center"),
+                Point,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Vector Filter - Zigzag",
+        item: "zigzag",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector Zigzag Size",
+                To::Prop("size"),
+                Number,
+                Missing::Number(10.0),
+            ),
+            row(
+                "ADBE Vector Zigzag Detail",
+                To::Prop("ridges"),
+                Number,
+                Missing::Number(5.0),
+            ),
+            row(
+                "ADBE Vector Zigzag Points",
+                To::Setting("points", ZIGZAG_POINTS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Vector Filter - Offset",
         item: "expand",
         table: &SHAPES,
@@ -2666,7 +3499,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Fill-0007",
-                To::OnlyDefault("filling inside all masks"),
+                To::Setting("masks", FILL_MASKS),
                 Number,
                 Parameter,
             ),
@@ -2785,6 +3618,8 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row("ADBE Text Rotation", To::Prop("rotate"), Number, Absent),
+            row("ADBE Text Rotation X", To::Prop("rotate-x"), Number, Absent),
+            row("ADBE Text Rotation Y", To::Prop("rotate-y"), Number, Absent),
             row("ADBE Text Skew", To::Prop("skew"), Number, Absent),
             row("ADBE Text Skew Axis", To::Prop("skew-axis"), Number, Absent),
             row("ADBE Text Blur", To::Prop("blur"), Point, Absent),
@@ -2819,6 +3654,12 @@ pub(super) static KINDS: &[Kind] = &[
                 "ADBE Text Line Anchor",
                 To::Prop("line-anchor"),
                 Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Line Spacing",
+                To::Prop("line-spacing"),
+                Point,
                 Absent,
             ),
             row(
@@ -3066,6 +3907,42 @@ pub(super) static KINDS: &[Kind] = &[
                 To::Setting("clipping", OFF_ON),
                 Number,
                 Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Noise (legacy): amount in percent as a share; colour-noise and clipping
+    // checkboxes, both on unless the project says (D153, D210).
+    Kind {
+        match_name: "ADBE Noise",
+        item: "add-noise",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Noise-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Noise-0001", To::Prop("amount"), Percent, Parameter),
+            row(
+                "ADBE Noise-0002",
+                To::Setting("color", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Noise-0003",
+                To::Setting("clipping", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
             ),
         ],
         parts: &[],
@@ -3359,6 +4236,105 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE PhotoFilterPS",
+        item: "photo-filter",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE PhotoFilterPS-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE PhotoFilterPS-0001",
+                To::Ignore("filter preset mirrored in its colour"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE PhotoFilterPS-0002",
+                To::Prop("color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE PhotoFilterPS-0003",
+                To::Prop("density"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE PhotoFilterPS-0004",
+                To::Setting("preserve-luminosity", ON_OFF),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Light Sweep",
+        item: "light-sweep",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Light Sweep-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Light Sweep-0001", To::Prop("center"), Point, Parameter),
+            row(
+                "CC Light Sweep-0002",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Light Sweep-0003",
+                To::Setting("shape", LIGHT_SWEEP_SHAPES),
+                Number,
+                Parameter,
+            ),
+            row("CC Light Sweep-0004", To::Prop("width"), Number, Parameter),
+            row(
+                "CC Light Sweep-0005",
+                To::Prop("intensity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Light Sweep-0006",
+                To::Prop("edge-intensity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Light Sweep-0007",
+                To::Prop("edge-thickness"),
+                Number,
+                Parameter,
+            ),
+            row("CC Light Sweep-0008", To::Prop("color"), Color, Parameter),
+            row(
+                "CC Light Sweep-0009",
+                To::Setting("reception", LIGHT_SWEEP_RECEPTION),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Brightness & Contrast 2",
         item: "brightness-contrast",
         table: &EFFECTS,
@@ -3594,6 +4570,251 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Pro Levels2",
+        item: "levels",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Pro Levels2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0001",
+                To::Ignore(PANEL_CHANNEL),
+                Number,
+                Absent,
+            ),
+            row("ADBE Pro Levels2-0002", To::Levels, Number, Absent),
+            row(
+                "ADBE Pro Levels2-0003",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0004",
+                To::Prop("input-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0005",
+                To::Prop("input-white"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Pro Levels2-0006", To::Prop("gamma"), Number, Absent),
+            row(
+                "ADBE Pro Levels2-0007",
+                To::Prop("output-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0008",
+                To::Prop("output-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0009",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0010",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0011",
+                To::ChannelLevel("red", "input-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0012",
+                To::ChannelLevel("red", "input-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0013",
+                To::ChannelLevel("red", "gamma"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0014",
+                To::ChannelLevel("red", "output-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0015",
+                To::ChannelLevel("red", "output-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0016",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0017",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0018",
+                To::ChannelLevel("green", "input-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0019",
+                To::ChannelLevel("green", "input-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0020",
+                To::ChannelLevel("green", "gamma"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0021",
+                To::ChannelLevel("green", "output-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0022",
+                To::ChannelLevel("green", "output-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0023",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0024",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0025",
+                To::ChannelLevel("blue", "input-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0026",
+                To::ChannelLevel("blue", "input-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0027",
+                To::ChannelLevel("blue", "gamma"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0028",
+                To::ChannelLevel("blue", "output-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0029",
+                To::ChannelLevel("blue", "output-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0030",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0031",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0032",
+                To::ChannelLevel("alpha", "input-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0033",
+                To::ChannelLevel("alpha", "input-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0034",
+                To::ChannelLevel("alpha", "gamma"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0035",
+                To::ChannelLevel("alpha", "output-black"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0036",
+                To::ChannelLevel("alpha", "output-white"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0037",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0038",
+                To::Ignore("clipping, which an 8-bit project does and the scene always does"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Pro Levels2-0039",
+                To::Ignore("clipping, which an 8-bit project does and the scene always does"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Mosaic",
         item: "mosaic",
         table: &EFFECTS,
@@ -3807,13 +5028,13 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "CC Particle Systems II-0005",
                 To::Prop("radius-x"),
-                Number,
+                Times(CC_RADIUS),
                 Parameter,
             ),
             row(
                 "CC Particle Systems II-0006",
                 To::Prop("radius-y"),
-                Number,
+                Times(CC_RADIUS),
                 Parameter,
             ),
             row(
@@ -3842,8 +5063,8 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "CC Particle Systems II-0011",
-                To::OnlyDefault("particles inheriting the producer's velocity"),
-                Number,
+                To::Prop("inherit-velocity"),
+                Percent,
                 Parameter,
             ),
             row(
@@ -3960,6 +5181,1033 @@ pub(super) static KINDS: &[Kind] = &[
                 To::Prop("seed"),
                 Number,
                 Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Channel Combiner",
+        item: "channel-combiner",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Channel Combiner-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Channel Combiner-0001",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Channel Combiner-0002",
+                To::OnlyDefault("a second source layer in channel combiner"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Combiner-0003",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Channel Combiner-0004",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Channel Combiner-0005",
+                To::Setting("from", CHANNEL_COMBINER_FROM),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Combiner-0006",
+                To::Setting("to", CHANNEL_COMBINER_TO),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Combiner-0007",
+                To::Setting("inverted", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Combiner-0008",
+                To::Setting("solid-alpha", OFF_ON),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Remove Color Matting",
+        item: "remove-color-matting",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Remove Color Matting-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Remove Color Matting-0001",
+                To::Prop("background"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE Remove Color Matting-0002",
+                To::Setting("clipping", ON_OFF),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CS CrossBlur",
+        item: "cross-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CS CrossBlur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CS CrossBlur-0001", To::Prop("radius-x"), Number, Parameter),
+            row("CS CrossBlur-0002", To::Prop("radius-y"), Number, Parameter),
+            row(
+                "CS CrossBlur-0003",
+                To::Setting("transfer", CROSS_BLUR_TRANSFERS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CS CrossBlur-0004",
+                To::Setting("edges", EDGES),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Spotlight",
+        item: "spotlight",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Spotlight-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Spotlight-0001", To::Prop("from"), Point, Parameter),
+            row("CC Spotlight-0002", To::Prop("to"), Point, Parameter),
+            row("CC Spotlight-0003", To::Prop("height"), Number, Parameter),
+            row(
+                "CC Spotlight-0004",
+                To::Prop("cone-angle"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Spotlight-0005",
+                To::Prop("edge-softness"),
+                Number,
+                Parameter,
+            ),
+            row("CC Spotlight-0006", To::Prop("color"), Color, Parameter),
+            row(
+                "CC Spotlight-0007",
+                To::Prop("intensity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Spotlight-0008",
+                To::Setting("render", SPOTLIGHT_RENDERS),
+                Number,
+                Parameter,
+            ),
+            row("CC Spotlight-0009", To::Ignore("gel layer"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CS Vignette",
+        item: "vignette",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CS Vignette-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CS Vignette-0001", To::Prop("amount"), Percent, Parameter),
+            row(
+                "CS Vignette-0002",
+                To::Prop("angle-of-view"),
+                Number,
+                Parameter,
+            ),
+            row("CS Vignette-0003", To::Prop("center"), Point, Parameter),
+            row(
+                "CS Vignette-0005",
+                To::Prop("pin-highlights"),
+                Percent,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Cartoonify",
+        item: "cartoon",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Cartoonify-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cartoonify-0001",
+                To::Setting("render", CARTOON_RENDERS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0002",
+                To::Prop("detail-radius"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0003",
+                To::Prop("detail-threshold"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0004",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cartoonify-0005",
+                To::Prop("shading-steps"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0006",
+                To::Prop("shading-smoothness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0007",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cartoonify-0008",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cartoonify-0009",
+                To::Prop("edge-threshold"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0010",
+                To::Prop("edge-width"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0011",
+                To::Prop("edge-softness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0012",
+                To::Prop("edge-opacity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0013",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cartoonify-0014",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cartoonify-0015",
+                To::Prop("edge-enhancement"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0016",
+                To::Prop("edge-black-level"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0017",
+                To::Prop("edge-contrast"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cartoonify-0018",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Timecode",
+        item: "timecode",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Timecode-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Timecode-0002",
+                To::Setting("display", TIMECODE_DISPLAYS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Timecode-0009",
+                To::Setting("source", TIMECODE_SOURCES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Timecode-0013",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Timecode-0003",
+                To::Prop("time-units"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Timecode-0008",
+                To::Setting("drop-frame", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Timecode-0004",
+                To::Prop("starting-frame"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Timecode-0014",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Timecode-0005", To::Prop("position"), Point, Parameter),
+            row("ADBE Timecode-0006", To::Prop("size"), Number, Parameter),
+            row("ADBE Timecode-0007", To::Prop("color"), Color, Parameter),
+            row(
+                "ADBE Timecode-0010",
+                To::Setting("show-box", ON_OFF),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Timecode-0011",
+                To::Prop("box-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE Timecode-0012",
+                To::Prop("opacity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Timecode-0015",
+                To::Setting("composite", ON_OFF),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Particle World",
+        item: "particle-world",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Particle World-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0003",
+                To::Ignore("floor plane position"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0004",
+                To::Prop("rate"),
+                Times(CC_WORLD_RATE),
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0005",
+                To::Prop("longevity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0006",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0007",
+                To::Prop("position-x"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0008",
+                To::Prop("position-y"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0009",
+                To::Prop("position-z"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0010",
+                To::Prop("radius-x"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0011",
+                To::Prop("radius-y"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0012",
+                To::Prop("radius-z"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0013",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0014",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0015",
+                To::Setting("animation", CC_WORLD_ANIMATIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0016",
+                To::Prop("velocity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0017",
+                To::Ignore("producer motion inheritance uses static birth velocity"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0018",
+                To::Prop("gravity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0019",
+                To::Prop("extra"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0020",
+                To::Prop("extra-angle"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0021",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0022",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0023",
+                To::Setting("shape", CC_WORLD_SHAPES),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0024",
+                To::Prop("birth-size"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0025",
+                To::Prop("death-size"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0026",
+                To::Prop("size-variation"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0027",
+                To::Prop("max-opacity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0028",
+                To::Setting("color-map", CC_WORLD_COLOR_MAPS),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0029",
+                To::Prop("birth-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0030",
+                To::Prop("death-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0031",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0032",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0033",
+                To::Prop("camera-distance"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0034",
+                To::Prop("camera-rotation-x"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0035",
+                To::Prop("camera-rotation-y"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0036",
+                To::Prop("camera-rotation-z"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0037",
+                To::Prop("camera-fov"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0038",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0039",
+                To::Setting("transfer", CC_TRANSFERS),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0040",
+                To::Ignore("approximate volume shading uses unshaded particles"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0041",
+                To::Prop("resistance"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0042",
+                To::Prop("initial-rotation"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0043",
+                To::Prop("rotation-speed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0044",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row("CC Particle World-0045", To::Input, Number, Absent),
+            row(
+                "CC Particle World-0046",
+                To::Ignore("texture scatter uses particle centre"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0047",
+                To::Ignore("texture samples current frame"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0048",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0049",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0050",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0051",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0052",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0053",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0054",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0055",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0056",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0057",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0058",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0059",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0060",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0061",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0062",
+                To::Ignore("viewport grid and guides"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0063",
+                To::Ignore("floor options group"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0064",
+                To::Ignore("particle visibility option"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0065",
+                To::Ignore("render animation option"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0066",
+                To::Ignore("floor action option"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0067",
+                To::Ignore("floor bounciness option"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0068",
+                To::Ignore("floor random bounciness option"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0069",
+                To::Ignore("floor bounce spread option"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0070",
+                To::Ignore("floor options group"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0071",
+                To::Ignore("rotation axis mode"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0072",
+                To::Ignore("opacity map curve uses default envelope"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0073",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0074",
+                To::Prop("custom-birth-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0075",
+                To::Prop("custom-25-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0076",
+                To::Prop("custom-50-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0077",
+                To::Prop("custom-75-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0078",
+                To::Prop("custom-death-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0079",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0080",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0081",
+                To::Ignore("depth cue options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0082",
+                To::Ignore("depth cue options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0083",
+                To::Ignore("depth cue options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0084",
+                To::Ignore("depth cue options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0085",
+                To::Ignore("depth cue options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0086",
+                To::Ignore("light direction options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0087",
+                To::Ignore("light direction options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0088",
+                To::Ignore("light direction options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0089",
+                To::Ignore("light direction options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0090",
+                To::Ignore("light direction options"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0091",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0092",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0093",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0094",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0095",
+                To::Prop("axis-x"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0096",
+                To::Prop("axis-y"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0097",
+                To::Prop("axis-z"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0098",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0099",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0100",
+                To::Prop("gravity-x"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0101",
+                To::Prop("gravity-y"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0102",
+                To::Prop("gravity-z"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0103",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Particle World-0104",
+                To::Prop("seed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Particle World-0105",
+                To::Ignore("disabled parameter separator"),
+                Number,
+                Absent,
             ),
         ],
         parts: &[],
@@ -4297,7 +6545,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE AudSpect-0016",
-                To::OnlyDefault("blending where bands overlap"),
+                To::Setting("blend-overlapping", OFF_ON),
                 Number,
                 Missing::Number(0.0),
             ),
@@ -4510,7 +6758,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Turbulent Displace-0013",
-                To::OnlyDefault("a layer resized to fit what it displaces"),
+                To::Setting("resize", OFF_ON),
                 Number,
                 Parameter,
             ),
@@ -4520,6 +6768,282 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Light Burst 2.5",
+        item: "light-burst",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Light Burst 2.5-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Light Burst 2.5-0001",
+                To::Prop("center"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "CC Light Burst 2.5-0002",
+                To::Prop("intensity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Light Burst 2.5-0003",
+                To::Prop("ray-length"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Light Burst 2.5-0004",
+                To::Setting("burst", &[(1, "straight"), (2, "fade"), (3, "center")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Light Burst 2.5-0005",
+                To::Setting("halo", &[(0, "off"), (1, "on")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Light Burst 2.5-0006",
+                To::Setting("colorize", &[(0, "off"), (1, "on")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Light Burst 2.5-0007",
+                To::Prop("color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Broadcast Colors",
+        item: "broadcast-colors",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Broadcast Colors-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Broadcast Colors-0001",
+                To::Setting("locale", &[(1, "ntsc"), (2, "pal")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Broadcast Colors-0002",
+                To::Setting(
+                    "action",
+                    &[
+                        (1, "reduce-luminance"),
+                        (2, "reduce-saturation"),
+                        (3, "key-out-unsafe"),
+                        (4, "key-out-safe"),
+                    ],
+                ),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Broadcast Colors-0003",
+                To::Prop("max-amplitude"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Median",
+        item: "median",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Median-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Median-0001", To::Prop("radius"), Number, Parameter),
+            row(
+                "ADBE Median-0002",
+                To::Setting("alpha", &[(0, "off"), (1, "on")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Scale Wipe",
+        item: "scale-wipe",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Scale Wipe-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Scale Wipe-0001", To::Prop("stretch"), Number, Parameter),
+            row("CC Scale Wipe-0002", To::Prop("center"), Point, Parameter),
+            row(
+                "CC Scale Wipe-0003",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Twirl",
+        item: "twirl",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Twirl-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Twirl-0001", To::Prop("angle"), Number, Parameter),
+            row("ADBE Twirl-0002", To::Prop("radius"), Number, Parameter),
+            row("ADBE Twirl-0003", To::Prop("center"), Point, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Scatter",
+        item: "pixel-scatter",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Scatter-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Scatter-0001", To::Prop("amount"), Number, Parameter),
+            row(
+                "ADBE Scatter-0002",
+                To::Setting(
+                    "dimensions",
+                    &[(1, "both"), (2, "horizontal"), (3, "vertical")],
+                ),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Scatter-0003",
+                To::Setting("randomize", &[(0, "off"), (1, "on")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Ripple",
+        item: "ripple",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Ripple-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Ripple-0001", To::Prop("radius"), Number, Parameter),
+            row("ADBE Ripple-0002", To::Prop("center"), Point, Parameter),
+            row(
+                "ADBE Ripple-0003",
+                To::Setting("conversion", &[(1, "asymmetric"), (2, "symmetric")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Ripple-0004",
+                To::Prop("wave-speed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Ripple-0005",
+                To::Prop("wave-width"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Ripple-0006",
+                To::Prop("wave-height"),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Ripple-0007", To::Prop("phase"), Number, Parameter),
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),
@@ -4648,6 +7172,68 @@ pub(super) static KINDS: &[Kind] = &[
                 Parameter,
             ),
             row("CC Lens-0003", To::Prop("convergence"), Percent, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // CC Page Turn, as its Classic UI sets it: the fold line through Fold
+    // Position across Fold Direction, the curl's radius in px of the layer,
+    // and only the front of the page drawn (D230).
+    Kind {
+        match_name: "CC Page Turn",
+        item: "page-turn",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Page Turn-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Page Turn-0008",
+                To::Setting("controls", PAGE_TURN_CONTROLS),
+                Number,
+                Parameter,
+            ),
+            row("CC Page Turn-0001", To::Prop("position"), Point, Parameter),
+            row(
+                "CC Page Turn-0002",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row("CC Page Turn-0003", To::Prop("radius"), Number, Parameter),
+            row(
+                "CC Page Turn-0004",
+                To::Ignore("the light on the curl, which the scene leaves unlit"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Page Turn-0007",
+                To::OnlyAt(3, "the back of a turned page (drawn as nothing)"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Page Turn-0005",
+                To::Ignore("the back of the page, which only its front is drawn without"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Page Turn-0009",
+                To::Ignore("the back of the page, which only its front is drawn without"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Page Turn-0006",
+                To::Ignore("the back of the page, which only its front is drawn without"),
+                Color,
+                Absent,
+            ),
         ],
         parts: &[],
         switch: None,
@@ -5170,13 +7756,80 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Laser-0010",
-                To::OnlyDefault("a beam drawn flat, without 3D perspective"),
+                To::Setting("perspective", OFF_ON),
                 Number,
                 Parameter,
             ),
             row(
                 "ADBE Laser-0011",
                 To::Setting("composite", OFF_ON),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Pixel Polly",
+        item: "pixel-polly",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Pixel Polly-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Pixel Polly-0001", To::Prop("force"), Number, Parameter),
+            row(
+                "CC Pixel Polly-0002",
+                To::Prop("gravity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Pixel Polly-0003",
+                To::Prop("spinning"),
+                Number,
+                Parameter,
+            ),
+            row("CC Pixel Polly-0004", To::Prop("center"), Point, Parameter),
+            row(
+                "CC Pixel Polly-0005",
+                To::Prop("direction-randomness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Pixel Polly-0006",
+                To::Prop("speed-randomness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Pixel Polly-0007",
+                To::Prop("grid-spacing"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Pixel Polly-0008",
+                To::Setting(
+                    "object",
+                    &[
+                        (1, "textured-polygons"),
+                        (2, "textured-squares"),
+                        (3, "polygons"),
+                        (4, "squares"),
+                    ],
+                ),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Pixel Polly-0010",
+                To::Prop("start-time"),
                 Number,
                 Parameter,
             ),
@@ -5531,6 +8184,57 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Radial Wipe",
+        item: "radial-wipe",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Radial Wipe-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Radial Wipe-0001",
+                To::Prop("completion"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Radial Wipe-0002",
+                To::Prop("start-angle"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Radial Wipe-0003",
+                To::Prop("center"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "ADBE Radial Wipe-0004",
+                To::Setting("direction", RADIAL_WIPES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Radial Wipe-0005",
+                To::Prop("feather"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE IRIS_WIPE",
         item: "iris-wipe",
         table: &EFFECTS,
@@ -5596,6 +8300,1255 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &FRACTAL_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "ADBE AIF Perlin Noise 3D",
+        item: "fractal-noise",
+        table: &EFFECTS,
+        rows: &TURBULENT_NOISE_UNIFORM,
+        parts: &[],
+        switch: Some(Switch {
+            match_name: "ADBE AIF Perlin Noise 3D-0009",
+            missing: 1.0,
+            on: checked,
+            off_rows: &TURBULENT_NOISE_APART,
+        }),
+    },
+    Kind {
+        match_name: "CC Sphere",
+        item: "sphere-map",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Sphere-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0001",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row("CC Sphere-0002", To::Prop("rotation-x"), Number, Parameter),
+            row("CC Sphere-0003", To::Prop("rotation-y"), Number, Parameter),
+            row("CC Sphere-0004", To::Prop("rotation-z"), Number, Parameter),
+            row(
+                "CC Sphere-0026",
+                To::Ignore("rotation order"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0005",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row("CC Sphere-0006", To::Prop("radius"), Number, Parameter),
+            row("CC Sphere-0007", To::Prop("offset"), Point, SourceCentre),
+            row(
+                "CC Sphere-0008",
+                To::Setting("render", SPHERE_RENDER),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0009",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0010",
+                To::Prop("light-intensity"),
+                Percent,
+                Parameter,
+            ),
+            row("CC Sphere-0011", To::Prop("light-color"), Color, Parameter),
+            row(
+                "CC Sphere-0012",
+                To::Prop("light-height"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Sphere-0013",
+                To::Prop("light-direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Sphere-0014",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0015",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row("CC Sphere-0016", To::Prop("ambient"), Percent, Parameter),
+            row("CC Sphere-0017", To::Prop("diffuse"), Percent, Parameter),
+            row("CC Sphere-0018", To::Prop("specular"), Percent, Parameter),
+            row("CC Sphere-0019", To::Prop("roughness"), Number, Parameter),
+            row("CC Sphere-0020", To::Prop("metal"), Percent, Parameter),
+            row(
+                "CC Sphere-0021",
+                To::Ignore("reflective share"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0022",
+                To::Ignore("reflection map layer"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0023",
+                To::Ignore("internal shadows"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0024",
+                To::Ignore("transparency falloff"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Sphere-0025",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE WRPMESH",
+        item: "shape-warp",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE WRPMESH-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE WRPMESH-0001",
+                To::Setting("warp-style", WARP_STYLES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE WRPMESH-0002",
+                To::Setting("warp-axis", WARP_AXES),
+                Number,
+                Absent,
+            ),
+            row("ADBE WRPMESH-0003", To::Prop("bend"), Percent, Parameter),
+            row(
+                "ADBE WRPMESH-0004",
+                To::Prop("h-distort"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE WRPMESH-0005",
+                To::Prop("v-distort"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "APC CardWipeCam",
+        item: "card-wipe",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "APC CardWipeCam-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0002",
+                To::Prop("completion"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "APC CardWipeCam-0004",
+                To::Prop("width"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "APC CardWipeCam-0006",
+                To::Ignore("back layer"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0008",
+                To::Ignore("rows and columns link"),
+                Number,
+                Absent,
+            ),
+            row("APC CardWipeCam-0010", To::Prop("rows"), Number, Parameter),
+            row(
+                "APC CardWipeCam-0012",
+                To::Prop("columns"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC CardWipeCam-0014",
+                To::Prop("card-scale"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC CardWipeCam-0016",
+                To::Setting("flip-axis", CARD_FLIP_AXES),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0018",
+                To::Setting("flip-direction", CARD_FLIP_DIRS),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0020",
+                To::Setting("order", CARD_FLIP_ORDERS),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0022",
+                To::Ignore("gradient layer"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0024",
+                To::Prop("randomness"),
+                Number,
+                Parameter,
+            ),
+            row("APC CardWipeCam-0026", To::Prop("seed"), Number, Parameter),
+            row(
+                "APC CardWipeCam-0028",
+                To::Ignore("camera system"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0098",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0030",
+                To::Prop("camera-rotation-x"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC CardWipeCam-0032",
+                To::Prop("camera-rotation-y"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC CardWipeCam-0034",
+                To::Prop("camera-rotation-z"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC CardWipeCam-0036",
+                To::Ignore("camera XY position"),
+                Point,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0038",
+                To::Prop("camera-distance"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC CardWipeCam-0040",
+                To::Ignore("camera focal length"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0042",
+                To::Ignore("camera transform order"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0047",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0100",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0044",
+                To::Ignore("upper left corner pin"),
+                Point,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0046",
+                To::Ignore("upper right corner pin"),
+                Point,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0048",
+                To::Ignore("lower left corner pin"),
+                Point,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0050",
+                To::Ignore("lower right corner pin"),
+                Point,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0052",
+                To::Ignore("auto focal length"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0054",
+                To::Ignore("corner pin focal length"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0063",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0102",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0064",
+                To::Ignore("light type"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0056",
+                To::Ignore("light intensity"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0058",
+                To::Ignore("light color"),
+                Color,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0060",
+                To::Ignore("light position"),
+                Point,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0062",
+                To::Ignore("light depth"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0066",
+                To::Ignore("ambient light"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0079",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0104",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0068",
+                To::Ignore("diffuse reflection"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0070",
+                To::Ignore("specular reflection"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0072",
+                To::Ignore("highlight sharpness"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0089",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0091",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0074",
+                To::Ignore("X jitter amount"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0076",
+                To::Ignore("X jitter speed"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0078",
+                To::Ignore("Y jitter amount"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0080",
+                To::Ignore("Y jitter speed"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0082",
+                To::Ignore("Z jitter amount"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0084",
+                To::Ignore("Z jitter speed"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0105",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0107",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0086",
+                To::Ignore("X rot jitter amount"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0088",
+                To::Ignore("X rot jitter speed"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0090",
+                To::Ignore("Y rot jitter amount"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0092",
+                To::Ignore("Y rot jitter speed"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0094",
+                To::Ignore("Z rot jitter amount"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0096",
+                To::Ignore("Z rot jitter speed"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC CardWipeCam-0121",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Glass",
+        item: "glass",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Glass-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0001",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0002",
+                To::Ignore("the bump map layer, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0003",
+                To::Setting("property", GLASS_PROPS),
+                Number,
+                Absent,
+            ),
+            row("CC Glass-0004", To::Prop("softness"), Number, Parameter),
+            row("CC Glass-0005", To::Prop("height"), Number, Parameter),
+            row("CC Glass-0006", To::Prop("displacement"), Number, Parameter),
+            row(
+                "CC Glass-0007",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0008",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0023",
+                To::Ignore("light source selection"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0009",
+                To::Prop("light-intensity"),
+                Percent,
+                Parameter,
+            ),
+            row("CC Glass-0010", To::Prop("light-color"), Color, Parameter),
+            row("CC Glass-0011", To::Ignore("light type"), Number, Absent),
+            row("CC Glass-0012", To::Prop("light-height"), Number, Parameter),
+            row(
+                "CC Glass-0013",
+                To::Ignore("point light position"),
+                Point,
+                Absent,
+            ),
+            row(
+                "CC Glass-0014",
+                To::Prop("light-direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Glass-0015",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0016",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row("CC Glass-0017", To::Prop("ambient"), Percent, Parameter),
+            row("CC Glass-0018", To::Prop("diffuse"), Percent, Parameter),
+            row("CC Glass-0019", To::Prop("specular"), Percent, Parameter),
+            row("CC Glass-0020", To::Prop("roughness"), Number, Parameter),
+            row("CC Glass-0021", To::Prop("metal"), Percent, Parameter),
+            row(
+                "CC Glass-0022",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Image Wipe",
+        item: "image-wipe",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Image Wipe-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0001",
+                To::Prop("completion"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Image Wipe-0002",
+                To::Prop("softness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Image Wipe-0003",
+                To::Setting("auto-softness", ON_OFF),
+                Number,
+                Absent,
+            ),
+            row("CC Image Wipe-0004", To::Prop("blur"), Number, Parameter),
+            row(
+                "CC Image Wipe-0005",
+                To::Ignore("the gradient layer, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0006",
+                To::Setting("property", IMAGE_WIPE_PROPS),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0007",
+                To::Setting("polarity", INVERTED),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0008",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0009",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Threshold",
+        item: "color-threshold",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Threshold-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Threshold-0001", To::Prop("level"), Number, Parameter),
+            row(
+                "CC Threshold-0002",
+                To::Setting("channel", THRESHOLD_CHANNELS),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Threshold-0003",
+                To::Setting("polarity", INVERTED),
+                Number,
+                Absent,
+            ),
+            row("CC Threshold-0004", To::Prop("blend"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE 3D Glasses2",
+        item: "stereo-3d",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE 3D Glasses2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0001",
+                To::Ignore("the left view layer, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0002",
+                To::Ignore("the right view layer, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0003",
+                To::Prop("convergence"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE 3D Glasses2-0004",
+                To::Setting("swap", ON_OFF),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0005",
+                To::Setting("view", STEREO_VIEWS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0006",
+                To::Prop("balance"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE 3D Glasses2-0007",
+                To::Prop("vertical"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE 3D Glasses2-0008",
+                To::Ignore("convergence offset units"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CS HexTile",
+        item: "hex-tile",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CS HexTile-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CS HexTile-0001",
+                To::Setting("render", HEX_RENDER),
+                Number,
+                Absent,
+            ),
+            row("CS HexTile-0002", To::Prop("radius"), Number, Parameter),
+            row("CS HexTile-0003", To::Prop("center"), Point, SourceCentre),
+            row(
+                "CS HexTile-0004",
+                To::Setting("lock-center", ON_OFF),
+                Number,
+                Absent,
+            ),
+            row("CS HexTile-0005", To::Prop("rotation"), Number, Parameter),
+            row("CS HexTile-0006", To::Prop("smearing"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Bender",
+        item: "bender",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Bender-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Bender-0001", To::Prop("amount"), Number, Parameter),
+            row(
+                "CC Bender-0002",
+                To::Setting("curve", BENDER_CURVES),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Bender-0003",
+                To::Setting("proportional", ON_OFF),
+                Number,
+                Absent,
+            ),
+            row("CC Bender-0004", To::Prop("top"), Point, Parameter),
+            row("CC Bender-0005", To::Prop("base"), Point, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Lens Flare",
+        item: "lens-flare",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Lens Flare-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Lens Flare-0001",
+                To::Prop("center"),
+                Point,
+                SourceCentre,
+            ),
+            row(
+                "ADBE Lens Flare-0002",
+                To::Prop("brightness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Lens Flare-0003",
+                To::Prop("blend"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Lens Flare-0004",
+                To::Setting("optic", LENS_OPTICS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Matte Choker",
+        item: "matte-choker",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Matte Choker-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Matte Choker-0001",
+                To::Prop("softness-1"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Matte Choker-0002",
+                To::Prop("choke-1"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Matte Choker-0003",
+                To::Prop("gray-softness-1"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Matte Choker-0004",
+                To::Prop("softness-2"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Matte Choker-0005",
+                To::Prop("choke-2"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Matte Choker-0006",
+                To::Prop("gray-softness-2"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Matte Choker-0007",
+                To::Prop("iterations"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Cell Pattern",
+        item: "cell-pattern",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Cell Pattern-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0001",
+                To::Setting("pattern", CELL_PATTERNS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0002",
+                To::Setting("polarity", INVERTED),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0003",
+                To::Prop("contrast"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0004",
+                To::Setting("overflow", OVERFLOWS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0005",
+                To::Prop("disperse"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0006",
+                To::Prop("size"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0007",
+                To::Prop("offset"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0008",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0009",
+                To::OnlyDefault("a tiled cell pattern"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0010",
+                To::Ignore("horizontal cell count when tiled"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0011",
+                To::Ignore("vertical cell count when tiled"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0012",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0013",
+                To::Prop("evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0014",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0015",
+                To::OnlyDefault("a cycled evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0016",
+                To::Ignore("the cycle of a cycled evolution"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0017",
+                To::Prop("seed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0018",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Toner",
+        item: "toner",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Toner-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Toner-0001", To::Prop("highlights"), Color, Parameter),
+            row("CC Toner-0002", To::Prop("midtones"), Color, Parameter),
+            row("CC Toner-0003", To::Prop("shadows"), Color, Parameter),
+            row("CC Toner-0004", To::Prop("blend"), Percent, Parameter),
+            row(
+                "CC Toner-0005",
+                To::Setting("tones", TONER_TONES),
+                Number,
+                Absent,
+            ),
+            row("CC Toner-0006", To::Prop("brights"), Color, Parameter),
+            row("CC Toner-0007", To::Prop("darktones"), Color, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Tiler",
+        item: "tiler",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Tiler-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Tiler-0001", To::Prop("scale"), Number, Parameter),
+            row("CC Tiler-0002", To::Prop("center"), Point, SourceCentre),
+            row("CC Tiler-0003", To::Prop("blend"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Channel Blur",
+        item: "channel-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Channel Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Channel Blur-0001", To::Prop("red"), Number, Parameter),
+            row(
+                "ADBE Channel Blur-0002",
+                To::Prop("green"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Blur-0003",
+                To::Prop("blue"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Blur-0004",
+                To::Prop("alpha"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Blur-0005",
+                To::Setting("edges", EDGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Channel Blur-0006",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "ADBE Gaussian Blur 2",
@@ -5700,6 +9653,46 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Gaussian Blur-0003",
+                To::Setting("edges", EDGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Box Blur",
+        item: "box-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Box Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Box Blur-0001", To::Prop("radius"), Number, Parameter),
+            row(
+                "ADBE Box Blur-0002",
+                To::Prop("iterations"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Box Blur-0003",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Box Blur-0004",
                 To::Setting("edges", EDGES),
                 Number,
                 Absent,
@@ -6034,6 +10027,74 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Compound Blur",
+        item: "compound-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Compound Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Compound Blur-0001", To::Input, Number, Absent),
+            row(
+                "ADBE Compound Blur-0002",
+                To::Prop("blurriness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Compound Blur-0003",
+                To::Setting("placement", MAP_STRETCHES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Compound Blur-0004",
+                To::Setting("inverted", OFF_ON),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Time Displacement",
+        item: "time-displace",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Time Displacement-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Time Displacement-0001", To::Input, Number, Absent),
+            row(
+                "ADBE Time Displacement-0002",
+                To::Prop("max-time"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Time Displacement-0003",
+                To::Prop("resolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Time Displacement-0004",
+                To::Setting("placement", MAP_STRETCHES),
                 Number,
                 Absent,
             ),
@@ -7104,7 +11165,7 @@ pub(super) static KINDS: &[Kind] = &[
 ];
 
 /// The policy for groups that are not items, by match name.
-pub(super) static POLICIES: [(&str, Policy); 28] = [
+pub(super) static POLICIES: [(&str, Policy); 29] = [
     ("ADBE Root Vectors Group", Policy::Through),
     ("ADBE Effect Parade", Policy::Through),
     ("ADBE Text Animators", Policy::Through),
@@ -7144,21 +11205,19 @@ pub(super) static POLICIES: [(&str, Policy); 28] = [
         "ADBE Effect Built In Params",
         Policy::OnlyEmpty("an effect's compositing options"),
     ),
-    (
-        "ADBE Text Path Options",
-        Policy::OnlyEmpty("text on a path"),
-    ),
     ("ADBE Slider Control", Policy::Control),
     ("ADBE Angle Control", Policy::Control),
     ("ADBE Checkbox Control", Policy::Control),
     ("ADBE Color Control", Policy::Control),
     ("ADBE Point Control", Policy::Control),
     ("ADBE Point3D Control", Policy::Control),
+    ("ADBE CM TransCard", Policy::Control),
+    ("ADBE CM TransFade", Policy::Control),
+    ("ADBE CM TransDissolve", Policy::Control),
     ("ADBE Layer Control", Policy::Control),
     // A waveform and particles, each mapped once a project shows its
     // parameters.
     ("ADBE AudWave", Policy::InPlace),
-    ("CC Particle World", Policy::InPlace),
     ("tc Particular", Policy::InPlace),
     ("tc Form", Policy::InPlace),
     (

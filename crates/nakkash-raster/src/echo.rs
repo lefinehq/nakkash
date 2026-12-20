@@ -5,7 +5,10 @@
 
 use std::sync::Arc;
 
-use crate::effect::ParamValue;
+use vello_cpu::kurbo::Point;
+
+use crate::effect::{ParamValue, Space};
+use crate::lens::{LensMap, Level};
 use crate::list::Node;
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
@@ -325,6 +328,94 @@ pub(crate) fn apply_without_painter(
         }
     }
     *pixels = acc.finish();
+}
+
+/// The most steps `time-displace` moves a pixel either way, bounding how
+/// many moments one frame draws.
+pub const TIME_DISPLACE_MOST_STEPS: usize = 240;
+
+/// How many steps of 1/`resolution` s `time-displace` reaches either way
+/// for `max_time` s, at most [`TIME_DISPLACE_MOST_STEPS`]. Its samples are
+/// the moments `k / resolution` s away for `k` in `-n..=n`, in that order,
+/// the middle one the current moment.
+pub fn time_displace_steps(max_time: f64, resolution: f64) -> usize {
+    let n = (max_time.max(0.0) * resolution.max(1.0)).round();
+    match n.is_finite() {
+        true => (n as usize).min(TIME_DISPLACE_MOST_STEPS),
+        false => 0,
+    }
+}
+
+/// The step `k` (in `-n..=n`) by which `time-displace` moves each pixel of
+/// `own`, the layer's pixels in `space`: `max-time` × (2 × the map's
+/// luminance there − 1) s, the luminance taken on the 8-bit scale where
+/// 128 stays, `(L − 128) / 128`, rounded to steps of 1/`resolution` s. The
+/// map is `space`'s input laid stretched over the layer's box or centred
+/// on it (nothing beyond it, luminance 0), else the layer's own pixels.
+pub(crate) fn time_steps(values: &[ParamValue], space: &Space, own: &Pixels) -> Vec<i32> {
+    let [
+        ParamValue::Number(max_time),
+        ParamValue::Number(resolution),
+        ParamValue::Choice(placement),
+    ] = *values
+    else {
+        unreachable!("`Effect::new` checks the time-displace parameters");
+    };
+    let (max_time, resolution) = (f64::from(max_time), f64::from(resolution));
+    let n = time_displace_steps(max_time, resolution) as i32;
+    let step = |level: f64| -> i32 {
+        let seconds = max_time * (level * 255.0 - 128.0) / 128.0;
+        ((seconds * resolution).round() as i32).clamp(-n, n)
+    };
+    let width = usize::from(own.width());
+    let Some(input) = &space.input else {
+        return own
+            .data()
+            .iter()
+            .map(|&p| step(Level::Luminance.of(p)))
+            .collect();
+    };
+    let map = LensMap {
+        transform: space.transform,
+        bounds: space.bounds,
+        map_bounds: input.bounds,
+        stretch: placement == 0,
+        level: Level::Luminance,
+        inverted: false,
+        focal: 0.0,
+    };
+    let target = map.target(own.width(), own.height());
+    let (to, back) = (map.transform, map.transform.inverse());
+    let source = input.pixels();
+    (0..own.data().len())
+        .map(|i| {
+            let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
+            let there = to * map.on_map(at, target);
+            step(map.level_of(source.sample(there.x, there.y)))
+        })
+        .collect()
+}
+
+/// `time-displace` where no sample can be drawn: a pixel moved in time
+/// shows its sample when that is the current moment, else nothing.
+pub(crate) fn time_displace_without_painter(
+    pixels: &mut Pixels,
+    values: &[ParamValue],
+    samples: &[EchoSample],
+    space: &Space,
+) {
+    let steps = time_steps(values, space, pixels);
+    let n = (samples.len() / 2) as i32;
+    for (p, k) in pixels.data_mut().iter_mut().zip(steps) {
+        let current = k == 0
+            || matches!(
+                samples.get((k + n) as usize),
+                Some(EchoSample::Current) | None
+            );
+        if !current {
+            *p = [0.0; 4];
+        }
+    }
 }
 
 #[cfg(test)]

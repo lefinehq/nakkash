@@ -29,6 +29,7 @@ mod items;
 pub(crate) mod keys;
 mod layer;
 mod levels;
+mod light;
 mod masks;
 mod panel;
 mod parts;

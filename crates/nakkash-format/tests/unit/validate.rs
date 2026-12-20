@@ -1217,3 +1217,27 @@ fn cameras_the_layer_cannot_be_seen_through_are_refused(
     );
     assert!(error.expected.is_some());
 }
+
+#[test]
+fn camera_depth_of_field_rows_are_camera_only_and_do_not_enable_aim() {
+    let ok = r#"{"nakkash":1,"size":"100x100","fps":10,"dur":"1s","layers":[
+        {"id":"cam","camera":true,"focus-distance":800,"aperture":50,"blur-level":1.2,
+         "anim":{"focus-distance":"800 -> 1200 @0-10f","aperture":"50 -> 100 @0-10f","blur-level":"1.2 -> 1.5 @0-10f"}}
+    ]}"#;
+    let doc = crate::parse_document(ok).unwrap();
+    let crate::Content::Camera(cam) = &doc.scene().root.layers[0].content else {
+        panic!("expected camera");
+    };
+    assert!(
+        !cam.aim,
+        "animating depth-of-field rows must not turn on camera aim"
+    );
+
+    for prop in ["focus-distance", "aperture", "blur-level"] {
+        let bad = format!(
+            r#"{{"nakkash":1,"size":"100x100","fps":10,"dur":"1s","layers":[{{"id":"a","rect":"10x10","3d":true,"{prop}":10}}]}}"#
+        );
+        let err = crate::parse_document(&bad).unwrap_err();
+        assert_eq!(err.kind, Kind::Invalid, "{prop}: {err:?}");
+    }
+}

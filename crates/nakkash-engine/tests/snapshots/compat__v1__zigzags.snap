@@ -1,0 +1,15 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: 2916b615399afef0
+  sawtooth [1 0 0 1 240 140] 240,140 | 0,0 | 1,1 | 0 | 1 | 1
+  wave [1 0 0 1 240 320] 240,320 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 11: d01104a9ac1acec0
+  sawtooth [1 0 0 1 240 140] 240,140 | 0,0 | 1,1 | 0 | 1 | 1
+  wave [1 0 0 1 240 320] 240,320 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 23: 264e0ff69d1e3130
+  sawtooth [1 0 0 1 240 140] 240,140 | 0,0 | 1,1 | 0 | 1 | 1
+  wave [1 0 0 1 240 320] 240,320 | 0,0 | 1,1 | 0 | 1 | 1

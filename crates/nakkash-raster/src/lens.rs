@@ -14,7 +14,7 @@
 //! a pixel reads the iris its own level gives, as far from the level in
 //! focus as it is.
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{PI, SQRT_2, TAU};
 
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
 
@@ -296,7 +296,7 @@ impl Level {
         Level::Alpha,
     ];
 
-    fn of(self, [r, g, b, a]: Pixel) -> f64 {
+    pub(crate) fn of(self, [r, g, b, a]: Pixel) -> f64 {
         let straight = |c: f32| if a > 0.0 { f64::from(c / a) } else { 0.0 };
         match self {
             Level::Luminance => straight(r) * 0.299 + straight(g) * 0.587 + straight(b) * 0.114,
@@ -405,10 +405,7 @@ pub(crate) fn lens_blur_plan(values: &[ParamValue], space: &Space) -> LensBlur {
     let inverted = choice(values, 8) == 1;
     let repeat = choice(values, 9) == 1;
     // A uniform scale of the layer scales the iris with it.
-    let scale = {
-        let [a, b, c, d, ..] = space.transform.as_coeffs();
-        (a * d - b * c).abs().sqrt()
-    };
+    let scale = uniform_scale(space);
     LensBlur {
         radius: radius * scale,
         iris,
@@ -425,14 +422,59 @@ pub(crate) fn lens_blur_plan(values: &[ParamValue], space: &Space) -> LensBlur {
     }
 }
 
+/// [`LensBlur`] from `compound-blur`'s values in `space`: the mean over
+/// an upright square reaching `blurriness` px each way from the pixel,
+/// times the luminance of the `map` layer there when it reads one
+/// (`inverted`, taken from 1), the map's box stretched over the layer's or
+/// centred on it. Nothing lies beyond the frame's edges.
+///
+/// It is the lens blur's spread with the square iris as it stands, its
+/// sides upright and its corners `blurriness` times the square root of 2
+/// away.
+pub(crate) fn compound_blur_plan(values: &[ParamValue], space: &Space) -> LensBlur {
+    let blurriness = f64::from(number(values, 0)).max(0.0);
+    let stretch = choice(values, 1) == 0;
+    let inverted = choice(values, 2) == 1;
+    LensBlur {
+        radius: blurriness * SQRT_2 * uniform_scale(space),
+        iris: Iris::new(4, 0.0, 1.0, 0.0),
+        repeat: false,
+        map: space.input.as_ref().map(|input| LensMap {
+            transform: space.transform,
+            bounds: space.bounds,
+            map_bounds: input.bounds,
+            stretch,
+            level: Level::Luminance,
+            inverted,
+            focal: 0.0,
+        }),
+    }
+}
+
+/// How many times a uniform scale of the layer in `space` makes it.
+fn uniform_scale(space: &Space) -> f64 {
+    let [a, b, c, d, ..] = space.transform.as_coeffs();
+    (a * d - b * c).abs().sqrt()
+}
+
 /// `lens-blur`, see [`lens_blur_plan`].
 pub(crate) fn lens_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    spread_plan(pixels, lens_blur_plan(values, space), space);
+}
+
+/// `compound-blur`, see [`compound_blur_plan`].
+pub(crate) fn compound_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    spread_plan(pixels, compound_blur_plan(values, space), space);
+}
+
+/// Spreads `pixels` as `plan` says, reading its map from `space`'s input.
+fn spread_plan(pixels: &mut Pixels, plan: LensBlur, space: &Space) {
     let LensBlur {
         radius,
         iris,
         repeat,
         map,
-    } = lens_blur_plan(values, space);
+    } = plan;
     let (Some(map), Some(input)) = (map, &space.input) else {
         return spread(pixels, &iris, repeat, |_| radius);
     };

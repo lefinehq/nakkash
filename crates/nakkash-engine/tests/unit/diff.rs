@@ -185,14 +185,46 @@ fn a_scene_matches_its_own_frames_exactly() {
 }
 
 #[test]
-fn reference_frames_are_sampled_at_their_own_times() {
+fn reference_frames_show_the_scene_frame_at_or_before_their_time() {
+    // A 20 fps render of a 10 fps scene shows each scene frame twice (D192).
     let scene = session(SCENE);
-    let halves: Vec<f64> = (0..20).map(|i| f64::from(i) * 0.5).collect();
-    let frames = references("halves", &scene, &halves);
-    let diff = scene.diff(&options(frames.clone(), 20.0)).unwrap();
+    let held: Vec<f64> = (0..20).map(|i| f64::from(i / 2)).collect();
+    let frames = references("held", &scene, &held);
+    let diff = scene.diff(&options(frames, 20.0)).unwrap();
     assert_eq!(diff.union_mean.worst, 0.0);
-    let wrong = scene.diff(&options(frames, 10.0));
+    assert!(
+        (diff.frames[3].time - 0.1).abs() < 1e-12,
+        "{}",
+        diff.frames[3].time
+    );
+    // Drawn between the scene's frames, the references no longer match.
+    let halves: Vec<f64> = (0..20).map(|i| f64::from(i) * 0.5).collect();
+    let between = references("halves", &scene, &halves);
+    let diff = scene.diff(&options(between.clone(), 20.0)).unwrap();
+    assert!(diff.union_mean.worst > 0.0);
+    let wrong = scene.diff(&options(between, 10.0));
     assert_eq!(wrong.unwrap_err().kind, Kind::OutOfRange);
+}
+
+#[rstest]
+#[case::on_a_frame(0.1, 10.0, 0.1)]
+#[case::between_frames(4.5045, 30.0, 4.5)]
+#[case::well_before_the_next(0.499, 25.0, 0.48)]
+#[case::a_preview_shows_the_next_frame_early(2.5025, 25.0, 2.52)]
+#[case::a_preview_holds_a_faster_scene(4.5045, 60.0, 4.5)]
+#[case::past_the_half_of_a_frame(1.021, 25.0, 1.0)]
+#[case::rounded_rate(15.0 / (30_000.0 / 1001.0), 29.970_001, 15.0 / 29.970_001)]
+#[case::no_rate(0.37, 0.0, 0.37)]
+fn a_reference_time_shows_the_scene_frame_it_leads_into(
+    #[case] time: f64,
+    #[case] fps: f64,
+    #[case] shown: f64,
+) {
+    assert!(
+        (shown_time(time, fps) - shown).abs() < 1e-9,
+        "{}",
+        shown_time(time, fps)
+    );
 }
 
 #[test]

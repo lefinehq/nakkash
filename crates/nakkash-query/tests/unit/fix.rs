@@ -5,82 +5,80 @@ use super::*;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
-/// A sweep of words over `bounds` whose anchor covers `anchors`.
-fn words(bounds: Rect, anchors: Rect) -> Sweep {
-    Sweep {
+/// A frame of a layer at `bounds`, with nothing to cut it, anchored at
+/// its middle.
+fn seen(bounds: Rect) -> Seen {
+    Seen {
         bounds,
-        anchors,
-        largest: Vec2::new(bounds.width(), bounds.height()),
+        masked: None,
+        clip: None,
+        anchor: bounds.center(),
+    }
+}
+
+/// A sweep of words over the frames `frames`.
+fn words(frames: &[Rect]) -> Sweep {
+    Sweep {
+        frames: frames.iter().map(|&b| seen(b)).collect(),
         bleeds: false,
     }
 }
 
+/// A sweep of a shape, which may bleed, over the frames `frames`.
+fn shape(frames: &[Rect]) -> Sweep {
+    Sweep {
+        bleeds: true,
+        ..words(frames)
+    }
+}
+
+const AREA: Rect = Rect::new(0.0, 0.0, 1000.0, 500.0);
+const AIM: Rect = Rect::new(50.0, 25.0, 950.0, 475.0);
+
 #[test]
-fn a_sweep_grows_by_each_frame_and_keeps_its_largest_box() {
-    let first = Sweep::of(
-        Rect::new(0.0, 0.0, 100.0, 10.0),
-        Rect::new(0.0, 0.0, 100.0, 10.0),
-        Point::new(50.0, 5.0),
-        false,
-    );
-    let next = Sweep::of(
-        Rect::new(80.0, 0.0, 130.0, 40.0),
-        Rect::new(80.0, 0.0, 130.0, 40.0),
-        Point::new(90.0, 20.0),
-        false,
-    );
-    assert_eq!(
-        first.and(next),
-        Sweep {
-            bounds: Rect::new(0.0, 0.0, 130.0, 40.0),
-            anchors: Rect::new(50.0, 5.0, 90.0, 20.0),
-            largest: Vec2::new(100.0, 40.0),
-            bleeds: false,
-        }
-    );
+fn a_sweep_keeps_each_frame_once_in_a_row() {
+    let a = Rect::new(0.0, 0.0, 100.0, 10.0);
+    let b = Rect::new(80.0, 0.0, 130.0, 40.0);
+    let mut sweep = words(&[a]);
+    for next in [a, b, b, a] {
+        sweep.add(words(&[next]));
+    }
+    assert_eq!(sweep, words(&[a, b, a]));
 }
 
 #[test]
 fn a_sweep_bleeds_only_when_every_frame_may() {
-    let shape = Sweep::of(Rect::ZERO, Rect::ZERO, Point::ZERO, true);
-    let text = Sweep::of(Rect::ZERO, Rect::ZERO, Point::ZERO, false);
-    assert!(shape.and(shape).bleeds);
-    assert!(!shape.and(text).bleeds);
+    let r = Rect::new(0.0, 0.0, 1.0, 1.0);
+    let mut both = shape(&[r]);
+    both.add(shape(&[r]));
+    assert!(both.bleeds);
+    both.add(words(&[r]));
+    assert!(!both.bleeds);
 }
 
 #[rstest]
-// About one anchor, the box shrinks towards it.
-#[case::about_one_anchor(
-    Rect::new(100.0, 0.0, 300.0, 100.0),
-    Rect::new(100.0, 50.0, 100.0, 50.0),
-    0.5,
-    Rect::new(100.0, 25.0, 200.0, 75.0)
-)]
-// Anchors spread over 100 px keep that spread: 0.5 of 300 plus 0.5 of 100.
-#[case::about_moving_anchors(
-    Rect::new(0.0, 0.0, 300.0, 100.0),
-    Rect::new(0.0, 50.0, 100.0, 50.0),
-    0.5,
-    Rect::new(0.0, 25.0, 200.0, 75.0)
-)]
-#[case::unscaled(
-    Rect::new(0.0, 0.0, 300.0, 100.0),
-    Rect::new(0.0, 50.0, 100.0, 50.0),
-    1.0,
-    Rect::new(0.0, 0.0, 300.0, 100.0)
-)]
-fn a_scaled_sweep_holds_every_frame_scaled_about_its_anchor(
-    #[case] bounds: Rect,
-    #[case] anchors: Rect,
+// About its anchor, a frame shrinks towards it; its clip stays.
+#[case::about_its_anchor(Point::new(100.0, 50.0), 0.5, Rect::new(100.0, 25.0, 200.0, 75.0))]
+#[case::unscaled(Point::new(0.0, 50.0), 1.0, Rect::new(100.0, 0.0, 300.0, 100.0))]
+fn a_scaled_frame_shrinks_about_its_anchor(
+    #[case] anchor: Point,
     #[case] k: f64,
     #[case] expected: Rect,
 ) {
-    let scaled = words(bounds, anchors).scaled(k);
-    assert_eq!(scaled.bounds, expected);
-    assert_eq!(
-        scaled.largest,
-        Vec2::new(bounds.width(), bounds.height()) * k
-    );
+    let clip = Some(Rect::new(0.0, 0.0, 10.0, 10.0));
+    let frame = Seen {
+        bounds: Rect::new(100.0, 0.0, 300.0, 100.0),
+        masked: None,
+        clip,
+        anchor,
+    };
+    let sweep = Sweep {
+        frames: vec![frame],
+        bleeds: false,
+    }
+    .scaled(k);
+    assert_eq!(sweep.frames[0].bounds, expected);
+    assert_eq!(sweep.frames[0].clip, clip);
 }
 
 #[rstest]
@@ -88,32 +86,146 @@ fn a_scaled_sweep_holds_every_frame_scaled_about_its_anchor(
 #[case::moved_out(Vec2::new(60.0, 0.0), false)]
 #[case::moved_in(Vec2::new(-10.0, 0.0), true)]
 fn a_sweep_lands_when_both_axes_lie_inside(#[case] by: Vec2, #[case] lands: bool) {
-    let sweep = words(Rect::new(50.0, 50.0, 960.0, 100.0), Rect::ZERO);
+    let sweep = words(&[Rect::new(50.0, 50.0, 960.0, 100.0)]);
     assert_eq!(sweep.lands(by, Rect::new(0.0, 0.0, 1000.0, 500.0)), lands);
 }
 
 #[test]
 fn a_bleeding_sweep_lands_past_both_sides_but_words_do_not() {
     let wide = Rect::new(-50.0, 0.0, 1050.0, 100.0);
-    let area = Rect::new(0.0, 0.0, 1000.0, 500.0);
-    let shape = Sweep {
-        bleeds: true,
-        ..words(wide, Rect::ZERO)
-    };
-    assert!(shape.lands(Vec2::ZERO, area));
-    assert!(!words(wide, Rect::ZERO).lands(Vec2::ZERO, area));
+    assert!(shape(&[wide]).lands(Vec2::ZERO, AREA));
+    assert!(!words(&[wide]).lands(Vec2::ZERO, AREA));
 }
 
 #[test]
-fn a_sweep_wider_than_any_one_frame_is_measured_as_a_whole() {
+fn frames_that_fit_one_by_one_but_not_together_do_not_land() {
     // Each frame is 600 wide, inside a 1000 area; together they sweep 1100,
     // which no move brings in, even for a shape that may bleed.
-    let shape = Sweep {
+    let sweep = shape(&[
+        Rect::new(-50.0, 0.0, 550.0, 100.0),
+        Rect::new(450.0, 0.0, 1050.0, 100.0),
+    ]);
+    assert!(!sweep.lands(Vec2::ZERO, AREA));
+    assert_eq!(sweep.shift(AREA, AIM).x, 0.0);
+}
+
+#[test]
+fn a_frame_bleeds_by_its_own_size_not_by_the_others() {
+    // A long line that bleeds past both sides, then a dot past the right
+    // edge: the dot must come in, though the line is wider than the area
+    // (case `relation-fix-clears-067dca43`).
+    let sweep = shape(&[
+        Rect::new(-100.0, 100.0, 1200.0, 102.0),
+        Rect::new(1010.0, 100.0, 1012.0, 102.0),
+    ]);
+    assert!(!sweep.lands(Vec2::ZERO, AREA));
+    let by = sweep.shift(AREA, AIM);
+    assert_eq!(by, Vec2::new(-62.0, 0.0));
+    assert!(sweep.lands(by, AIM));
+}
+
+/// A frame of a layer whose composition's canvas, at `clip`, cuts it.
+fn clipped(bounds: Rect, clip: Rect) -> Sweep {
+    Sweep {
+        frames: vec![Seen {
+            clip: Some(clip),
+            ..seen(bounds)
+        }],
         bleeds: true,
-        largest: Vec2::new(600.0, 100.0),
-        ..words(Rect::new(-50.0, 0.0, 1050.0, 100.0), Rect::ZERO)
-    };
-    assert!(!shape.lands(Vec2::ZERO, Rect::new(0.0, 0.0, 1000.0, 500.0)));
+    }
+}
+
+#[test]
+fn a_clip_stays_while_the_layer_moves() {
+    // 200 px wide, its left 100 cut by a canvas edge at -50: what shows is
+    // 50 px, but moving it in shows more of it, so it moves by its own box
+    // (case `relation-fix-clears-9416e8a5`).
+    let sweep = clipped(
+        Rect::new(-150.0, 100.0, 50.0, 200.0),
+        Rect::new(-50.0, -50.0, 2000.0, 1000.0),
+    );
+    let by = sweep.shift(AREA, AIM);
+    assert_eq!(by, Vec2::new(200.0, 0.0));
+    assert!(sweep.lands(by, AIM));
+    // Moved by what shows alone, the rest comes in past the edge.
+    assert!(!sweep.lands(Vec2::new(100.0, 0.0), AIM));
+}
+
+#[test]
+fn a_clip_inside_the_aim_keeps_that_side_in() {
+    // The canvas edge at 100 already keeps the left side in, whatever the
+    // move; only the right side, 30 past the aim, must come in.
+    let sweep = clipped(
+        Rect::new(-500.0, 100.0, 980.0, 200.0),
+        Rect::new(100.0, 0.0, 2000.0, 500.0),
+    );
+    assert_eq!(sweep.shift(AREA, AIM), Vec2::new(-30.0, 0.0));
+    assert!(sweep.lands(Vec2::new(-30.0, 0.0), AIM));
+}
+
+#[test]
+fn a_layer_moved_out_of_its_clip_does_not_land() {
+    let sweep = clipped(
+        Rect::new(100.0, 100.0, 200.0, 200.0),
+        Rect::new(0.0, 0.0, 300.0, 300.0),
+    );
+    assert!(!sweep.lands(Vec2::new(500.0, 0.0), AREA));
+}
+
+#[rstest]
+// Moved 50 right, a frame wholly left of the canvas comes 10 px onto it
+// across its edge, which is measured there; moved 20, it stays off.
+#[case::brought_across_the_edge(Vec2::new(50.0, 0.0), false)]
+#[case::left_off(Vec2::new(20.0, 0.0), true)]
+fn a_frame_off_the_canvas_stays_off_or_lands(#[case] by: Vec2, #[case] ok: bool) {
+    let off = words(&[Rect::new(-140.0, 100.0, -40.0, 200.0)]);
+    assert_eq!(off.stays_off_or_lands(by, AREA, AIM), ok);
+}
+
+const AXIS_AREA: (f64, f64) = (0.0, 1000.0);
+const AXIS_AIM: (f64, f64) = (50.0, 950.0);
+
+/// One unclipped frame over `own`.
+fn span(own: (f64, f64)) -> Span {
+    Span {
+        own,
+        clip: (f64::NEG_INFINITY, f64::INFINITY),
+        size: own.1 - own.0,
+    }
+}
+
+#[rstest]
+#[case::inside_the_aim_does_not_move((100.0, 200.0), 0.0)]
+#[case::past_the_high_edge_is_clamped_into_the_aim((900.0, 1030.0), -80.0)]
+#[case::past_the_low_edge_is_clamped_into_the_aim((-10.0, 90.0), 60.0)]
+#[case::too_big_for_the_aim_is_clamped_into_the_area((30.0, 1010.0), -10.0)]
+#[case::too_big_for_the_area_does_not_move((-100.0, 1100.0), 0.0)]
+#[case::whole_pixels((900.0, 950.5), -1.0)]
+fn a_sweep_moves(#[case] own: (f64, f64), #[case] expected: f64) {
+    assert_eq!(
+        axis_shift(&[span(own)], false, AXIS_AREA, AXIS_AIM),
+        expected
+    );
+}
+
+#[test]
+fn exact_pixels_when_rounding_would_leave_the_target() {
+    // 899.8 wide in a 900 aim: rounding 0.6 up to 1 would push the
+    // other edge out, so the exact move is kept.
+    let s = axis_shift(&[span((49.4, 949.2))], false, AXIS_AREA, AXIS_AIM);
+    assert!((s - 0.6).abs() < 1e-9, "{s}");
+}
+
+#[test]
+fn every_frame_moves_by_one_amount() {
+    // One frame 80 past the aim's high edge, another 50 inside its low
+    // edge: no move brings both into the aim, so they move into the area,
+    // by the least that brings the first in.
+    let spans = [span((900.0, 1030.0)), span((100.0, 200.0))];
+    assert_eq!(axis_shift(&spans, false, AXIS_AREA, AXIS_AIM), -30.0);
+    // With room for both, the aim takes them.
+    let spans = [span((900.0, 1030.0)), span((200.0, 300.0))];
+    assert_eq!(axis_shift(&spans, false, AXIS_AREA, AXIS_AIM), -80.0);
 }
 
 #[rstest]
@@ -136,7 +248,13 @@ fn a_frame_keeps_only_the_scale_and_turn(
     #[case] parent: Affine,
     #[case] expected: Frame,
 ) {
-    assert_eq!(seen.and(parent), expected);
+    assert_eq!(seen.and(Some(parent)), expected);
+}
+
+#[test]
+fn a_frame_seen_through_a_camera_turns() {
+    assert_eq!(Frame::Steady(Affine::IDENTITY).and(None), Frame::Turning);
+    assert_eq!(Frame::Unseen.and(None), Frame::Turning);
 }
 
 #[rstest]

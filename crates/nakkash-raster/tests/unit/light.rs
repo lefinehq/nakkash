@@ -10,6 +10,7 @@ use ParamValue::Number;
 const ONE: Space = Space {
     transform: Affine::IDENTITY,
     bounds: None,
+    frame: None,
     input: None,
     time: 0.0,
     sound: None,

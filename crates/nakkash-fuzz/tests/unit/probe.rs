@@ -152,3 +152,51 @@ fn requests_and_answers_name_their_schemas() {
         .is_err()
     );
 }
+
+/// A grey square covered by a white bar on a grey canvas: hidden, the
+/// square changes nothing, yet the two meet where the bar covers it.
+fn covered(traded: bool) -> Answer {
+    let mut req = request(vec![Ask::Ink {
+        frame: 0,
+        layers: vec!["under".into(), "over".into()],
+        traded,
+    }]);
+    req.scene = json!({"nakkash": 1, "size": "64x32", "fps": 10, "dur": "1f", "bg": "#808080", "layers": [
+        {"id": "under", "rect": "8x8", "fill": "#808080", "position": [20, 8], "anchor": [0, 0]},
+        {"id": "over", "rect": "32x4", "fill": "#FFFFFF", "position": [8, 10], "anchor": [0, 0]}
+    ]});
+    observe(&req).answers.remove(0)
+}
+
+#[test]
+fn a_layer_another_covers_shows_no_ink_in_its_own_order() {
+    let Answer::Ink { pixels, shared } = covered(false) else {
+        panic!()
+    };
+    assert_eq!((pixels[0], shared), (0, 0));
+}
+
+#[test]
+fn traded_the_layers_meet_where_either_order_draws_them_both() {
+    let Answer::Ink { pixels, shared } = covered(true) else {
+        panic!()
+    };
+    // Traded, the square cuts an 8x4 grey hole into the bar: hiding either
+    // changes those pixels in one order or the other.
+    assert_eq!(shared, 8 * 4);
+    assert_eq!(pixels, vec![8 * 4, 32 * 4]);
+}
+
+#[test]
+fn an_ink_ask_writes_traded_only_when_set() {
+    let ask = |traded| Ask::Ink {
+        frame: 0,
+        layers: vec!["a".into()],
+        traded,
+    };
+    let written = serde_json::to_value(ask(false)).unwrap();
+    assert_eq!(written, json!({"ink": {"frame": 0, "layers": ["a"]}}));
+    assert_eq!(serde_json::from_value::<Ask>(written).unwrap(), ask(false));
+    let traded = serde_json::to_value(ask(true)).unwrap();
+    assert_eq!(traded["ink"]["traded"], json!(true));
+}

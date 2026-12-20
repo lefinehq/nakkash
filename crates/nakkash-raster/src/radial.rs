@@ -648,6 +648,108 @@ pub(crate) fn radial_fast_blur(pixels: &mut Pixels, values: &[ParamValue], space
     }
 }
 
+/// `light-burst`: casts volumetric radial light rays outward from `center`
+/// (`CC Light Burst 2.5`, [D252]).
+///
+/// [D252]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D252-light-burst-casts-volumetric-radial-light-rays.md
+pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let intensity = crate::colour::number(values, 0) / 100.0;
+    let ray_len = crate::colour::number(values, 2) / 100.0;
+    if intensity <= 0.0 || ray_len == 0.0 || pixels.width() == 0 || pixels.height() == 0 {
+        return;
+    }
+    let [cx, cy] = match values[1] {
+        ParamValue::Point(p) => {
+            let q =
+                space.transform * vello_cpu::kurbo::Point::new(f64::from(p[0]), f64::from(p[1]));
+            [q.x as f32, q.y as f32]
+        }
+        _ => [pixels.width() as f32 * 0.5, pixels.height() as f32 * 0.5],
+    };
+    let tint = crate::colour::rgb(values, 3);
+    let burst = crate::colour::choice(values, 4);
+    let halo = crate::colour::choice(values, 5) == 1;
+    let colorize = crate::colour::choice(values, 6) == 1;
+
+    let src = pixels.clone();
+    let (w, h) = (src.width() as usize, src.height() as usize);
+    let data = src.data();
+    let sample = |x: f32, y: f32| -> [f32; 4] {
+        let x0 = x.floor() as isize;
+        let y0 = y.floor() as isize;
+        if x0 < -1 || y0 < -1 || x0 >= w as isize || y0 >= h as isize {
+            return [0.0; 4];
+        }
+        let fx = x - x0 as f32;
+        let fy = y - y0 as f32;
+        let get = |px: isize, py: isize| -> [f32; 4] {
+            if px >= 0 && py >= 0 && px < w as isize && py < h as isize {
+                data[py as usize * w + px as usize]
+            } else {
+                [0.0; 4]
+            }
+        };
+        let p00 = get(x0, y0);
+        let p10 = get(x0 + 1, y0);
+        let p01 = get(x0, y0 + 1);
+        let p11 = get(x0 + 1, y0 + 1);
+        std::array::from_fn(|c| {
+            let a = p00[c] + (p10[c] - p00[c]) * fx;
+            let b = p01[c] + (p11[c] - p01[c]) * fx;
+            a + (b - a) * fy
+        })
+    };
+
+    const STEPS: usize = 32;
+    let span = ray_len.clamp(-2.0, 2.0);
+    let max_dim = (w.max(h) as f32).max(1.0);
+    crate::par::each(pixels.data_mut(), |i, dst| {
+        let (x, y) = (i % w, i / w);
+        let px = x as f32 + 0.5;
+        let py = y as f32 + 0.5;
+        let dx = px - cx;
+        let dy = py - cy;
+        let mut acc = [0.0f32; 4];
+        let mut wsum = 0.0f32;
+        for s in 0..STEPS {
+            let t = (s as f32 + 0.5) / STEPS as f32;
+            let (u, wt) = match burst {
+                // straight: uniform along ray toward center
+                1 => (1.0 - t * span, 1.0),
+                // center: symmetric both ways
+                2 => (1.0 + (t - 0.5) * span, 1.0 - (t - 0.5).abs() * 2.0),
+                // fade (default): decays toward center
+                _ => (1.0 - t * span, 1.0 - t),
+            };
+            let sp = sample(cx + dx * u - 0.5, cy + dy * u - 0.5);
+            for c in 0..4 {
+                acc[c] += sp[c] * wt;
+            }
+            wsum += wt;
+        }
+        if wsum > 0.0 {
+            let inv = intensity / wsum;
+            let halo_boost = if halo {
+                1.0 + 0.35 * (-(dx.hypot(dy) / (max_dim * 0.25)).powi(2)).exp()
+            } else {
+                1.0
+            };
+            let scale = inv * halo_boost;
+            let ray_a = (acc[3] * scale).clamp(0.0, 1.0);
+            let out_a = (dst[3] + ray_a * (1.0 - dst[3])).clamp(0.0, 1.0);
+            for c in 0..3 {
+                let ray_c = if colorize {
+                    acc[3] * tint[c] * scale
+                } else {
+                    acc[c] * scale
+                };
+                dst[c] = (dst[c] + ray_c).clamp(0.0, out_a);
+            }
+            dst[3] = out_a;
+        }
+    });
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/radial.rs"]
 mod tests;

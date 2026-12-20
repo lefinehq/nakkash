@@ -760,7 +760,12 @@ impl Surface {
             Some(Input {
                 drawn: Drawing::Held(held),
                 bounds,
-            }) => Some(Input::new(accel.download(held)?, *bounds)),
+                origin,
+            }) => Some(Input {
+                drawn: Drawing::Cpu(accel.download(held)?),
+                bounds: *bounds,
+                origin: *origin,
+            }),
             _ => None,
         };
         let bring_original = match &space.original {

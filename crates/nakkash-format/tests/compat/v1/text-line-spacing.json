@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"480x300","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"lines","at":"40 70","text":"FIRST\nSECOND\nTHIRD","font":"Inter Variable 36 700","fill":"#1E3A5F",
+ "animate":[{"animator":[],"line-spacing":[0,40],"anim":{"line-spacing-x":"0 -> 12 @0-24f","line-spacing-y":"40 -> 0 @0-24f"}}]}
+]}

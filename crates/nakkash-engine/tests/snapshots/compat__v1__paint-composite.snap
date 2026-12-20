@@ -1,0 +1,15 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: a1b4156a44e7fe2f
+  solid [1 0 0 1 140 240] 140,240 | 0,0 | 1,1 | 0 | 1 | 1
+  grad [1 0 0 1 340 240] 340,240 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 11: a1b4156a44e7fe2f
+  solid [1 0 0 1 140 240] 140,240 | 0,0 | 1,1 | 0 | 1 | 1
+  grad [1 0 0 1 340 240] 340,240 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 23: a1b4156a44e7fe2f
+  solid [1 0 0 1 140 240] 140,240 | 0,0 | 1,1 | 0 | 1 | 1
+  grad [1 0 0 1 340 240] 340,240 | 0,0 | 1,1 | 0 | 1 | 1

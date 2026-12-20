@@ -3,9 +3,15 @@
 
 use crate::fine::{Splat4thExt, highp, u8_to_f32};
 use crate::peniko::{BlendMode, Mix};
+// Changed for nakkash (D301): each product of two 8-bit values is brought
+// back to 8 bits rounded to the nearest level (`div_255_round`,
+// `crate::util::normalized_mul_u8`), where it was rounded up.
+// The overlay sum below keeps the published `div_255`: it is not a product
+// of two 8-bit values and may pass the rounding's range.
+use crate::util::normalized_mul_u8;
 use fearless_simd_macros::simd;
 use vello_common::fearless_simd::*;
-use vello_common::util::{Div255Ext, f32_to_u8, normalized_mul_u8, saturating_narrow, widen};
+use vello_common::util::{Div255Ext, f32_to_u8, saturating_narrow, widen};
 
 #[inline(never)]
 #[simd]

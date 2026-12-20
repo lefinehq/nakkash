@@ -1,0 +1,8 @@
+{"nakkash":1,"size":"240x120","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"t3d","3d":true,"text":"AB","font":"Inter Variable 40 700","fill":"#F8FAFC","at":"120 55","animate":[
+  {"animator":[],"rotate-x":45,"rotate-y":-30,"z":20}
+]},
+{"id":"t2d","text":"CD","font":"Inter Variable 32 700","fill":"#93C5FD","at":"120 100","animate":[
+  {"animator":[],"rotate-x":60,"rotate-y":30}
+]}
+]}

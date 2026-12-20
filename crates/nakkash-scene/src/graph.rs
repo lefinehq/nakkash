@@ -2,6 +2,7 @@
 
 use nakkash_format::item::ItemKind;
 use nakkash_format::property::Prop;
+use nakkash_format::units::Time;
 use std::sync::Arc;
 
 use kurbo::Rect;
@@ -92,6 +93,12 @@ pub enum NodeContent {
         keys: Vec<TextKeyNode>,
         /// Its animators, in order; hidden ones are left out.
         animators: Vec<ItemNode>,
+        /// The mask of its layer whose outline it stands along, if its
+        /// `path` names one ([D302]), kept even when hidden, since a guide
+        /// need not cut.
+        ///
+        /// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
+        path: Option<Box<ItemNode>>,
     },
     /// A rectangle the size of the node's box.
     Rect(RectShape),
@@ -182,9 +189,10 @@ impl Timing {
         remaps: false,
     };
 
-    /// How close to a whole frame a remapped time counts as on it: far
-    /// below any time a remap means to show between frames, far above the
-    /// noise of seconds times a rate on any timeline.
+    /// How close to a whole frame a time reckoned in frames (a held step,
+    /// `crate::clock`) counts as on it, in frames: far below any time
+    /// meant between frames, far above the noise of frames times a rate.
+    /// A time in seconds has its own, [`Time::ON_FRAME_SECONDS`].
     pub const ON_FRAME: f64 = 1e-6;
 
     /// The node's own frame at the composition's `frame`.
@@ -196,21 +204,17 @@ impl Timing {
     /// its `remap` value there in seconds and the frame rate of its
     /// composition: its own frame unless it remaps.
     ///
-    /// A remapped time within [`Timing::ON_FRAME`] of a whole frame is that frame:
-    /// seconds times a rate lose the last bits, and a frame's time
-    /// interpolated from keys in seconds lands a hair before or after it
-    /// (`0.12 × 2/3 × 25` is `1.9999999999999998`), where a span starting
-    /// on it would not show yet.
+    /// A remapped time is seconds, so it is on a whole frame as any time
+    /// in seconds is ([`Time::to_frames`], [D282]): seconds times a rate
+    /// lose the last bits, keys written to six decimals of a second lose
+    /// more, and a frame's time interpolated from them lands a hair before
+    /// or after it (`0.12 × 2/3 × 25` is `1.9999999999999998`), where a
+    /// span or a hold key on that frame would not show yet.
+    ///
+    /// [D282]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D282-seconds-within-a-millionth-of-a-second-of-a-frame-are-on-it.md
     pub fn content(&self, local: f64, remap: f64, fps: f64) -> f64 {
         match self.remaps {
-            true => {
-                let frame = remap * fps;
-                let whole = frame.round();
-                match (frame - whole).abs() <= Self::ON_FRAME {
-                    true => whole,
-                    false => frame,
-                }
-            }
+            true => Time::Seconds(remap).to_frames(fps),
             false => local,
         }
     }

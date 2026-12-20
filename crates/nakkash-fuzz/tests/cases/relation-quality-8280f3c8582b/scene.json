@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"1f","bg":"#86E714",
+"layers":[
+{"id":"l3","shapes":[{"path":"M6.02,105.34 L72.66,28.94 L84.23,54.11 L62.33,56.8 Z"},{"gradient-stroke":[{"stop":"#DF0519"}],"opacity":0.9}],"anim":{"opacity":[[5,0.89]]}}
+]}

@@ -51,6 +51,17 @@ Object.defineProperty(globalThis, 'time', {
 /// apart from a place in the prelude.
 const EXPRESSION: &str = "expression";
 
+/// What every expression runs inside, so that a throw leaves it from its
+/// own frame (D228). The engine leaves the values of the calls a throw
+/// unwinds through on its stack when the throw reaches the script without
+/// a handler; once that stack is full, every later run on the engine fails.
+/// A throw from the script's own frame clears it. The error thrown again is
+/// the one caught, with its trace.
+const GUARD_OPEN: &str = "try {";
+/// The end of [`GUARD_OPEN`]'s block, on a line of its own so that a
+/// comment on the expression's last line does not swallow it.
+const GUARD_CLOSE: &str = "\n} catch ($thrown) { throw $thrown; }";
+
 /// What the engine says when a call finds no function, without naming what
 /// was called.
 const NOT_CALLABLE: &str = "not a callable function";
@@ -790,20 +801,27 @@ impl Engine {
             ));
         }
         let rewritten = rewrite(source, dialect)?;
-        let script = Script::parse(
-            Source::from_bytes(&rewritten.source).with_path(Path::new(EXPRESSION)),
-            None,
-            &mut self.context,
-        )
-        .map_err(|e| {
-            Diagnostic::new(
-                Kind::Syntax,
-                format!("the expression does not compile: {e}"),
+        let parse = |source: &str, context: &mut Context| {
+            Script::parse(
+                Source::from_bytes(source).with_path(Path::new(EXPRESSION)),
+                None,
+                context,
             )
-        })?;
+            .map_err(|e| {
+                Diagnostic::new(
+                    Kind::Syntax,
+                    format!("the expression does not compile: {e}"),
+                )
+            })
+        };
+        // The expression alone first: its syntax errors keep their places,
+        // and a source that would close the guard's block early is refused.
+        parse(&rewritten.source, &mut self.context)?;
+        let guarded = format!("{GUARD_OPEN}{}{GUARD_CLOSE}", rewritten.source);
+        let script = parse(&guarded, &mut self.context)?;
         self.programs.push(Loaded {
             script,
-            source: rewritten.source,
+            source: guarded,
         });
         Ok(Compiled {
             program: Program(self.programs.len() - 1),
@@ -848,7 +866,7 @@ impl Engine {
         let result = set.and_then(|_| loaded.script.evaluate(&mut self.context));
         let value = match &result {
             Ok(value) => from_js(value, &mut self.context),
-            Err(error) => Err(name_callee(error.to_string(), &loaded.source)),
+            Err(error) => Err(unguarded(&name_callee(error.to_string(), &loaded.source))),
         };
         let _ = self.reset.evaluate(&mut self.context);
         let st = state(&self.context);
@@ -868,6 +886,28 @@ impl Engine {
             })
             .map_err(Failure::Error)
     }
+}
+
+/// `message` with each place on the expression's first line moved back
+/// over [`GUARD_OPEN`], so that it is the place in the expression's source.
+fn unguarded(message: &str) -> String {
+    let marker = format!("{EXPRESSION}:1:");
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(at) = rest.find(&marker) {
+        let (head, tail) = rest.split_at(at + marker.len());
+        out.push_str(head);
+        let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+        match tail[..digits].parse::<usize>() {
+            Ok(column) if column > GUARD_OPEN.len() => {
+                out.push_str(&(column - GUARD_OPEN.len()).to_string());
+            }
+            _ => out.push_str(&tail[..digits]),
+        }
+        rest = &tail[digits..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `message` with the callee named, when it says a call in the expression

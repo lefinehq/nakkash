@@ -9,12 +9,17 @@
 
 use vello_cpu::kurbo::{Affine, Point, Vec2};
 
+use crate::blend::BlendMode;
 use crate::blur::{Edges, blur, gaussian_radius};
 use crate::generate::lattice;
-use crate::list::{Finish, InsetFinish, InsetSource, OutlineFinish, OutlinePosition, ShadowFinish};
+use crate::list::{
+    BevelFinish, BevelStyle, Finish, GradientOverlayFinish, GradientStyle, InsetFinish,
+    InsetSource, OutlineFinish, OutlinePosition, ShadowFinish,
+};
 use crate::par;
 use crate::pixels::Pixels;
 use crate::plan::Blur;
+use crate::style::Stop;
 
 /// Standard deviation of a shadow finish's Gaussian blur per unit of
 /// un-spread `size` ([D171]), measured across corpus drop-shadow references
@@ -339,7 +344,7 @@ fn grid_scales(parent: Affine) -> [f32; 2] {
 /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
 pub(crate) fn body_reach(finish: &Finish) -> f32 {
     match finish {
-        Finish::Shadow(_) => 0.0,
+        Finish::Shadow(_) | Finish::BevelEmboss(_) | Finish::GradientOverlay(_) => 0.0,
         Finish::Inset(inset) => {
             let size = inset.size.max(0.0);
             let sigma = SIGMA_PER_SHADOW_SIZE * size * (1.0 - inset.choke.clamp(0.0, 1.0));
@@ -504,7 +509,7 @@ pub(crate) fn style_body(mut landed: Pixels, finishes: &[Finish], parent: Affine
     };
     for finish in finishes {
         match finish {
-            Finish::Shadow(_) => {}
+            Finish::Shadow(_) | Finish::BevelEmboss(_) | Finish::GradientOverlay(_) => {}
             Finish::Inset(inset) => {
                 let opacity = inset.opacity.clamp(0.0, 1.0) * inset.color.a.clamp(0.0, 1.0);
                 if opacity <= 0.0 {
@@ -575,6 +580,453 @@ pub(crate) fn style_body(mut landed: Pixels, finishes: &[Finish], parent: Affine
         }
     }
     landed
+}
+
+/// Blends a straight RGB colour `(sr, sg, sb)` at coverage `sa` over a
+/// premultiplied pixel `below` using `mode`, preserving `below`'s alpha.
+#[inline]
+fn blend_preserving_alpha(
+    below: [f32; 4],
+    [sr, sg, sb]: [f32; 3],
+    sa: f32,
+    mode: BlendMode,
+) -> [f32; 4] {
+    let below_a = below[3].clamp(0.0, 1.0);
+    let sa = sa.clamp(0.0, 1.0);
+    if below_a <= 0.0 || sa <= 0.0 {
+        return below;
+    }
+    let straight_below = [
+        (below[0] / below_a).clamp(0.0, 1.0),
+        (below[1] / below_a).clamp(0.0, 1.0),
+        (below[2] / below_a).clamp(0.0, 1.0),
+        1.0,
+    ];
+    let mixed = mode.lay(straight_below, [sr * sa, sg * sa, sb * sa, sa]);
+    [
+        mixed[0].clamp(0.0, 1.0) * below_a,
+        mixed[1].clamp(0.0, 1.0) * below_a,
+        mixed[2].clamp(0.0, 1.0) * below_a,
+        below_a,
+    ]
+}
+
+/// Pixel margin needed around the visible frame for a bevel finish on a grid
+/// mapped from composition coordinates by `parent`.
+pub(crate) fn bevel_reach(bevel: &BevelFinish, parent: Affine) -> [f32; 2] {
+    let [a, b, c, d, ..] = parent.as_coeffs();
+    let scales = [a.hypot(b) as f32, c.hypot(d) as f32];
+    let size = bevel.size.max(0.0);
+    let soften = bevel.soften.max(0.0);
+    let pad = |s: f32| {
+        let size_px = size * s;
+        let sigma = (soften * s * 0.5).max(0.5);
+        let blur_r = 3.0 * (gaussian_radius(sigma).ceil() + 1.0);
+        size_px.ceil() + blur_r + 2.0
+    };
+    [pad(scales[0]), pad(scales[1])]
+}
+
+/// Exact 1D squared Euclidean distance transform (Felzenszwalb-Huttenlocher).
+fn edt_1d(f: &[f32], out: &mut [f32], v: &mut [usize], z: &mut [f32]) {
+    let n = f.len();
+    if n == 0 {
+        return;
+    }
+    let mut k = 0usize;
+    v[0] = 0;
+    z[0] = f32::NEG_INFINITY;
+    z[1] = f32::INFINITY;
+    for q in 1..n {
+        let fq = f[q];
+        let qf = q as f32;
+        loop {
+            let vk = v[k];
+            let vkf = vk as f32;
+            let s = ((fq + qf * qf) - (f[vk] + vkf * vkf)) / (2.0 * (qf - vkf));
+            if s <= z[k] {
+                if k == 0 {
+                    v[0] = q;
+                    z[0] = f32::NEG_INFINITY;
+                    z[1] = f32::INFINITY;
+                    break;
+                }
+                k -= 1;
+            } else {
+                k += 1;
+                v[k] = q;
+                z[k] = s;
+                z[k + 1] = f32::INFINITY;
+                break;
+            }
+        }
+    }
+    let mut k = 0usize;
+    for (q, o) in out.iter_mut().enumerate() {
+        let qf = q as f32;
+        while z[k + 1] < qf {
+            k += 1;
+        }
+        let dx = qf - v[k] as f32;
+        *o = dx * dx + f[v[k]];
+    }
+}
+
+/// Exact 2D Euclidean distance to the nearest `false` cell in `mask`
+/// (`width × height`). Out-of-bounds cells are treated as `outside_value`.
+fn euclidean_distance_2d(
+    mask: &[bool],
+    width: usize,
+    height: usize,
+    outside_false: bool,
+) -> Vec<f32> {
+    const INF: f32 = 1e12;
+    let mut tmp = vec![0.0_f32; width * height];
+    // Horizontal pass (rows)
+    par::rows(
+        &mut tmp,
+        width,
+        || {
+            (
+                vec![0.0_f32; width + 2],
+                vec![0.0_f32; width + 2],
+                vec![0usize; width + 2],
+                vec![0.0_f32; width + 3],
+            )
+        },
+        |y, row, (f, out, v, z)| {
+            let src = &mask[y * width..(y + 1) * width];
+            let pad = if outside_false { 0.0 } else { INF };
+            f[0] = pad;
+            f[width + 1] = pad;
+            for (x, &m) in src.iter().enumerate() {
+                f[x + 1] = if m { INF } else { 0.0 };
+            }
+            edt_1d(f, out, v, z);
+            row.copy_from_slice(&out[1..=width]);
+        },
+    );
+    // Vertical pass (columns)
+    let mut dist = vec![0.0_f32; width * height];
+    let mut col_f = vec![0.0_f32; height + 2];
+    let mut col_out = vec![0.0_f32; height + 2];
+    let mut v = vec![0usize; height + 2];
+    let mut z = vec![0.0_f32; height + 3];
+    let pad = if outside_false { 0.0 } else { INF };
+    for x in 0..width {
+        col_f[0] = pad;
+        col_f[height + 1] = pad;
+        for y in 0..height {
+            col_f[y + 1] = tmp[y * width + x];
+        }
+        edt_1d(&col_f, &mut col_out, &mut v, &mut z);
+        for y in 0..height {
+            dist[y * width + x] = col_out[y + 1].max(0.0).sqrt();
+        }
+    }
+    dist
+}
+
+/// Applies a `bevel-emboss` finish to `body` (the cropped visible layer
+/// buffer), returning an optional outer-bevel buffer to lay under/over the
+/// layer when `style` extends outside the silhouette (`OuterBevel`, `Emboss`,
+/// `PillowEmboss`).
+pub(crate) fn apply_bevel_emboss(
+    body: &mut Pixels,
+    landed: &Pixels,
+    bevel: &BevelFinish,
+    parent: Affine,
+    [left, top, out_w, out_h]: [u16; 4],
+) -> Option<Pixels> {
+    let [a, b, c, d, ..] = parent.as_coeffs();
+    let scale = 0.5 * (a.hypot(b) as f32 + c.hypot(d) as f32);
+    let size_px = (bevel.size.max(0.0) * scale).max(0.0);
+    if size_px <= 0.0 || bevel.depth <= 0.0 {
+        return None;
+    }
+    let hi_op = bevel.highlight_opacity.clamp(0.0, 1.0) * bevel.highlight_color.a.clamp(0.0, 1.0);
+    let sh_op = bevel.shadow_opacity.clamp(0.0, 1.0) * bevel.shadow_color.a.clamp(0.0, 1.0);
+    if hi_op <= 0.0 && sh_op <= 0.0 {
+        return None;
+    }
+    let (wide, high) = (usize::from(landed.width()), usize::from(landed.height()));
+    if wide == 0 || high == 0 {
+        return None;
+    }
+    let landed_data = landed.data();
+    let inside: Vec<bool> = landed_data.iter().map(|p| p[3] > 0.01).collect();
+    if !inside.iter().any(|&v| v) {
+        return None;
+    }
+
+    let mut height = match bevel.style {
+        BevelStyle::InnerBevel => {
+            let d_in = euclidean_distance_2d(&inside, wide, high, true);
+            par::map(&d_in, |i, &d| {
+                let a = landed_data[i][3].clamp(0.0, 1.0);
+                (d / size_px).clamp(0.0, 1.0) * a
+            })
+        }
+        BevelStyle::OuterBevel => {
+            let outside: Vec<bool> = inside.iter().map(|&v| !v).collect();
+            let d_out = euclidean_distance_2d(&outside, wide, high, false);
+            par::map(&d_out, |_, &d| 1.0 - (d / size_px).clamp(0.0, 1.0))
+        }
+        BevelStyle::Emboss => {
+            let d_in = euclidean_distance_2d(&inside, wide, high, true);
+            let outside: Vec<bool> = inside.iter().map(|&v| !v).collect();
+            let d_out = euclidean_distance_2d(&outside, wide, high, false);
+            par::map(&d_in, |i, &di| {
+                let signed = (di - d_out[i]) / size_px;
+                (0.5 + 0.5 * signed).clamp(0.0, 1.0)
+            })
+        }
+        BevelStyle::PillowEmboss => {
+            let d_in = euclidean_distance_2d(&inside, wide, high, true);
+            let outside: Vec<bool> = inside.iter().map(|&v| !v).collect();
+            let d_out = euclidean_distance_2d(&outside, wide, high, false);
+            par::map(&d_in, |i, &di| {
+                if inside[i] {
+                    (di / size_px).clamp(0.0, 1.0)
+                } else {
+                    (d_out[i] / size_px).clamp(0.0, 1.0)
+                }
+            })
+        }
+    };
+
+    let sigma = (bevel.soften.max(0.0) * scale * 0.5).max(0.5);
+    {
+        let mut scratch = Pixels::made(landed.width(), landed.height(), |i| {
+            [0.0, 0.0, 0.0, height[i]]
+        });
+        blur(
+            &mut scratch,
+            &Blur::gaussian([sigma, sigma], Edges::Transparent),
+        );
+        for (h, p) in height.iter_mut().zip(scratch.data()) {
+            *h = p[3].clamp(0.0, 1.0);
+        }
+    }
+
+    let angle_rad = bevel.angle.to_radians();
+    let alt_rad = bevel.altitude.clamp(0.0, 90.0).to_radians();
+    let lx = angle_rad.cos() * alt_rad.cos();
+    let ly = -angle_rad.sin() * alt_rad.cos();
+    let lz = alt_rad.sin();
+    let slope_scale = (if bevel.up { 1.0 } else { -1.0 }) * bevel.depth * size_px * 0.5;
+
+    let hi_rgb = [
+        bevel.highlight_color.r.clamp(0.0, 1.0),
+        bevel.highlight_color.g.clamp(0.0, 1.0),
+        bevel.highlight_color.b.clamp(0.0, 1.0),
+    ];
+    let sh_rgb = [
+        bevel.shadow_color.r.clamp(0.0, 1.0),
+        bevel.shadow_color.g.clamp(0.0, 1.0),
+        bevel.shadow_color.b.clamp(0.0, 1.0),
+    ];
+
+    let sample_h = |x: isize, y: isize| -> f32 {
+        if x < 0 || y < 0 || x >= wide as isize || y >= high as isize {
+            0.0
+        } else {
+            height[y as usize * wide + x as usize]
+        }
+    };
+
+    let shading = |sx: usize, sy: usize| -> (f32, f32) {
+        let (x, y) = (sx as isize, sy as isize);
+        let gx = (sample_h(x + 1, y - 1) + 2.0 * sample_h(x + 1, y) + sample_h(x + 1, y + 1)
+            - sample_h(x - 1, y - 1)
+            - 2.0 * sample_h(x - 1, y)
+            - sample_h(x - 1, y + 1))
+            * 0.125;
+        let gy = (sample_h(x - 1, y + 1) + 2.0 * sample_h(x, y + 1) + sample_h(x + 1, y + 1)
+            - sample_h(x - 1, y - 1)
+            - 2.0 * sample_h(x, y - 1)
+            - sample_h(x + 1, y - 1))
+            * 0.125;
+        let nx = -gx * slope_scale;
+        let ny = -gy * slope_scale;
+        let nz = 1.0_f32;
+        let inv_len = (nx * nx + ny * ny + nz * nz).sqrt().recip();
+        let dot = (nx * lx + ny * ly + nz * lz) * inv_len;
+        let delta = dot - lz;
+        if delta > 0.0 {
+            let hi = (delta / (1.0 - lz).max(1e-4)).clamp(0.0, 1.0) * hi_op;
+            (hi, 0.0)
+        } else {
+            let sh = (-delta / lz.max(1e-4)).clamp(0.0, 1.0) * sh_op;
+            (0.0, sh)
+        }
+    };
+
+    let (left_u, top_u, out_w_u) = (usize::from(left), usize::from(top), usize::from(out_w));
+
+    // Apply interior shading directly onto `body`, preserving layer alpha.
+    if matches!(
+        bevel.style,
+        BevelStyle::InnerBevel | BevelStyle::Emboss | BevelStyle::PillowEmboss
+    ) {
+        par::rows(
+            body.data_mut(),
+            out_w_u,
+            || (),
+            |oy, row, ()| {
+                let sy = oy + top_u;
+                for (ox, px) in row.iter_mut().enumerate() {
+                    if px[3] <= 0.0 {
+                        continue;
+                    }
+                    let (hi, sh) = shading(ox + left_u, sy);
+                    if hi > 0.0 {
+                        *px = blend_preserving_alpha(*px, hi_rgb, hi, bevel.highlight_mode);
+                    }
+                    if sh > 0.0 {
+                        *px = blend_preserving_alpha(*px, sh_rgb, sh, bevel.shadow_mode);
+                    }
+                }
+            },
+        );
+    }
+
+    if bevel.style == BevelStyle::InnerBevel {
+        return None;
+    }
+
+    // Outer shading outside the layer's silhouette.
+    let outer = Pixels::made(out_w, out_h, |i| {
+        let ox = i % out_w_u;
+        let oy = i / out_w_u;
+        let sx = ox + left_u;
+        let sy = oy + top_u;
+        let outside_weight = 1.0 - landed_data[sy * wide + sx][3].clamp(0.0, 1.0);
+        if outside_weight <= 0.0 {
+            return [0.0; 4];
+        }
+        let (hi, sh) = shading(sx, sy);
+        if hi > 0.0 {
+            let a = hi * outside_weight;
+            [hi_rgb[0] * a, hi_rgb[1] * a, hi_rgb[2] * a, a]
+        } else if sh > 0.0 {
+            let a = sh * outside_weight;
+            [sh_rgb[0] * a, sh_rgb[1] * a, sh_rgb[2] * a, a]
+        } else {
+            [0.0; 4]
+        }
+    });
+    Some(outer)
+}
+
+/// Samples sorted colour stops `stops` at `t` in `0..=1`, returning straight
+/// `[r, g, b, a]`.
+fn sample_stops(stops: &[Stop], t: f32) -> [f32; 4] {
+    let t = t.clamp(0.0, 1.0);
+    let first = &stops[0];
+    if t <= first.offset || stops.len() == 1 {
+        return [first.color.r, first.color.g, first.color.b, first.color.a];
+    }
+    let last = &stops[stops.len() - 1];
+    if t >= last.offset {
+        return [last.color.r, last.color.g, last.color.b, last.color.a];
+    }
+    for pair in stops.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        if t <= b.offset {
+            let span = (b.offset - a.offset).max(1e-6);
+            let f = ((t - a.offset) / span).clamp(0.0, 1.0);
+            return [
+                a.color.r + (b.color.r - a.color.r) * f,
+                a.color.g + (b.color.g - a.color.g) * f,
+                a.color.b + (b.color.b - a.color.b) * f,
+                a.color.a + (b.color.a - a.color.a) * f,
+            ];
+        }
+    }
+    [last.color.r, last.color.g, last.color.b, last.color.a]
+}
+
+/// Applies a `gradient-overlay` finish across `body` (aligned to the tight
+/// non-transparent bounding box of `landed`), preserving the layer's alpha.
+pub(crate) fn apply_gradient_overlay(
+    body: &mut Pixels,
+    landed: &Pixels,
+    grad: &GradientOverlayFinish,
+    [left, top, out_w, _out_h]: [u16; 4],
+) {
+    let opacity = grad.opacity.clamp(0.0, 1.0);
+    if opacity <= 0.0 || grad.stops.is_empty() {
+        return;
+    }
+    let (wide, high) = (usize::from(landed.width()), usize::from(landed.height()));
+    let landed_data = landed.data();
+    let (mut min_x, mut min_y) = (wide, high);
+    let (mut max_x, mut max_y) = (0usize, 0usize);
+    for y in 0..high {
+        let row = &landed_data[y * wide..(y + 1) * wide];
+        for (x, p) in row.iter().enumerate() {
+            if p[3] > 0.001 {
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    if min_x > max_x || min_y > max_y {
+        return;
+    }
+    let bw = ((max_x - min_x + 1) as f32).max(1.0);
+    let bh = ((max_y - min_y + 1) as f32).max(1.0);
+    let cx = min_x as f32 + 0.5 * bw + grad.offset[0] * bw;
+    let cy = min_y as f32 + 0.5 * bh + grad.offset[1] * bh;
+    let scale = grad.scale.max(0.01);
+    let rad = grad.angle.to_radians();
+    let (dx, dy) = (rad.cos(), -rad.sin());
+    let half_span = (0.5 * scale * (bw * dx.abs() + bh * dy.abs())).max(1e-4);
+    let radial_span = (0.5 * scale * bw.max(bh)).max(1e-4);
+
+    let (left_f, top_f) = (f32::from(left), f32::from(top));
+    let out_w_u = usize::from(out_w);
+
+    par::rows(
+        body.data_mut(),
+        out_w_u,
+        || (),
+        |oy, row, ()| {
+            let py = oy as f32 + top_f + 0.5 - cy;
+            for (ox, px) in row.iter_mut().enumerate() {
+                if px[3] <= 0.0 {
+                    continue;
+                }
+                let vx = ox as f32 + left_f + 0.5 - cx;
+                let mut t = match grad.style {
+                    GradientStyle::Linear => 0.5 + (vx * dx + py * dy) / (2.0 * half_span),
+                    GradientStyle::Reflected => ((vx * dx + py * dy) / half_span).abs(),
+                    GradientStyle::Radial => vx.hypot(py) / radial_span,
+                    GradientStyle::Angle => {
+                        let a = (-py).atan2(vx) - rad;
+                        a.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU
+                    }
+                    GradientStyle::Diamond => {
+                        let rx = (vx * dx + py * dy).abs();
+                        let ry = (-vx * dy + py * dx).abs();
+                        (rx + ry) / half_span
+                    }
+                }
+                .clamp(0.0, 1.0);
+                if grad.reverse {
+                    t = 1.0 - t;
+                }
+                let [r, g, b, sa] = sample_stops(&grad.stops, t);
+                let cov = sa.clamp(0.0, 1.0) * opacity;
+                if cov > 0.0 {
+                    *px = blend_preserving_alpha(*px, [r, g, b], cov, grad.mode);
+                }
+            }
+        },
+    );
 }
 
 #[cfg(test)]

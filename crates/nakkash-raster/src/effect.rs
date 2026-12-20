@@ -29,8 +29,8 @@ use crate::style::Color;
 use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, directional, distort, echo, emboss, extract,
-    extrude, generate, grain, key, lens, light, mosaic, noise, particles, radial, roughen,
-    starfield, stroke, vector,
+    extrude, generate, grain, key, lens, light, light_sweep, mosaic, noise, particles, radial,
+    roughen, starfield, stroke, stylize, vector,
 };
 
 /// The type of one effect parameter.
@@ -248,6 +248,10 @@ pub enum Apply {
     /// Combines the layer's pixels with time-offset echo samples supplied by
     /// the renderer ([`Effect::with_echoes`]).
     Echo,
+    /// Draws each pixel from one of the time-offset samples supplied by the
+    /// renderer ([`Effect::with_echoes`]), the one a map's luminance there
+    /// picks (`echo::time_steps`).
+    TimeDisplace,
 }
 
 /// Where an effect's pixels are: lengths and points of its parameters are
@@ -259,6 +263,10 @@ pub struct Space {
     /// The layer's box in its own coordinates, when it has one: what its
     /// rect, image, video or composition fills.
     pub bounds: Option<Rect>,
+    /// The canvas the layer sits on, in its own coordinates
+    /// ([`Layer::frame`](crate::Layer::frame)): the box an effect meets
+    /// where `bounds` is `None`. `None`: the grid it runs on.
+    pub frame: Option<Rect>,
     /// The drawing of the layer the effect reads, if it reads one.
     pub input: Option<Input>,
     /// The layer's own time, in seconds.
@@ -296,6 +304,10 @@ pub struct Input {
     pub drawn: Drawing,
     /// Its box in its own coordinates, when it has one.
     pub bounds: Option<Rect>,
+    /// Where pixel `(0, 0)` of `drawn` lies on the frame's grid (`[0.0, 0.0]`
+    /// when drawn onto the frame's grid; shifted when a map layer's box extends
+    /// past the frame so none of the map is clipped).
+    pub origin: [f64; 2],
 }
 
 impl Input {
@@ -304,6 +316,7 @@ impl Input {
         Input {
             drawn: Drawing::Cpu(pixels),
             bounds,
+            origin: [0.0, 0.0],
         }
     }
 
@@ -400,6 +413,14 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["off", "on"],
                 doc: "whether the colour fills where the content is not, inside the layer's box, \
                       with the content's transparency as its alpha",
+            },
+            ParamSpec {
+                name: "masks",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "all"],
+                doc: "whether the colour fills the union of all masks on the layer instead of the \
+                      layer's own alpha",
             },
         ],
         doc: "recolours the content with one colour, keeping its alpha; inverted, fills the \
@@ -533,7 +554,7 @@ pub const EFFECTS: &[EffectSpec] = &[
             },
         ],
         doc: "moves, scales, turns, shears and fades the content inside the layer",
-        reach: stays,
+        reach: moved_box,
         apply: Apply::Move(transform),
     },
     EffectSpec {
@@ -933,6 +954,112 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "photo-filter",
+        params: &[
+            ParamSpec {
+                name: "density",
+                default: ParamValue::Number(0.25),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how strongly the filter tints the layer",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(236.0 / 255.0, 138.0 / 255.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the filter's optical colour",
+            },
+            ParamSpec {
+                name: "preserve-luminosity",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether each pixel keeps its original luminosity",
+            },
+        ],
+        doc: "applies an optical colour filter, optionally preserving luminosity",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::photo_filter,
+        },
+    },
+    EffectSpec {
+        name: "light-sweep",
+        params: &[
+            ParamSpec {
+                name: "intensity",
+                default: ParamValue::Number(0.25),
+                range: Some((0.0, 5.0)),
+                choices: &[],
+                doc: "strength of the swept light beam",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "a point on the beam's centre line, in layer px",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(-30.0),
+                range: None,
+                choices: &[],
+                doc: "angle of the beam in degrees clockwise from vertical",
+            },
+            ParamSpec {
+                name: "width",
+                default: ParamValue::Number(50.0),
+                range: Some((0.0, 4000.0)),
+                choices: &[],
+                doc: "width of the light beam in layer px",
+            },
+            ParamSpec {
+                name: "edge-intensity",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 5.0)),
+                choices: &[],
+                doc: "extra brightness added along the layer's alpha edges",
+            },
+            ParamSpec {
+                name: "edge-thickness",
+                default: ParamValue::Number(4.0),
+                range: Some((0.0, 20.0)),
+                choices: &[],
+                doc: "thickness of the highlighted edge band in layer px",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(1.0, 250.0 / 255.0, 240.0 / 255.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "colour of the swept light",
+            },
+            ParamSpec {
+                name: "shape",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["sharp", "smooth", "linear"],
+                doc: "falloff profile across the beam's width",
+            },
+            ParamSpec {
+                name: "reception",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["add", "composite", "cutout"],
+                doc: "how the beam combines with the layer's pixels",
+            },
+        ],
+        doc: "sweeps a directional beam of light across the layer and highlights its alpha edges",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: light_sweep::light_sweep,
+        },
+    },
+    EffectSpec {
         name: "levels",
         params: &[
             ParamSpec {
@@ -1140,19 +1267,47 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "how far back in time a `line` particle reaches along its path, in seconds",
             },
             ParamSpec {
+                name: "inherit-velocity",
+                default: ParamValue::Number(0.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "share of the producer's velocity inherited by newly born particles",
+            },
+            ParamSpec {
                 name: "animation",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["explosive", "direction"],
-                doc: "how particles leave: every way, or towards `direction`",
+                choices: &[
+                    "explosive",
+                    "direction",
+                    "twirl",
+                    "twirly",
+                    "vortex",
+                    "fire",
+                    "jet-sideways",
+                ],
+                doc: "how particles leave: every way, towards `direction`, spiralling (`twirl`, \
+                      `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)",
             },
             ParamSpec {
                 name: "shape",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["faded", "disc", "bubble", "line", "star"],
-                doc: "what a particle looks like: a soft dot, a solid one, a ring, a streak \
-                      along its path, or a four-rayed star",
+                choices: &[
+                    "faded",
+                    "disc",
+                    "bubble",
+                    "line",
+                    "star",
+                    "motion-polygon",
+                    "tri-polygon",
+                    "quad-polygon",
+                    "cube",
+                    "lens-convex",
+                    "lens-concave",
+                ],
+                doc: "what a particle looks like: soft/solid/ring/lens dot, streak, star, or \
+                      tumbling polygon",
             },
             ParamSpec {
                 name: "opacity-map",
@@ -1370,6 +1525,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: None,
                 choices: &["off", "on"],
                 doc: "whether the layer's own drawing stays under the bands",
+            },
+            ParamSpec {
+                name: "blend-overlapping",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether overlapping bands screen-blend their colours instead of painting over",
             },
         ],
         doc: "draws the spectrum of another layer's sound at the layer's time",
@@ -1866,12 +2028,297 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["all", "left-right", "top-bottom", "none"],
                 doc: "which edges of the layer's box stay put",
             },
+            ParamSpec {
+                name: "resize",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether displaced pixels may extend past the layer's original box",
+            },
         ],
         doc: "moves each pixel by a smooth noise",
         reach: turbulent_reach,
         apply: Apply::Pixels {
             over: None,
             pixels: distort::turbulent_displace,
+        },
+    },
+    EffectSpec {
+        name: "light-burst",
+        params: &[
+            ParamSpec {
+                name: "intensity",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the source point the light rays radiate from, in px of the layer",
+            },
+            ParamSpec {
+                name: "ray-length",
+                default: ParamValue::Number(50.0),
+                range: Some((-1000.0, 1000.0)),
+                choices: &[],
+                doc: "length of the light rays radiating from `center`",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::WHITE),
+                range: None,
+                choices: &[],
+                doc: "tint colour applied to the rays when `colorize` is `on`",
+            },
+            ParamSpec {
+                name: "burst",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["fade", "straight", "center"],
+                doc: "weighting profile along each light ray",
+            },
+            ParamSpec {
+                name: "halo",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "adds a soft inner halo around `center`",
+            },
+            ParamSpec {
+                name: "colorize",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "tints the light rays by `color`",
+            },
+        ],
+        doc: "casts volumetric radial light rays outward from `center`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: radial::light_burst,
+        },
+    },
+    EffectSpec {
+        name: "broadcast-colors",
+        params: &[
+            ParamSpec {
+                name: "max-amplitude",
+                default: ParamValue::Number(110.0),
+                range: Some((0.0, 120.0)),
+                choices: &[],
+                doc: "maximum composite broadcast signal amplitude in IRE (0 to 120)",
+            },
+            ParamSpec {
+                name: "locale",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["ntsc", "pal"],
+                doc: "broadcast standard defining pedestal and signal scaling",
+            },
+            ParamSpec {
+                name: "action",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "reduce-luminance",
+                    "reduce-saturation",
+                    "key-out-unsafe",
+                    "key-out-safe",
+                ],
+                doc: "how pixels exceeding `max-amplitude` IRE are brought within broadcast limits",
+            },
+        ],
+        doc: "constrains pixel colours to stay within NTSC or PAL composite broadcast signal limits",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::broadcast_colors,
+        },
+    },
+    EffectSpec {
+        name: "median",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "half-width of the square neighbourhood in px of the layer; 0 leaves pixels unchanged",
+            },
+            ParamSpec {
+                name: "alpha",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the median filter also replaces the alpha channel",
+            },
+        ],
+        doc: "replaces each pixel's colour with the median of its square `radius` neighbourhood",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::median,
+        },
+    },
+    EffectSpec {
+        name: "scale-wipe",
+        params: &[
+            ParamSpec {
+                name: "stretch",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1000.0)),
+                choices: &[],
+                doc: "how strongly pixels past the wipe line stretch along `direction`; 0 leaves pixels unchanged",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "a point on the wipe line, in px of the layer",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "direction of the stretch in degrees clockwise from up",
+            },
+        ],
+        doc: "stretches pixels on the `direction` side of `center` along `direction`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::scale_wipe,
+        },
+    },
+    EffectSpec {
+        name: "twirl",
+        params: &[
+            ParamSpec {
+                name: "angle",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "twirl rotation at the centre, in degrees; 0 leaves pixels unchanged",
+            },
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "twirl extent as a percentage of the layer's half-diagonal",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the centre of the twirl, in px of the layer",
+            },
+        ],
+        doc: "rotates pixels around `center` by `angle` degrees falling off smoothly to `radius`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::twirl,
+        },
+    },
+    EffectSpec {
+        name: "pixel-scatter",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1000.0)),
+                choices: &[],
+                doc: "maximum pixel scatter distance in px of the layer; 0 leaves pixels unchanged",
+            },
+            ParamSpec {
+                name: "dimensions",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["both", "horizontal", "vertical"],
+                doc: "which axes pixels scatter along",
+            },
+            ParamSpec {
+                name: "randomize",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the scatter pattern changes each frame from the layer's time",
+            },
+        ],
+        doc: "randomly displaces pixels within `amount` px along `dimensions` axes",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::scatter,
+        },
+    },
+    EffectSpec {
+        name: "ripple",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "extent of the ripple as a percentage of the layer's half-diagonal; 0 draws unchanged",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the centre of the ripples, in px of the layer",
+            },
+            ParamSpec {
+                name: "wave-speed",
+                default: ParamValue::Number(1.0),
+                range: None,
+                choices: &[],
+                doc: "how many wave cycles travel outward each second",
+            },
+            ParamSpec {
+                name: "wave-width",
+                default: ParamValue::Number(20.0),
+                range: Some((0.1, 100.0)),
+                choices: &[],
+                doc: "relative wavelength of the ripples",
+            },
+            ParamSpec {
+                name: "wave-height",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 400.0)),
+                choices: &[],
+                doc: "peak-to-trough wave displacement amplitude, in px",
+            },
+            ParamSpec {
+                name: "phase",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "starting wave phase, in degrees",
+            },
+            ParamSpec {
+                name: "conversion",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["asymmetric", "symmetric"],
+                doc: "whether the wave displaces asymmetrically across axes or radially from `center`",
+            },
+        ],
+        doc: "displaces pixels with concentric animated waves radiating from `center`",
+        reach: ripple_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::ripple,
         },
     },
     EffectSpec {
@@ -2001,6 +2448,52 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: distort::spherize,
+        },
+    },
+    EffectSpec {
+        name: "page-turn",
+        params: &[
+            ParamSpec {
+                name: "position",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "a point of the fold line, in px of the layer",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "which way the page turns, in degrees clockwise from up",
+            },
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(50.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "the radius of the curl, in px of the layer",
+            },
+            ParamSpec {
+                name: "controls",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "classic",
+                    "top-left",
+                    "top-right",
+                    "bottom-left",
+                    "bottom-right",
+                ],
+                doc: "whether the fold follows `direction` (`classic`) or pulls from one corner of \
+                      the layer's box towards `position`",
+            },
+        ],
+        doc: "turns the layer as a page rolled up off a line, and draws its front",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::page_turn,
         },
     },
     EffectSpec {
@@ -2744,6 +3237,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["off", "on"],
                 doc: "whether the layer's own drawing stays under the beam",
             },
+            ParamSpec {
+                name: "perspective",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether beam motion and thickness follow 3D perspective foreshortening",
+            },
         ],
         doc: "draws a beam travelling along a line, in place of the layer",
         reach: in_box,
@@ -3253,6 +3753,52 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "radial-wipe",
+        params: &[
+            ParamSpec {
+                name: "completion",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how far the wedge has opened, 0 to 1 of a full turn",
+            },
+            ParamSpec {
+                name: "start-angle",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "where the wedge opens from, in degrees clockwise from up",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the point the wedge turns about, in px of the layer's own coordinates",
+            },
+            ParamSpec {
+                name: "feather",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "how wide the edges' fade is, in px",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["clockwise", "anticlockwise", "both"],
+                doc: "which way the wedge opens",
+            },
+        ],
+        doc: "hides the layer in a wedge that opens about a point",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: generate::radial_wipe,
+        },
+    },
+    EffectSpec {
         name: "fractal-noise",
         params: &[
             ParamSpec {
@@ -3371,6 +3917,17 @@ pub const EFFECTS: &[EffectSpec] = &[
                     "turbulent-sharp",
                     "smeary",
                     "swirly",
+                    "rocky",
+                    "dynamic",
+                    "dynamic-progressive",
+                    "dynamic-twist",
+                    "max",
+                    "cloudy",
+                    "terrain",
+                    "subscale",
+                    "small-bumps",
+                    "strings",
+                    "threads",
                 ],
                 doc: "how octaves sum",
             },
@@ -3402,12 +3959,1421 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: generate::NOISE_MODES,
                 doc: "over the layer, alone, or blended with it",
             },
+            ParamSpec {
+                name: "center-subscale",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether sub-octaves scale about the layer's centre instead of the noise offset",
+            },
         ],
         doc: "fills the layer with grey noise in octaves",
         reach: stays,
         apply: Apply::Pixels {
             over: None,
             pixels: generate::fractal_noise,
+        },
+    },
+    EffectSpec {
+        name: "sphere-map",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(200.0),
+                range: Some((0.0, 10_000.0)),
+                choices: &[],
+                doc: "radius of the projected sphere in px",
+            },
+            ParamSpec {
+                name: "offset",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "centre of the projected sphere in px of the layer",
+            },
+            ParamSpec {
+                name: "rotation-x",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "sphere X rotation in degrees",
+            },
+            ParamSpec {
+                name: "rotation-y",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "sphere Y rotation in degrees",
+            },
+            ParamSpec {
+                name: "rotation-z",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "sphere Z rotation in degrees",
+            },
+            ParamSpec {
+                name: "light-intensity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "directional light intensity multiplier",
+            },
+            ParamSpec {
+                name: "light-color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "colour of the directional sphere light",
+            },
+            ParamSpec {
+                name: "light-height",
+                default: ParamValue::Number(45.0),
+                range: Some((-90.0, 90.0)),
+                choices: &[],
+                doc: "elevation angle of the light above the horizon, in degrees",
+            },
+            ParamSpec {
+                name: "light-direction",
+                default: ParamValue::Number(-45.0),
+                range: None,
+                choices: &[],
+                doc: "azimuth angle of the light in degrees",
+            },
+            ParamSpec {
+                name: "ambient",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "ambient shading share",
+            },
+            ParamSpec {
+                name: "diffuse",
+                default: ParamValue::Number(0.8),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "diffuse shading share",
+            },
+            ParamSpec {
+                name: "specular",
+                default: ParamValue::Number(0.4),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "specular highlight strength",
+            },
+            ParamSpec {
+                name: "roughness",
+                default: ParamValue::Number(0.05),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "surface roughness controlling specular spread, 0 to 1",
+            },
+            ParamSpec {
+                name: "metal",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how strongly specular reflections tint towards the surface colour, 0 to 1",
+            },
+            ParamSpec {
+                name: "render",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["full", "outside", "inside"],
+                doc: "which hemisphere of the sphere to render",
+            },
+        ],
+        doc: "wraps the layer equirectangularly onto a lit, rotatable 3D sphere",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::sphere_map,
+        },
+    },
+    EffectSpec {
+        name: "pixel-polly",
+        params: &[
+            ParamSpec {
+                name: "force",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "outward explosion force applied to shards",
+            },
+            ParamSpec {
+                name: "gravity",
+                default: ParamValue::Number(1.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "vertical acceleration pulling shards downwards",
+            },
+            ParamSpec {
+                name: "spinning",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "angular velocity of tumbling shards, in degrees per second",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "origin of the outward explosion force, in px of the layer",
+            },
+            ParamSpec {
+                name: "direction-randomness",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "random angular scatter added to shard launch directions, 0 to 1",
+            },
+            ParamSpec {
+                name: "speed-randomness",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "random speed spread applied to shards, 0 to 1",
+            },
+            ParamSpec {
+                name: "grid-spacing",
+                default: ParamValue::Number(20.0),
+                range: Some((4.0, 200.0)),
+                choices: &[],
+                doc: "size of each grid cell before shattering, in px",
+            },
+            ParamSpec {
+                name: "start-time",
+                default: ParamValue::Number(0.0),
+                range: Some((-600.0, 600.0)),
+                choices: &[],
+                doc: "layer time in seconds when the shatter begins",
+            },
+            ParamSpec {
+                name: "object",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "textured-polygons",
+                    "textured-squares",
+                    "polygons",
+                    "squares",
+                ],
+                doc: "whether shards are triangles or squares and whether they carry texture",
+            },
+        ],
+        doc: "shatters the layer into flying polygonal or square grid shards over time",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::pixel_polly,
+        },
+    },
+    EffectSpec {
+        name: "particle-world",
+        params: &[
+            ParamSpec {
+                name: "rate",
+                default: ParamValue::Number(50.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "how many particles are born a second",
+            },
+            ParamSpec {
+                name: "longevity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 3_000.0)),
+                choices: &[],
+                doc: "how long each particle lives, in seconds",
+            },
+            ParamSpec {
+                name: "position-x",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "horizontal emitter centre in world units",
+            },
+            ParamSpec {
+                name: "position-y",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "vertical emitter centre in world units",
+            },
+            ParamSpec {
+                name: "position-z",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "depth of the emitter centre in world units",
+            },
+            ParamSpec {
+                name: "radius-x",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "horizontal half-axis of the 3D emitter ellipsoid",
+            },
+            ParamSpec {
+                name: "radius-y",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "vertical half-axis of the 3D emitter ellipsoid",
+            },
+            ParamSpec {
+                name: "radius-z",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "depth half-axis of the 3D emitter ellipsoid",
+            },
+            ParamSpec {
+                name: "velocity",
+                default: ParamValue::Number(1.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "initial particle speed in world units per second",
+            },
+            ParamSpec {
+                name: "gravity",
+                default: ParamValue::Number(0.5),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "acceleration magnitude along the gravity vector",
+            },
+            ParamSpec {
+                name: "gravity-x",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "horizontal component of the gravity direction vector",
+            },
+            ParamSpec {
+                name: "gravity-y",
+                default: ParamValue::Number(1.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "vertical component of the gravity direction vector",
+            },
+            ParamSpec {
+                name: "gravity-z",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "depth component of the gravity direction vector",
+            },
+            ParamSpec {
+                name: "resistance",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "velocity damping factor per second",
+            },
+            ParamSpec {
+                name: "extra",
+                default: ParamValue::Number(1.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "secondary physics parameter",
+            },
+            ParamSpec {
+                name: "extra-angle",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "secondary physics angle in degrees",
+            },
+            ParamSpec {
+                name: "axis-x",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "horizontal component of the directional emission axis",
+            },
+            ParamSpec {
+                name: "axis-y",
+                default: ParamValue::Number(1.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "vertical component of the directional emission axis",
+            },
+            ParamSpec {
+                name: "axis-z",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "depth component of the directional emission axis",
+            },
+            ParamSpec {
+                name: "birth-size",
+                default: ParamValue::Number(0.25),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "particle diameter at birth, in world units",
+            },
+            ParamSpec {
+                name: "death-size",
+                default: ParamValue::Number(0.25),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "particle diameter at death, in world units",
+            },
+            ParamSpec {
+                name: "size-variation",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "random per-particle size variation, 0 to 1",
+            },
+            ParamSpec {
+                name: "max-opacity",
+                default: ParamValue::Number(0.75),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "peak particle opacity, 0 to 1",
+            },
+            ParamSpec {
+                name: "birth-color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "particle colour at birth",
+            },
+            ParamSpec {
+                name: "death-color",
+                default: ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "particle colour at death",
+            },
+            ParamSpec {
+                name: "custom-birth-color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "custom colour map stop at birth",
+            },
+            ParamSpec {
+                name: "custom-25-color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "custom colour map stop at 25 % life",
+            },
+            ParamSpec {
+                name: "custom-50-color",
+                default: ParamValue::Color(Color::rgba(1.0, 0.5, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "custom colour map stop at 50 % life",
+            },
+            ParamSpec {
+                name: "custom-75-color",
+                default: ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "custom colour map stop at 75 % life",
+            },
+            ParamSpec {
+                name: "custom-death-color",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "custom colour map stop at death",
+            },
+            ParamSpec {
+                name: "rotation-speed",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "particle tumbling rotation speed, in degrees per second",
+            },
+            ParamSpec {
+                name: "initial-rotation",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "initial random rotation spread at birth, in degrees",
+            },
+            ParamSpec {
+                name: "camera-distance",
+                default: ParamValue::Number(1.0),
+                range: Some((0.05, 100.0)),
+                choices: &[],
+                doc: "distance from the virtual camera to the world origin",
+            },
+            ParamSpec {
+                name: "camera-rotation-x",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "virtual camera pitch angle in degrees",
+            },
+            ParamSpec {
+                name: "camera-rotation-y",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "virtual camera yaw angle in degrees",
+            },
+            ParamSpec {
+                name: "camera-rotation-z",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "virtual camera roll angle in degrees",
+            },
+            ParamSpec {
+                name: "camera-fov",
+                default: ParamValue::Number(45.0),
+                range: Some((5.0, 170.0)),
+                choices: &[],
+                doc: "virtual camera horizontal field of view, in degrees",
+            },
+            ParamSpec {
+                name: "seed",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1_000_000.0)),
+                choices: &[],
+                doc: "random seed controlling particle trajectories and sizes",
+            },
+            ParamSpec {
+                name: "animation",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "explosive",
+                    "direction-axis",
+                    "twirl",
+                    "twirly",
+                    "vortex",
+                    "fire",
+                    "jet-sideways",
+                    "cone-axis",
+                    "viscous",
+                    "fractal-explosive",
+                    "fractal-omni",
+                ],
+                doc: "3D motion pattern governing emitted particles",
+            },
+            ParamSpec {
+                name: "shape",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "line",
+                    "star",
+                    "cube",
+                    "sphere",
+                    "faded-sphere",
+                    "bubble",
+                    "lens",
+                    "tri-polygon",
+                    "quad-polygon",
+                    "textured-quad",
+                ],
+                doc: "geometric or textured form of each particle",
+            },
+            ParamSpec {
+                name: "color-map",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["birth-to-death", "custom", "origin-constant"],
+                doc: "how each particle's colour evolves across its lifetime",
+            },
+            ParamSpec {
+                name: "opacity-map",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "fade-in-out",
+                    "constant",
+                    "fade-out-sharp",
+                    "fade-out",
+                    "fade-in",
+                ],
+                doc: "how each particle's opacity evolves across its lifetime",
+            },
+            ParamSpec {
+                name: "transfer",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["over", "screen", "add"],
+                doc: "how overlapping particles blend together",
+            },
+        ],
+        doc: "emits 3D particles from an ellipsoidal producer and projects them through a virtual camera",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: particles::particle_world,
+        },
+    },
+    EffectSpec {
+        name: "shape-warp",
+        params: &[
+            ParamSpec {
+                name: "bend",
+                default: ParamValue::Number(0.5),
+                range: Some((-1.0, 1.0)),
+                choices: &[],
+                doc: "warp bend strength, -1 to 1",
+            },
+            ParamSpec {
+                name: "h-distort",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.0, 1.0)),
+                choices: &[],
+                doc: "horizontal perspective distortion, -1 to 1",
+            },
+            ParamSpec {
+                name: "v-distort",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.0, 1.0)),
+                choices: &[],
+                doc: "vertical perspective distortion, -1 to 1",
+            },
+            ParamSpec {
+                name: "warp-style",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "arc",
+                    "arc-lower",
+                    "arc-upper",
+                    "arch",
+                    "bulge",
+                    "shell-lower",
+                    "shell-upper",
+                    "flag",
+                    "wave",
+                    "fish",
+                    "rise",
+                    "fisheye",
+                    "inflate",
+                    "squeeze",
+                    "twist",
+                ],
+                doc: "the parametric warp envelope applied across the layer",
+            },
+            ParamSpec {
+                name: "warp-axis",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["horizontal", "vertical"],
+                doc: "which axis the warp envelope runs along",
+            },
+        ],
+        doc: "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::shape_warp,
+        },
+    },
+    EffectSpec {
+        name: "card-wipe",
+        params: &[
+            ParamSpec {
+                name: "completion",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "overall card flip transition progress, 0 to 1",
+            },
+            ParamSpec {
+                name: "width",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "share of the transition duration over which each card flips, 0 to 1",
+            },
+            ParamSpec {
+                name: "rows",
+                default: ParamValue::Number(10.0),
+                range: Some((0.0, 200.0)),
+                choices: &[],
+                doc: "number of horizontal card rows",
+            },
+            ParamSpec {
+                name: "columns",
+                default: ParamValue::Number(10.0),
+                range: Some((0.0, 200.0)),
+                choices: &[],
+                doc: "number of vertical card columns",
+            },
+            ParamSpec {
+                name: "card-scale",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "scale factor applied to each card about its centre",
+            },
+            ParamSpec {
+                name: "randomness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "timing randomness across cards, 0 to 1",
+            },
+            ParamSpec {
+                name: "seed",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "random seed for per-card timing and flip choices",
+            },
+            ParamSpec {
+                name: "camera-distance",
+                default: ParamValue::Number(2.0),
+                range: Some((0.05, 100.0)),
+                choices: &[],
+                doc: "virtual camera distance to the card plane; 2 matches the unscaled layer",
+            },
+            ParamSpec {
+                name: "camera-rotation-x",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "virtual camera pitch angle around the card plane, in degrees",
+            },
+            ParamSpec {
+                name: "camera-rotation-y",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "virtual camera yaw angle around the card plane, in degrees",
+            },
+            ParamSpec {
+                name: "camera-rotation-z",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "virtual camera roll angle around the card plane, in degrees",
+            },
+            ParamSpec {
+                name: "flip-axis",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["x", "y", "random"],
+                doc: "axis about which each card flips",
+            },
+            ParamSpec {
+                name: "flip-direction",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["positive", "negative", "random"],
+                doc: "direction of card rotation",
+            },
+            ParamSpec {
+                name: "order",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "left-to-right",
+                    "right-to-left",
+                    "top-to-bottom",
+                    "bottom-to-top",
+                    "top-left-to-bottom-right",
+                    "top-right-to-bottom-left",
+                    "bottom-left-to-top-right",
+                    "bottom-right-to-top-left",
+                    "gradient",
+                ],
+                doc: "order in which cards begin flipping across the grid",
+            },
+        ],
+        doc: "splits the layer into a grid of cards that flip away in sequence",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::card_wipe,
+        },
+    },
+    EffectSpec {
+        name: "glass",
+        params: &[
+            ParamSpec {
+                name: "height",
+                default: ParamValue::Number(20.0),
+                range: Some((-1000.0, 1000.0)),
+                choices: &[],
+                doc: "bump surface height multiplier",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "Gaussian smoothing radius on the bump height map, in px",
+            },
+            ParamSpec {
+                name: "displacement",
+                default: ParamValue::Number(100.0),
+                range: Some((-1000.0, 1000.0)),
+                choices: &[],
+                doc: "refractive displacement strength along surface normals",
+            },
+            ParamSpec {
+                name: "light-intensity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "directional light intensity multiplier",
+            },
+            ParamSpec {
+                name: "light-color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "colour of the directional glass light",
+            },
+            ParamSpec {
+                name: "light-height",
+                default: ParamValue::Number(45.0),
+                range: Some((-90.0, 90.0)),
+                choices: &[],
+                doc: "elevation angle of the light above the surface, in degrees",
+            },
+            ParamSpec {
+                name: "light-direction",
+                default: ParamValue::Number(-45.0),
+                range: None,
+                choices: &[],
+                doc: "azimuth angle of the light in degrees",
+            },
+            ParamSpec {
+                name: "ambient",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "ambient shading share",
+            },
+            ParamSpec {
+                name: "diffuse",
+                default: ParamValue::Number(0.8),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "diffuse shading share",
+            },
+            ParamSpec {
+                name: "specular",
+                default: ParamValue::Number(0.4),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "specular highlight strength",
+            },
+            ParamSpec {
+                name: "roughness",
+                default: ParamValue::Number(0.05),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "surface roughness controlling specular spread, 0 to 1",
+            },
+            ParamSpec {
+                name: "metal",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how strongly specular reflections tint towards the surface colour, 0 to 1",
+            },
+            ParamSpec {
+                name: "property",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["alpha", "red", "green", "blue", "luminance", "lightness"],
+                doc: "which channel supplies the glass bump height map",
+            },
+        ],
+        doc: "refracts and shades a layer through a smoothed height-map glass surface",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::glass,
+        },
+    },
+    EffectSpec {
+        name: "image-wipe",
+        params: &[
+            ParamSpec {
+                name: "completion",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the layer has been wiped away, 0 to 1",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "width of the soft transition band along the wipe edge, 0 to 1",
+            },
+            ParamSpec {
+                name: "blur",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "Gaussian blur applied to the wipe gradient map before thresholding, in px",
+            },
+            ParamSpec {
+                name: "auto-softness",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether edge softness tapers automatically near 0 and 1 completion",
+            },
+            ParamSpec {
+                name: "property",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "luminance",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "lightness",
+                    "hue",
+                    "saturation",
+                ],
+                doc: "which image channel drives the wipe gradient",
+            },
+            ParamSpec {
+                name: "polarity",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["normal", "inverted"],
+                doc: "whether the wipe gradient is inverted",
+            },
+        ],
+        doc: "wipes away pixels progressively according to a blurred channel gradient map",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::image_wipe,
+        },
+    },
+    EffectSpec {
+        name: "color-threshold",
+        params: &[
+            ParamSpec {
+                name: "level",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "cutoff level below which pixels become black or transparent, 0 to 1",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original image to keep, 0 to 1",
+            },
+            ParamSpec {
+                name: "channel",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["luminance", "rgb", "saturation", "alpha"],
+                doc: "which channel or metric is thresholded against `level`",
+            },
+            ParamSpec {
+                name: "polarity",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["normal", "inverted"],
+                doc: "whether the threshold comparison is inverted",
+            },
+        ],
+        doc: "binarizes luminance, RGB, saturation, or alpha against `level`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::color_threshold,
+        },
+    },
+    EffectSpec {
+        name: "stereo-3d",
+        params: &[
+            ParamSpec {
+                name: "convergence",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "horizontal shift between left and right views as a fraction of layer width",
+            },
+            ParamSpec {
+                name: "vertical",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "vertical shift between left and right views as a fraction of layer height",
+            },
+            ParamSpec {
+                name: "balance",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "crosstalk reduction balance in balanced anaglyph views, 0 to 1",
+            },
+            ParamSpec {
+                name: "view",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "stereo-pair",
+                    "over-under",
+                    "interlace",
+                    "difference",
+                    "red-green",
+                    "red-blue",
+                    "balanced-red-green",
+                    "balanced-red-blue",
+                    "balanced-colored-red-blue",
+                ],
+                doc: "how left and right views combine into the output image",
+            },
+            ParamSpec {
+                name: "swap",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the left and right views are swapped",
+            },
+        ],
+        doc: "combines shifted left and right stereoscopic views as anaglyph, difference, interlaced, or split views",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::stereo_3d,
+        },
+    },
+    EffectSpec {
+        name: "hex-tile",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 5000.0)),
+                choices: &[],
+                doc: "the circumradius of each hexagonal tile, in px",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the centre of the hexagonal lattice, in px of the layer",
+            },
+            ParamSpec {
+                name: "rotation",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far the hexagonal lattice rotates, in degrees",
+            },
+            ParamSpec {
+                name: "smearing",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "edge feathering across tile seams, 0 to 1",
+            },
+            ParamSpec {
+                name: "render",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["tile", "fold-aligned", "fold-seamlessly"],
+                doc: "whether hexagonal tiles repeat directly or mirror across tile boundaries",
+            },
+            ParamSpec {
+                name: "lock-center",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the centre hexagon stays unrotated",
+            },
+        ],
+        doc: "tiles or folds the layer across a regular hexagonal lattice about `center`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::hex_tile,
+        },
+    },
+    EffectSpec {
+        name: "bender",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(0.0),
+                range: Some((-1000.0, 1000.0)),
+                choices: &[],
+                doc: "how far the layer bends sideways perpendicular to the spine: 10 px of the layer a unit at the most bent row",
+            },
+            ParamSpec {
+                name: "top",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the top endpoint of the bending spine, in px of the layer",
+            },
+            ParamSpec {
+                name: "base",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the anchored base endpoint of the bending spine, in px of the layer",
+            },
+            ParamSpec {
+                name: "curve",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["bend", "marilyn", "sharp", "boxer"],
+                doc: "the bending profile along the spine from `base` to `top`",
+            },
+            ParamSpec {
+                name: "proportional",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether bend deflection scales with the distance between `base` and `top` over 100 px",
+            },
+        ],
+        doc: "bends a layer sideways perpendicular to the spine between `base` and `top`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::bender,
+        },
+    },
+    EffectSpec {
+        name: "lens-flare",
+        params: &[
+            ParamSpec {
+                name: "brightness",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 30.0)),
+                choices: &[],
+                doc: "flare intensity multiplier (1 is 100%)",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the light source position in px of the layer",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original image to keep, 0 to 1",
+            },
+            ParamSpec {
+                name: "optic",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["zoom-50-300", "prime-35", "prime-105"],
+                doc: "the optical lens profile controlling halo tint, diffraction spikes, and ghost rings",
+            },
+        ],
+        doc: "renders an optical lens flare burst and coaxial ghost rings around `center`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: generate::lens_flare,
+        },
+    },
+    EffectSpec {
+        name: "matte-choker",
+        params: &[
+            ParamSpec {
+                name: "softness-1",
+                default: ParamValue::Number(3.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "first pass geometric alpha softness, in px",
+            },
+            ParamSpec {
+                name: "choke-1",
+                default: ParamValue::Number(0.0),
+                range: Some((-127.0, 127.0)),
+                choices: &[],
+                doc: "first pass matte choke (-127 expands, +127 shrinks)",
+            },
+            ParamSpec {
+                name: "gray-softness-1",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "first pass grey-level transition softness, 0 to 1",
+            },
+            ParamSpec {
+                name: "softness-2",
+                default: ParamValue::Number(3.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "second pass geometric alpha softness, in px",
+            },
+            ParamSpec {
+                name: "choke-2",
+                default: ParamValue::Number(0.0),
+                range: Some((-127.0, 127.0)),
+                choices: &[],
+                doc: "second pass matte choke (-127 expands, +127 shrinks)",
+            },
+            ParamSpec {
+                name: "gray-softness-2",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "second pass grey-level transition softness, 0 to 1",
+            },
+            ParamSpec {
+                name: "iterations",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 5.0)),
+                choices: &[],
+                doc: "number of choke pass pairs to apply",
+            },
+        ],
+        doc: "softens and chokes or expands a layer's alpha matte in two iterative passes",
+        reach: matte_choker_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::matte_choker,
+        },
+    },
+    EffectSpec {
+        name: "cell-pattern",
+        params: &[
+            ParamSpec {
+                name: "evolution",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "the phase of the cellular pattern, in degrees",
+            },
+            ParamSpec {
+                name: "contrast",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how far levels spread from mid grey, 1 as they are",
+            },
+            ParamSpec {
+                name: "disperse",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.5)),
+                choices: &[],
+                doc: "how far cell centres scatter from a regular grid, 0 to 1.5",
+            },
+            ParamSpec {
+                name: "size",
+                default: ParamValue::Number(60.0),
+                range: Some((0.0, 2000.0)),
+                choices: &[],
+                doc: "the spacing between neighbouring cells, in px",
+            },
+            ParamSpec {
+                name: "offset",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "where the cell lattice is anchored, in px of the layer",
+            },
+            ParamSpec {
+                name: "seed",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "picks another cellular layout",
+            },
+            ParamSpec {
+                name: "pattern",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "bubbles",
+                    "crystals",
+                    "plates",
+                    "static-plates",
+                    "crystallize",
+                    "separator",
+                    "pillow",
+                    "tubular",
+                ],
+                doc: "which cellular distance field or Voronoi plate shading to generate",
+            },
+            ParamSpec {
+                name: "polarity",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["normal", "inverted"],
+                doc: "whether the generated levels are inverted before contrast",
+            },
+            ParamSpec {
+                name: "overflow",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["clip", "soft-clamp", "wrap-back"],
+                doc: "how levels outside 0 to 1 come back",
+            },
+        ],
+        doc: "generates procedural 2D cellular Voronoi noise in cells of `size` px",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: generate::cell_pattern,
+        },
+    },
+    EffectSpec {
+        name: "toner",
+        params: &[
+            ParamSpec {
+                name: "shadows",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour black maps to",
+            },
+            ParamSpec {
+                name: "darktones",
+                default: ParamValue::Color(Color::rgba(0.250_98, 0.196_078, 0.039_216, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour dark grey (25% luma) maps to in `pentone`",
+            },
+            ParamSpec {
+                name: "midtones",
+                default: ParamValue::Color(Color::rgba(0.501_961, 0.392_157, 0.274_51, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour mid grey maps to",
+            },
+            ParamSpec {
+                name: "brights",
+                default: ParamValue::Color(Color::rgba(0.752_941, 0.666_667, 0.470_588, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour bright grey (75% luma) maps to in `pentone`",
+            },
+            ParamSpec {
+                name: "highlights",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour white maps to",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original colour stays, 0 to 1",
+            },
+            ParamSpec {
+                name: "tones",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["tritone", "duotone", "pentone", "solid"],
+                doc: "how many tonal stops luminance maps across",
+            },
+        ],
+        doc: "maps luminance across 2, 3, or 5 tonal colour stops (or a solid tone), blended with the original",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::toner,
+        },
+    },
+    EffectSpec {
+        name: "tiler",
+        params: &[
+            ParamSpec {
+                name: "scale",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "the tile scale relative to the layer size; 0.5 tiles two across",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the centre about which the layer scales and tiles, in px of the layer",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original image to keep, 0 to 1",
+            },
+        ],
+        doc: "scales the layer about `center` by `scale` and tiles it seamlessly across its bounds",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::tiler,
+        },
+    },
+    EffectSpec {
+        name: "channel-blur",
+        params: &[
+            ParamSpec {
+                name: "red",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the red channel blurs, in px",
+            },
+            ParamSpec {
+                name: "green",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the green channel blurs, in px",
+            },
+            ParamSpec {
+                name: "blue",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the blue channel blurs, in px",
+            },
+            ParamSpec {
+                name: "alpha",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the alpha channel blurs, in px",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["transparent", "repeat"],
+                doc: "what lies beyond the edges",
+            },
+            ParamSpec {
+                name: "dimensions",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["both", "horizontal", "vertical"],
+                doc: "which way each channel blurs",
+            },
+        ],
+        doc: "blurs each colour and alpha channel independently with a Gaussian",
+        reach: channel_blur_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::channel_blur,
         },
     },
     EffectSpec {
@@ -3749,6 +5715,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "compound-blur",
+        params: &[
+            ParamSpec {
+                name: "blurriness",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 4_000.0)),
+                choices: &[],
+                doc: "the most a pixel spreads, in px each way",
+            },
+            ParamSpec {
+                name: "placement",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["stretch", "center"],
+                doc: "how the map's box lies on the layer's",
+            },
+            ParamSpec {
+                name: "inverted",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the map's luminance is taken from 1",
+            },
+        ],
+        doc: "averages each pixel over a square by a map's luminance",
+        reach: compound_blur_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: lens::compound_blur,
+        },
+    },
+    EffectSpec {
         name: "drop-shadow",
         params: &[
             ParamSpec {
@@ -4072,7 +6070,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(10.0),
                 range: Some((0.0, 1_000.0)),
                 choices: &[],
-                doc: "how far the glow spreads, in px",
+                doc: "how far the glow spreads, in px: a Gaussian of 0.4 of it",
             },
             ParamSpec {
                 name: "intensity",
@@ -4700,6 +6698,466 @@ pub const EFFECTS: &[EffectSpec] = &[
         reach: stays,
         apply: Apply::Echo,
     },
+    EffectSpec {
+        name: "time-displace",
+        params: &[
+            ParamSpec {
+                name: "max-time",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "the most a pixel is moved in time, in seconds either way",
+            },
+            ParamSpec {
+                name: "resolution",
+                default: ParamValue::Number(60.0),
+                range: Some((1.0, 120.0)),
+                choices: &[],
+                doc: "how many steps a second the moments a pixel is moved to lie on",
+            },
+            ParamSpec {
+                name: "placement",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["stretch", "center"],
+                doc: "how the map's box lies on the layer's",
+            },
+        ],
+        doc: "draws each pixel as the layer was or will be at another moment, by a map's luminance",
+        reach: stays,
+        apply: Apply::TimeDisplace,
+    },
+    EffectSpec {
+        name: "channel-combiner",
+        params: &[
+            ParamSpec {
+                name: "from",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "rgb-to-hls",
+                    "hls-to-rgb",
+                    "rgb-to-yuv",
+                    "yuv-to-rgb",
+                    "straight-to-premultiplied",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "hue",
+                    "lightness",
+                    "luminance",
+                    "saturation",
+                    "saturation-multiplied",
+                    "min-rgb",
+                    "max-rgb",
+                ],
+                doc: "source colour-space conversion or scalar channel/level",
+            },
+            ParamSpec {
+                name: "to",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "lightness",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "hue",
+                    "saturation",
+                    "red-only",
+                    "green-only",
+                    "blue-only",
+                    "alpha-only",
+                    "hue-only",
+                    "lightness-only",
+                    "saturation-only",
+                ],
+                doc: "destination channel for scalar sources",
+            },
+            ParamSpec {
+                name: "inverted",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the combined value is inverted before writing",
+            },
+            ParamSpec {
+                name: "solid-alpha",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether output alpha is forced to 1 inside the layer's box",
+            },
+        ],
+        doc: "converts colour spaces or copies a channel/level into another channel",
+        reach: channel_combiner_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: channel::channel_combiner,
+        },
+    },
+    EffectSpec {
+        name: "remove-color-matting",
+        params: &[
+            ParamSpec {
+                name: "background",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the matte background colour to un-premultiply",
+            },
+            ParamSpec {
+                name: "clipping",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether un-premultiplied channel values clamp to `[0, 1]`",
+            },
+        ],
+        doc: "un-premultiplies a background matte colour from semi-transparent pixels",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::remove_color_matting,
+        },
+    },
+    EffectSpec {
+        name: "cross-blur",
+        params: &[
+            ParamSpec {
+                name: "radius-x",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 10_000.0)),
+                choices: &[],
+                doc: "horizontal blur radius, in px",
+            },
+            ParamSpec {
+                name: "radius-y",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 10_000.0)),
+                choices: &[],
+                doc: "vertical blur radius, in px",
+            },
+            ParamSpec {
+                name: "transfer",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["blend", "add", "screen", "multiply", "lighten", "darken"],
+                doc: "how the horizontal and vertical blur passes combine",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["transparent", "repeat"],
+                doc: "whether pixels beyond the layer's edge read transparent or repeat",
+            },
+        ],
+        doc: "combines independent horizontal and vertical blurs into a cross-shaped bloom",
+        reach: cross_blur_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::cross_blur,
+        },
+    },
+    EffectSpec {
+        name: "spotlight",
+        params: &[
+            ParamSpec {
+                name: "from",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "light source position on the layer plane, in px",
+            },
+            ParamSpec {
+                name: "to",
+                default: ParamValue::Point([100.0, 100.0]),
+                range: None,
+                choices: &[],
+                doc: "target point on the layer plane aimed at by the cone, in px",
+            },
+            ParamSpec {
+                name: "height",
+                default: ParamValue::Number(50.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "elevation of the light above the layer plane, 0 to 100",
+            },
+            ParamSpec {
+                name: "cone-angle",
+                default: ParamValue::Number(10.0),
+                range: Some((0.0, 360.0)),
+                choices: &[],
+                doc: "half-angle of the spotlight cone, in degrees",
+            },
+            ParamSpec {
+                name: "edge-softness",
+                default: ParamValue::Number(0.25),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "softness share of the cone edge, 0 to 1",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::WHITE),
+                range: None,
+                choices: &[],
+                doc: "spotlight light colour",
+            },
+            ParamSpec {
+                name: "intensity",
+                default: ParamValue::Number(0.75),
+                range: Some((0.0, 2.0)),
+                choices: &[],
+                doc: "spotlight intensity multiplier, 0 to 2",
+            },
+            ParamSpec {
+                name: "render",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["light-shadow", "light-only", "light-add", "light-add-plus"],
+                doc: "how the cone illumination combines with the layer",
+            },
+        ],
+        doc: "illuminates the layer with a 3D cone spotlight",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: stylize::spotlight,
+        },
+    },
+    EffectSpec {
+        name: "vignette",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(1.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "vignette darkening strength (negative brightens edges)",
+            },
+            ParamSpec {
+                name: "angle-of-view",
+                default: ParamValue::Number(45.0),
+                range: Some((0.0, 120.0)),
+                choices: &[],
+                doc: "virtual lens angle of view controlling falloff steepness, in degrees",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "optical axis centre on the layer, in px",
+            },
+            ParamSpec {
+                name: "pin-highlights",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "share by which bright highlights resist vignetting, 0 to 1",
+            },
+        ],
+        doc: "applies optical cos^4 lens vignetting around `center`",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: stylize::vignette,
+        },
+    },
+    EffectSpec {
+        name: "cartoon",
+        params: &[
+            ParamSpec {
+                name: "detail-radius",
+                default: ParamValue::Number(8.0),
+                range: Some((0.001, 40.0)),
+                choices: &[],
+                doc: "pre-smoothing radius before shading and edge detection, in px",
+            },
+            ParamSpec {
+                name: "detail-threshold",
+                default: ParamValue::Number(10.0),
+                range: Some((0.001, 100.0)),
+                choices: &[],
+                doc: "detail threshold separating flat fills from preserved edges",
+            },
+            ParamSpec {
+                name: "shading-steps",
+                default: ParamValue::Number(8.0),
+                range: Some((2.0, 30.0)),
+                choices: &[],
+                doc: "number of quantised luminance shading bands",
+            },
+            ParamSpec {
+                name: "shading-smoothness",
+                default: ParamValue::Number(0.7),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "softness of transitions between shading bands, 0 to 1",
+            },
+            ParamSpec {
+                name: "edge-threshold",
+                default: ParamValue::Number(1.6),
+                range: Some((1.0, 10.0)),
+                choices: &[],
+                doc: "gradient threshold for drawing ink outlines",
+            },
+            ParamSpec {
+                name: "edge-width",
+                default: ParamValue::Number(1.5),
+                range: Some((0.001, 20.0)),
+                choices: &[],
+                doc: "thickness scale of detected ink outlines",
+            },
+            ParamSpec {
+                name: "edge-softness",
+                default: ParamValue::Number(0.6),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "edge transition softness, 0 to 1",
+            },
+            ParamSpec {
+                name: "edge-opacity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "opacity of detected ink outlines, 0 to 1",
+            },
+            ParamSpec {
+                name: "edge-enhancement",
+                default: ParamValue::Number(1.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "percentage boost or suppression of edge gradients",
+            },
+            ParamSpec {
+                name: "edge-black-level",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "offset added to detected edge strength",
+            },
+            ParamSpec {
+                name: "edge-contrast",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 5.0)),
+                choices: &[],
+                doc: "contrast gain applied to detected edge strength",
+            },
+            ParamSpec {
+                name: "render",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["fill-and-edges", "fill", "edges"],
+                doc: "whether to draw posterised fill, ink edges, or both",
+            },
+        ],
+        doc: "simplifies detail into cel-shaded bands and overlays Sobel ink outlines",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: stylize::cartoon,
+        },
+    },
+    EffectSpec {
+        name: "timecode",
+        params: &[
+            ParamSpec {
+                name: "time-units",
+                default: ParamValue::Number(30.0),
+                range: Some((1.0, 1000.0)),
+                choices: &[],
+                doc: "timebase in frames per second",
+            },
+            ParamSpec {
+                name: "starting-frame",
+                default: ParamValue::Number(0.0),
+                range: Some((-100_000.0, 10_000_000.0)),
+                choices: &[],
+                doc: "frame number added at time 0",
+            },
+            ParamSpec {
+                name: "position",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "centre of the timecode overlay in layer coordinates, in px",
+            },
+            ParamSpec {
+                name: "size",
+                default: ParamValue::Number(36.0),
+                range: Some((8.0, 128.0)),
+                choices: &[],
+                doc: "character height in px of the layer",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::WHITE),
+                range: None,
+                choices: &[],
+                doc: "timecode digit colour",
+            },
+            ParamSpec {
+                name: "box-color",
+                default: ParamValue::Color(Color::BLACK),
+                range: None,
+                choices: &[],
+                doc: "backing box colour when `show-box` is `on`",
+            },
+            ParamSpec {
+                name: "opacity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "overlay opacity, 0 to 1",
+            },
+            ParamSpec {
+                name: "display",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["smpte", "frames", "feet-35mm", "feet-16mm"],
+                doc: "timecode formatting mode",
+            },
+            ParamSpec {
+                name: "source",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["layer", "composition", "custom"],
+                doc: "time source selection",
+            },
+            ParamSpec {
+                name: "drop-frame",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether SMPTE drop-frame punctuation is shown",
+            },
+            ParamSpec {
+                name: "show-box",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether a solid backing box is drawn behind the digits",
+            },
+            ParamSpec {
+                name: "composite",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether the overlay composites over the layer's original pixels",
+            },
+        ],
+        doc: "renders a formatted timecode or frame counter driven by the layer's time",
+        reach: anywhere,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: stylize::timecode,
+        },
+    },
 ];
 
 /// An effect with its parameter values, checked against its row.
@@ -4722,8 +7180,18 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] =
-    &["particles", "grain", "add-noise", "starfield", "wave-warp"];
+pub(crate) const READS_TIME: &[&str] = &[
+    "particles",
+    "grain",
+    "add-noise",
+    "starfield",
+    "wave-warp",
+    "ripple",
+    "pixel-scatter",
+    "pixel-polly",
+    "particle-world",
+    "timecode",
+];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its
@@ -5013,9 +7481,16 @@ impl Effect {
         &self.echoes
     }
 
-    /// Whether this effect combines time-offset echo samples (`Apply::Echo`).
+    /// Whether this effect reads time-offset samples (`Apply::Echo` or
+    /// `Apply::TimeDisplace`).
     pub fn is_echo(&self) -> bool {
-        matches!(self.spec.apply, Apply::Echo)
+        matches!(self.spec.apply, Apply::Echo | Apply::TimeDisplace)
+    }
+
+    /// Whether this effect picks each pixel from one of its time-offset
+    /// samples (`Apply::TimeDisplace`).
+    pub fn is_time_displace(&self) -> bool {
+        matches!(self.spec.apply, Apply::TimeDisplace)
     }
 
     /// The effect reading `heard`, the window of sound it asked for.
@@ -5100,10 +7575,16 @@ impl Effect {
         if self.mix == 0.0 {
             return false;
         }
+        if self.spec.name == "fill" && matches!(self.values.get(4), Some(ParamValue::Choice(1))) {
+            return true;
+        }
         self.mix < 1.0
             || matches!(
                 self.spec.apply,
-                Apply::Pixels { over: None, .. } | Apply::WithOriginal(_) | Apply::Echo
+                Apply::Pixels { over: None, .. }
+                    | Apply::WithOriginal(_)
+                    | Apply::Echo
+                    | Apply::TimeDisplace
             )
     }
 
@@ -5136,8 +7617,9 @@ impl Effect {
         };
         let transparent = |i: usize| matches!(self.values[i], ParamValue::Choice(0));
         let spills = match self.spec.name {
-            "glow" | "drop-shadow" | "directional-blur" => true,
+            "glow" | "drop-shadow" | "directional-blur" | "matte-choker" => true,
             "gaussian-blur" => transparent(2),
+            "channel-blur" => transparent(4),
             "box-blur" => transparent(3),
             _ => false,
         };
@@ -5157,7 +7639,13 @@ impl Effect {
                 bounds.x1 + f64::from(right),
                 bounds.y1 + f64::from(bottom),
             ),
-            Reach::Grows(Growth::To(grow)) => grow(bounds, &self.values),
+            // A move mixed with what it moved shows both.
+            Reach::Grows(Growth::To(grow)) => match self.movement() {
+                None if matches!(self.spec.apply, Apply::Move(_)) => {
+                    grow(bounds, &self.values).union(bounds)
+                }
+                _ => grow(bounds, &self.values),
+            },
             _ => bounds,
         }
     }
@@ -5169,7 +7657,11 @@ impl Effect {
         }
         match self.spec.apply {
             Apply::Move(movement) => Some(movement(&self.values)),
-            Apply::Pin(_) | Apply::Pixels { .. } | Apply::WithOriginal(_) | Apply::Echo => None,
+            Apply::Pin(_)
+            | Apply::Pixels { .. }
+            | Apply::WithOriginal(_)
+            | Apply::Echo
+            | Apply::TimeDisplace => None,
         }
     }
 
@@ -5246,6 +7738,11 @@ impl Effect {
                 change(pixels, original, &self.values, space);
             }
             Apply::Echo => echo::apply_without_painter(pixels, &self.values, &self.echoes),
+            // Without a painter no sample can be drawn: where a pixel is
+            // moved in time it shows nothing, else the moment as it is.
+            Apply::TimeDisplace => {
+                echo::time_displace_without_painter(pixels, &self.values, &self.echoes, space)
+            }
         }
     }
 }
@@ -5366,6 +7863,7 @@ fn fill(ctx: &mut EffectContext<'_>, values: &[ParamValue]) {
         ParamValue::Number(opacity),
         ParamValue::Number(layer_opacity),
         ParamValue::Choice(invert),
+        ParamValue::Choice(_masks),
     ] = values
     else {
         unreachable!("`Effect::new` checks the fill parameters");
@@ -5384,6 +7882,8 @@ fn fill(ctx: &mut EffectContext<'_>, values: &[ParamValue]) {
 /// The `fill` effect on pixels: the colour, at its alpha times `opacity`,
 /// laid "source-atop" each pixel, or "xor" each pixel of the layer's box
 /// when inverted, as [`fill`] paints it; see [`Fill`](crate::colour::Fill).
+/// When `masks` is `all` and the layer carries masks in `space.outline`, fills
+/// inside (or outside, when `inverted`) the union of those masks instead.
 fn fill_pixels(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let crate::colour::Fill {
         rgb,
@@ -5392,7 +7892,44 @@ fn fill_pixels(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         inverted,
         inside,
     } = crate::colour::fill_plan(values, space);
+    let all_masks = matches!(values.get(4), Some(ParamValue::Choice(1)));
     let width = usize::from(pixels.width());
+    if all_masks
+        && let Some(outline) = space.outline.as_deref()
+        && !outline.elements().is_empty()
+    {
+        let mut ctx = vello_cpu::RenderContext::new(pixels.width(), pixels.height());
+        let mut resources = vello_cpu::Resources::new();
+        ctx.set_transform(space.transform);
+        ctx.set_paint(Color::WHITE.to_vello());
+        ctx.fill_path(outline);
+        ctx.flush();
+        let mut pixmap = vello_cpu::Pixmap::new(pixels.width(), pixels.height());
+        ctx.render_with(
+            &mut pixmap,
+            &mut resources,
+            vello_cpu::RasterizerSettings::default(),
+        );
+        let mask_pixels = pixmap.data();
+        for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
+            let m = f32::from(mask_pixels[i].a) / 255.0;
+            let cov = if !inverted {
+                m
+            } else if inside.is_none_or(|inside| inside.contains(i % width, i / width)) {
+                1.0 - m
+            } else {
+                0.0
+            };
+            for c in 0..3 {
+                pixel[c] = rgb[c] * share * cov + pixel[c] * (1.0 - share);
+            }
+            pixel[3] = share * cov + pixel[3] * (1.0 - share);
+            if fade < 1.0 {
+                *pixel = pixel.map(|c| c * fade);
+            }
+        }
+        return;
+    }
     for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
         if !inverted {
             let alpha = pixel[3];
@@ -5437,6 +7974,29 @@ fn transform(values: &[ParamValue]) -> Move {
             * Affine::translate(-point(*anchor)),
         opacity: *opacity,
     }
+}
+
+/// The reach of the `transform` effect: the layer's box goes where the
+/// move takes it, as the original draws a moved layer past its own box
+/// rather than cutting it there: a nested composition scaled up by the
+/// effect shows taller than the composition (m592, [D224]). Its content is
+/// cut to its box first ([`Layer::cut_to_clip_first`]), and the clip it
+/// shows within is that box moved ([`Layer::shown_clip`]). A move that
+/// leaves the content where it is reaches nowhere.
+///
+/// [`Layer::cut_to_clip_first`]: crate::Layer
+/// [`Layer::shown_clip`]: crate::Layer::shown_clip
+/// [D224]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D224-a-transform-effect-takes-the-layer-box-where-it-moves.md
+fn moved_box(values: &[ParamValue]) -> Reach {
+    match transform(values).transform == Affine::IDENTITY {
+        true => Reach::Within(0.0),
+        false => Reach::Grows(Growth::To(moved_bounds)),
+    }
+}
+
+/// The box `bounds` once the `transform` effect with `values` has moved it.
+fn moved_bounds(bounds: Rect, values: &[ParamValue]) -> Rect {
+    transform(values).transform.transform_rect_bbox(bounds)
 }
 
 /// The reach of an effect that changes pixels only where they are.
@@ -5506,11 +8066,44 @@ fn shift_reach(values: &[ParamValue]) -> Reach {
     }
 }
 
+/// `channel-combiner` fills empty pixels inside the layer's box when
+/// `solid-alpha` is `on` or an inverted value is written to alpha.
+fn channel_combiner_reach(values: &[ParamValue]) -> Reach {
+    let solid = matches!(values.get(3), Some(ParamValue::Choice(1)));
+    let inv_alpha = matches!(values.get(2), Some(ParamValue::Choice(1)))
+        && matches!(values.get(1), Some(ParamValue::Choice(4 | 10)));
+    if solid || inv_alpha {
+        Reach::Bounds
+    } else {
+        Reach::Within(0.0)
+    }
+}
+
+/// `cross-blur` spreads up to three Gaussian standard deviations along its
+/// larger axis.
+fn cross_blur_reach(values: &[ParamValue]) -> Reach {
+    let max_r = number_at(values, 0).max(number_at(values, 1)).max(0.0);
+    if max_r <= 0.0 {
+        Reach::Within(0.0)
+    } else {
+        Reach::Within((3.0 * max_r * blur::SIGMA_PER_BLURRINESS).ceil() + 1.0)
+    }
+}
+
 /// `turbulent-displace` moves a pixel up to `amount`/100 of `size` along
 /// each axis; bulges and twists follow the noise's slope, which may be
 /// steeper, so twice that.
 fn turbulent_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(2.0 * (number_at(values, 0) / 100.0 * number_at(values, 1)).abs())
+}
+
+/// `ripple` moves each pixel up to half `wave-height` px plus one px for
+/// bilinear sampling when `radius > 0`.
+fn ripple_reach(values: &[ParamValue]) -> Reach {
+    if number_at(values, 0) <= 0.0 {
+        return Reach::Within(0.0);
+    }
+    Reach::Within((number_at(values, 4).abs() * 0.5).ceil() + 1.0)
 }
 
 /// `wave-warp` moves each pixel up to half its peak-to-trough `height` px,
@@ -5727,6 +8320,22 @@ fn gaussian_reach(values: &[ParamValue]) -> Reach {
     ))
 }
 
+/// `channel-blur` spreads by the widest channel's Gaussian.
+fn channel_blur_reach(values: &[ParamValue]) -> Reach {
+    let widest = (0..4).map(|i| number_at(values, i)).fold(0.0f32, f32::max);
+    Reach::Within(gaussian_span(widest * blur::SIGMA_PER_BLURRINESS))
+}
+
+/// `matte-choker` spreads by the sum of its two softness passes per iteration.
+fn matte_choker_reach(values: &[ParamValue]) -> Reach {
+    let iters = number_at(values, 6).round().clamp(0.0, 5.0);
+    let s1 = number_at(values, 0).max(0.0);
+    let s2 = number_at(values, 3).max(0.0);
+    Reach::Within(gaussian_span(
+        (s1 + s2) * iters * blur::SIGMA_PER_BLURRINESS,
+    ))
+}
+
 /// `box-blur` spreads by its radius and the pixel beyond it, once per
 /// pass.
 fn box_reach(values: &[ParamValue]) -> Reach {
@@ -5748,6 +8357,12 @@ fn vector_reach(values: &[ParamValue]) -> Reach {
 /// its widest.
 fn lens_blur_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(number_at(values, 0) * number_at(values, 2).max(1.0) + 1.0)
+}
+
+/// `compound-blur` reads as far as its square's sides, `blurriness` each
+/// way.
+fn compound_blur_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within(number_at(values, 0).max(0.0) + 1.0)
 }
 
 /// `drop-shadow` falls `distance` away and spreads by its softness.
@@ -5798,10 +8413,10 @@ fn roughen_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(gaussian_span(border * roughen::SIGMA_PER_BORDER))
 }
 
-/// `glow` spreads by its radius, as a blurriness.
+/// `glow` spreads by its radius, at [`blur::SIGMA_PER_GLOW_RADIUS`].
 fn glow_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(gaussian_span(
-        number_at(values, 1) * blur::SIGMA_PER_BLURRINESS,
+        number_at(values, 1) * blur::SIGMA_PER_GLOW_RADIUS,
     ))
 }
 

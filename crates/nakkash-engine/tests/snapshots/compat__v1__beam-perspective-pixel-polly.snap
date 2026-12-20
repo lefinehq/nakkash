@@ -1,0 +1,18 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: b3ebd98b1cb5e1a2
+  beam-persp [1 0 0 1 10 10] 80,30 | 70,20 | 1,1 | 0 | 1 | 1
+  polly [1 0 0 1 15 65] 45,85 | 30,20 | 1,1 | 0 | 1 | 1
+  polly-variants [1 0 0 1 104 73] 120,85 | 16,12 | 1,1 | 0 | 1 | 1
+
+frame 14: 420cba869e1b761c
+  beam-persp [1 0 0 1 10 10] 80,30 | 70,20 | 1,1 | 0 | 1 | 1
+  polly [1 0 0 1 15 65] 45,85 | 30,20 | 1,1 | 0 | 1 | 1
+  polly-variants [1 0 0 1 104 73] 120,85 | 16,12 | 1,1 | 0 | 1 | 1
+
+frame 29: 754c5fa4ecda030a
+  beam-persp [1 0 0 1 10 10] 80,30 | 70,20 | 1,1 | 0 | 1 | 1
+  polly [1 0 0 1 15 65] 45,85 | 30,20 | 1,1 | 0 | 1 | 1
+  polly-variants [1 0 0 1 104 73] 120,85 | 16,12 | 1,1 | 0 | 1 | 1

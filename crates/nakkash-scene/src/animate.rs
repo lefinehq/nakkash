@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use nakkash_format::Curve;
 use nakkash_format::text::Caps;
 
+use crate::along::{self, Along};
 use crate::characters::{self, Changed};
 use crate::curve::Ease;
 use crate::random::SplitMix64;
@@ -96,6 +97,13 @@ impl Parts {
 pub struct GlyphState {
     /// From the glyph as laid out to where it is drawn, in the layer's coordinates.
     pub transform: Affine,
+    /// How far the animators' tracking moves it across its line, in px,
+    /// with its line realigned: the share of `transform` that sets the
+    /// line wider or narrower, which its rectangle counts
+    /// ([`crate::NodeState::content_rect`], [D237]). 0 without tracking.
+    ///
+    /// [D237]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D237-animator-tracking-widens-a-texts-rectangle.md
+    pub tracked: f64,
     /// How opaque it is, 0 to 1.
     pub opacity: f64,
     /// Its fill colour, straight RGBA from 0 to 1.
@@ -111,6 +119,16 @@ pub struct GlyphState {
     /// its own, parallel to the layer's, this far along the layer's own z.
     /// 0 keeps it in the layer's plane, and a flat layer has no depth.
     pub depth: f64,
+    /// Per-character pitch about the glyph's anchor x axis, in degrees ([D276]).
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
+    pub rotate_x: f64,
+    /// Per-character yaw about the glyph's anchor y axis, in degrees ([D276]).
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
+    pub rotate_y: f64,
+    /// The glyph's 3D rotation anchor in layer coordinates after 2D placement.
+    pub pivot: Point,
     /// The glyph of its run's font drawn in place of the laid-out one, for
     /// a character an animator changed; `None` draws the laid-out glyph. A
     /// changed character the font has no glyph for is not drawn: its
@@ -238,6 +256,8 @@ struct Effect {
     /// from the paragraph's alignment.
     anchored: Tracks,
     anchored_at: Tracks,
+    /// Extra offset between this glyph's line and the line before it, in px.
+    line_spacing: Vec2,
     /// Its run's size, in px: an em, which tracking counts thousandths of
     /// unless its animator counts px.
     size: f64,
@@ -285,10 +305,11 @@ impl Tracks {
 }
 
 /// Every glyph of `node`, in the layout's run order, under `animators`.
-pub fn glyph_states(
+pub(crate) fn glyph_states(
     node: &TextNode,
     parts: &Parts,
     animators: &[AnimatorState],
+    along: Option<&Along>,
 ) -> Vec<GlyphState> {
     let mut effects: Vec<Effect> = node
         .layout
@@ -308,6 +329,7 @@ pub fn glyph_states(
                 tracking: Tracks::default(),
                 anchored: Tracks::default(),
                 anchored_at: Tracks::default(),
+                line_spacing: Vec2::ZERO,
                 size: run.size,
                 // A cluster of several characters, such as a ligature,
                 // shows its first.
@@ -318,12 +340,16 @@ pub fn glyph_states(
                 stroke_opacity: 1.0,
                 state: GlyphState {
                     transform: Affine::IDENTITY,
+                    tracked: 0.0,
                     opacity: 1.0,
                     fill: style.fill,
                     stroke: style.stroke,
                     stroke_width: style.stroke_width,
                     blur: [0.0, 0.0],
                     depth: 0.0,
+                    rotate_x: 0.0,
+                    rotate_y: 0.0,
+                    pivot: Point::ZERO,
                     glyph: None,
                 },
             })
@@ -346,7 +372,7 @@ pub fn glyph_states(
         }
     }
     swap(node, &mut effects);
-    place(node, parts, &mut effects);
+    place(node, parts, &mut effects, along);
     effects
         .into_iter()
         .map(|e| {
@@ -437,6 +463,7 @@ fn chosen(
                 "min" => a.min(v),
                 "max" => a.max(v),
                 "difference" => (*a - v).abs(),
+                "replace" => v,
                 mode => unreachable!("no mode `{mode}`"),
             };
         }
@@ -588,8 +615,17 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
             }
             // Where the line holds the animator's tracking, read with it.
             p if p == props::ANIMATOR_LINE_ANCHOR => {}
+            p if p == props::ANIMATOR_LINE_SPACING => {
+                effect.line_spacing += across(vec(), amounts);
+            }
             // Depth is a single number, chosen as every other value is.
             p if p == props::ANIMATOR_Z => effect.state.depth += item.number(prop) * amount,
+            p if p == props::ANIMATOR_ROTATE_X => {
+                effect.state.rotate_x += item.number(prop) * amount;
+            }
+            p if p == props::ANIMATOR_ROTATE_Y => {
+                effect.state.rotate_y += item.number(prop) * amount;
+            }
             // When each part moves, not what it does.
             p if p == props::ANIMATOR_STAGGER || p == props::ANIMATOR_SEED => {}
             // Which character it shows, changed once its properties are
@@ -663,8 +699,14 @@ fn swap(node: &TextNode, effects: &mut [Effect]) {
 /// ends), and the line keeps its alignment over the whole growth but the
 /// share of animators with a `line-anchor`, which each hold still at their
 /// anchor's fraction of it; and each glyph scales, slants and turns about
-/// its anchor ([`anchors`]), in that order.
-fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
+/// its anchor ([`anchors`]), in that order. Text set along an outline
+/// ([D302]) then goes onto it: each glyph's middle, as far along its line
+/// as all that moved it, to the point as far along the outline
+/// ([`crate::along`]), so a move across slides it along the outline and a
+/// move down lifts it off it.
+///
+/// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
+fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&Along>) {
     // Each line's first and last glyph: tracking around a glyph goes only
     // towards its neighbours on the line.
     let mut ends: Vec<Option<(usize, usize)>> = vec![None; node.layout.lines.len()];
@@ -683,6 +725,8 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
     let mut tracked = vec![0.0; lines];
     let mut anchored = vec![0.0; lines];
     let mut pulled = vec![0.0; lines];
+    let mut spacing_sum = vec![Vec2::ZERO; lines];
+    let mut spacing_count = vec![0usize; lines];
     let mut shifts = Vec::with_capacity(effects.len());
     let mut at = 0;
     for run in &node.layout.runs {
@@ -697,10 +741,35 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
             anchored[run.line] += before + after;
             let (before, after) = effect.anchored_at.sides(at == first, at == last);
             pulled[run.line] += before + after;
+            spacing_sum[run.line] += effect.line_spacing;
+            spacing_count[run.line] += 1;
             at += 1;
         }
     }
+    let mut line_offsets = vec![Vec2::ZERO; lines];
+    for l in 1..lines {
+        let gap = if spacing_count[l] > 0 {
+            spacing_sum[l] / (spacing_count[l] as f64)
+        } else {
+            Vec2::ZERO
+        };
+        line_offsets[l] = line_offsets[l - 1] + gap;
+    }
     let anchors = anchors(node, parts);
+    // Along an outline, each line's extent across and its glyphs, in order.
+    let mut extents: Vec<Option<(f64, f64)>> = vec![None; lines];
+    let mut counts = vec![0; lines];
+    for run in &node.layout.runs {
+        for g in &run.glyphs {
+            let extent = &mut extents[run.line];
+            *extent = Some(extent.map_or((g.x, g.x + g.advance), |(lo, hi)| {
+                (lo.min(g.x), hi.max(g.x + g.advance))
+            }));
+        }
+        counts[run.line] += run.glyphs.len();
+    }
+    let frame = node.content.frame.map(|f| (f.x0, f.x1));
+    let mut nth = vec![0; lines];
     let mut at = 0;
     for run in &node.layout.runs {
         let line = &node.layout.lines[run.line];
@@ -711,17 +780,35 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
             _ => 0.0,
         };
         let realign = -(tracked[run.line] - anchored[run.line]) * held - pulled[run.line];
-        for _ in &run.glyphs {
+        let on_path = along.map(|along| {
+            let extent = extents[run.line].expect("a run's line has its glyphs");
+            let path = &node.content.whole.path;
+            let line = along::line_on_path(along, path, align, extent, counts[run.line], frame);
+            (along, line, path.perpendicular)
+        });
+        for g in &run.glyphs {
             let effect = &mut effects[at];
             let pivot = anchors[at].to_vec2() + effect.anchor;
-            effect.state.transform =
-                Affine::translate(effect.offset + Vec2::new(shifts[at] + realign, 0.0))
-                    * Affine::translate(pivot)
-                    * Affine::rotate(effect.rotate.to_radians())
-                    * slant(effect.skew, effect.skew_axis)
-                    * Affine::scale_non_uniform(effect.scale.x, effect.scale.y)
-                    * Affine::translate(-pivot)
-                    * Affine::translate(Vec2::new(effect.room, 0.0));
+            effect.state.tracked = shifts[at] + realign;
+            let line_shift = line_offsets[run.line];
+            let moved = effect.offset.x + shifts[at] + realign + line_shift.x;
+            effect.state.transform = Affine::translate(
+                effect.offset + Vec2::new(shifts[at] + realign, 0.0) + line_shift,
+            ) * Affine::translate(pivot)
+                * Affine::rotate(effect.rotate.to_radians())
+                * slant(effect.skew, effect.skew_axis)
+                * Affine::scale_non_uniform(effect.scale.x, effect.scale.y)
+                * Affine::translate(-pivot)
+                * Affine::translate(Vec2::new(effect.room, 0.0));
+            if let Some((along, line, perpendicular)) = on_path {
+                let middle = g.x + g.advance / 2.0;
+                let onto = along::onto(along, line, perpendicular, middle, moved, nth[run.line]);
+                effect.state.transform = onto * effect.state.transform;
+            }
+            if effect.state.rotate_x != 0.0 || effect.state.rotate_y != 0.0 {
+                effect.state.pivot = effect.state.transform * pivot.to_point();
+            }
+            nth[run.line] += 1;
             at += 1;
         }
     }
@@ -735,7 +822,7 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
 /// from its glyphs' first start to their last end, and down by fractions
 /// of the size of the part's first glyph.
 pub fn anchors(node: &TextNode, parts: &Parts) -> Vec<Point> {
-    let whole = node.content.whole;
+    let whole = &node.content.whole;
     let glyphs: Vec<(&nakkash_text::Glyph, f64)> = node
         .layout
         .runs

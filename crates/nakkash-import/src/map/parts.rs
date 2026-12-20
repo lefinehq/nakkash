@@ -41,13 +41,17 @@ impl Walk<'_> {
         &mut self,
         amount: &Property,
         place: &Place<'_>,
-    ) -> Option<(&'static str, Vec<Json>)> {
+    ) -> Option<(&'static str, bool, Vec<Json>)> {
         let counted = self
             .part_counts
             .get(&address(amount))
             .cloned()
             .unwrap_or_else(|| Err("its text could not be found".to_owned()));
-        let Counted { by, total } = match counted {
+        let Counted {
+            by,
+            total,
+            replaces_prior,
+        } = match counted {
             Ok(counted) => counted,
             Err(why) => return self.no_parts(place, &why),
         };
@@ -91,7 +95,7 @@ impl Walk<'_> {
         {
             *written = keys;
         }
-        Some((by, items))
+        Some((by, replaces_prior, items))
     }
 
     /// Each part's samples of a baked amount: its times and its amounts

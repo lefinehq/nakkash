@@ -1,0 +1,15 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: c20dcb3c99ffc1c5
+  warm [1 0 0 1 30 30] 120,120 | 90,90 | 1,1 | 0 | 1 | 1
+  cool [1 0 0 1 270 30] 360,120 | 90,90 | 1,1 | 0 | 1 | 1
+
+frame 11: 6a4feaca4e271fe5
+  warm [1 0 0 1 30 30] 120,120 | 90,90 | 1,1 | 0 | 1 | 1
+  cool [1 0 0 1 270 30] 360,120 | 90,90 | 1,1 | 0 | 1 | 1
+
+frame 23: 80dafe3eaaf174a5
+  warm [1 0 0 1 30 30] 120,120 | 90,90 | 1,1 | 0 | 1 | 1
+  cool [1 0 0 1 270 30] 360,120 | 90,90 | 1,1 | 0 | 1 | 1

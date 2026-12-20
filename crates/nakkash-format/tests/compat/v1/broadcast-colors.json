@@ -1,0 +1,9 @@
+{"nakkash":1,"size":"160x120","fps":10,"dur":"1s","bg":"#111827",
+"layers":[
+{"id":"a","rect":"100x80","fill":"#FFFF00","at":"80 60","fx":[
+  {"broadcast-colors":110,"locale":"ntsc","action":"reduce-luminance","anim":{"max-amplitude":"100 -> 120 @0-10f"}},
+  {"broadcast-colors":115,"locale":"pal","action":"reduce-saturation"},
+  {"broadcast-colors":110,"locale":"ntsc","action":"key-out-unsafe"},
+  {"broadcast-colors":110,"locale":"ntsc","action":"key-out-safe"}
+]}
+]}

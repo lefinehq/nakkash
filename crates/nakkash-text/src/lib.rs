@@ -47,7 +47,8 @@ pub use layout::{Glyph, GlyphRun, Glyphs, Line, TextLayout};
 pub use set::{FontQuery, FontSet};
 pub use style::{
     AUTO_LEADING, Caps, CharacterStyle, FAUX_BOLD_TRACKING, Fit, Justification, Kerning, Leading,
-    ParagraphStyle, SMALL_CAPS_SCALE, StyledRun, StyledText, TextFrame,
+    ParagraphStyle, SMALL_CAPS_SCALE, SUBSCRIPT_SCALE, SUBSCRIPT_SHIFT, SUPERSCRIPT_SCALE,
+    SUPERSCRIPT_SHIFT, Script, StyledRun, StyledText, TextFrame,
 };
 pub use typeset::Typesetter;
 

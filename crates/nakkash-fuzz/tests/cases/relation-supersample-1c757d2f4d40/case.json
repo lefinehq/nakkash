@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "supersample"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation supersample",
+  "note": "found by the fuzz loop in case 1281",
+  "reduction": {
+    "tests": 66,
+    "cached": 39,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 3,
+    "rounds": 3,
+    "before": {
+      "nodes": 54,
+      "fields": 37,
+      "bytes": 1778
+    },
+    "after": {
+      "nodes": 1,
+      "fields": 1,
+      "bytes": 78
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 18.572580716
+  }
+}

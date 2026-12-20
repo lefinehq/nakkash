@@ -530,7 +530,8 @@ impl<'a> Painter<'a> {
 
     /// A painter of this one's size, drawing with float colours whatever
     /// this one's quality, to draw something alone that 8-bit integers
-    /// would round too coarsely: the moments of a shutter.
+    /// would round too coarsely: the moments of a shutter, or a layer a
+    /// steep blend lays ([`BlendMode::steep`]).
     fn alone_in_floats(&self) -> Painter<'a> {
         self.in_floats(self.width, self.height)
     }
@@ -887,7 +888,10 @@ impl<'a> Painter<'a> {
                     .unwrap_or(Rect::ZERO),
             );
         }
-        if effect.is_echo() {
+        if effect.is_time_displace() {
+            let space = self.space(effect, transform, layer, *bounds)?;
+            self.apply_time_displace_surface(pixels, effect, transform, &space)?;
+        } else if effect.is_echo() {
             self.apply_echo_surface(pixels, effect, transform)?;
         } else {
             let space = self.space_with_original(effect, transform, layer, *bounds, original)?;
@@ -929,7 +933,6 @@ impl<'a> Painter<'a> {
         let current = std::mem::replace(pixels, Surface::Cpu(Pixels::transparent(0, 0)))
             .into_pixels(self.accel)?;
         let mut acc = crate::echo::EchoAccum::new(&current, intensity, op, count + 1);
-        let grid = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
         for k in 1..=count {
             if acc.is_done() {
                 break;
@@ -940,56 +943,128 @@ impl<'a> Painter<'a> {
                 EchoSample::Empty => acc.accumulate_empty(),
                 _ if w <= 0.0 => acc.accumulate_empty(),
                 EchoSample::Current => acc.accumulate_full(&current, w),
-                EchoSample::Node(node) => {
-                    if let Node::Layer(layer) = &**node
-                        && let Some(proj) = &layer.projection
-                        && proj.samples.is_empty()
-                        && proj.matrix.inverse().is_none()
-                    {
-                        acc.accumulate_empty();
-                        continue;
-                    }
-                    let slice = std::slice::from_ref(&**node);
-                    match projected::nodes_extent(slice) {
-                        Extent::Nothing => acc.accumulate_empty(),
-                        Extent::Box(drawn) => {
-                            let landed = transform.transform_rect_bbox(drawn).inflate(2.0, 2.0);
-                            let cut = landed.intersect(grid).expand();
-                            if !(cut.width() > 0.0 && cut.height() > 0.0) {
-                                acc.accumulate_empty();
-                                continue;
-                            }
-                            let x0 = (cut.x0 as u16).min(self.width);
-                            let y0 = (cut.y0 as u16).min(self.height);
-                            let pw = (cut.width() as u16).min(self.width - x0);
-                            let ph = (cut.height() as u16).min(self.height - y0);
-                            if pw == 0 || ph == 0 {
-                                acc.accumulate_empty();
-                                continue;
-                            }
-                            let corner = Affine::translate((f64::from(x0), f64::from(y0)));
-                            let mut sub = Painter::new(
-                                pw,
-                                ph,
-                                self.options,
-                                self.level,
-                                Arc::clone(&self.reads),
-                                self.accel,
-                            );
-                            sub.screen = self.screen.under(Homography::from(corner));
-                            sub.nodes(slice, corner.inverse() * transform)?;
-                            let patch = sub.finish()?.into_pixels(self.accel)?;
-                            acc.accumulate_patch(&patch, x0, y0, w);
-                        }
-                        Extent::Everywhere => {
-                            let full = self.drawn_alone(slice, transform)?;
-                            acc.accumulate_full(&full, w);
-                        }
-                    }
-                }
+                EchoSample::Node(node) => match self.drawn_sample(node, transform)? {
+                    Sampled::Nothing => acc.accumulate_empty(),
+                    Sampled::Patch(patch, x0, y0) => acc.accumulate_patch(&patch, x0, y0, w),
+                    Sampled::Full(full) => acc.accumulate_full(&full, w),
+                },
             }
         }
         let mut out = acc.finish();
+        if mix < 1.0 {
+            let keep = 1.0 - mix;
+            par::each_with(out.data_mut(), current.data(), |_, dst, src| {
+                for c in 0..4 {
+                    dst[c] = src[c] * keep + dst[c] * mix;
+                }
+            });
+        }
+        *pixels = Surface::Cpu(out);
+        Ok(())
+    }
+
+    /// Draws a time-offset sample `node` (in coordinates `transform` maps
+    /// to this painter's grid) over its tight box on the grid only.
+    fn drawn_sample(&self, node: &Node, transform: Affine) -> Result<Sampled> {
+        if let Node::Layer(layer) = node
+            && let Some(proj) = &layer.projection
+            && proj.samples.is_empty()
+            && proj.matrix.inverse().is_none()
+        {
+            return Ok(Sampled::Nothing);
+        }
+        let grid = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
+        let slice = std::slice::from_ref(node);
+        match projected::nodes_extent(slice) {
+            Extent::Nothing => Ok(Sampled::Nothing),
+            Extent::Box(drawn) => {
+                let landed = transform.transform_rect_bbox(drawn).inflate(2.0, 2.0);
+                let cut = landed.intersect(grid).expand();
+                if !(cut.width() > 0.0 && cut.height() > 0.0) {
+                    return Ok(Sampled::Nothing);
+                }
+                let x0 = (cut.x0 as u16).min(self.width);
+                let y0 = (cut.y0 as u16).min(self.height);
+                let pw = (cut.width() as u16).min(self.width - x0);
+                let ph = (cut.height() as u16).min(self.height - y0);
+                if pw == 0 || ph == 0 {
+                    return Ok(Sampled::Nothing);
+                }
+                let corner = Affine::translate((f64::from(x0), f64::from(y0)));
+                let mut sub = Painter::new(
+                    pw,
+                    ph,
+                    self.options,
+                    self.level,
+                    Arc::clone(&self.reads),
+                    self.accel,
+                );
+                sub.screen = self.screen.under(Homography::from(corner));
+                sub.nodes(slice, corner.inverse() * transform)?;
+                let patch = sub.finish()?.into_pixels(self.accel)?;
+                Ok(Sampled::Patch(patch, x0, y0))
+            }
+            Extent::Everywhere => Ok(Sampled::Full(self.drawn_alone(slice, transform)?)),
+        }
+    }
+
+    /// Applies a `time-displace` effect on `pixels` (in coordinates
+    /// `transform` maps to this painter's grid, its map in `space`): each
+    /// pixel is taken from the sample its step names
+    /// ([`crate::echo::time_steps`]), each sample some pixel names drawn
+    /// once.
+    fn apply_time_displace_surface(
+        &self,
+        pixels: &mut Surface,
+        effect: &Effect,
+        transform: Affine,
+        space: &Space,
+    ) -> Result<()> {
+        let mix = effect.mix();
+        if mix == 0.0 {
+            return Ok(());
+        }
+        let current = std::mem::replace(pixels, Surface::Cpu(Pixels::transparent(0, 0)))
+            .into_pixels(self.accel)?;
+        let steps = crate::echo::time_steps(effect.values(), space, &current);
+        let samples = effect.echoes();
+        let n = (samples.len() / 2) as i32;
+        // The pixels each sample is picked for.
+        let mut picked: Vec<Vec<usize>> = vec![Vec::new(); samples.len()];
+        for (i, &k) in steps.iter().enumerate() {
+            if let Some(pixels) = picked.get_mut((k + n) as usize) {
+                pixels.push(i);
+            }
+        }
+        let width = usize::from(current.width());
+        let mut out = current.clone();
+        for (index, sample) in samples.iter().enumerate() {
+            if picked[index].is_empty() || index as i32 == n {
+                continue;
+            }
+            let sampled = match sample {
+                EchoSample::Current => continue,
+                EchoSample::Empty => Sampled::Nothing,
+                EchoSample::Node(node) => self.drawn_sample(node, transform)?,
+            };
+            let picks = picked[index].iter().copied();
+            let data = out.data_mut();
+            match &sampled {
+                Sampled::Nothing => picks.for_each(|i| data[i] = [0.0; 4]),
+                Sampled::Full(full) => picks.for_each(|i| data[i] = full.data()[i]),
+                Sampled::Patch(patch, x0, y0) => {
+                    let (x0, y0) = (usize::from(*x0), usize::from(*y0));
+                    let (pw, ph) = (usize::from(patch.width()), usize::from(patch.height()));
+                    picks.for_each(|i| {
+                        let (x, y) = (i % width, i / width);
+                        data[i] = match x >= x0 && y >= y0 && x < x0 + pw && y < y0 + ph {
+                            true => patch.data()[(y - y0) * pw + (x - x0)],
+                            false => [0.0; 4],
+                        };
+                    });
+                }
+            }
+        }
         if mix < 1.0 {
             let keep = 1.0 - mix;
             par::each_with(out.data_mut(), current.data(), |_, dst, src| {
@@ -1019,17 +1094,113 @@ impl<'a> Painter<'a> {
                 // Drawn once a frame for each transform it is read at:
                 // left in the accelerator for an effect that runs there,
                 // brought to the CPU for one that runs on the CPU.
+                // For effects that lay a map/matte box over the target
+                // (`displacement-map`, `set-matte`), draw onto a shifted canvas
+                // covering `transform * map_box` when the map extends outside
+                // the frame so off-frame map pixels are not clipped away.
                 let nodes = std::slice::from_ref(&**node);
-                let size = (self.width, self.height);
+                let (draw_transform, size, origin) = match (effect.spec().name, bounds) {
+                    ("displacement-map" | "set-matte", Some(map_box))
+                        if map_box.width() > 0.0 && map_box.height() > 0.0 =>
+                    {
+                        let corners = [
+                            transform * Point::new(map_box.x0, map_box.y0),
+                            transform * Point::new(map_box.x1, map_box.y0),
+                            transform * Point::new(map_box.x0, map_box.y1),
+                            transform * Point::new(map_box.x1, map_box.y1),
+                        ];
+                        let finite = corners.iter().all(|p| p.x.is_finite() && p.y.is_finite());
+                        if finite {
+                            let x0 = corners
+                                .iter()
+                                .map(|p| p.x)
+                                .fold(f64::INFINITY, f64::min)
+                                .floor();
+                            let y0 = corners
+                                .iter()
+                                .map(|p| p.y)
+                                .fold(f64::INFINITY, f64::min)
+                                .floor();
+                            let x1 = corners
+                                .iter()
+                                .map(|p| p.x)
+                                .fold(f64::NEG_INFINITY, f64::max)
+                                .ceil();
+                            let y1 = corners
+                                .iter()
+                                .map(|p| p.y)
+                                .fold(f64::NEG_INFINITY, f64::max)
+                                .ceil();
+                            let outside = x0 < 0.0
+                                || y0 < 0.0
+                                || x1 > f64::from(self.width)
+                                || y1 > f64::from(self.height);
+                            let iw = (x1 - x0).max(1.0);
+                            let ih = (y1 - y0).max(1.0);
+                            if outside && iw <= 8192.0 && ih <= 8192.0 {
+                                (
+                                    Affine::translate((-x0, -y0)) * transform,
+                                    (iw as u16, ih as u16),
+                                    [x0, y0],
+                                )
+                            } else {
+                                (transform, (self.width, self.height), [0.0, 0.0])
+                            }
+                        } else {
+                            (transform, (self.width, self.height), [0.0, 0.0])
+                        }
+                    }
+                    _ => (transform, (self.width, self.height), [0.0, 0.0]),
+                };
+                let drawn_sized =
+                    |nodes: &[Node], tx: Affine, (w, h): (u16, u16)| -> Result<Surface> {
+                        if (w, h) == (self.width, self.height) {
+                            self.drawn_alone_surface(nodes, tx)
+                        } else {
+                            let mut painter = Painter {
+                                screen: self.screen,
+                                ..Painter::new(
+                                    w,
+                                    h,
+                                    self.options,
+                                    self.level,
+                                    Arc::clone(&self.reads),
+                                    self.accel,
+                                )
+                            };
+                            painter.nodes(nodes, tx)?;
+                            painter.finish()?.into_working(self.accel)
+                        }
+                    };
+                let drawn_cpu_sized =
+                    |nodes: &[Node], tx: Affine, (w, h): (u16, u16)| -> Result<Surface> {
+                        if (w, h) == (self.width, self.height) {
+                            self.drawn_alone(nodes, tx).map(Surface::Cpu)
+                        } else {
+                            let mut painter = Painter {
+                                screen: self.screen,
+                                ..Painter::new(
+                                    w,
+                                    h,
+                                    self.options,
+                                    self.level,
+                                    Arc::clone(&self.reads),
+                                    self.accel,
+                                )
+                            };
+                            painter.nodes(nodes, tx)?;
+                            painter.finish()?.into_pixels(self.accel).map(Surface::Cpu)
+                        }
+                    };
                 let drawn = match self.accel.filter(|accel| accel.runs(effect)) {
                     Some(accel) => {
                         match self.reads.drawn(
                             nodes,
-                            transform,
+                            draw_transform,
                             size,
                             &self.screen,
                             Some(accel),
-                            || self.drawn_alone_surface(nodes, transform),
+                            || drawn_sized(nodes, draw_transform, size),
                         )? {
                             Surface::Held(held) => Drawing::Held(Arc::new(held)),
                             Surface::Cpu(pixels) => Drawing::Cpu(pixels),
@@ -1037,18 +1208,28 @@ impl<'a> Painter<'a> {
                     }
                     None => Drawing::Cpu(
                         self.reads
-                            .drawn(nodes, transform, size, &self.screen, self.accel, || {
-                                self.drawn_alone(nodes, transform).map(Surface::Cpu)
-                            })?
+                            .drawn(
+                                nodes,
+                                draw_transform,
+                                size,
+                                &self.screen,
+                                self.accel,
+                                || drawn_cpu_sized(nodes, draw_transform, size),
+                            )?
                             .into_pixels(self.accel)?,
                     ),
                 };
-                Ok(Input { drawn, bounds })
+                Ok(Input {
+                    drawn,
+                    bounds,
+                    origin,
+                })
             })
             .transpose()?;
         Ok(Space {
             transform,
             bounds,
+            frame: layer.frame,
             input,
             time: layer.time,
             sound: effect.sound().cloned(),
@@ -1195,7 +1376,10 @@ impl<'a> Painter<'a> {
         let mut changed = drawn.duplicate(self.accel)?;
         let mut bounds = filter.bounds;
         for effect in &filter.effects {
-            if effect.is_echo() {
+            if effect.is_time_displace() {
+                let space = self.space(effect, transform, filter, bounds)?;
+                self.apply_time_displace_surface(&mut changed, effect, transform, &space)?;
+            } else if effect.is_echo() {
                 self.apply_echo_surface(&mut changed, effect, transform)?;
             } else {
                 let space =
@@ -1250,7 +1434,13 @@ impl<'a> Painter<'a> {
             }
             return self.finished(layer, parent);
         }
-        let steps = Steps::of(layer, children_floated(layer, self.floats()));
+        // A layer that holds one drawn on its own px is laid in floats when
+        // the context would otherwise hold it open ([D122]).
+        let holds_own = self.floats()
+            && self.open == 0
+            && layer.is_isolated()
+            && projected::holds_own_px(&layer.children, parent * layer.transform);
+        let steps = Steps::of(layer, children_floated(layer, self.floats()) || holds_own);
         // A transparent layer draws nothing, effects included.
         let opacity = layer.opacity * steps.moved.opacity;
         if opacity <= 0.0 {
@@ -1314,7 +1504,7 @@ impl<'a> Painter<'a> {
             !floated || self.open == 0,
             "a layer laid in floats sits in no layer open in the context"
         );
-        if (self.floats() && makes_pixels(layer)) || blends_with_canvas || floated {
+        if (self.floats() && makes_pixels(layer)) || blends_with_canvas || floated || holds_own {
             return self.floated(layer, &steps, opacity, parent);
         }
         self.pending = true;
@@ -1377,20 +1567,53 @@ impl<'a> Painter<'a> {
 
         let out_crop = [left, top, self.width, self.height];
         let amount = Amount::constant(opacity);
+        let has_over = layer
+            .finishes
+            .iter()
+            .any(|f| matches!(f, Finish::BevelEmboss(_) | Finish::GradientOverlay(_)));
         for finish in &layer.finishes {
-            match finish {
-                Finish::Shadow(shadow) => {
-                    if shadow.opacity > 0.0 || shadow.mode.keeps_below() {
-                        let shadow_pixels =
-                            crate::finish::render_shadow(&landed, shadow, parent, out_crop);
-                        self.lay_on_canvas(&Surface::Cpu(shadow_pixels), shadow.mode, &amount)?;
-                    }
-                }
-                Finish::Inset(_) | Finish::Outline(_) => {}
+            if let Finish::Shadow(shadow) = finish
+                && (shadow.opacity > 0.0 || shadow.mode.keeps_below())
+            {
+                let shadow_pixels = crate::finish::render_shadow(&landed, shadow, parent, out_crop);
+                self.lay_on_canvas(&Surface::Cpu(shadow_pixels), shadow.mode, &amount)?;
             }
         }
-        let body_pixels = crate::finish::crop_pixels(landed, out_crop);
-        self.lay_on_canvas(&Surface::Cpu(body_pixels), layer.blend, &amount)
+        if has_over {
+            let mut body_pixels = crate::finish::crop_pixels(landed.clone(), out_crop);
+            let mut outer_bevels = Vec::new();
+            for finish in &layer.finishes {
+                match finish {
+                    Finish::Shadow(_) | Finish::Inset(_) | Finish::Outline(_) => {}
+                    Finish::GradientOverlay(grad) => {
+                        crate::finish::apply_gradient_overlay(
+                            &mut body_pixels,
+                            &landed,
+                            grad,
+                            out_crop,
+                        );
+                    }
+                    Finish::BevelEmboss(bevel) => {
+                        if let Some(outer) = crate::finish::apply_bevel_emboss(
+                            &mut body_pixels,
+                            &landed,
+                            bevel,
+                            parent,
+                            out_crop,
+                        ) {
+                            outer_bevels.push(outer);
+                        }
+                    }
+                }
+            }
+            for outer in outer_bevels {
+                self.lay_on_canvas(&Surface::Cpu(outer), BlendMode::Normal, &amount)?;
+            }
+            self.lay_on_canvas(&Surface::Cpu(body_pixels), layer.blend, &amount)
+        } else {
+            let body_pixels = crate::finish::crop_pixels(landed, out_crop);
+            self.lay_on_canvas(&Surface::Cpu(body_pixels), layer.blend, &amount)
+        }
     }
 
     /// Widened landing grid `[left, top, wide, high]` for a finished layer,
@@ -1427,6 +1650,20 @@ impl<'a> Painter<'a> {
                     let reach = f64::from(crate::finish::body_reach(finish));
                     needed = needed.union(canvas.inflate(reach * sx, reach * sy));
                 }
+                Finish::BevelEmboss(bevel) => {
+                    if bevel.size <= 0.0 || bevel.depth <= 0.0 {
+                        continue;
+                    }
+                    let [rx, ry] = crate::finish::bevel_reach(bevel, parent);
+                    let source = Rect::new(
+                        -f64::from(rx),
+                        -f64::from(ry),
+                        w + f64::from(rx),
+                        h + f64::from(ry),
+                    );
+                    needed = needed.union(source);
+                }
+                Finish::GradientOverlay(_) => {}
             }
         }
         if needed == canvas {
@@ -1648,7 +1885,12 @@ impl<'a> Painter<'a> {
         parent: Affine,
     ) -> Result<()> {
         let transform = parent * layer.transform;
-        let mut alone = self.alone();
+        // A steep blend would multiply the 8-bit rounding of a layer drawn
+        // `fast` past a level, so such a layer is drawn in floats (D274).
+        let mut alone = match layer.blend.steep() {
+            true => self.alone_in_floats(),
+            false => self.alone(),
+        };
         alone.content(layer, steps, transform, parent)?;
         let drawn = alone.finish()?.into_working(self.accel)?;
         let clip = layer
@@ -1931,7 +2173,9 @@ impl<'a> Painter<'a> {
         let Some((path, rule)) = clip.map(Clip::outline) else {
             return self.content(layer, steps, local, parent);
         };
-        if (self.floats() && makes_pixels(layer)) || laid_in_floats(layer) {
+        let holds_own =
+            self.floats() && self.open == 0 && projected::holds_own_px(&layer.children, local);
+        if (self.floats() && makes_pixels(layer)) || laid_in_floats(layer) || holds_own {
             // Its content is laid on the buffer's float canvas, cut to the
             // clip there.
             let mut alone = self.alone();
@@ -2289,8 +2533,9 @@ impl<'a> Painter<'a> {
         // An effect that draws beyond the box grows the clip the layer
         // shows within, and a drawing moved for motion blur shows within
         // none, so the content is cut to its own clip first.
-        let clipped = match (&layer.clip, steps.grows) {
-            (Some(clip), true) => Some(self.coverage(clip, transform)),
+        // Moves drawn with the content take its clip with it.
+        let clipped = match (layer.clip_after(steps.drawing), steps.grows) {
+            (Some(clip), true) => Some(self.coverage(&clip, transform)),
             _ => None,
         };
         match (self.cut(&layer.masks, at, pixels.is_held())?, self.accel) {
@@ -2735,3 +2980,13 @@ pub(crate) fn drawn_box(pixels: &Pixels) -> Option<Rect> {
 #[cfg(test)]
 #[path = "../tests/unit/render.rs"]
 mod tests;
+
+/// A time-offset sample drawn on a painter's grid.
+enum Sampled {
+    /// It draws nothing on the grid.
+    Nothing,
+    /// Its pixels over a box of the grid, from its corner `x`, `y`.
+    Patch(Pixels, u16, u16),
+    /// Its pixels over the whole grid.
+    Full(Pixels),
+}

@@ -88,6 +88,12 @@ pub enum Ask {
         frame: u32,
         /// The layers, by address.
         layers: Vec<String>,
+        /// Whether a pixel is also a layer's when hiding it changes the
+        /// pixel with the first two layers named trading places: a layer
+        /// the other covers, or one drawn in the colour behind it, changes
+        /// nothing when hidden in one order, yet meets the other (D220).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        traded: bool,
     },
     /// How far a region of a frame is from the same region of a stored
     /// PNG frame.
@@ -310,7 +316,11 @@ fn answer(request: &Request, session: &Session, ask: &Ask) -> Result<Answer> {
                 digest: digest(&region(&image, *rect)),
             })
         }
-        Ask::Ink { frame, layers } => ink(request, session, *frame, layers),
+        Ask::Ink {
+            frame,
+            layers,
+            traded,
+        } => ink(request, session, *frame, layers, *traded),
         Ask::Error {
             frame,
             rect,
@@ -406,31 +416,56 @@ fn fix_clears(session: &Session) -> Result<Answer> {
 }
 
 /// What each of `layers` shows in `frame`: the pixels that change when it
-/// alone is hidden, and those every one of them changes.
-fn ink(request: &Request, session: &Session, frame: u32, layers: &[String]) -> Result<Answer> {
-    let whole = session.render(f64::from(frame))?;
-    let masks: Vec<Vec<bool>> = layers
+/// alone is hidden, and those every one of them changes. With `traded`,
+/// also with the first two trading places, a pixel a layer's when hiding it
+/// changes the pixel in either order: where two orders draw a pixel
+/// differently, both layers change it in one of them (D220).
+fn ink(
+    request: &Request,
+    session: &Session,
+    frame: u32,
+    layers: &[String],
+    traded: bool,
+) -> Result<Answer> {
+    let time = f64::from(frame);
+    let ids: Vec<Vec<nakkash_format::Id>> = layers
         .iter()
-        .map(|address| {
-            let ids = Address::from_str(address)?.layers;
-            let at = layer_pointer(&request.scene, &ids).ok_or_else(|| {
-                Diagnostic::new(Kind::UnknownName, format!("no layer `{address}`"))
-            })?;
-            let mut hidden = request.scene.clone();
-            if let Some(Value::Object(layer)) = at.get_mut(&mut hidden) {
+        .map(|address| Ok(Address::from_str(address)?.layers))
+        .collect::<Result<_>>()?;
+    let at = |scene: &Value, i: usize| {
+        layer_pointer(scene, &ids[i])
+            .ok_or_else(|| Diagnostic::new(Kind::UnknownName, format!("no layer `{}`", layers[i])))
+    };
+    let mut orders = vec![(request.scene.clone(), session.render(time)?)];
+    if traded && ids.len() >= 2 {
+        let (first, second) = (at(&request.scene, 0)?, at(&request.scene, 1)?);
+        let mut other = request.scene.clone();
+        let (a, b) = (first.get(&request.scene), second.get(&request.scene));
+        if let (Some(a), Some(b)) = (a.cloned(), b.cloned()) {
+            first.replace(&mut other, b);
+            second.replace(&mut other, a);
+            let image = open(&other, &request.path)?.render(time)?;
+            orders.push((other, image));
+        }
+    }
+    let mut masks: Vec<Vec<bool>> = vec![vec![false; orders[0].1.pixels().len() / 4]; ids.len()];
+    for (scene, whole) in &orders {
+        for (i, mask) in masks.iter_mut().enumerate() {
+            let mut hidden = scene.clone();
+            if let Some(Value::Object(layer)) = at(scene, i)?.get_mut(&mut hidden) {
                 layer.insert(key::HIDDEN.to_owned(), Value::Bool(true));
             }
-            let image = open(&hidden, &request.path)?.render(f64::from(frame))?;
-            Ok(whole
+            let image = open(&hidden, &request.path)?.render(time)?;
+            let changed = whole
                 .pixels()
                 .chunks_exact(4)
                 .zip(image.pixels().chunks_exact(4))
-                .map(|(a, b)| a != b)
-                .collect())
-        })
-        .collect::<Result<_>>()?;
-    let shared = (0..whole.pixels().len() / 4)
-        .filter(|&i| !masks.is_empty() && masks.iter().all(|m| m[i]))
+                .map(|(a, b)| a != b);
+            mask.iter_mut().zip(changed).for_each(|(m, c)| *m |= c);
+        }
+    }
+    let shared = (0..masks.first().map_or(0, Vec::len))
+        .filter(|&i| masks.iter().all(|m| m[i]))
         .count();
     let pixels = masks
         .iter()

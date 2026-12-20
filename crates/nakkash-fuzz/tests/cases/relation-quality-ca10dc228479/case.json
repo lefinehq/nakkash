@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    7
+  ],
+  "signature": "relation quality",
+  "note": "found by the fuzz loop in case 322: a keyed, gradient-filled ellipse under hue/saturation drawn `fast` is 3 to 4 levels from `precise` on a few edge px; fixed by D226 (the fast pipeline rounds each product of two 8-bit values to the nearest level, where it rounded every one up)",
+  "reduction": {
+    "tests": 110,
+    "cached": 246,
+    "refused": 9,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 12,
+    "before": {
+      "nodes": 83,
+      "fields": 39,
+      "bytes": 2642
+    },
+    "after": {
+      "nodes": 9,
+      "fields": 1,
+      "bytes": 235
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 6.848441864
+  }
+}

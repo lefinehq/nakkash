@@ -27,6 +27,13 @@ use crate::plan::{
 /// Measured on the corpus against reference renders (see the effects plan).
 pub const SIGMA_PER_BLURRINESS: f32 = 0.3;
 
+/// A glow's Gaussian standard deviation per unit of its radius: 4/3 of
+/// [`SIGMA_PER_BLURRINESS`], as the legacy Gaussian Blur spreads ([D193]).
+/// Measured on the corpus's glow samples against reference renders.
+///
+/// [D193]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D193-a-glow-spreads-four-thirds-as-far-as-a-blur.md
+pub const SIGMA_PER_GLOW_RADIUS: f32 = SIGMA_PER_BLURRINESS * 4.0 / 3.0;
+
 /// A Gaussian's standard deviation per unit of `drop-shadow`'s softness:
 /// 0.21, about 0.3 / √2 of [`SIGMA_PER_BLURRINESS`]. Swept over the 27
 /// corpus samples whose drop shadows have a softness (0.15 to 0.30): with
@@ -284,6 +291,388 @@ pub(crate) fn gaussian_blur(pixels: &mut Pixels, values: &[ParamValue], space: &
     blur(pixels, &gaussian_blur_plan(values, space));
 }
 
+/// `cross-blur`: blurs independently horizontally (`radius-x`) and vertically
+/// (`radius-y`) and combines the two passes by `transfer`.
+pub(crate) fn cross_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let rx = number(values, 0).max(0.0) * SIGMA_PER_BLURRINESS;
+    let ry = number(values, 1).max(0.0) * SIGMA_PER_BLURRINESS;
+    if rx <= 0.0 && ry <= 0.0 {
+        return;
+    }
+    let transfer = choice(values, 2);
+    let edges = Edges::from_choice(choice(values, 3));
+    let [sx, sy] = scales(space);
+    let mut horiz = pixels.clone();
+    let mut vert = pixels.clone();
+    if rx > 0.0 {
+        gaussian(&mut horiz, [rx * sx, 0.0], edges);
+    }
+    if ry > 0.0 {
+        gaussian(&mut vert, [0.0, ry * sy], edges);
+    }
+    for (out, (h, v)) in pixels
+        .data_mut()
+        .iter_mut()
+        .zip(horiz.data().iter().zip(vert.data().iter()))
+    {
+        for c in 0..4 {
+            out[c] = match transfer {
+                // Blend (average)
+                0 => 0.5 * (h[c] + v[c]),
+                // Add
+                1 => (h[c] + v[c]).min(1.0),
+                // Screen
+                2 => (h[c] + v[c] - h[c] * v[c]).clamp(0.0, 1.0),
+                // Multiply
+                3 => h[c] * v[c],
+                // Lighten
+                4 => h[c].max(v[c]),
+                // Darken
+                _ => h[c].min(v[c]),
+            };
+        }
+    }
+}
+
+/// `channel-blur`: blurs each RGBA channel independently with a Gaussian
+/// whose standard deviation is [`SIGMA_PER_BLURRINESS`] of that channel's
+/// blurriness in the layer's px.
+pub(crate) fn channel_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let blurriness = [
+        number(values, 0),
+        number(values, 1),
+        number(values, 2),
+        number(values, 3),
+    ];
+    if blurriness.iter().all(|&b| b <= 0.0) {
+        return;
+    }
+    let edges = Edges::from_choice(choice(values, 4));
+    let [x, y] = ways(choice(values, 5));
+    let [sx, sy] = scales(space);
+    let make_blur = |b: f32| {
+        let s = b * SIGMA_PER_BLURRINESS;
+        Blur::gaussian(
+            [if x { s * sx } else { 0.0 }, if y { s * sy } else { 0.0 }],
+            edges,
+        )
+    };
+    if blurriness[0] == blurriness[1]
+        && blurriness[1] == blurriness[2]
+        && blurriness[2] == blurriness[3]
+    {
+        blur(pixels, &make_blur(blurriness[0]));
+        return;
+    }
+    let original = pixels.clone();
+    let mut done = [false; 4];
+    for c in 0..4 {
+        if done[c] || blurriness[c] <= 0.0 {
+            continue;
+        }
+        let target = blurriness[c];
+        let mut work = original.clone();
+        blur(&mut work, &make_blur(target));
+        for ch in c..4 {
+            if !done[ch] && blurriness[ch] == target {
+                for (dst, src) in pixels.data_mut().iter_mut().zip(work.data()) {
+                    dst[ch] = src[ch];
+                }
+                done[ch] = true;
+            }
+        }
+    }
+}
+
+/// `matte-choker`: iteratively softens and thresholds/chokes the alpha matte
+/// in two passes (`softness-1`/`choke-1`/`gray-softness-1` then
+/// `softness-2`/`choke-2`/`gray-softness-2`), repeated `iterations` times.
+pub(crate) fn matte_choker(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let iters = number(values, 6).round().clamp(0.0, 5.0) as usize;
+    if iters == 0 {
+        return;
+    }
+    let passes = [
+        (
+            number(values, 0).max(0.0),
+            number(values, 1).clamp(-127.0, 127.0),
+            number(values, 2).clamp(0.0, 1.0),
+        ),
+        (
+            number(values, 3).max(0.0),
+            number(values, 4).clamp(-127.0, 127.0),
+            number(values, 5).clamp(0.0, 1.0),
+        ),
+    ];
+    let [sx, sy] = scales(space);
+    for _ in 0..iters {
+        for &(softness, choke, gray_softness) in &passes {
+            if softness <= 0.0 && choke == 0.0 && gray_softness >= 1.0 {
+                continue;
+            }
+            let mut blurred = pixels.clone();
+            if softness > 0.0 {
+                let sigma = softness * SIGMA_PER_BLURRINESS;
+                blur(
+                    &mut blurred,
+                    &Blur::gaussian([sigma * sx, sigma * sy], Edges::Transparent),
+                );
+            }
+            let threshold = 0.5 + choke / 254.0;
+            let half = 0.5 * gray_softness;
+            let lo = (threshold - half).clamp(0.0, 1.0);
+            let hi = (threshold + half).clamp(0.0, 1.0);
+            let span = hi - lo;
+            for (dst, blr) in pixels.data_mut().iter_mut().zip(blurred.data()) {
+                let a_in = blr[3].clamp(0.0, 1.0);
+                let new_a = if span <= 1e-6 {
+                    if a_in >= threshold { 1.0 } else { 0.0 }
+                } else {
+                    ((a_in - lo) / span).clamp(0.0, 1.0)
+                };
+                if new_a <= 0.0 {
+                    *dst = [0.0; 4];
+                } else if dst[3] > 1e-5 {
+                    let scale = new_a / dst[3];
+                    dst[0] = (dst[0] * scale).clamp(0.0, new_a);
+                    dst[1] = (dst[1] * scale).clamp(0.0, new_a);
+                    dst[2] = (dst[2] * scale).clamp(0.0, new_a);
+                    dst[3] = new_a;
+                } else if blr[3] > 1e-5 {
+                    let scale = new_a / blr[3];
+                    dst[0] = (blr[0] * scale).clamp(0.0, new_a);
+                    dst[1] = (blr[1] * scale).clamp(0.0, new_a);
+                    dst[2] = (blr[2] * scale).clamp(0.0, new_a);
+                    dst[3] = new_a;
+                } else {
+                    *dst = [0.0; 4];
+                }
+            }
+        }
+    }
+}
+
+/// `image-wipe`: wipes pixels away progressively as `completion` rises from
+/// 0 to 1 using a (possibly blurred) channel gradient map of the layer.
+pub(crate) fn image_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let completion = number(values, 0).clamp(0.0, 1.0);
+    if completion <= 0.0 {
+        return;
+    }
+    if completion >= 1.0 {
+        pixels.data_mut().fill([0.0; 4]);
+        return;
+    }
+    let softness = number(values, 1).clamp(0.0, 1.0);
+    let blur_px = number(values, 2).max(0.0);
+    let auto_soft = choice(values, 3) == 1;
+    let prop = choice(values, 4);
+    let invert = choice(values, 5) == 1;
+
+    let mut map = pixels.clone();
+    if blur_px > 0.0 {
+        let [sx, sy] = scales(space);
+        let sigma = blur_px * SIGMA_PER_BLURRINESS;
+        blur(
+            &mut map,
+            &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat),
+        );
+    }
+    let eff_soft = if auto_soft {
+        softness.max(0.08) * (completion * (1.0 - completion) * 4.0).min(1.0)
+    } else {
+        softness
+    };
+    let edge_lo = completion * (1.0 + eff_soft) - eff_soft;
+    for (dst, src) in pixels.data_mut().iter_mut().zip(map.data()) {
+        let a = src[3].clamp(0.0, 1.0);
+        let (r, g, b) = if a > 1e-5 {
+            (
+                (src[0] / a).clamp(0.0, 1.0),
+                (src[1] / a).clamp(0.0, 1.0),
+                (src[2] / a).clamp(0.0, 1.0),
+            )
+        } else {
+            (0.0, 0.0, 0.0)
+        };
+        let mut level = match prop {
+            // red
+            1 => r,
+            // green
+            2 => g,
+            // blue
+            3 => b,
+            // alpha
+            4 => a,
+            // lightness
+            5 => 0.5 * (r.max(g).max(b) + r.min(g).min(b)),
+            // hue
+            6 => {
+                let hi = r.max(g).max(b);
+                let lo = r.min(g).min(b);
+                let d = hi - lo;
+                if d <= 1e-6 {
+                    0.0
+                } else {
+                    let h = if hi == r {
+                        ((g - b) / d).rem_euclid(6.0)
+                    } else if hi == g {
+                        (b - r) / d + 2.0
+                    } else {
+                        (r - g) / d + 4.0
+                    };
+                    (h / 6.0).clamp(0.0, 1.0)
+                }
+            }
+            // saturation
+            7 => {
+                let hi = r.max(g).max(b);
+                let lo = r.min(g).min(b);
+                if hi > 1e-6 { (hi - lo) / hi } else { 0.0 }
+            }
+            // luminance (default)
+            _ => 0.299 * r + 0.587 * g + 0.114 * b,
+        };
+        if invert {
+            level = 1.0 - level;
+        }
+        let keep = if eff_soft <= 1e-5 {
+            if level >= completion { 1.0 } else { 0.0 }
+        } else {
+            ((level - edge_lo) / eff_soft).clamp(0.0, 1.0)
+        };
+        dst[0] *= keep;
+        dst[1] *= keep;
+        dst[2] *= keep;
+        dst[3] *= keep;
+    }
+}
+
+/// `glass`: blurs a bump height channel by `softness`, computes central-
+/// difference surface normals scaled by `height`, refracts samples by
+/// `displacement`, and applies Blinn-Phong lighting.
+pub(crate) fn glass(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let height_val = number(values, 0);
+    let softness = number(values, 1).max(0.0);
+    let displacement = number(values, 2);
+    let light_intensity = number(values, 3).max(0.0);
+    let light_color = rgb(values, 4);
+    let light_elev = number(values, 5).clamp(-90.0, 90.0).to_radians();
+    let light_dir = number(values, 6).to_radians();
+    let ambient = number(values, 7).max(0.0);
+    let diffuse = number(values, 8).max(0.0);
+    let specular = number(values, 9).max(0.0);
+    let roughness = number(values, 10).clamp(0.005, 1.0);
+    let metal = number(values, 11).clamp(0.0, 1.0);
+    let prop = choice(values, 12);
+
+    let (w, h) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    if w == 0 || h == 0 {
+        return;
+    }
+    let source = pixels.clone();
+    let mut map = pixels.clone();
+    if softness > 0.0 {
+        let [sx, sy] = scales(space);
+        let sigma = softness * 0.35 * SIGMA_PER_BLURRINESS;
+        blur(
+            &mut map,
+            &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat),
+        );
+    }
+    let heights: Vec<f32> = map
+        .data()
+        .iter()
+        .map(|p| {
+            let a = p[3].clamp(0.0, 1.0);
+            let (r, g, b) = if a > 1e-5 {
+                (
+                    (p[0] / a).clamp(0.0, 1.0),
+                    (p[1] / a).clamp(0.0, 1.0),
+                    (p[2] / a).clamp(0.0, 1.0),
+                )
+            } else {
+                (0.0, 0.0, 0.0)
+            };
+            match prop {
+                // red
+                1 => r,
+                // green
+                2 => g,
+                // blue
+                3 => b,
+                // luminance
+                4 => 0.299 * r + 0.587 * g + 0.114 * b,
+                // lightness
+                5 => 0.5 * (r.max(g).max(b) + r.min(g).min(b)),
+                // alpha (default)
+                _ => a,
+            }
+        })
+        .collect();
+
+    // Unit light direction vector
+    let (sin_e, cos_e) = light_elev.sin_cos();
+    let (sin_d, cos_d) = light_dir.sin_cos();
+    let lx = cos_e * sin_d;
+    let ly = -cos_e * cos_d;
+    let lz = sin_e.max(0.05);
+    // Halfway vector between L and view V=(0,0,1)
+    let hx = lx;
+    let hy = ly;
+    let hz = lz + 1.0;
+    let hlen = (hx * hx + hy * hy + hz * hz).sqrt().max(1e-6);
+    let half_vec = [hx / hlen, hy / hlen, hz / hlen];
+    let shininess = (2.0 / (roughness * roughness)).clamp(2.0, 256.0);
+
+    let grad_scale = height_val * 0.25;
+    let disp_scale = displacement * 0.25;
+    let at_h = |x: usize, y: usize| heights[y * w + x];
+
+    let drawn = Pixels::made(source.width(), source.height(), |i| {
+        let x = i % w;
+        let y = i / w;
+        let xl = x.saturating_sub(1);
+        let xr = (x + 1).min(w - 1);
+        let yu = y.saturating_sub(1);
+        let yd = (y + 1).min(h - 1);
+        let gx = (at_h(xr, y) - at_h(xl, y)) * grad_scale;
+        let gy = (at_h(x, yd) - at_h(x, yu)) * grad_scale;
+        let inv_n = 1.0 / (gx * gx + gy * gy + 1.0).sqrt();
+        let nx = -gx * inv_n;
+        let ny = -gy * inv_n;
+        let nz = inv_n;
+
+        let sx = (x as f64 + 0.5 + f64::from(nx * disp_scale)).clamp(0.5, w as f64 - 0.5);
+        let sy = (y as f64 + 0.5 + f64::from(ny * disp_scale)).clamp(0.5, h as f64 - 0.5);
+        let refracted = source.sample(sx, sy);
+        let a = source.data()[i][3];
+        if a <= 1e-6 {
+            return [0.0; 4];
+        }
+        let ra = refracted[3].max(1e-5);
+        let base = [
+            (refracted[0] / ra).clamp(0.0, 1.0),
+            (refracted[1] / ra).clamp(0.0, 1.0),
+            (refracted[2] / ra).clamp(0.0, 1.0),
+        ];
+        let ndotl = (nx * lx + ny * ly + nz * lz).max(0.0);
+        let ndoth = (nx * half_vec[0] + ny * half_vec[1] + nz * half_vec[2]).max(0.0);
+        let spec = ndoth.powf(shininess) * specular * light_intensity;
+        let diff = (ambient + diffuse * ndotl * light_intensity).max(0.0);
+        let mut out = [0.0f32; 4];
+        for c in 0..3 {
+            let spec_tint = 1.0 - metal + metal * base[c];
+            let lit = (base[c] * diff * light_color[c] + spec * spec_tint * light_color[c])
+                .clamp(0.0, 1.0);
+            out[c] = lit * a;
+        }
+        out[3] = a;
+        out
+    });
+    *pixels = drawn;
+}
+
 /// `box-blur`'s passes: `iterations` box passes of `radius`, in the
 /// layer's px.
 pub(crate) fn box_blur_plan(values: &[ParamValue], space: &Space) -> Blur {
@@ -492,7 +881,9 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
 
 /// `glow`'s steps: the light of the layer's bright parts ([`glow_light`]),
 /// or of its opaque ones with `based-on` `alpha` ([`glow_alpha_light`]),
-/// blurred by `radius` as a blurriness, times `intensity`, held to 0 to 1.
+/// blurred by `radius` as a blurriness, made `intensity` times as bright
+/// within its blurred coverage ([`glow_bright`], [D236]), or, with its own
+/// colours, times `intensity` held to 0 to 1.
 /// Each straight colour channel at or past `threshold` gives its own light
 /// and one below gives none ([D123]). With `composite` `with-original` the
 /// light is laid over the layer by `operation`; with `behind-original` the
@@ -503,6 +894,7 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
 /// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D123-a-glow-holds-each-colour-channel-against-its-threshold.md
 /// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D137-a-glow-may-light-in-its-own-a-and-b-colours.md
 /// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
+/// [D236]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D236-a-glow-brighter-than-1-keeps-its-blurred-coverage.md
 pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     let (threshold, radius, intensity) = (number(values, 0), number(values, 1), number(values, 2));
     let [x, y] = ways(choice(values, 8));
@@ -513,7 +905,7 @@ pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     };
     let operation = Operation::named(GLOW_OPERATIONS[choice(values, 10)])
         .expect("every glow operation is a row of the operations");
-    let sigma = radius * SIGMA_PER_BLURRINESS;
+    let sigma = radius * SIGMA_PER_GLOW_RADIUS;
     let [sx, sy] = scales(space);
     let based_on = match choice(values, 13) {
         1 => GlowBase::Alpha,
@@ -584,13 +976,14 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         GlowBase::Alpha => glow_alpha_light(source[i], threshold),
     });
     blur(&mut light, &spread);
-    par::each(light.data_mut(), |_, p| {
-        *p = p.map(|c| (c * intensity).min(1.0));
-    });
-    if let GlowColors::Ramp(ramp) = colors {
-        par::each(light.data_mut(), |_, p| {
-            *p = glow_ramp_light(*p, &ramp, based_on);
-        });
+    match colors {
+        GlowColors::Original => par::each(light.data_mut(), |_, p| {
+            *p = glow_bright(*p, intensity);
+        }),
+        GlowColors::Ramp(ramp) => par::each(light.data_mut(), |_, p| {
+            let bright = p.map(|c| (c * intensity).min(1.0));
+            *p = glow_ramp_light(bright, &ramp, based_on);
+        }),
     }
     match composite {
         GlowComposite::GlowOnly => *pixels = light,
@@ -600,6 +993,25 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         }
         GlowComposite::WithOriginal => operation.pixels(pixels, &light),
     }
+}
+
+/// The spread light `p` of a glow in its original colours, made
+/// `intensity` times as bright ([D236]): each colour channel times the
+/// intensity, but never past the light's coverage, and the coverage, the
+/// blurred alpha, never raised. An intensity under 1 fades colour and
+/// coverage alike; one over 1 brightens the colour inside the blur's
+/// reach up to full, while a faint blurred edge stays as faint as the blur
+/// left it rather than turning opaque.
+///
+/// [D236]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D236-a-glow-brighter-than-1-keeps-its-blurred-coverage.md
+pub(crate) fn glow_bright(p: Pixel, intensity: f32) -> Pixel {
+    let a = (p[3] * intensity.min(1.0)).min(1.0);
+    [
+        (p[0] * intensity).min(a),
+        (p[1] * intensity).min(a),
+        (p[2] * intensity).min(a),
+        a,
+    ]
 }
 
 /// The spread light `p` in the colour `ramp` gives at its level: the
@@ -1138,9 +1550,54 @@ fn morph_plane(
     }
 }
 
+/// The step a drawn pixel's premultiplied channels and alpha are rounded
+/// to: the 8 bits the context draws in, at either quality.
+const DRAWN_STEP: f32 = 1.0 / 255.0;
+
+/// One extremum pass of `minimax`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Extremum {
+    /// The largest value in the window.
+    Max,
+    /// The least value in the window.
+    Min,
+}
+
+impl Extremum {
+    /// The pass's operation on two values.
+    fn op(self) -> fn(f32, f32) -> f32 {
+        match self {
+            Extremum::Max => f32::max,
+            Extremum::Min => f32::min,
+        }
+    }
+
+    /// What straight value `v` of a pixel of alpha `a` lends its
+    /// neighbours: `v` moved toward the pass's other end by the rounding
+    /// dividing by `a` adds to it. A premultiplied channel `c` and alpha
+    /// `a`, each rounded by up to [`DRAWN_STEP`], give `c / a` to within
+    /// `step · (1 + v) / a`; of that, `step · (1 + v)` is the rounding the
+    /// neighbour has at full alpha, so the rest is what the pass must not
+    /// carry onto a pixel more opaque than the one it is read from. A pixel
+    /// of full alpha lends `v` as it is.
+    fn known(self, v: f32, a: f32) -> f32 {
+        if a <= 0.0 || a >= 1.0 {
+            return v;
+        }
+        let doubt = DRAWN_STEP * (1.0 + v) * (1.0 / a - 1.0);
+        match self {
+            Extremum::Max => (v - doubt).max(0.0),
+            Extremum::Min => (v + doubt).min(1.0),
+        }
+    }
+}
+
 /// `minimax`, see [`Minimax`]. Operates on straight channel values over a
 /// separable `(2r_x + 1) × (2r_y + 1)` box window and re-premultiplies by the
-/// resulting alpha.
+/// resulting alpha. A pixel keeps its own straight value as it is; what a
+/// partly covered neighbour lends is held to what its 8-bit rounding lets
+/// be known ([`Extremum::known`]), so the rounding dividing by a small alpha
+/// magnifies is not spread onto the opaque pixels beside it.
 pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let plan = minimax_plan(values, space);
     if !plan.radius_x.is_finite()
@@ -1153,25 +1610,31 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     if width == 0 || height == 0 {
         return;
     }
-    let ops: &[fn(f32, f32) -> f32] = match plan.operation {
-        MinimaxOperation::Maximum => &[f32::max],
-        MinimaxOperation::Minimum => &[f32::min],
-        MinimaxOperation::MinimumThenMaximum => &[f32::min, f32::max],
-        MinimaxOperation::MaximumThenMinimum => &[f32::max, f32::min],
+    let ops: &[Extremum] = match plan.operation {
+        MinimaxOperation::Maximum => &[Extremum::Max],
+        MinimaxOperation::Minimum => &[Extremum::Min],
+        MinimaxOperation::MinimumThenMaximum => &[Extremum::Min, Extremum::Max],
+        MinimaxOperation::MaximumThenMinimum => &[Extremum::Max, Extremum::Min],
     };
     let mut bands = Vec::new();
-    let run = |mut plane: Vec<f32>, bands: &mut Vec<f32>| -> Vec<f32> {
-        for &op in ops {
+    // Each pass of a straight colour plane: the extremum of the neighbours'
+    // values as far as their rounding lets them be known, and the pixel's
+    // own value as it is. `alphas` holds the alpha the plane's values belong
+    // to before each pass.
+    let run = |mut plane: Vec<f32>, alphas: &[&[f32]], bands: &mut Vec<f32>| -> Vec<f32> {
+        for (&extremum, alpha) in ops.iter().zip(alphas) {
+            let mut known = par::map(&plane[..], |i, &v| extremum.known(v, alpha[i]));
             morph_plane(
-                &mut plane,
+                &mut known,
                 width,
                 height,
                 plan.radius_x,
                 plan.radius_y,
-                op,
+                extremum.op(),
                 plan.edges,
                 bands,
             );
+            par::each_with(&mut plane[..], &known, |_, v, &k| *v = extremum.op()(*v, k));
         }
         plane
     };
@@ -1185,10 +1648,12 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
             }
         })
     };
+    let own_alpha: Vec<f32> = par::map(pixels.data(), |_, p: &[f32; 4]| p[3].clamp(0.0, 1.0));
+    let unchanged: Vec<&[f32]> = ops.iter().map(|_| own_alpha.as_slice()).collect();
     match plan.channel {
         MinimaxChannel::Color => {
             let channels: [Vec<f32>; 3] =
-                std::array::from_fn(|c| run(straight_channel(c), &mut bands));
+                std::array::from_fn(|c| run(straight_channel(c), &unchanged, &mut bands));
             par::each(pixels.data_mut(), |i, p| {
                 let a = p[3].clamp(0.0, 1.0);
                 *p = [
@@ -1200,12 +1665,27 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
             });
         }
         MinimaxChannel::AlphaAndColor => {
+            // Alpha is exact wherever it lies, so it is morphed as it is;
+            // each colour pass reads the alpha the pass before it left.
+            let mut alphas = vec![own_alpha.clone()];
+            for &extremum in ops {
+                let mut next = alphas[alphas.len() - 1].clone();
+                morph_plane(
+                    &mut next,
+                    width,
+                    height,
+                    plan.radius_x,
+                    plan.radius_y,
+                    extremum.op(),
+                    plan.edges,
+                    &mut bands,
+                );
+                alphas.push(next);
+            }
+            let before: Vec<&[f32]> = alphas[..ops.len()].iter().map(Vec::as_slice).collect();
             let channels: [Vec<f32>; 3] =
-                std::array::from_fn(|c| run(straight_channel(c), &mut bands));
-            let alpha = run(
-                par::map(pixels.data(), |_, p: &[f32; 4]| p[3].clamp(0.0, 1.0)),
-                &mut bands,
-            );
+                std::array::from_fn(|c| run(straight_channel(c), &before, &mut bands));
+            let alpha = alphas.pop().unwrap_or_default();
             par::each(pixels.data_mut(), |i, p| {
                 let a = alpha[i].clamp(0.0, 1.0);
                 *p = [
@@ -1223,16 +1703,25 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
                 MinimaxChannel::Blue => 2,
                 _ => unreachable!("handled above"),
             };
-            let morphed = run(straight_channel(c), &mut bands);
+            let morphed = run(straight_channel(c), &unchanged, &mut bands);
             par::each_with(pixels.data_mut(), &morphed, |_, p, &v| {
                 p[c] = v * p[3].clamp(0.0, 1.0);
             });
         }
         MinimaxChannel::Alpha => {
-            let alpha = run(
-                par::map(pixels.data(), |_, p: &[f32; 4]| p[3].clamp(0.0, 1.0)),
-                &mut bands,
-            );
+            let mut alpha = own_alpha;
+            for &extremum in ops {
+                morph_plane(
+                    &mut alpha,
+                    width,
+                    height,
+                    plan.radius_x,
+                    plan.radius_y,
+                    extremum.op(),
+                    plan.edges,
+                    &mut bands,
+                );
+            }
             par::each_with(pixels.data_mut(), &alpha, |_, p, &a| {
                 let new_a = a.clamp(0.0, 1.0);
                 let old_a = p[3];
@@ -1249,5 +1738,128 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
                 }
             });
         }
+    }
+}
+
+/// Constant-time (per-pixel) 2D square median filter over an 8-bit quantized
+/// plane using sliding column histograms (Perreault & Hebert).
+fn median_plane(plane: &[u8], width: usize, height: usize, rx: usize, ry: usize) -> Vec<u8> {
+    let mut out = vec![0u8; width * height];
+    let mut col_hists = vec![[0u32; 256]; width];
+    let window_area = ((2 * rx + 1) * (2 * ry + 1)) as u32;
+    let half = window_area / 2;
+
+    // Seed column histograms for y = 0 with clamped rows [-ry..=ry].
+    for dy in -(ry as isize)..=(ry as isize) {
+        let sy = dy.clamp(0, height as isize - 1) as usize;
+        let row = &plane[sy * width..(sy + 1) * width];
+        for x in 0..width {
+            col_hists[x][row[x] as usize] += 1;
+        }
+    }
+
+    let mut win_hist = [0u32; 256];
+    for y in 0..height {
+        // Seed horizontal window for x = 0 with clamped columns [-rx..=rx].
+        win_hist.fill(0);
+        for dx in -(rx as isize)..=(rx as isize) {
+            let sx = dx.clamp(0, width as isize - 1) as usize;
+            let ch = &col_hists[sx];
+            for b in 0..256 {
+                win_hist[b] += ch[b];
+            }
+        }
+        let dst = &mut out[y * width..(y + 1) * width];
+        for (x, slot) in dst.iter_mut().enumerate() {
+            let mut acc = 0u32;
+            let mut med = 0u8;
+            for (b, &cnt) in win_hist.iter().enumerate() {
+                acc += cnt;
+                if acc > half {
+                    med = b as u8;
+                    break;
+                }
+            }
+            *slot = med;
+            if x + 1 < width {
+                let rem = (x as isize - rx as isize).clamp(0, width as isize - 1) as usize;
+                let add = (x as isize + rx as isize + 1).clamp(0, width as isize - 1) as usize;
+                if rem != add {
+                    let h_rem = &col_hists[rem];
+                    let h_add = &col_hists[add];
+                    for b in 0..256 {
+                        win_hist[b] = win_hist[b] + h_add[b] - h_rem[b];
+                    }
+                }
+            }
+        }
+        // Slide column histograms down one row for y + 1.
+        if y + 1 < height {
+            let rem_y = (y as isize - ry as isize).clamp(0, height as isize - 1) as usize;
+            let add_y = (y as isize + ry as isize + 1).clamp(0, height as isize - 1) as usize;
+            if rem_y != add_y {
+                let row_rem = &plane[rem_y * width..(rem_y + 1) * width];
+                let row_add = &plane[add_y * width..(add_y + 1) * width];
+                for x in 0..width {
+                    col_hists[x][row_rem[x] as usize] -= 1;
+                    col_hists[x][row_add[x] as usize] += 1;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `median`: replaces each pixel's straight channels with the median over a
+/// square `radius` neighbourhood in layer px ([D250]).
+///
+/// [D250]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D250-median-replaces-each-pixel-with-its-neighbourhood-median.md
+pub(crate) fn median(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let radius = number(values, 0);
+    if radius <= 0.0 || pixels.width() == 0 || pixels.height() == 0 {
+        return;
+    }
+    let [sx, sy] = scales(space);
+    let rx = (radius * sx).round().max(0.0) as usize;
+    let ry = (radius * sy).round().max(0.0) as usize;
+    if rx == 0 && ry == 0 {
+        return;
+    }
+    let on_alpha = choice(values, 1) == 1;
+    let (width, height) = (pixels.width() as usize, pixels.height() as usize);
+    let n = width * height;
+    let src = pixels.data();
+    let quant = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    let mut planes = [
+        vec![0u8; n],
+        vec![0u8; n],
+        vec![0u8; n],
+        vec![0u8; if on_alpha { n } else { 0 }],
+    ];
+    for (i, p) in src.iter().enumerate() {
+        let a = p[3].clamp(0.0, 1.0);
+        let inv = if a > 0.0 { 1.0 / a } else { 0.0 };
+        planes[0][i] = quant(p[0] * inv);
+        planes[1][i] = quant(p[1] * inv);
+        planes[2][i] = quant(p[2] * inv);
+        if on_alpha {
+            planes[3][i] = quant(a);
+        }
+    }
+    let med_r = median_plane(&planes[0], width, height, rx, ry);
+    let med_g = median_plane(&planes[1], width, height, rx, ry);
+    let med_b = median_plane(&planes[2], width, height, rx, ry);
+    let med_a = on_alpha.then(|| median_plane(&planes[3], width, height, rx, ry));
+    for (i, p) in pixels.data_mut().iter_mut().enumerate() {
+        let a = match &med_a {
+            Some(ma) => ma[i] as f32 / 255.0,
+            None => p[3].clamp(0.0, 1.0),
+        };
+        *p = [
+            (med_r[i] as f32 / 255.0) * a,
+            (med_g[i] as f32 / 255.0) * a,
+            (med_b[i] as f32 / 255.0) * a,
+            a,
+        ];
     }
 }

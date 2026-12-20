@@ -9,7 +9,10 @@ use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use super::*;
 use crate::set::FontQuery;
-use crate::style::{AUTO_LEADING, Caps, CharacterStyle, StyledRun};
+use crate::style::{
+    AUTO_LEADING, Caps, CharacterStyle, SUBSCRIPT_SCALE, SUBSCRIPT_SHIFT, SUPERSCRIPT_SCALE,
+    SUPERSCRIPT_SHIFT, Script, StyledRun,
+};
 
 const REGULAR: &str = "InterVariable";
 const BOLD: &str = "InterVariable-Bold";
@@ -1077,4 +1080,115 @@ fn without_kerning_each_character_advances_by_its_own_width() {
         assert!(close(glyph.advance, own), "{} vs {own}", glyph.advance);
     }
     assert!(kerned.lines[0].width < apart.lines[0].width - 1.0);
+}
+
+#[test]
+fn multi_run_line_uses_the_largest_run_leading() {
+    let mut mixed = StyledText::plain("top\nsat 18th", style(REGULAR, 100.0));
+    mixed.paragraphs = vec![ParagraphStyle::default(), ParagraphStyle::default()];
+    let mut r_auto = CharacterStyle {
+        script: Script::Superscript,
+        ..style(REGULAR, 110.0)
+    };
+    r_auto.leading = Leading::Auto;
+    let mut r_px_mid = CharacterStyle {
+        script: Script::Superscript,
+        ..style(REGULAR, 110.0)
+    };
+    r_px_mid.leading = Leading::Px(129.0);
+    let mut r_px_low = CharacterStyle {
+        script: Script::Superscript,
+        ..style(REGULAR, 74.0)
+    };
+    r_px_low.leading = Leading::Px(89.0);
+    mixed.runs = vec![
+        StyledRun {
+            range: 0..4,
+            style: style(REGULAR, 100.0),
+        },
+        StyledRun {
+            range: 4..8,
+            style: r_auto,
+        },
+        StyledRun {
+            range: 8..10,
+            style: r_px_mid,
+        },
+        StyledRun {
+            range: 10..12,
+            style: r_px_low,
+        },
+    ];
+    let layout = lay(&mixed);
+    assert_eq!(layout.lines.len(), 2);
+    // Max run leading on line 1 is 110 * 1.2 = 132.0, unscaled by superscript.
+    let step = layout.lines[1].baseline - layout.lines[0].baseline;
+    assert!(close(step, 132.0), "baseline step {step}");
+}
+
+#[test]
+fn superscript_and_subscript_scale_size_tracking_and_shift_but_keep_leading_and_box_top() {
+    let mut sup = style(REGULAR, 100.0);
+    sup.tracking = 50.0;
+    let mut sup_run = sup.clone();
+    sup_run.script = Script::Superscript;
+    let mut sub_run = sup.clone();
+    sub_run.script = Script::Subscript;
+
+    let mut text = StyledText::plain("x23", sup.clone());
+    text.runs = vec![
+        StyledRun {
+            range: 0..1,
+            style: sup.clone(),
+        },
+        StyledRun {
+            range: 1..2,
+            style: sup_run,
+        },
+        StyledRun {
+            range: 2..3,
+            style: sub_run,
+        },
+    ];
+    let layout = lay(&text);
+    assert!(close(layout.runs[1].size, 100.0 * SUPERSCRIPT_SCALE));
+    assert!(close(layout.runs[2].size, 100.0 * SUBSCRIPT_SCALE));
+    assert!(close(
+        layout.runs[1].glyphs[0].y,
+        -100.0 * SUPERSCRIPT_SHIFT
+    ));
+    assert!(close(layout.runs[2].glyphs[0].y, -100.0 * SUBSCRIPT_SHIFT));
+    // Tracking of the subscript glyph matches its scaled size.
+    let expected_sub_track = 50.0 / 1000.0 * 100.0 * SUBSCRIPT_SCALE;
+    let mut manual_sub = style(REGULAR, 100.0 * SUBSCRIPT_SCALE);
+    manual_sub.tracking = 50.0;
+    let plain_sub = lay(&StyledText::plain("3", manual_sub));
+    let sub_adv = layout.lines[0].advances[2] - layout.lines[0].advances[1];
+    assert!(
+        close(sub_adv, plain_sub.lines[0].advances[0]),
+        "{sub_adv} vs {}",
+        plain_sub.lines[0].advances[0]
+    );
+    assert!(sub_adv > expected_sub_track);
+
+    // Box top and line leading stay at the unscaled font size.
+    let mut plain_box = StyledText::plain("Hi\nLo", sup.clone());
+    plain_box.frame = TextFrame::Box {
+        left: 0.0,
+        top: 10.0,
+        width: 400.0,
+        height: 400.0,
+    };
+    let mut sup_box = plain_box.clone();
+    sup_box.runs[0].style.script = Script::Superscript;
+    let plain_layout = lay(&plain_box);
+    let sup_layout = lay(&sup_box);
+    assert!(close(
+        sup_layout.lines[0].baseline,
+        plain_layout.lines[0].baseline
+    ));
+    assert!(close(
+        sup_layout.lines[1].baseline - sup_layout.lines[0].baseline,
+        100.0 * AUTO_LEADING
+    ));
 }

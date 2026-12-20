@@ -6,7 +6,7 @@ use nakkash_format::item::{EFFECT_COMMON, ItemKind, Primary, Role};
 use nakkash_format::property::{Registry, Rest, Target, default_zoom};
 use serde_json::{Map, Value as Json, json};
 
-use super::keys::{Clock, Convert, Written, num, split, track, written};
+use super::keys::{Clock, Convert, Written, num, sized_path, split, track, written};
 use super::report::{ControlReport, Fate};
 use super::rows::{self, Kind, Missing, Part, Policy, Row, To};
 use super::slots::{Held, address};
@@ -139,10 +139,10 @@ pub(super) struct Out {
     pub lines: Option<Vec<ComposedLine>>,
     /// Where it holds values the project stores, for an export.
     pub marks: Marks,
-    /// The keys of items of the same kind that go before it, each a step of
+    /// The items of the same kind that go before it, each a step of
     /// one effect the scene writes as several, such as a levels effect's
     /// channels before its RGB levels.
-    pub before: Vec<Map<String, Json>>,
+    pub before: Vec<Out>,
 }
 
 impl Out {
@@ -266,7 +266,13 @@ impl Walk<'_> {
             To::Setting(..) | To::Settings(..) => baked.and_then(held_number),
             _ => None,
         };
-        if baked.is_some() && held.is_none() && !matches!(row.to, To::Prop(_) | To::Split(..)) {
+        if baked.is_some()
+            && held.is_none()
+            && !matches!(
+                row.to,
+                To::Ignore(_) | To::Prop(_) | To::Split(..) | To::ChannelLevel(..)
+            )
+        {
             self.mapping.unsupported(
                 &place.at,
                 "an expression on a property the scene does not animate (its value is kept)",
@@ -282,6 +288,16 @@ impl Walk<'_> {
                         self.mapping.unsupported(&place.at, why);
                     }
                 }
+            }
+            To::DrawnOnlyAt(..) => self
+                .mapping
+                .ignore(name, "at the one choice the scene draws"),
+            To::OnlyAt(code, why) => {
+                let value = match &property.value {
+                    Stream::Static(value) => Some(value),
+                    Stream::Animated(keys) => one_value(keys),
+                };
+                self.only_at(row, value, code, why, place);
             }
             To::Prop(target) => {
                 let deep = has_depth(&property.value);
@@ -433,13 +449,43 @@ impl Walk<'_> {
                 // Each channel first, then RGB, as the effect applies them.
                 for (channel, set) in levels::CHANNELS[1..].iter().zip(&channels) {
                     if *set != levels::IDENTITY {
-                        let mut keys = set_keys(set);
-                        keys.insert("channel".into(), json!(channel));
-                        out.before.push(keys);
+                        let mut step = Out {
+                            keys: set_keys(set),
+                            ..Default::default()
+                        };
+                        step.keys.insert("channel".into(), json!(channel));
+                        out.before.push(step);
                     }
                 }
                 out.keys.extend(set_keys(&rgb));
                 self.mapping.count(name, Fate::Mapped);
+            }
+            To::ChannelLevel(channel, target) => {
+                let mut step = Out::default();
+                self.put_value(
+                    row,
+                    (property, baked),
+                    (target, None),
+                    sink,
+                    &mut step,
+                    place,
+                );
+                if !step.keys.is_empty() || !step.anim.is_empty() {
+                    let entry = if let Some(existing) = out
+                        .before
+                        .iter_mut()
+                        .find(|b| b.keys.get("channel") == Some(&json!(channel)))
+                    {
+                        existing
+                    } else {
+                        let mut created = Out::default();
+                        created.keys.insert("channel".into(), json!(channel));
+                        out.before.push(created);
+                        out.before.last_mut().expect("just pushed channel step")
+                    };
+                    entry.keys.extend(step.keys);
+                    entry.anim.extend(step.anim);
+                }
             }
             To::HueSaturation => self.put_hue_saturation(name, property, sink, out, place),
             To::Stops => self.put_stops(name, property, sink, out, place),
@@ -511,9 +557,20 @@ impl Walk<'_> {
                 return self.mapping.count(name, Fate::Mapped);
             }
         }
-        let parts = match depth {
-            None => written(&property.value, convert, spatial, place.clock).map(|w| (w, None)),
-            Some(_) => split(
+        let along_path = match (&property.value, convert) {
+            (Stream::Animated(keys), Convert::Sized { .. })
+                if !spatial && depth.is_none() && property.value.is_spatial() =>
+            {
+                sized_path(keys, convert, place.clock, place.frame_rate)
+            }
+            _ => None,
+        };
+        let parts = match (depth, along_path) {
+            (None, Some(path)) => Some((path, None)),
+            (None, None) => {
+                written(&property.value, convert, spatial, place.clock).map(|w| (w, None))
+            }
+            (Some(_), _) => split(
                 &property.value,
                 convert,
                 spatial,
@@ -755,6 +812,10 @@ impl Walk<'_> {
             To::Setting(..) | To::Settings(..) => {
                 return self.put_default_setting(row, sink, out, place);
             }
+            To::OnlyAt(code, why) => {
+                let value = default_value(row, place);
+                return self.only_at(row, value.as_ref(), code, why, place);
+            }
             _ => return,
         };
         let Some(value) = default_value(row, place) else {
@@ -792,6 +853,61 @@ impl Walk<'_> {
             .is_none_or(|target| rest_json(target).is_none_or(|rest| rest != json));
         if differs {
             out.keys.insert(target.into(), json);
+        }
+    }
+
+    /// Why `group` draws something other than its kind, if a menu of the
+    /// kind's that it is drawn only at holds another code
+    /// ([`To::DrawnOnlyAt`]).
+    fn drawn_otherwise(
+        &self,
+        kind: &'static Kind,
+        group: &Group,
+        place: &Place<'_>,
+    ) -> Option<&'static str> {
+        let place = Place {
+            effect: self.project.effects.get(kind.match_name).or(place.effect),
+            ..place.clone()
+        };
+        kind.rows.iter().find_map(|row| {
+            let To::DrawnOnlyAt(code, why) = row.to else {
+                return None;
+            };
+            let stored = group.children.iter().find_map(|child| match child {
+                Child::Property(p) if p.match_name == row.match_name => Some(p),
+                _ => None,
+            });
+            let value = match stored.map(|p| &p.value) {
+                Some(Stream::Static(value)) => Some(value.clone()),
+                Some(Stream::Animated(keys)) => one_value(keys).cloned(),
+                None => default_value(row, &place),
+            };
+            match value {
+                Some(Value::Number(n)) if n.round() as i64 == code => None,
+                _ => Some(why),
+            }
+        })
+    }
+
+    /// A menu that is right only at `code` ([`To::OnlyAt`]): ignored while
+    /// `value` is that code, else unsupported for `why`.
+    fn only_at(
+        &mut self,
+        row: &Row,
+        value: Option<&Value>,
+        code: i64,
+        why: &'static str,
+        place: &Place<'_>,
+    ) {
+        match value {
+            Some(Value::Number(n)) if n.round() as i64 == code => {
+                self.mapping
+                    .ignore(row.match_name, "at the one choice the scene draws");
+            }
+            _ => {
+                self.mapping.count(row.match_name, Fate::Unsupported);
+                self.mapping.unsupported(&place.at, why);
+            }
         }
     }
 
@@ -888,6 +1004,11 @@ impl Walk<'_> {
     /// The item of `kind` from `group`, after the items of the steps its
     /// effect takes first, if the scene writes it as several.
     fn item(&mut self, kind: &'static Kind, group: &Group, place: &Place<'_>) -> Vec<Json> {
+        if let Some(why) = self.drawn_otherwise(kind, group, place) {
+            self.mapping.count(kind.match_name, Fate::Unsupported);
+            self.mapping.unsupported(&place.at, why);
+            return Vec::new();
+        }
         self.mapping.count(kind.match_name, Fate::Mapped);
         let scene_kind = kind.scene_kind();
         let sink = Sink {
@@ -937,8 +1058,11 @@ impl Walk<'_> {
             self.mapping.count(&amount.match_name, Fate::Mapped);
             let here = place.inside(&amount.match_name);
             // One that cannot be baked keeps no parts, and chooses nothing.
-            if let Some((by, parts)) = self.part_items(amount, &here) {
+            if let Some((by, replaces_prior, parts)) = self.part_items(amount, &here) {
                 out.keys.insert("by".into(), json!(by));
+                if replaces_prior {
+                    out.keys.insert("mode".into(), json!("replace"));
+                }
                 sub_items = parts;
             }
         }
@@ -1018,6 +1142,7 @@ impl Walk<'_> {
         let steps = before.into_iter().map(|mut step| {
             let primary = match scene_kind.primary {
                 Primary::Property(name) => step
+                    .keys
                     .remove(name)
                     .or_else(|| sink.registry.target(name).and_then(rest_json))
                     .unwrap_or(Json::Null),
@@ -1025,7 +1150,7 @@ impl Walk<'_> {
             };
             let mut keys = Map::new();
             keys.insert(kind.item.into(), primary);
-            keys.extend(step);
+            keys.extend(step.finish());
             keys
         });
         let mut items: Vec<_> = steps.chain([keys]).collect();
@@ -1295,7 +1420,9 @@ impl Walk<'_> {
                 Child::Group(style)
                     if style.enabled
                         && (style.match_name == rows::SHADOW_STYLE
-                            || rows::STYLE_FINISHES.contains(&style.match_name.as_str())) =>
+                            || rows::STYLE_FINISHES.contains(&style.match_name.as_str())
+                            || style.match_name == rows::BEVEL_EMBOSS_STYLE
+                            || style.match_name == rows::GRADIENT_OVERLAY_STYLE) =>
                 {
                     finish.extend(self.child_items(style, place));
                 }

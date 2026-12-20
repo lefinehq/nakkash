@@ -39,11 +39,30 @@ pub enum Time {
 }
 
 impl Time {
-    /// The time in frames at `fps` frames per second.
+    /// How close to a whole frame a time in seconds counts as on it, in
+    /// seconds ([D282]): the finest step a scene writes seconds in, six
+    /// decimals. A frame's time is rarely a round number of seconds
+    /// (frame 15 at 29.97 is 0.5005005…s), and written to six decimals
+    /// (`0.500501s`) it lands past its frame, where a layer starting on
+    /// it would not show yet. Far below any time a scene means between
+    /// frames.
+    ///
+    /// [D282]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D282-seconds-within-a-millionth-of-a-second-of-a-frame-are-on-it.md
+    pub const ON_FRAME_SECONDS: f64 = 1e-6;
+
+    /// The time in frames at `fps` frames per second. A time in seconds
+    /// within [`Time::ON_FRAME_SECONDS`] of a whole frame is that frame.
     pub fn to_frames(self, fps: f64) -> f64 {
         match self {
             Time::Frames(f) => f,
-            Time::Seconds(s) => s * fps,
+            Time::Seconds(s) => {
+                let frames = s * fps;
+                let whole = frames.round();
+                match (whole / fps - s).abs() <= Self::ON_FRAME_SECONDS {
+                    true => whole,
+                    false => frames,
+                }
+            }
         }
     }
 }

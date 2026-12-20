@@ -6,14 +6,15 @@
 //! Several move a run of the scene's root layers into a composition of the
 //! canvas's size, rate and length, with no background, shown in their
 //! place by one instance: the longest run in which no layer blends other
-//! than normally, filters what is below it, is 3D, a camera or collapsed
+//! than normally, filters what is below it, is 3D as the format reads it
+//! (written `3d`, or a camera, light or sphere), or collapsed
 //! (each reads what is below it in the root), and no parent, matte or
 //! input crosses the run's edge.
 
 use nakkash_format::compact::{Parts, compact};
 use nakkash_format::include::{flatten, split};
 use nakkash_format::property::{LAYER, Rest};
-use nakkash_format::{Diagnostic, Document, Kind, key};
+use nakkash_format::{Diagnostic, Document, Kind, Layer, Scene, key};
 use serde_json::{Map, Value, json};
 
 use super::Other;
@@ -52,14 +53,37 @@ fn roots(scene: &Value) -> &[Value] {
     scene[key::LAYERS].as_array().map_or(&[], Vec::as_slice)
 }
 
+/// The ids of the scene's root layers that are 3D as the format reads them:
+/// those written `3d`, and cameras, lights and spheres, which always are.
+fn in_space(scene: &Value) -> Vec<String> {
+    Document::from_value(scene.clone())
+        .map(|document| {
+            document
+                .scene()
+                .root
+                .layers
+                .iter()
+                .filter(|layer| layer.three_d)
+                .map(|layer| layer.id.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Whether the root layer `layer` may move into a composition: it reads
-/// nothing below it in the root.
-fn movable(layer: &Value) -> bool {
+/// nothing below it in the root and is not 3D (`space` lists the 3D ids,
+/// [`in_space`]), as a 3D layer meets the root's other 3D layers, lights
+/// and camera, and a composition of its own would cut it off from them.
+fn movable(layer: &Value, space: &[String]) -> bool {
     let normal = layer[key::BLEND]
         .as_str()
         .is_none_or(|blend| blend == "normal");
     let flag = |key: &str| layer[key] == Value::Bool(true);
+    let flat = layer[key::ID]
+        .as_str()
+        .is_none_or(|id| !space.iter().any(|s| s == id));
     normal
+        && flat
         && !flag(key::ADJUST)
         && !flag(key::THREE_D)
         && !flag(key::COLLAPSE)
@@ -84,11 +108,12 @@ fn run(scene: &Value) -> Option<std::ops::Range<usize>> {
     let closed = |r: &std::ops::Range<usize>| {
         (0..layers.len()).all(|i| names[i].iter().all(|j| r.contains(&i) == r.contains(j)))
     };
+    let space = in_space(scene);
     let mut best: Option<std::ops::Range<usize>> = None;
     for start in 0..layers.len() {
         for end in start + 1..=layers.len() {
             let r = start..end;
-            if !layers[r.clone()].iter().all(movable) {
+            if !layers[r.clone()].iter().all(|l| movable(l, &space)) {
                 break;
             }
             if closed(&r) && best.as_ref().is_none_or(|b| r.len() > b.len()) {
@@ -226,7 +251,10 @@ fn drawn_on_the_grid(value: &Value) -> bool {
                             .any(|(kind, _)| item.get(*kind).is_some())
                     })
                 });
-            effect || fine_dashes(map) || map.values().any(drawn_on_the_grid)
+            effect
+                || fine_dashes(map)
+                || point_lit_extrude(map)
+                || map.values().any(drawn_on_the_grid)
         }
         Value::Array(items) => items.iter().any(drawn_on_the_grid),
         _ => false,
@@ -249,9 +277,54 @@ fn fine_dashes(item: &Map<String, Value>) -> bool {
     animated || (repeat > 0.0 && repeat < LEAST_DASH_REPEAT)
 }
 
+/// Whether `item`, an effect or anything else, is an `extrude` lit by a
+/// point light (its `light-type` is not animated).
+///
+/// Near the extrusion's vanishing point a px of the grid holds a long run
+/// of the solid's depth, and a point light shades each point of it from
+/// another side, faster than the px's subsamples follow; twice the px
+/// sample that run otherwise. A distant light or none shades it alike all
+/// along and holds the rule: a line of type pushed 3000 px back is a mean
+/// of 0.22 and 0.33 % past lit by either, and 2.73 and 0.57 % by a point
+/// light (300 px back: 0.03 and none past by all three).
+fn point_lit_extrude(item: &Map<String, Value>) -> bool {
+    item.contains_key("extrude") && item.get("light-type").and_then(Value::as_str) == Some("point")
+}
+
+/// Whether the root's camera draws a 3D layer: one of the root, or of a
+/// composition a collapsed instance draws, through any chain of them.
+///
+/// Twice the px double a layer's width and height, not its depth: the
+/// doubled instance is 2D, and a `scale-z` on it does not reach through a
+/// 2D collapsed instance below it. The camera, twice as far back, then sees
+/// a solid half as deep (a sphere of 100 px under a 2D collapsed instance
+/// on 64x97 px: the camera is inside it at its size and outside it at
+/// twice it). An uncollapsed composition draws its 3D layers through its
+/// own camera, on its own px, and stays.
+fn drawn_in_depth(scene: &Value) -> bool {
+    fn reaches(scene: &Scene, layers: &[Layer], depth: usize) -> bool {
+        depth <= MOST_NESTING
+            && layers.iter().any(|layer| {
+                layer.three_d
+                    || (layer.collapse
+                        && scene
+                            .drawn(layer)
+                            .is_some_and(|inner| reaches(scene, inner, depth + 1)))
+            })
+    }
+    Document::from_value(scene.clone())
+        .is_ok_and(|document| reaches(document.scene(), &document.scene().root.layers, 0))
+}
+
+/// The deepest chain of collapsed instances [`drawn_in_depth`] follows; a
+/// valid scene has no cycle, and this bounds one that slipped through.
+const MOST_NESTING: usize = 64;
+
 /// Every root layer moved into a composition shown at twice its size on a
 /// canvas twice the size; none when the scene draws something of
-/// [`ON_THE_GRID`] or dashes finer than [`LEAST_DASH_REPEAT`]. The instance
+/// [`ON_THE_GRID`], dashes finer than [`LEAST_DASH_REPEAT`] or an extrusion
+/// a point light shades (`point_lit_extrude`), and none when its camera
+/// draws a 3D layer (`drawn_in_depth`). The instance
 /// collapses its composition, so its outlines are drawn at twice their
 /// size: an uncollapsed one, magnified, is drawn as its own px and
 /// resampled ([D122]), which is not the same
@@ -259,7 +332,7 @@ fn fine_dashes(item: &Map<String, Value>) -> bool {
 ///
 /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
 pub fn supersample(scene: &Value) -> Option<Other> {
-    if drawn_on_the_grid(scene) {
+    if drawn_on_the_grid(scene) || drawn_in_depth(scene) {
         return None;
     }
     let ((w, h), _, _) = space(scene)?;
@@ -273,6 +346,72 @@ pub fn supersample(scene: &Value) -> Option<Other> {
         scene: doubled,
         view: View::Half,
     })
+}
+
+/// The effects that multiply what their layer drew by a gain one of their
+/// parameters sets, each with that parameter, the most gain one unit of it
+/// gives, and why ([D274]). The layer is drawn in 8 bits `fast` and in
+/// floats `precise`, so the effect multiplies the level of rounding between
+/// them by its gain too.
+///
+/// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
+pub const GAINS: [(&str, &str, f64, &str); 1] = [(
+    "light-burst",
+    "intensity",
+    0.01 * 1.35,
+    "adds the mean of 32 samples along each ray times `intensity` in \
+     percent, and up to 1.35 times that with `halo`: text under rays of \
+     4000 % is within 2 levels of `precise`, under 8000 % 4 levels and \
+     under 24464 % 9",
+)];
+
+/// The most gain of an effect of [`GAINS`] that `quality` compares: 32,
+/// within the 40 measured to hold its rule.
+pub const MOST_GAIN: f64 = 32.0;
+
+/// The scene itself, to be drawn `fast`, unless an effect of [`GAINS`] in it
+/// multiplies by more than [`MOST_GAIN`] at any of its keys.
+pub fn fast(scene: &Value) -> Option<Other> {
+    if gain(scene) > MOST_GAIN {
+        return None;
+    }
+    Some(Other {
+        scene: scene.clone(),
+        view: View::Same,
+    })
+}
+
+/// The most gain an effect of [`GAINS`] in `value`, any part of a scene,
+/// multiplies by: its parameter written as the effect's value or by name,
+/// or any key of it animated.
+fn gain(value: &Value) -> f64 {
+    let own = |item: &Map<String, Value>| -> f64 {
+        GAINS
+            .iter()
+            .filter(|(kind, ..)| item.contains_key(*kind))
+            .map(|(kind, param, per, _)| {
+                let anim = item.get(key::ANIM).and_then(Value::as_object);
+                let keys = [*kind, *param]
+                    .into_iter()
+                    .filter_map(|k| anim.and_then(|anim| anim.get(k)))
+                    .filter_map(Value::as_array)
+                    .flatten()
+                    .filter_map(|keyed| keyed.get(1));
+                [item.get(*kind), item.get(*param)]
+                    .into_iter()
+                    .flatten()
+                    .chain(keys)
+                    .filter_map(Value::as_f64)
+                    .map(|v| v.abs() * per)
+                    .fold(0.0, f64::max)
+            })
+            .fold(0.0, f64::max)
+    };
+    match value {
+        Value::Object(map) => map.values().map(gain).fold(own(map), f64::max),
+        Value::Array(items) => items.iter().map(gain).fold(0.0, f64::max),
+        _ => 0.0,
+    }
 }
 
 /// The first instance of the root, or the root layers moved into one, with
@@ -359,7 +498,13 @@ fn rest(name: &str) -> Option<Value> {
 
 /// The first layer, at any depth, that does not move over the shutter,
 /// with motion blur: no track, entrance or exit on it or what holds it,
-/// no composition, text animator or item track in it, nothing timed.
+/// no composition, text animator or item track in it, nothing timed. A
+/// layer seen in 3D, a sphere or a `3d` layer, also needs every camera and
+/// light beside it to stand still and to last the whole scene: one that
+/// turns or comes on within the shutter changes how the layer is seen or
+/// lit over it ([D211]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
 pub fn still_blur(scene: &Value) -> Option<Other> {
     let layers: Vec<tree::Node> = tree::nodes(scene)
         .into_iter()
@@ -395,6 +540,11 @@ pub fn still_blur(scene: &Value) -> Option<Other> {
         let held_still = ancestors(scene, &node.at)
             .iter()
             .all(|a| still(a) || a[key::MBLUR] == Value::Bool(true));
+        let seen_in_3d =
+            layer.get(key::SPHERE).is_some() || layer[key::THREE_D] == Value::Bool(true);
+        if seen_in_3d && !views_still(scene, &node.at, &still) {
+            continue;
+        }
         if still(layer) && held_still && layer.get(key::PIVOT).is_none() {
             node.at
                 .get_mut(&mut out)?
@@ -407,6 +557,31 @@ pub fn still_blur(scene: &Value) -> Option<Other> {
         }
     }
     None
+}
+
+/// Whether every camera and light in the list of the layer at `at` stands
+/// still, as `still` tells, with what holds it, and lasts the whole scene.
+fn views_still(
+    scene: &Value,
+    at: &crate::pointer::Pointer,
+    still: &dyn Fn(&Value) -> bool,
+) -> bool {
+    let Some((list, _)) = at.split_last() else {
+        return true;
+    };
+    let Some(siblings) = list.get(scene).and_then(Value::as_array) else {
+        return true;
+    };
+    let mut views = siblings
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.get(key::CAMERA).is_some() || l.get(key::LIGHT).is_some());
+    views.all(|(k, view)| {
+        let at = list.index(k);
+        view.get(key::SPAN).is_none()
+            && still(view)
+            && ancestors(scene, &at).iter().all(|a| still(a))
+    })
 }
 
 /// The layers `at` is parented to, in its list, nearest first.
@@ -500,6 +675,7 @@ pub fn roundtrip(scene: &Value) -> Option<Other> {
 /// below it. Whether their drawings meet is the relation's to observe.
 pub fn neighbours(scene: &Value) -> Option<(usize, String, String)> {
     let layers = roots(scene);
+    let space = in_space(scene);
     let list = crate::pointer::Pointer::root().key(key::LAYERS);
     let names = |i: usize, other: &Value| {
         let id = other[key::ID].as_str().unwrap_or_default();
@@ -509,7 +685,7 @@ pub fn neighbours(scene: &Value) -> Option<(usize, String, String)> {
     };
     (1..layers.len()).find_map(|i| {
         let (a, b) = (&layers[i - 1], &layers[i]);
-        let free = movable(a) && movable(b) && !names(i - 1, b) && !names(i, a);
+        let free = movable(a, &space) && movable(b, &space) && !names(i - 1, b) && !names(i, a);
         let ids = (
             a[key::ID].as_str()?.to_owned(),
             b[key::ID].as_str()?.to_owned(),

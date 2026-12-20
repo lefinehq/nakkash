@@ -593,14 +593,10 @@ impl<'p> Build<'p> {
             ]);
         }
         let stored = |match_name: &str| {
-            group.children.iter().any(|c| match c {
-                Child::Property(p) => {
-                    p.match_name == match_name
-                        // A separated position is kept in its parts.
-                        || (match_name == "ADBE Position" && p.match_name == "ADBE Position_0")
-                }
-                Child::Group(_) => false,
-            })
+            group
+                .children
+                .iter()
+                .any(|c| matches!(c, Child::Property(p) if p.match_name == match_name))
         };
         for (match_name, value) in rests {
             if stored(match_name) {
@@ -608,8 +604,18 @@ impl<'p> Build<'p> {
             }
             index += 1;
             let name = display_name(match_name).unwrap_or(match_name).to_owned();
-            self.host
-                .add(up, Node::Rest(value), match_name, name, index);
+            // Only the position itself says whether it is separated: parts
+            // stored beside a position the project leaves out are not read,
+            // and the layer rests at its composition's centre, as the map
+            // places it (D273). That rest is added for reading alone, so it
+            // is an aid and moves no seed (D199).
+            if match_name == "ADBE Position" && stored("ADBE Position_0") {
+                self.host
+                    .add_aid(up, Node::Rest(value), match_name, name, index);
+            } else {
+                self.host
+                    .add(up, Node::Rest(value), match_name, name, index);
+            }
         }
     }
 
@@ -1123,6 +1129,11 @@ fn group_rests(match_name: &str) -> Vec<(&'static str, Val)> {
             ("ADBE Vector Repeater Rotation", num(0.0)),
             ("ADBE Vector Repeater Opacity 1", num(100.0)),
             ("ADBE Vector Repeater Opacity 2", num(100.0)),
+        ],
+        "ADBE Vector Filter - Zigzag" => vec![
+            ("ADBE Vector Zigzag Size", num(10.0)),
+            ("ADBE Vector Zigzag Detail", num(10.0)),
+            ("ADBE Vector Zigzag Points", num(1.0)),
         ],
         "ADBE Vector Filter - Offset" => vec![
             ("ADBE Vector Offset Amount", num(10.0)),

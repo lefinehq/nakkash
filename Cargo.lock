@@ -2312,6 +2312,7 @@ dependencies = [
  "nakkash-encode",
  "nakkash-format",
  "nakkash-videotoolbox",
+ "openh264",
  "rstest",
  "zune-jpeg",
 ]

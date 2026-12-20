@@ -1,0 +1,1 @@
+- Add timed 3D `particle-world` effect with ellipsoidal emitter, 3D physics, virtual camera projection, 5-stop custom colour maps, tumbling polygons, and textured particle quads (D281).

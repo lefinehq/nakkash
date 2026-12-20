@@ -67,13 +67,12 @@ impl Oracle {
                 ))),
             },
             Test::Reorder => self.reorder(c, relation),
-            Test::Fast => {
-                let other = Other {
-                    scene: c.scene.clone(),
-                    view: crate::compare::View::Same,
-                };
-                self.compare(c, relation, &other, true)
-            }
+            Test::Fast => match transform::fast(c.scene) {
+                Some(other) => self.compare(c, relation, &other, true),
+                None => Err(Verdict::Unresolved(format!(
+                    "`{name}` leaves out an effect past its most gain"
+                ))),
+            },
             Test::EditInverse => self.edit_inverse(c).map(Judged::of),
             Test::FixClears => self.fix_clears(c).map(Judged::of),
         }
@@ -146,7 +145,8 @@ impl Oracle {
     }
 
     /// Trades the first two neighbours that may trade, once their drawings
-    /// are seen to share no pixel on any of the candidate's frames.
+    /// are seen to share no pixel on any of the candidate's frames, in
+    /// either order (D220).
     fn reorder(&self, c: Candidate<'_>, relation: &Relation) -> Result<Judged, Verdict> {
         let unresolved = |why: &str| Verdict::Unresolved(format!("`reorder`: {why}"));
         let (first, a, b) =
@@ -154,6 +154,7 @@ impl Oracle {
         let asks = c.frames.iter().map(|&frame| Ask::Ink {
             frame,
             layers: vec![a.clone(), b.clone()],
+            traded: true,
         });
         let inks = self.answers(&self.runner, c.scene, asks.collect())?;
         let apart = inks

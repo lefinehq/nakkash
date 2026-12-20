@@ -15,7 +15,7 @@ use crate::render::tests::{list, only_layer, scene};
 type Reader = fn(&str) -> Result<()>;
 
 /// Every scene setting a paint has, and how the rasteriser reads its choices.
-const SETTINGS: [(&str, Reader); 7] = [
+const SETTINGS: [(&str, Reader); 8] = [
     ("type", |name| match GRADIENT_TYPES.contains(&name) {
         true => Ok(()),
         false => Err(nakkash_format::Diagnostic::unknown(
@@ -30,6 +30,16 @@ const SETTINGS: [(&str, Reader); 7] = [
     ("taper-units", |name| TaperUnits::named(name).map(drop)),
     ("wave-units", |name| WaveUnits::named(name).map(drop)),
     ("width-space", |name| WidthSpace::named(name).map(drop)),
+    ("composite", |name| {
+        match matches!(name, "below" | "above") {
+            true => Ok(()),
+            false => Err(nakkash_format::Diagnostic::unknown(
+                "composite",
+                name,
+                ["below", "above"],
+            )),
+        }
+    }),
 ];
 
 #[test]

@@ -12,7 +12,8 @@ imported `Comp 01`
   ignored, drawing nothing:
     a layer of expression controls only, which draws nothing (left out) (1)
     an expression control, which draws nothing (7)
-    empty (2)
+    empty (1)
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (27)
+    no mask chosen, so straight lines (1)
   slots to vary: 1 text, 2 colour, 0 media, 0 placeholder, 1 timing
   unsupported: none

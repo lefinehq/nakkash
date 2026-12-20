@@ -118,6 +118,91 @@ fn band(x0: f64, x1: f64, color: Color) -> Node {
     })
 }
 
+/// `fast` draws in 8 bits where `precise` keeps floats, and rounds each
+/// product of two 8-bit values to the nearest level (D226). Sixteen faint
+/// bands with fractional, anti-aliased edges, each laid over what the ones
+/// before left, stay within a level of `precise`; rounding every step up
+/// added about half a level a band, which a faint band hardly lets fade,
+/// and drew the stack levels too bright.
+#[test]
+fn fast_stays_within_a_level_of_precise_under_stacked_faint_bands() {
+    let mut nodes = vec![cover(32.0, Color::rgba(0.94, 0.55, 0.04, 1.0))];
+    // Each band's premultiplied colour is whole 8-bit levels, so only the
+    // laying rounds.
+    let level = |premultiplied: u32| (premultiplied % 33) as f32 / 32.0;
+    for i in 0..16 {
+        let x0 = 0.37 + f64::from(i) * 0.61;
+        let [r, g, b] = [i * 7 + 3, 29 - i, i * 11 + 5].map(level);
+        nodes.push(Node::Path(PathDraw {
+            path: Rect::new(x0, 0.0, x0 + 19.53, 8.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(r, g, b, 32.0 / 255.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }));
+    }
+    let frame = Frame {
+        nodes,
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        let options = RenderOptions {
+            quality,
+            simd: Simd::Portable,
+            dither: false,
+        };
+        render_with(&frame, 32, 8, options).unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    // Where every band covers the whole px, so no coverage rounds.
+    for x in 10..20 {
+        let (f, p) = (fast.pixel(x, 4).unwrap(), precise.pixel(x, 4).unwrap());
+        assert!(near(f, p), "x {x}: fast {f:?}, precise {p:?}");
+    }
+}
+
+/// A layer laid by `linear-light`, `b + 2s - 1`, moves what is laid twice
+/// as far as its colour moves, so the 8-bit rounding of the layer drawn
+/// `fast` would show past a level; such a layer is drawn in floats at
+/// either quality (D274). A faint, anti-aliased fill over black (repro
+/// `3516d7d3e703`: 3 levels apart before) draws the same at both.
+#[test]
+fn a_layer_a_steep_blend_lays_draws_the_same_at_either_quality() {
+    assert!(BlendMode::named("linear-light").unwrap().steep());
+    assert!(!BlendMode::named("subtract").unwrap().steep());
+    // One faint rectangle a column, each ending a 64th of a px further
+    // into its last px, so the columns sweep that px's coverage.
+    let faint: Vec<Node> = (0..64)
+        .map(|i| {
+            let x = f64::from(i);
+            Node::Path(PathDraw {
+                path: Rect::new(x, 0.0, x + f64::from(i) / 64.0, 8.0).to_path(0.1),
+                paint: Paint::Solid(Color::rgba(142.0 / 255.0, 0.24, 0.39, 0.59)),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            })
+        })
+        .collect();
+    let frame = Frame {
+        background: Some(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+        nodes: vec![Node::Layer(Layer {
+            blend: BlendMode::named("linear-light").unwrap(),
+            ..Layer::new(faint)
+        })],
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        let options = RenderOptions {
+            quality,
+            simd: Simd::Portable,
+            dither: false,
+        };
+        render_with(&frame, 64, 8, options).unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for x in 0..64 {
+        let (f, p) = (fast.pixel(x, 4).unwrap(), precise.pixel(x, 4).unwrap());
+        assert_eq!(f, p, "x {x}");
+    }
+}
+
 /// A red backdrop under a layer blending by `mode` that draws `shape`, at
 /// `quality`: the frame, without a background, so cleared pixels read as
 /// clear.
@@ -439,6 +524,89 @@ fn the_transform_effect_moves_and_fades_the_content_wherever_it_stands() {
             image.pixel(5, 5)
         );
     }
+}
+
+#[rstest]
+#[case::drawn_with_the_content(vec![])]
+#[case::moving_pixels(vec![Effect::new("invert", &[]).unwrap()])]
+fn the_transform_effect_takes_the_box_where_it_moves_it(#[case] before: Vec<Effect>) {
+    // A 4 by 4 box, its content running past it, scaled up twice about its
+    // centre: the box shows 8 wide, cut to what the box held before the
+    // move (D224), whether the move is drawn with the content or moves the
+    // pixels after an effect that reads them.
+    let wide = Node::Path(PathDraw {
+        path: Rect::new(-8.0, -8.0, 24.0, 24.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let mut effects = before;
+    effects.push(transform([8.0, 8.0], [8.0, 8.0], [2.0, 2.0], 1.0));
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects,
+            bounds: Some(Rect::new(6.0, 6.0, 10.0, 10.0)),
+            clip: Some(Clip::Rect(Rect::new(6.0, 6.0, 10.0, 10.0))),
+            ..Layer::new(vec![wide])
+        })],
+        ..Frame::default()
+    };
+    let image = render_with(&frame, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // A pixel in from the edge, which a move of pixels resamples soft.
+    for (x, y) in [(5, 5), (10, 10), (5, 10), (8, 8)] {
+        assert_eq!(image.pixel(x, y).unwrap()[3], 255, "({x}, {y}) inside");
+    }
+    for (x, y) in [(3, 8), (12, 8), (8, 3), (8, 12), (1, 1)] {
+        assert_eq!(image.pixel(x, y).unwrap()[3], 0, "({x}, {y}) outside");
+    }
+}
+
+#[test]
+fn a_turning_transform_effect_shows_its_box_turned_not_the_box_round_it() {
+    // A square box turned 45° about its centre shows as a diamond: the
+    // corners of the box around it stay clear.
+    let wide = Node::Path(PathDraw {
+        path: Rect::new(-16.0, -16.0, 32.0, 32.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let turned = Effect::new(
+        "transform",
+        &[
+            ("position", ParamValue::Point([8.0, 8.0])),
+            ("anchor", ParamValue::Point([8.0, 8.0])),
+            ("rotate", ParamValue::Number(45.0)),
+        ],
+    )
+    .unwrap();
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![turned],
+            bounds: Some(Rect::new(4.0, 4.0, 12.0, 12.0)),
+            clip: Some(Clip::Rect(Rect::new(4.0, 4.0, 12.0, 12.0))),
+            ..Layer::new(vec![wide])
+        })],
+        ..Frame::default()
+    };
+    let image = render_with(&frame, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // The diamond's tips reach 8 · √2 / 2 ≈ 5.66 px from the centre; a
+    // corner of the box before the turn and of the box round the diamond
+    // are clear.
+    assert_eq!(image.pixel(8, 4).unwrap()[3], 255);
+    assert_eq!(image.pixel(8, 8).unwrap()[3], 255);
+    assert_eq!(image.pixel(4, 4).unwrap()[3], 0);
+    assert_eq!(image.pixel(3, 3).unwrap()[3], 0);
+}
+
+#[test]
+fn a_mixed_transform_effect_grows_the_box_to_hold_both() {
+    let moved = transform([20.0, 0.0], [0.0, 0.0], [1.0, 1.0], 1.0);
+    let bounds = Rect::new(0.0, 0.0, 10.0, 10.0);
+    assert_eq!(moved.grown(bounds), Rect::new(20.0, 0.0, 30.0, 10.0));
+    let mixed = moved.with_mix(0.5).unwrap();
+    assert_eq!(mixed.grown(bounds), Rect::new(0.0, 0.0, 30.0, 10.0));
+    // One that does not move reaches nowhere, so it cuts nothing first.
+    let still = transform([0.0, 0.0], [0.0, 0.0], [1.0, 1.0], 0.5);
+    assert!(matches!(still.reach(), crate::Reach::Within(0.0)));
 }
 
 #[test]

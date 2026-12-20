@@ -1,0 +1,10 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"120x120","fill":"#3B82F6","at":"100 100","fx":[
+  {"glass":20,"softness":12,"displacement":60,"light-intensity":1,"light-color":"#FFFFFF","light-height":45,"light-direction":-45,"ambient":0.2,"diffuse":0.8,"specular":0.4,"roughness":0.05,"metal":0.5,"property":"alpha"},
+  {"glass":10,"property":"red"},
+  {"glass":10,"property":"green"},
+  {"glass":10,"property":"blue"},
+  {"glass":10,"property":"luminance"},
+  {"glass":10,"property":"lightness"}
+]}
+]}

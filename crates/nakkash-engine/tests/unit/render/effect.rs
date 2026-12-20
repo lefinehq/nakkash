@@ -90,13 +90,15 @@ fn a_layers_effects_keep_their_order_and_values() {
                 ParamValue::Color(nakkash_raster::Color::rgba(1.0, 0.0, 0.0, 1.0)),
                 ParamValue::Number(0.25),
                 ParamValue::Number(0.5),
-                ParamValue::Choice(0)
+                ParamValue::Choice(0),
+                ParamValue::Choice(0),
             ][..],
             &[
                 ParamValue::Color(nakkash_raster::Color::rgba(0.0, 0.0, 1.0, 128.0 / 255.0)),
                 ParamValue::Number(1.0),
                 ParamValue::Number(1.0),
-                ParamValue::Choice(1)
+                ParamValue::Choice(1),
+                ParamValue::Choice(0),
             ][..],
         ]
     );
@@ -129,13 +131,15 @@ fn a_normal_overlay_is_the_layers_last_effect_a_fill() {
                 ParamValue::Color(nakkash_raster::Color::rgba(0.0, 0.0, 1.0, 1.0)),
                 ParamValue::Number(1.0),
                 ParamValue::Number(1.0),
-                ParamValue::Choice(0)
+                ParamValue::Choice(0),
+                ParamValue::Choice(0),
             ][..],
             &[
                 ParamValue::Color(nakkash_raster::Color::rgba(1.0, 1.0, 1.0, 1.0)),
                 ParamValue::Number(0.5),
                 ParamValue::Number(1.0),
-                ParamValue::Choice(0)
+                ParamValue::Choice(0),
+                ParamValue::Choice(0),
             ][..],
         ]
     );
@@ -441,6 +445,50 @@ fn echo_renders_collapsed_3d_comp_span_and_mix_scenes() {
     let img_in = session(comp_echo).render(8.0).unwrap();
     assert!(img_in.pixel(29, 32).unwrap()[1] > 100);
     assert!(img_in.pixel(42, 32).unwrap()[1] > 100);
+}
+
+/// An adjusting `time-displace` draws what is below it at the moment its
+/// map's luminance names: black `max-time` back, white about as far on.
+#[test]
+fn time_displace_draws_below_at_the_moments_its_map_names() {
+    let scene_json = |fx: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"64x32","fps":10,"dur":"2s","bg":"#000000",
+          "comps":{{"halves":{{"size":"64x32","fps":10,"dur":"2s","layers":[
+            {{"id":"dark","rect":"64x32","fill":"#000000","anchor":[32,16],"position":[32,16]}},
+            {{"id":"light","rect":"32x32","fill":"#FFFFFF","anchor":[16,16],"position":[48,16]}}]}}}},
+          "layers":[
+            {{"id":"bar","rect":"64x32","fill":"#FF0000","anchor":[32,16],"position":[32,16],
+              "fx":[{{"fill":"#FF0000","anim":{{"color":"#FF0000 -> #0000FF @0-10f linear"}}}}]}},
+            {{"id":"map","comp":"halves","anchor":[32,16],"position":[32,16],"hidden":true}},
+            {{"id":"t","rect":"64x32","fill":"#FFFFFF","anchor":[32,16],"position":[32,16],
+              "adjust":true,"fx":[{fx}]}}]}}"##
+        )
+    };
+    let fx = r#"{"time-displace":0.5,"resolution":10,"map":"map"}"#;
+    let frame = list(&scene_json(fx), 5.0);
+    let effect = &frame
+        .nodes
+        .iter()
+        .rev()
+        .find_map(|node| match node {
+            nakkash_raster::Node::Layer(layer) if layer.adjust => Some(layer),
+            _ => None,
+        })
+        .expect("the adjusting layer")
+        .effects[0];
+    // Steps of 0.1 s, 5 either way, the middle one the current moment.
+    assert_eq!(effect.echoes().len(), 11);
+    assert_eq!(effect.echoes()[5], nakkash_raster::EchoSample::Current);
+    // At 0.5 s the colour is midway; the dark half shows 0 s (red), the
+    // light half 1 s (blue).
+    let img = session(&scene_json(fx)).render(5.0).unwrap();
+    assert_eq!(img.pixel(8, 16), Some([255, 0, 0, 255]));
+    assert_eq!(img.pixel(56, 16), Some([0, 0, 255, 255]));
+    let plain = session(&scene_json(r#"{"time-displace":0,"map":"map"}"#))
+        .render(5.0)
+        .unwrap();
+    assert_eq!(plain.pixel(8, 16), plain.pixel(56, 16));
 }
 
 #[test]

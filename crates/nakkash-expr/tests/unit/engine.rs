@@ -926,3 +926,48 @@ fn a_layer_reads_its_source_link() {
         Val::Text("Title".into())
     );
 }
+
+#[test]
+fn a_throw_from_a_call_leaves_the_engine_as_it_found_it() {
+    // Each throw that unwound calls used to leave their values on the
+    // engine's stack, and after a few hundred every run failed (D228).
+    let (mut engine, ids) = engine(Dialect::Modern);
+    let throws = engine
+        .compile("thisComp.layer('Nope').index", Dialect::Modern)
+        .unwrap()
+        .program;
+    let nested = engine
+        .compile("(function () { throw new Error('x'); })()", Dialect::Modern)
+        .unwrap()
+        .program;
+    let reads = engine
+        .compile("thisComp.layer('Title').index", Dialect::Modern)
+        .unwrap()
+        .program;
+    for _ in 0..2000 {
+        let Err(Failure::Error(message)) = engine.run(throws, ids.opacity, 0.0) else {
+            panic!("the missing layer is an error");
+        };
+        // The place is the expression's own, not the guard's.
+        assert!(message.contains("(expression:1:15)"), "{message}");
+        assert!(engine.run(nested, ids.opacity, 0.0).is_err());
+        assert!(engine.run(reads, ids.opacity, 0.0).is_ok());
+    }
+}
+
+#[test]
+fn a_source_cannot_close_the_guard() {
+    let (mut engine, _) = engine(Dialect::Modern);
+    let error = engine
+        .compile("1 } catch (e) { 2 } {", Dialect::Modern)
+        .unwrap_err();
+    assert_eq!(error.kind, Kind::Syntax);
+}
+
+#[test]
+fn a_comment_on_the_last_line_keeps_the_value() {
+    assert_eq!(
+        value(eval("var a = 2;\na * 3 // six", ids().opacity, 0.0)),
+        Val::Number(6.0)
+    );
+}

@@ -766,6 +766,14 @@ const WIDTH_SPACE: SettingSpec = SettingSpec {
           the frame at any scale or distance",
 };
 
+/// Whether a paint draws under or over earlier paints in its group.
+const PAINT_COMPOSITE: SettingSpec = SettingSpec {
+    name: "composite",
+    choices: &["below", "above"],
+    default: "below",
+    doc: "`below` paints under earlier paints in its group; `above` paints over them",
+};
+
 /// What a stroke's wavelength counts.
 const WAVE_UNITS: SettingSpec = SettingSpec {
     name: "wave-units",
@@ -1084,6 +1092,12 @@ pub static PARTICLES: Registry = Registry {
             Some((0.0, 10.0)),
             "how far back in time a `line` particle reaches along its path, in seconds: \
              one frame of the composition, as imported `.aep` line particles draw",
+        ),
+        number(
+            "inherit-velocity",
+            0.0,
+            Some((-100.0, 100.0)),
+            "share of the producer's velocity inherited by newly born particles",
         ),
     ],
 };
@@ -1440,6 +1454,33 @@ pub static SPHERIZE: Registry = Registry {
             &[],
             false,
             "the sphere's centre, in px of the layer",
+        ),
+    ],
+};
+
+/// The properties of `page-turn`.
+pub static PAGE_TURN: Registry = Registry {
+    kind: "page-turn",
+    rows: &[
+        point(
+            "position",
+            [0.0, 0.0],
+            &[],
+            false,
+            "a point of the fold line, in px of the layer",
+        ),
+        number(
+            "direction",
+            0.0,
+            None,
+            "which way the page turns, in degrees clockwise from up: the side of the \
+                fold line it points to lies flat, the other side curls",
+        ),
+        number(
+            "radius",
+            50.0,
+            Some((0.0, 32_000.0)),
+            "the radius of the cylinder the page rolls round, in px of the layer",
         ),
     ],
 };
@@ -2230,6 +2271,38 @@ pub static IRIS_WIPE: Registry = Registry {
     ],
 };
 
+/// The properties of `radial-wipe`.
+pub static RADIAL_WIPE: Registry = Registry {
+    kind: "radial-wipe",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "how far the wedge has opened, 0 to 1 of a full turn",
+        ),
+        number(
+            "start-angle",
+            0.0,
+            None,
+            "where the wedge opens from, in degrees clockwise from up",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the point the wedge turns about, in px of the layer",
+        ),
+        number(
+            "feather",
+            0.0,
+            Some((0.0, 32_000.0)),
+            "how wide the edges' fade is, in px",
+        ),
+    ],
+};
+
 /// The properties of fractal noise.
 pub static FRACTAL_NOISE: Registry = Registry {
     kind: "fractal-noise",
@@ -2474,6 +2547,17 @@ pub static LENS_BLUR: Registry = Registry {
              level is from it",
         ),
     ],
+};
+
+/// The properties of `compound-blur`.
+pub static COMPOUND_BLUR: Registry = Registry {
+    kind: "compound-blur",
+    rows: &[number(
+        "blurriness",
+        20.0,
+        Some((0.0, 4_000.0)),
+        "the most a pixel spreads, in px each way: where the map's level is 1",
+    )],
 };
 
 /// The properties of `bevel`.
@@ -2886,6 +2970,25 @@ pub static ECHO: Registry = Registry {
     ],
 };
 
+/// The properties of `time-displace`.
+pub static TIME_DISPLACE: Registry = Registry {
+    kind: "time-displace",
+    rows: &[
+        number(
+            "max-time",
+            1.0,
+            Some((0.0, 100.0)),
+            "the most a pixel is moved in time, in seconds either way: where the map is white or black",
+        ),
+        number(
+            "resolution",
+            60.0,
+            Some((1.0, 120.0)),
+            "how many steps a second the moments a pixel is moved to lie on",
+        ),
+    ],
+};
+
 /// The properties of `posterize-time` ([D134]).
 ///
 /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
@@ -2897,6 +3000,231 @@ pub static POSTERIZE_TIME: Registry = Registry {
         Some((0.1, 999.0)),
         "how many steps a second the layer's time is held on",
     )],
+};
+
+/// The properties of `channel-combiner`: combines or converts channels.
+pub static CHANNEL_COMBINER: Registry = Registry {
+    kind: "channel-combiner",
+    rows: &[],
+};
+
+/// The properties of `remove-color-matting`: removes background matte fringe.
+pub static REMOVE_COLOR_MATTING: Registry = Registry {
+    kind: "remove-color-matting",
+    rows: &[color(
+        "background",
+        [0.0, 0.0, 0.0, 1.0],
+        "the matte background colour to remove from partially transparent pixels",
+    )],
+};
+
+/// The properties of `cross-blur`: combines horizontal and vertical directional blurs.
+pub static CROSS_BLUR: Registry = Registry {
+    kind: "cross-blur",
+    rows: &[
+        number(
+            "radius-x",
+            0.0,
+            Some((0.0, 10_000.0)),
+            "horizontal blur radius, in px",
+        ),
+        number(
+            "radius-y",
+            0.0,
+            Some((0.0, 10_000.0)),
+            "vertical blur radius, in px",
+        ),
+    ],
+};
+
+/// The properties of `spotlight`: a 3D cone light projected onto the layer.
+pub static SPOTLIGHT: Registry = Registry {
+    kind: "spotlight",
+    rows: &[
+        point(
+            "from",
+            [0.0, 0.0],
+            &[],
+            false,
+            "light source position on the layer plane, in px",
+        ),
+        point(
+            "to",
+            [100.0, 100.0],
+            &[],
+            false,
+            "target point on the layer plane aimed at by the cone, in px",
+        ),
+        number(
+            "height",
+            50.0,
+            Some((0.0, 100.0)),
+            "elevation of the light above the layer plane, 0 to 100",
+        ),
+        number(
+            "cone-angle",
+            10.0,
+            Some((0.0, 360.0)),
+            "half-angle of the spotlight cone, in degrees",
+        ),
+        number(
+            "edge-softness",
+            0.25,
+            Some((0.0, 1.0)),
+            "softness share of the cone edge, 0 to 1",
+        ),
+        color("color", [1.0, 1.0, 1.0, 1.0], "spotlight light colour"),
+        number(
+            "intensity",
+            0.75,
+            Some((0.0, 2.0)),
+            "spotlight intensity multiplier, 0 to 2",
+        ),
+    ],
+};
+
+/// The properties of `vignette`: optical lens falloff around `center`.
+pub static VIGNETTE: Registry = Registry {
+    kind: "vignette",
+    rows: &[
+        number(
+            "amount",
+            1.0,
+            Some((-10.0, 10.0)),
+            "vignette darkening strength (negative brightens edges)",
+        ),
+        number(
+            "angle-of-view",
+            45.0,
+            Some((0.0, 120.0)),
+            "virtual lens angle of view controlling falloff steepness, in degrees",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "optical axis centre on the layer, in px",
+        ),
+        number(
+            "pin-highlights",
+            0.0,
+            Some((0.0, 1.0)),
+            "share by which bright highlights resist vignetting, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `cartoon`: cel-shaded fill and Sobel ink edges.
+pub static CARTOON: Registry = Registry {
+    kind: "cartoon",
+    rows: &[
+        number(
+            "detail-radius",
+            8.0,
+            Some((0.001, 40.0)),
+            "pre-smoothing radius before shading and edge detection, in px",
+        ),
+        number(
+            "detail-threshold",
+            10.0,
+            Some((0.001, 100.0)),
+            "detail threshold separating flat fills from preserved edges",
+        ),
+        number(
+            "shading-steps",
+            8.0,
+            Some((2.0, 30.0)),
+            "number of quantised luminance shading bands",
+        ),
+        number(
+            "shading-smoothness",
+            0.7,
+            Some((0.0, 1.0)),
+            "softness of transitions between shading bands, 0 to 1",
+        ),
+        number(
+            "edge-threshold",
+            1.6,
+            Some((1.0, 10.0)),
+            "gradient threshold for drawing ink outlines",
+        ),
+        number(
+            "edge-width",
+            1.5,
+            Some((0.001, 20.0)),
+            "thickness scale of detected ink outlines",
+        ),
+        number(
+            "edge-softness",
+            0.6,
+            Some((0.0, 1.0)),
+            "edge transition softness, 0 to 1",
+        ),
+        number(
+            "edge-opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "opacity of detected ink outlines, 0 to 1",
+        ),
+        number(
+            "edge-enhancement",
+            1.0,
+            Some((-100.0, 100.0)),
+            "percentage boost or suppression of edge gradients",
+        ),
+        number(
+            "edge-black-level",
+            0.0,
+            Some((-10.0, 10.0)),
+            "offset added to detected edge strength",
+        ),
+        number(
+            "edge-contrast",
+            0.5,
+            Some((0.0, 5.0)),
+            "contrast gain applied to detected edge strength",
+        ),
+    ],
+};
+
+/// The properties of `timecode`: formatted timecode / frame-counter overlay.
+pub static TIMECODE: Registry = Registry {
+    kind: "timecode",
+    rows: &[
+        number(
+            "time-units",
+            30.0,
+            Some((1.0, 1000.0)),
+            "timebase in frames per second",
+        ),
+        number(
+            "starting-frame",
+            0.0,
+            Some((-100_000.0, 10_000_000.0)),
+            "frame number added at time 0",
+        ),
+        point(
+            "position",
+            [0.0, 0.0],
+            &[],
+            false,
+            "centre of the timecode overlay in layer coordinates, in px",
+        ),
+        number(
+            "size",
+            36.0,
+            Some((8.0, 128.0)),
+            "character height in px of the layer",
+        ),
+        color("color", [1.0, 1.0, 1.0, 1.0], "timecode digit colour"),
+        color(
+            "box-color",
+            [0.0, 0.0, 0.0, 1.0],
+            "backing box colour when `show-box` is `on`",
+        ),
+        number("opacity", 1.0, Some((0.0, 1.0)), "overlay opacity, 0 to 1"),
+    ],
 };
 
 /// The properties of `simple-choker`.
@@ -3139,6 +3467,1084 @@ pub static EXPOSURE: Registry = Registry {
             1.0,
             Some((0.1, 10.0)),
             "a power of 1/gamma on the result: above 1 brightens the mid-tones",
+        ),
+    ],
+};
+
+/// The properties of the light sweep effect.
+pub static LIGHT_SWEEP: Registry = Registry {
+    kind: "light-sweep",
+    rows: &[
+        number(
+            "intensity",
+            0.25,
+            Some((0.0, 5.0)),
+            "strength of the swept light beam",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &["center-x", "center-y"],
+            false,
+            "a point on the beam's centre line, in layer px",
+        ),
+        number(
+            "direction",
+            -30.0,
+            None,
+            "angle of the beam in degrees clockwise from vertical",
+        ),
+        number(
+            "width",
+            50.0,
+            Some((0.0, 4000.0)),
+            "width of the light beam in layer px",
+        ),
+        number(
+            "edge-intensity",
+            0.5,
+            Some((0.0, 5.0)),
+            "extra brightness added along the layer's alpha edges",
+        ),
+        number(
+            "edge-thickness",
+            4.0,
+            Some((0.0, 20.0)),
+            "thickness of the highlighted edge band in layer px",
+        ),
+        color(
+            "color",
+            [1.0, 250.0 / 255.0, 240.0 / 255.0, 1.0],
+            "colour of the swept light",
+        ),
+    ],
+};
+
+/// The properties of `sphere-map`.
+pub static SPHERE_MAP: Registry = Registry {
+    kind: "sphere-map",
+    rows: &[
+        number(
+            "radius",
+            200.0,
+            Some((0.0, 10_000.0)),
+            "radius of the projected sphere in px",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "centre of the projected sphere in px of the layer",
+        ),
+        number("rotation-x", 0.0, None, "sphere X rotation in degrees"),
+        number("rotation-y", 0.0, None, "sphere Y rotation in degrees"),
+        number("rotation-z", 0.0, None, "sphere Z rotation in degrees"),
+        number(
+            "light-intensity",
+            1.0,
+            Some((0.0, 100.0)),
+            "directional light intensity multiplier",
+        ),
+        color(
+            "light-color",
+            [1.0, 1.0, 1.0, 1.0],
+            "colour of the directional sphere light",
+        ),
+        number(
+            "light-height",
+            45.0,
+            Some((-90.0, 90.0)),
+            "elevation angle of the light above the horizon, in degrees",
+        ),
+        number(
+            "light-direction",
+            -45.0,
+            None,
+            "azimuth angle of the light in degrees",
+        ),
+        number("ambient", 0.2, Some((0.0, 10.0)), "ambient shading share"),
+        number("diffuse", 0.8, Some((0.0, 10.0)), "diffuse shading share"),
+        number(
+            "specular",
+            0.4,
+            Some((0.0, 10.0)),
+            "specular highlight strength",
+        ),
+        number(
+            "roughness",
+            0.05,
+            Some((0.0, 1.0)),
+            "surface roughness controlling specular spread, 0 to 1",
+        ),
+        number(
+            "metal",
+            0.5,
+            Some((0.0, 1.0)),
+            "how strongly specular reflections tint towards the surface colour, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `pixel-polly`: shatters the layer into flying grid shards
+/// from `start-time` onward.
+pub static PIXEL_POLLY: Registry = Registry {
+    kind: "pixel-polly",
+    rows: &[
+        number(
+            "force",
+            100.0,
+            Some((0.0, 1_000.0)),
+            "outward explosion force applied to shards",
+        ),
+        number(
+            "gravity",
+            1.0,
+            Some((-10.0, 10.0)),
+            "vertical acceleration pulling shards downwards",
+        ),
+        number(
+            "spinning",
+            0.0,
+            Some((0.0, 1_000.0)),
+            "angular velocity of tumbling shards, in degrees per second",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &["x", "y"],
+            false,
+            "origin of the outward explosion force, in px of the layer",
+        ),
+        number(
+            "direction-randomness",
+            0.2,
+            Some((0.0, 1.0)),
+            "random angular scatter added to shard launch directions, 0 to 1",
+        ),
+        number(
+            "speed-randomness",
+            0.2,
+            Some((0.0, 1.0)),
+            "random speed spread applied to shards, 0 to 1",
+        ),
+        number(
+            "grid-spacing",
+            20.0,
+            Some((4.0, 200.0)),
+            "size of each grid cell before shattering, in px",
+        ),
+        number(
+            "start-time",
+            0.0,
+            Some((-600.0, 600.0)),
+            "layer time in seconds when the shatter begins",
+        ),
+    ],
+};
+
+/// The properties of `particle-world`: a 3D particle system projected through
+/// a virtual camera, drawn in place of what the layer drew.
+pub static PARTICLE_WORLD: Registry = Registry {
+    kind: "particle-world",
+    rows: &[
+        integrated(number(
+            "rate",
+            50.0,
+            Some((0.0, 100_000.0)),
+            "how many particles are born a second; its running total drives births",
+        )),
+        number(
+            "longevity",
+            1.0,
+            Some((0.0, 3_000.0)),
+            "how long each particle lives, in seconds",
+        ),
+        number(
+            "position-x",
+            0.0,
+            None,
+            "horizontal emitter centre in world units (fraction of layer width)",
+        ),
+        number(
+            "position-y",
+            0.0,
+            None,
+            "vertical emitter centre in world units (fraction of layer width)",
+        ),
+        number(
+            "position-z",
+            0.0,
+            None,
+            "depth of the emitter centre in world units",
+        ),
+        number(
+            "radius-x",
+            0.2,
+            Some((0.0, 100.0)),
+            "horizontal half-axis of the 3D emitter ellipsoid, in world units",
+        ),
+        number(
+            "radius-y",
+            0.2,
+            Some((0.0, 100.0)),
+            "vertical half-axis of the 3D emitter ellipsoid, in world units",
+        ),
+        number(
+            "radius-z",
+            0.2,
+            Some((0.0, 100.0)),
+            "depth half-axis of the 3D emitter ellipsoid, in world units",
+        ),
+        number(
+            "velocity",
+            1.0,
+            Some((-100.0, 100.0)),
+            "initial particle speed in world units per second",
+        ),
+        number(
+            "gravity",
+            0.5,
+            Some((-100.0, 100.0)),
+            "acceleration magnitude along the gravity vector, in world units per second squared",
+        ),
+        number(
+            "gravity-x",
+            0.0,
+            Some((-10.0, 10.0)),
+            "horizontal component of the gravity direction vector",
+        ),
+        number(
+            "gravity-y",
+            1.0,
+            Some((-10.0, 10.0)),
+            "vertical component of the gravity direction vector",
+        ),
+        number(
+            "gravity-z",
+            0.0,
+            Some((-10.0, 10.0)),
+            "depth component of the gravity direction vector",
+        ),
+        number(
+            "resistance",
+            0.0,
+            Some((0.0, 100.0)),
+            "velocity damping factor per second",
+        ),
+        number(
+            "extra",
+            1.0,
+            Some((-100.0, 100.0)),
+            "secondary physics parameter (spread, swirl, or turbulence)",
+        ),
+        number(
+            "extra-angle",
+            0.0,
+            None,
+            "secondary physics angle in degrees",
+        ),
+        number(
+            "axis-x",
+            0.0,
+            Some((-10.0, 10.0)),
+            "horizontal component of the directional emission axis",
+        ),
+        number(
+            "axis-y",
+            1.0,
+            Some((-10.0, 10.0)),
+            "vertical component of the directional emission axis",
+        ),
+        number(
+            "axis-z",
+            0.0,
+            Some((-10.0, 10.0)),
+            "depth component of the directional emission axis",
+        ),
+        number(
+            "birth-size",
+            0.25,
+            Some((0.0, 100.0)),
+            "particle diameter at birth, in world units",
+        ),
+        number(
+            "death-size",
+            0.25,
+            Some((0.0, 100.0)),
+            "particle diameter at death, in world units",
+        ),
+        number(
+            "size-variation",
+            0.5,
+            Some((0.0, 1.0)),
+            "random per-particle size variation, 0 to 1",
+        ),
+        number(
+            "max-opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "peak particle opacity, 0 to 1",
+        ),
+        color(
+            "birth-color",
+            [1.0, 1.0, 0.0, 1.0],
+            "particle colour at birth",
+        ),
+        color(
+            "death-color",
+            [1.0, 0.0, 0.0, 1.0],
+            "particle colour at death",
+        ),
+        color(
+            "custom-birth-color",
+            [1.0, 1.0, 1.0, 1.0],
+            "custom colour map stop at birth (0 %)",
+        ),
+        color(
+            "custom-25-color",
+            [1.0, 1.0, 0.0, 1.0],
+            "custom colour map stop at 25 % life",
+        ),
+        color(
+            "custom-50-color",
+            [1.0, 0.5, 0.0, 1.0],
+            "custom colour map stop at 50 % life",
+        ),
+        color(
+            "custom-75-color",
+            [1.0, 0.0, 0.0, 1.0],
+            "custom colour map stop at 75 % life",
+        ),
+        color(
+            "custom-death-color",
+            [0.0, 0.0, 0.0, 1.0],
+            "custom colour map stop at death (100 %)",
+        ),
+        number(
+            "rotation-speed",
+            0.0,
+            None,
+            "particle tumbling rotation speed, in degrees per second",
+        ),
+        number(
+            "initial-rotation",
+            0.0,
+            None,
+            "initial random rotation spread at birth, in degrees",
+        ),
+        number(
+            "camera-distance",
+            1.0,
+            Some((0.05, 100.0)),
+            "distance from the virtual camera to the world origin",
+        ),
+        number(
+            "camera-rotation-x",
+            0.0,
+            None,
+            "virtual camera pitch angle in degrees",
+        ),
+        number(
+            "camera-rotation-y",
+            0.0,
+            None,
+            "virtual camera yaw angle in degrees",
+        ),
+        number(
+            "camera-rotation-z",
+            0.0,
+            None,
+            "virtual camera roll angle in degrees",
+        ),
+        number(
+            "camera-fov",
+            45.0,
+            Some((5.0, 170.0)),
+            "virtual camera horizontal field of view, in degrees",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 1_000_000.0)),
+            "random seed controlling particle trajectories and sizes",
+        ),
+    ],
+};
+
+/// The properties of `shape-warp`.
+pub static SHAPE_WARP: Registry = Registry {
+    kind: "shape-warp",
+    rows: &[
+        number(
+            "bend",
+            0.5,
+            Some((-1.0, 1.0)),
+            "warp bend strength, -1 to 1",
+        ),
+        number(
+            "h-distort",
+            0.0,
+            Some((-1.0, 1.0)),
+            "horizontal perspective distortion, -1 to 1",
+        ),
+        number(
+            "v-distort",
+            0.0,
+            Some((-1.0, 1.0)),
+            "vertical perspective distortion, -1 to 1",
+        ),
+    ],
+};
+
+/// The properties of `card-wipe`.
+pub static CARD_WIPE: Registry = Registry {
+    kind: "card-wipe",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "overall card flip transition progress, 0 to 1",
+        ),
+        number(
+            "width",
+            0.2,
+            Some((0.0, 1.0)),
+            "share of the transition duration over which each card flips, 0 to 1",
+        ),
+        number(
+            "rows",
+            10.0,
+            Some((0.0, 200.0)),
+            "number of horizontal card rows",
+        ),
+        number(
+            "columns",
+            10.0,
+            Some((0.0, 200.0)),
+            "number of vertical card columns",
+        ),
+        number(
+            "card-scale",
+            1.0,
+            Some((0.0, 10.0)),
+            "scale factor applied to each card about its centre",
+        ),
+        number(
+            "randomness",
+            0.0,
+            Some((0.0, 1.0)),
+            "timing randomness across cards, 0 to 1",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "random seed for per-card timing and flip choices",
+        ),
+        number(
+            "camera-distance",
+            2.0,
+            Some((0.05, 100.0)),
+            "virtual camera distance to the card plane; 2 matches the unscaled layer",
+        ),
+        number(
+            "camera-rotation-x",
+            0.0,
+            None,
+            "virtual camera pitch angle around the card plane, in degrees",
+        ),
+        number(
+            "camera-rotation-y",
+            0.0,
+            None,
+            "virtual camera yaw angle around the card plane, in degrees",
+        ),
+        number(
+            "camera-rotation-z",
+            0.0,
+            None,
+            "virtual camera roll angle around the card plane, in degrees",
+        ),
+    ],
+};
+
+/// The properties of `glass`.
+pub static GLASS: Registry = Registry {
+    kind: "glass",
+    rows: &[
+        number(
+            "height",
+            20.0,
+            Some((-1000.0, 1000.0)),
+            "bump surface height multiplier",
+        ),
+        number(
+            "softness",
+            20.0,
+            Some((0.0, 500.0)),
+            "Gaussian smoothing radius on the bump height map, in px",
+        ),
+        number(
+            "displacement",
+            100.0,
+            Some((-1000.0, 1000.0)),
+            "refractive displacement strength along surface normals",
+        ),
+        number(
+            "light-intensity",
+            1.0,
+            Some((0.0, 100.0)),
+            "directional light intensity multiplier",
+        ),
+        color(
+            "light-color",
+            [1.0, 1.0, 1.0, 1.0],
+            "colour of the directional glass light",
+        ),
+        number(
+            "light-height",
+            45.0,
+            Some((-90.0, 90.0)),
+            "elevation angle of the light above the surface, in degrees",
+        ),
+        number(
+            "light-direction",
+            -45.0,
+            None,
+            "azimuth angle of the light in degrees",
+        ),
+        number("ambient", 0.2, Some((0.0, 10.0)), "ambient shading share"),
+        number("diffuse", 0.8, Some((0.0, 10.0)), "diffuse shading share"),
+        number(
+            "specular",
+            0.4,
+            Some((0.0, 10.0)),
+            "specular highlight strength",
+        ),
+        number(
+            "roughness",
+            0.05,
+            Some((0.0, 1.0)),
+            "surface roughness controlling specular spread, 0 to 1",
+        ),
+        number(
+            "metal",
+            0.5,
+            Some((0.0, 1.0)),
+            "how strongly specular reflections tint towards the surface colour, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `image-wipe`.
+pub static IMAGE_WIPE: Registry = Registry {
+    kind: "image-wipe",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the layer has been wiped away, 0 to 1",
+        ),
+        number(
+            "softness",
+            0.0,
+            Some((0.0, 1.0)),
+            "width of the soft transition band along the wipe edge, 0 to 1",
+        ),
+        number(
+            "blur",
+            0.0,
+            Some((0.0, 500.0)),
+            "Gaussian blur applied to the wipe gradient map before thresholding, in px",
+        ),
+    ],
+};
+
+/// The properties of `color-threshold`.
+pub static COLOR_THRESHOLD: Registry = Registry {
+    kind: "color-threshold",
+    rows: &[
+        number(
+            "level",
+            0.5,
+            Some((0.0, 1.0)),
+            "cutoff level below which pixels become black or transparent, 0 to 1",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original image to keep, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `stereo-3d`.
+pub static STEREO_3D: Registry = Registry {
+    kind: "stereo-3d",
+    rows: &[
+        number(
+            "convergence",
+            0.0,
+            Some((-10.0, 10.0)),
+            "horizontal shift between left and right views as a fraction of layer width",
+        ),
+        number(
+            "vertical",
+            0.0,
+            Some((-10.0, 10.0)),
+            "vertical shift between left and right views as a fraction of layer height",
+        ),
+        number(
+            "balance",
+            0.0,
+            Some((0.0, 1.0)),
+            "crosstalk reduction balance in balanced anaglyph views, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `hex-tile`.
+pub static HEX_TILE: Registry = Registry {
+    kind: "hex-tile",
+    rows: &[
+        number(
+            "radius",
+            100.0,
+            Some((0.0, 5000.0)),
+            "the circumradius of each hexagonal tile, in px",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre of the hexagonal lattice, in px of the layer",
+        ),
+        number(
+            "rotation",
+            0.0,
+            None,
+            "how far the hexagonal lattice rotates, in degrees",
+        ),
+        number(
+            "smearing",
+            0.0,
+            Some((0.0, 1.0)),
+            "edge feathering across tile seams, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `bender`.
+pub static BENDER: Registry = Registry {
+    kind: "bender",
+    rows: &[
+        number(
+            "amount",
+            0.0,
+            Some((-1000.0, 1000.0)),
+            "how far the layer bends sideways perpendicular to the spine: 10 px of the layer a unit at the most bent row",
+        ),
+        point(
+            "top",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the top endpoint of the bending spine, in px of the layer",
+        ),
+        point(
+            "base",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the anchored base endpoint of the bending spine, in px of the layer",
+        ),
+    ],
+};
+
+/// The properties of `lens-flare`.
+pub static LENS_FLARE: Registry = Registry {
+    kind: "lens-flare",
+    rows: &[
+        number(
+            "brightness",
+            1.0,
+            Some((0.0, 30.0)),
+            "flare intensity multiplier (1 is 100%)",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the light source position in px of the layer",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original image to keep, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `matte-choker`.
+pub static MATTE_CHOKER: Registry = Registry {
+    kind: "matte-choker",
+    rows: &[
+        number(
+            "softness-1",
+            3.0,
+            Some((0.0, 500.0)),
+            "first pass geometric alpha softness, in px",
+        ),
+        number(
+            "choke-1",
+            0.0,
+            Some((-127.0, 127.0)),
+            "first pass matte choke (-127 expands, +127 shrinks)",
+        ),
+        number(
+            "gray-softness-1",
+            0.5,
+            Some((0.0, 1.0)),
+            "first pass grey-level transition softness, 0 to 1",
+        ),
+        number(
+            "softness-2",
+            3.0,
+            Some((0.0, 500.0)),
+            "second pass geometric alpha softness, in px",
+        ),
+        number(
+            "choke-2",
+            0.0,
+            Some((-127.0, 127.0)),
+            "second pass matte choke (-127 expands, +127 shrinks)",
+        ),
+        number(
+            "gray-softness-2",
+            0.5,
+            Some((0.0, 1.0)),
+            "second pass grey-level transition softness, 0 to 1",
+        ),
+        number(
+            "iterations",
+            1.0,
+            Some((0.0, 5.0)),
+            "number of choke pass pairs to apply",
+        ),
+    ],
+};
+
+/// The properties of `cell-pattern`.
+pub static CELL_PATTERN: Registry = Registry {
+    kind: "cell-pattern",
+    rows: &[
+        number(
+            "evolution",
+            0.0,
+            None,
+            "the phase of the cellular pattern, in degrees",
+        ),
+        number(
+            "contrast",
+            1.0,
+            Some((0.0, 100.0)),
+            "how far levels spread from mid grey, 1 as they are",
+        ),
+        number(
+            "disperse",
+            1.0,
+            Some((0.0, 1.5)),
+            "how far cell centres scatter from a regular grid, 0 to 1.5",
+        ),
+        number(
+            "size",
+            60.0,
+            Some((0.0, 2000.0)),
+            "the spacing between neighbouring cells, in px",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "where the cell lattice is anchored, in px of the layer",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "picks another cellular layout",
+        ),
+    ],
+};
+
+/// The properties of `toner`.
+pub static TONER: Registry = Registry {
+    kind: "toner",
+    rows: &[
+        color("shadows", [0.0, 0.0, 0.0, 1.0], "the colour black maps to"),
+        color(
+            "darktones",
+            [0.250_98, 0.196_078, 0.039_216, 1.0],
+            "the colour dark grey (25% luma) maps to in `pentone`",
+        ),
+        color(
+            "midtones",
+            [0.501_961, 0.392_157, 0.274_51, 1.0],
+            "the colour mid grey maps to",
+        ),
+        color(
+            "brights",
+            [0.752_941, 0.666_667, 0.470_588, 1.0],
+            "the colour bright grey (75% luma) maps to in `pentone`",
+        ),
+        color(
+            "highlights",
+            [1.0, 1.0, 1.0, 1.0],
+            "the colour white maps to",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original colour stays, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of the tiler effect.
+pub static TILER: Registry = Registry {
+    kind: "tiler",
+    rows: &[
+        number(
+            "scale",
+            1.0,
+            Some((0.0, 100.0)),
+            "the tile scale relative to the layer size; 0.5 tiles two across",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre about which the layer scales and tiles, in px of the layer",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original image to keep, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of the channel blur effect.
+pub static CHANNEL_BLUR: Registry = Registry {
+    kind: "channel-blur",
+    rows: &[
+        number(
+            "red",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the red channel blurs, in px",
+        ),
+        number(
+            "green",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the green channel blurs, in px",
+        ),
+        number(
+            "blue",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the blue channel blurs, in px",
+        ),
+        number(
+            "alpha",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the alpha channel blurs, in px",
+        ),
+    ],
+};
+
+/// The properties of the light burst effect.
+pub static LIGHT_BURST: Registry = Registry {
+    kind: "light-burst",
+    rows: &[
+        number(
+            "intensity",
+            100.0,
+            Some((0.0, 30_000.0)),
+            "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the source point the light rays radiate from, in px of the layer",
+        ),
+        number(
+            "ray-length",
+            50.0,
+            Some((-1000.0, 1000.0)),
+            "length of the light rays radiating from `center`",
+        ),
+        color(
+            "color",
+            [1.0, 1.0, 1.0, 1.0],
+            "tint colour applied to the rays when `colorize` is `on`",
+        ),
+    ],
+};
+
+/// The properties of the broadcast colors effect.
+pub static BROADCAST_COLORS: Registry = Registry {
+    kind: "broadcast-colors",
+    rows: &[number(
+        "max-amplitude",
+        110.0,
+        Some((0.0, 120.0)),
+        "maximum composite broadcast signal amplitude in IRE (0 to 120)",
+    )],
+};
+
+/// The properties of the median filter effect.
+pub static MEDIAN: Registry = Registry {
+    kind: "median",
+    rows: &[number(
+        "radius",
+        0.0,
+        Some((0.0, 500.0)),
+        "half-width of the square neighbourhood in px of the layer; 0 leaves pixels unchanged",
+    )],
+};
+
+/// The properties of the scale wipe effect.
+pub static SCALE_WIPE: Registry = Registry {
+    kind: "scale-wipe",
+    rows: &[
+        number(
+            "stretch",
+            0.0,
+            Some((0.0, 1000.0)),
+            "how strongly pixels past the wipe line stretch along `direction`; 0 leaves pixels unchanged",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "a point on the wipe line, in px of the layer",
+        ),
+        number(
+            "direction",
+            0.0,
+            None,
+            "direction of the stretch in degrees clockwise from up",
+        ),
+    ],
+};
+
+/// The properties of the twirl effect.
+pub static TWIRL: Registry = Registry {
+    kind: "twirl",
+    rows: &[
+        number(
+            "angle",
+            0.0,
+            None,
+            "twirl rotation at the centre, in degrees; 0 leaves pixels unchanged",
+        ),
+        number(
+            "radius",
+            20.0,
+            Some((0.0, 100.0)),
+            "twirl extent as a percentage of the layer's half-diagonal",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre of the twirl, in px of the layer",
+        ),
+    ],
+};
+
+/// The properties of the scatter effect.
+pub static PIXEL_SCATTER: Registry = Registry {
+    kind: "pixel-scatter",
+    rows: &[number(
+        "amount",
+        0.0,
+        Some((0.0, 1000.0)),
+        "maximum pixel scatter distance in px of the layer; 0 leaves pixels unchanged",
+    )],
+};
+
+/// The properties of the ripple effect.
+pub static RIPPLE: Registry = Registry {
+    kind: "ripple",
+    rows: &[
+        number(
+            "radius",
+            0.0,
+            Some((0.0, 100.0)),
+            "extent of the ripple as a percentage of the layer's half-diagonal; 0 draws unchanged",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre of the ripples, in px of the layer",
+        ),
+        number(
+            "wave-speed",
+            1.0,
+            None,
+            "how many wave cycles travel outward each second",
+        ),
+        number(
+            "wave-width",
+            20.0,
+            Some((0.1, 100.0)),
+            "relative wavelength of the ripples",
+        ),
+        number(
+            "wave-height",
+            20.0,
+            Some((0.0, 400.0)),
+            "peak-to-trough wave displacement amplitude, in px",
+        ),
+        number("phase", 0.0, None, "starting wave phase, in degrees"),
+    ],
+};
+
+/// The properties of the photo filter effect.
+pub static PHOTO_FILTER: Registry = Registry {
+    kind: "photo-filter",
+    rows: &[
+        number(
+            "density",
+            0.25,
+            Some((0.0, 1.0)),
+            "how strongly the filter tints the layer, 0 to 1",
+        ),
+        color(
+            "color",
+            [236.0 / 255.0, 138.0 / 255.0, 0.0, 1.0],
+            "the filter's optical colour",
         ),
     ],
 };
@@ -3654,8 +5060,91 @@ pub static EXPAND: Registry = Registry {
     ],
 };
 
+/// The properties of a zigzag modifier.
+pub static ZIGZAG: Registry = Registry {
+    kind: "zigzag",
+    rows: &[
+        number(
+            "size",
+            10.0,
+            None,
+            "how far each ridge moves off the outline, in px",
+        ),
+        number(
+            "ridges",
+            10.0,
+            Some((0.0, f64::INFINITY)),
+            "how many ridges sit along each segment of the outline",
+        ),
+    ],
+};
+
+/// The properties of a wiggle-paths modifier.
+pub static WIGGLE_PATHS: Registry = Registry {
+    kind: "wiggle-paths",
+    rows: &[
+        number(
+            "size",
+            10.0,
+            None,
+            "how far each vertex may move from the outline, in px",
+        ),
+        number(
+            "detail",
+            10.0,
+            Some((0.0, 1000.0)),
+            "how many wiggled vertices are placed along each segment",
+        ),
+        number(
+            "wiggles",
+            2.0,
+            Some((0.0, 1000.0)),
+            "how many wiggles occur per second",
+        ),
+        number(
+            "correlation",
+            0.5,
+            Some((0.0, 1.0)),
+            "how closely neighbouring vertices move together, 0 to 1",
+        ),
+        number(
+            "temporal-phase",
+            0.0,
+            None,
+            "starting phase of the temporal wiggle, in degrees",
+        ),
+        number(
+            "spatial-phase",
+            0.0,
+            None,
+            "spatial phase shift along the outline, in degrees",
+        ),
+        number("seed", 0.0, None, "picks another wiggle pattern"),
+    ],
+};
+
+/// The properties of a twist modifier.
+pub static TWIST: Registry = Registry {
+    kind: "twist",
+    rows: &[
+        number(
+            "angle",
+            0.0,
+            None,
+            "how far points twist per 100 px from `center`, in degrees",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre about which the outline twists, in the group's px",
+        ),
+    ],
+};
+
 /// Every kind of shape item.
-pub static SHAPES: [ItemKind; 15] = [
+pub static SHAPES: [ItemKind; 18] = [
     ItemKind {
         name: "group",
         role: Role::Group,
@@ -3736,12 +5225,15 @@ pub static SHAPES: [ItemKind; 15] = [
         role: Role::Paint,
         registry: &FILL,
         primary: Primary::Property("color"),
-        settings: &[SettingSpec {
-            name: "rule",
-            choices: &["nonzero", "evenodd"],
-            default: "nonzero",
-            doc: "which areas count as inside where outlines cross",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "rule",
+                choices: &["nonzero", "evenodd"],
+                default: "nonzero",
+                doc: "which areas count as inside where outlines cross",
+            },
+            PAINT_COMPOSITE,
+        ],
         input: None,
         outline: None,
         pivots: None,
@@ -3769,6 +5261,7 @@ pub static SHAPES: [ItemKind; 15] = [
             TAPER_UNITS,
             WAVE_UNITS,
             WIDTH_SPACE,
+            PAINT_COMPOSITE,
         ],
         input: None,
         outline: None,
@@ -3795,6 +5288,7 @@ pub static SHAPES: [ItemKind; 15] = [
                 default: "nonzero",
                 doc: "which areas count as inside where outlines cross",
             },
+            PAINT_COMPOSITE,
         ],
         input: None,
         outline: None,
@@ -3830,6 +5324,7 @@ pub static SHAPES: [ItemKind; 15] = [
             TAPER_UNITS,
             WAVE_UNITS,
             WIDTH_SPACE,
+            PAINT_COMPOSITE,
         ],
         input: None,
         outline: None,
@@ -3951,23 +5446,80 @@ pub static SHAPES: [ItemKind; 15] = [
         doc: "moves the outlines above it, and those in the groups above it, out by an amount, \
               for every paint that draws them",
     },
+    ItemKind {
+        name: "zigzag",
+        role: Role::Modifier,
+        registry: &ZIGZAG,
+        primary: Primary::Property("size"),
+        settings: &[SettingSpec {
+            name: "points",
+            choices: &["corner", "smooth"],
+            default: "corner",
+            doc: "`corner` joins ridges with straight lines; `smooth` curves through them",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "turns each segment of the outlines above it, and of those in the groups above it, \
+              into alternating ridges and valleys, for every paint that draws them",
+    },
+    ItemKind {
+        name: "twist",
+        role: Role::Modifier,
+        registry: &TWIST,
+        primary: Primary::Property("angle"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "rotates each point of the outlines above it about `center` proportionally to its \
+              distance from `center`, for every paint that draws them",
+    },
+    ItemKind {
+        name: "wiggle-paths",
+        role: Role::Modifier,
+        registry: &WIGGLE_PATHS,
+        primary: Primary::Property("size"),
+        settings: &[SettingSpec {
+            name: "points",
+            choices: &["corner", "smooth"],
+            default: "corner",
+            doc: "`corner` joins displaced vertices with straight lines; `smooth` curves through them",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "subdivides and displaces outline vertices smoothly over time",
+    },
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 73] = [
+pub static EFFECTS: [ItemKind; 110] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
         registry: &FILL_EFFECT,
         primary: Primary::Property("color"),
-        settings: &[SettingSpec {
-            name: "inverted",
-            choices: &["off", "on"],
-            default: "off",
-            doc: "`on` fills where the layer does not draw instead, inside its box: the colour \
-                  takes the layer's transparency as its coverage, and what the layer drew is \
-                  cleared",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "inverted",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "`on` fills where the layer does not draw instead, inside its box: the colour \
+                      takes the layer's transparency as its coverage, and what the layer drew is \
+                      cleared",
+            },
+            SettingSpec {
+                name: "masks",
+                choices: &["off", "all"],
+                default: "off",
+                doc: "`all` fills the union of every mask on the layer instead of the layer's own \
+                      alpha",
+            },
+        ],
         input: None,
         outline: None,
         pivots: None,
@@ -4230,6 +5782,680 @@ pub static EFFECTS: [ItemKind; 73] = [
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
     },
     ItemKind {
+        name: "sphere-map",
+        role: Role::Effect,
+        registry: &SPHERE_MAP,
+        primary: Primary::Property("radius"),
+        settings: &[SettingSpec {
+            name: "render",
+            choices: &["full", "outside", "inside"],
+            default: "full",
+            doc: "which hemisphere of the sphere to render",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "wraps the layer equirectangularly onto a lit, rotatable 3D sphere",
+    },
+    ItemKind {
+        name: "pixel-polly",
+        role: Role::Effect,
+        registry: &PIXEL_POLLY,
+        primary: Primary::Property("force"),
+        settings: &[SettingSpec {
+            name: "object",
+            choices: &[
+                "textured-polygons",
+                "textured-squares",
+                "polygons",
+                "squares",
+            ],
+            default: "textured-polygons",
+            doc: "whether shards are triangles or squares and whether they carry texture",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: true,
+        doc: "shatters the layer into flying polygonal or square grid shards over time",
+    },
+    ItemKind {
+        name: "particle-world",
+        role: Role::Effect,
+        registry: &PARTICLE_WORLD,
+        primary: Primary::Property("rate"),
+        settings: &[
+            SettingSpec {
+                name: "animation",
+                choices: &[
+                    "explosive",
+                    "direction-axis",
+                    "twirl",
+                    "twirly",
+                    "vortex",
+                    "fire",
+                    "jet-sideways",
+                    "cone-axis",
+                    "viscous",
+                    "fractal-explosive",
+                    "fractal-omni",
+                ],
+                default: "explosive",
+                doc: "3D motion pattern governing emitted particles",
+            },
+            SettingSpec {
+                name: "shape",
+                choices: &[
+                    "line",
+                    "star",
+                    "cube",
+                    "sphere",
+                    "faded-sphere",
+                    "bubble",
+                    "lens",
+                    "tri-polygon",
+                    "quad-polygon",
+                    "textured-quad",
+                ],
+                default: "line",
+                doc: "geometric or textured form of each particle",
+            },
+            SettingSpec {
+                name: "color-map",
+                choices: &["birth-to-death", "custom", "origin-constant"],
+                default: "birth-to-death",
+                doc: "how each particle's colour evolves across its lifetime",
+            },
+            SettingSpec {
+                name: "opacity-map",
+                choices: &[
+                    "fade-in-out",
+                    "constant",
+                    "fade-out-sharp",
+                    "fade-out",
+                    "fade-in",
+                ],
+                default: "fade-in-out",
+                doc: "how each particle's opacity evolves across its lifetime",
+            },
+            SettingSpec {
+                name: "transfer",
+                choices: &["over", "screen", "add"],
+                default: "over",
+                doc: "how overlapping particles blend together",
+            },
+        ],
+        input: Some(Input {
+            key: "texture",
+            reads: Reads::Drawing,
+        }),
+        outline: None,
+        pivots: None,
+        timed: true,
+        doc: "emits 3D particles from an ellipsoidal producer and projects them through a virtual camera",
+    },
+    ItemKind {
+        name: "shape-warp",
+        role: Role::Effect,
+        registry: &SHAPE_WARP,
+        primary: Primary::Property("bend"),
+        settings: &[
+            SettingSpec {
+                name: "warp-style",
+                choices: &[
+                    "arc",
+                    "arc-lower",
+                    "arc-upper",
+                    "arch",
+                    "bulge",
+                    "shell-lower",
+                    "shell-upper",
+                    "flag",
+                    "wave",
+                    "fish",
+                    "rise",
+                    "fisheye",
+                    "inflate",
+                    "squeeze",
+                    "twist",
+                ],
+                default: "arc",
+                doc: "the parametric warp envelope applied across the layer",
+            },
+            SettingSpec {
+                name: "warp-axis",
+                choices: &["horizontal", "vertical"],
+                default: "horizontal",
+                doc: "which axis the warp envelope runs along",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",
+    },
+    ItemKind {
+        name: "card-wipe",
+        role: Role::Effect,
+        registry: &CARD_WIPE,
+        primary: Primary::Property("completion"),
+        settings: &[
+            SettingSpec {
+                name: "flip-axis",
+                choices: &["x", "y", "random"],
+                default: "x",
+                doc: "axis about which each card flips",
+            },
+            SettingSpec {
+                name: "flip-direction",
+                choices: &["positive", "negative", "random"],
+                default: "positive",
+                doc: "direction of card rotation",
+            },
+            SettingSpec {
+                name: "order",
+                choices: &[
+                    "left-to-right",
+                    "right-to-left",
+                    "top-to-bottom",
+                    "bottom-to-top",
+                    "top-left-to-bottom-right",
+                    "top-right-to-bottom-left",
+                    "bottom-left-to-top-right",
+                    "bottom-right-to-top-left",
+                    "gradient",
+                ],
+                default: "left-to-right",
+                doc: "order in which cards begin flipping across the grid",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "splits the layer into a grid of cards that flip away in sequence",
+    },
+    ItemKind {
+        name: "glass",
+        role: Role::Effect,
+        registry: &GLASS,
+        primary: Primary::Property("height"),
+        settings: &[SettingSpec {
+            name: "property",
+            choices: &["alpha", "red", "green", "blue", "luminance", "lightness"],
+            default: "alpha",
+            doc: "which channel supplies the glass bump height map",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "refracts and shades a layer through a smoothed height-map glass surface",
+    },
+    ItemKind {
+        name: "image-wipe",
+        role: Role::Effect,
+        registry: &IMAGE_WIPE,
+        primary: Primary::Property("completion"),
+        settings: &[
+            SettingSpec {
+                name: "auto-softness",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether edge softness tapers automatically near 0 and 1 completion",
+            },
+            SettingSpec {
+                name: "property",
+                choices: &[
+                    "luminance",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "lightness",
+                    "hue",
+                    "saturation",
+                ],
+                default: "luminance",
+                doc: "which image channel drives the wipe gradient",
+            },
+            SettingSpec {
+                name: "polarity",
+                choices: &["normal", "inverted"],
+                default: "normal",
+                doc: "whether the wipe gradient is inverted",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "wipes away pixels progressively according to a blurred channel gradient map",
+    },
+    ItemKind {
+        name: "color-threshold",
+        role: Role::Effect,
+        registry: &COLOR_THRESHOLD,
+        primary: Primary::Property("level"),
+        settings: &[
+            SettingSpec {
+                name: "channel",
+                choices: &["luminance", "rgb", "saturation", "alpha"],
+                default: "luminance",
+                doc: "which channel or metric is thresholded against `level`",
+            },
+            SettingSpec {
+                name: "polarity",
+                choices: &["normal", "inverted"],
+                default: "normal",
+                doc: "whether the threshold comparison is inverted",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "binarizes luminance, RGB, saturation, or alpha against `level`",
+    },
+    ItemKind {
+        name: "stereo-3d",
+        role: Role::Effect,
+        registry: &STEREO_3D,
+        primary: Primary::Property("convergence"),
+        settings: &[
+            SettingSpec {
+                name: "view",
+                choices: &[
+                    "stereo-pair",
+                    "over-under",
+                    "interlace",
+                    "difference",
+                    "red-green",
+                    "red-blue",
+                    "balanced-red-green",
+                    "balanced-red-blue",
+                    "balanced-colored-red-blue",
+                ],
+                default: "stereo-pair",
+                doc: "how left and right views combine into the output image",
+            },
+            SettingSpec {
+                name: "swap",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the left and right views are swapped",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "combines shifted left and right stereoscopic views as anaglyph, difference, interlaced, or split views",
+    },
+    ItemKind {
+        name: "hex-tile",
+        role: Role::Effect,
+        registry: &HEX_TILE,
+        primary: Primary::Property("radius"),
+        settings: &[
+            SettingSpec {
+                name: "render",
+                choices: &["tile", "fold-aligned", "fold-seamlessly"],
+                default: "tile",
+                doc: "whether hexagonal tiles repeat directly or mirror across tile boundaries",
+            },
+            SettingSpec {
+                name: "lock-center",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the centre hexagon stays unrotated",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "tiles or folds the layer across a regular hexagonal lattice about `center`",
+    },
+    ItemKind {
+        name: "bender",
+        role: Role::Effect,
+        registry: &BENDER,
+        primary: Primary::Property("amount"),
+        settings: &[
+            SettingSpec {
+                name: "curve",
+                choices: &["bend", "marilyn", "sharp", "boxer"],
+                default: "bend",
+                doc: "the bending profile along the spine from `base` to `top`",
+            },
+            SettingSpec {
+                name: "proportional",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether bend deflection scales with the distance between `base` and `top` over 100 px",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "bends a layer sideways perpendicular to the spine between `base` and `top`",
+    },
+    ItemKind {
+        name: "lens-flare",
+        role: Role::Effect,
+        registry: &LENS_FLARE,
+        primary: Primary::Property("brightness"),
+        settings: &[SettingSpec {
+            name: "optic",
+            choices: &["zoom-50-300", "prime-35", "prime-105"],
+            default: "zoom-50-300",
+            doc: "the optical lens profile controlling halo tint, diffraction spikes, and ghost rings",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "renders an optical lens flare burst and coaxial ghost rings around `center`",
+    },
+    ItemKind {
+        name: "matte-choker",
+        role: Role::Effect,
+        registry: &MATTE_CHOKER,
+        primary: Primary::Property("softness-1"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "softens and chokes or expands a layer's alpha matte in two iterative passes",
+    },
+    ItemKind {
+        name: "cell-pattern",
+        role: Role::Effect,
+        registry: &CELL_PATTERN,
+        primary: Primary::Property("evolution"),
+        settings: &[
+            SettingSpec {
+                name: "pattern",
+                choices: &[
+                    "bubbles",
+                    "crystals",
+                    "plates",
+                    "static-plates",
+                    "crystallize",
+                    "separator",
+                    "pillow",
+                    "tubular",
+                ],
+                default: "bubbles",
+                doc: "which cellular distance field or Voronoi plate shading to generate",
+            },
+            SettingSpec {
+                name: "polarity",
+                choices: &["normal", "inverted"],
+                default: "normal",
+                doc: "whether the generated levels are inverted before contrast",
+            },
+            SettingSpec {
+                name: "overflow",
+                choices: &["clip", "soft-clamp", "wrap-back"],
+                default: "clip",
+                doc: "how levels outside 0 to 1 come back",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "generates procedural 2D cellular Voronoi noise in cells of `size` px",
+    },
+    ItemKind {
+        name: "toner",
+        role: Role::Effect,
+        registry: &TONER,
+        primary: Primary::Property("midtones"),
+        settings: &[SettingSpec {
+            name: "tones",
+            choices: &["tritone", "duotone", "pentone", "solid"],
+            default: "tritone",
+            doc: "how many tonal stops luminance maps across (`tritone`: 3, `duotone`: 2, `pentone`: 5, `solid`: flat `midtones`)",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "maps luminance across 2, 3, or 5 tonal colour stops (or a solid tone), blended with the original",
+    },
+    ItemKind {
+        name: "tiler",
+        role: Role::Effect,
+        registry: &TILER,
+        primary: Primary::Property("scale"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "scales the layer about `center` by `scale` and tiles it seamlessly across its bounds",
+    },
+    ItemKind {
+        name: "channel-blur",
+        role: Role::Effect,
+        registry: &CHANNEL_BLUR,
+        primary: Primary::Property("red"),
+        settings: &[
+            SettingSpec {
+                name: "edges",
+                choices: &["transparent", "repeat"],
+                default: "transparent",
+                doc: "what lies beyond the edges",
+            },
+            SettingSpec {
+                name: "dimensions",
+                choices: &["both", "horizontal", "vertical"],
+                default: "both",
+                doc: "which way each channel blurs",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "blurs each colour and alpha channel independently with a Gaussian",
+    },
+    ItemKind {
+        name: "light-burst",
+        role: Role::Effect,
+        registry: &LIGHT_BURST,
+        primary: Primary::Property("intensity"),
+        settings: &[
+            SettingSpec {
+                name: "burst",
+                choices: &["fade", "straight", "center"],
+                default: "fade",
+                doc: "weighting profile along each light ray",
+            },
+            SettingSpec {
+                name: "halo",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "adds a soft inner halo around `center`",
+            },
+            SettingSpec {
+                name: "colorize",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "tints the light rays by `color`",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "casts volumetric radial light rays outward from `center`",
+    },
+    ItemKind {
+        name: "broadcast-colors",
+        role: Role::Effect,
+        registry: &BROADCAST_COLORS,
+        primary: Primary::Property("max-amplitude"),
+        settings: &[
+            SettingSpec {
+                name: "locale",
+                choices: &["ntsc", "pal"],
+                default: "ntsc",
+                doc: "broadcast standard defining pedestal and signal scaling",
+            },
+            SettingSpec {
+                name: "action",
+                choices: &[
+                    "reduce-luminance",
+                    "reduce-saturation",
+                    "key-out-unsafe",
+                    "key-out-safe",
+                ],
+                default: "reduce-luminance",
+                doc: "how pixels exceeding `max-amplitude` IRE are brought within broadcast limits",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "constrains pixel colours to stay within NTSC or PAL composite broadcast signal limits",
+    },
+    ItemKind {
+        name: "median",
+        role: Role::Effect,
+        registry: &MEDIAN,
+        primary: Primary::Property("radius"),
+        settings: &[SettingSpec {
+            name: "alpha",
+            choices: &["off", "on"],
+            default: "off",
+            doc: "whether the median filter also replaces the alpha channel",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "replaces each pixel's colour with the median of its square `radius` neighbourhood",
+    },
+    ItemKind {
+        name: "scale-wipe",
+        role: Role::Effect,
+        registry: &SCALE_WIPE,
+        primary: Primary::Property("stretch"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "stretches pixels on the `direction` side of `center` along `direction`",
+    },
+    ItemKind {
+        name: "twirl",
+        role: Role::Effect,
+        registry: &TWIRL,
+        primary: Primary::Property("angle"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "rotates pixels around `center` by `angle` degrees falling off smoothly to `radius`",
+    },
+    ItemKind {
+        name: "pixel-scatter",
+        role: Role::Effect,
+        registry: &PIXEL_SCATTER,
+        primary: Primary::Property("amount"),
+        settings: &[
+            SettingSpec {
+                name: "dimensions",
+                choices: &["both", "horizontal", "vertical"],
+                default: "both",
+                doc: "which axes pixels scatter along",
+            },
+            SettingSpec {
+                name: "randomize",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the scatter pattern changes each frame from the layer's time",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "randomly displaces pixels within `amount` px along `dimensions` axes",
+    },
+    ItemKind {
+        name: "ripple",
+        role: Role::Effect,
+        registry: &RIPPLE,
+        primary: Primary::Property("radius"),
+        settings: &[SettingSpec {
+            name: "conversion",
+            choices: &["asymmetric", "symmetric"],
+            default: "asymmetric",
+            doc: "whether the wave displaces asymmetrically across axes or radially from `center`",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "displaces pixels with concentric animated waves radiating from `center`",
+    },
+    ItemKind {
+        name: "photo-filter",
+        role: Role::Effect,
+        registry: &PHOTO_FILTER,
+        primary: Primary::Property("density"),
+        settings: &[SettingSpec {
+            name: "preserve-luminosity",
+            choices: &["on", "off"],
+            default: "on",
+            doc: "`on` keeps each pixel's original luminosity after filtering; `off` darkens it by \
+                  the filter's transmission",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "applies an optical colour filter of `color` at `density`, optionally preserving luminosity",
+    },
+    ItemKind {
+        name: "light-sweep",
+        role: Role::Effect,
+        registry: &LIGHT_SWEEP,
+        primary: Primary::Property("intensity"),
+        settings: &[
+            SettingSpec {
+                name: "shape",
+                choices: &["sharp", "smooth", "linear"],
+                default: "sharp",
+                doc: "falloff profile across the beam's width",
+            },
+            SettingSpec {
+                name: "reception",
+                choices: &["add", "composite", "cutout"],
+                default: "add",
+                doc: "`add` adds light onto the layer; `composite` blends it over; `cutout` outputs \
+                      only the swept light",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "sweeps a directional beam of light across the layer and highlights its alpha edges",
+    },
+    ItemKind {
         name: "levels",
         role: Role::Effect,
         registry: &LEVELS,
@@ -4255,17 +6481,37 @@ pub static EFFECTS: [ItemKind; 73] = [
         settings: &[
             SettingSpec {
                 name: "animation",
-                choices: &["explosive", "direction"],
+                choices: &[
+                    "explosive",
+                    "direction",
+                    "twirl",
+                    "twirly",
+                    "vortex",
+                    "fire",
+                    "jet-sideways",
+                ],
                 default: "explosive",
-                doc: "how particles leave: every way, or towards `direction`",
+                doc: "how particles leave: every way, towards `direction`, spiralling (`twirl`, \
+                      `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)",
             },
             SettingSpec {
                 name: "shape",
-                choices: &["faded", "disc", "bubble", "line", "star"],
+                choices: &[
+                    "faded",
+                    "disc",
+                    "bubble",
+                    "line",
+                    "star",
+                    "motion-polygon",
+                    "tri-polygon",
+                    "quad-polygon",
+                    "cube",
+                    "lens-convex",
+                    "lens-concave",
+                ],
                 default: "faded",
-                doc: "what a particle looks like: a soft dot, a solid one, a ring, a streak \
-                      `streak` seconds of its path long whatever its size, or a star of four \
-                      rays reaching twice its size",
+                doc: "what a particle looks like: soft/solid/ring/lens dot, streak, star, or \
+                      tumbling polygon",
             },
             SettingSpec {
                 name: "opacity-map",
@@ -4504,6 +6750,12 @@ pub static EFFECTS: [ItemKind; 73] = [
                 default: "off",
                 doc: "whether the layer's own drawing stays under the bands",
             },
+            SettingSpec {
+                name: "blend-overlapping",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether overlapping bands screen-blend their colours instead of painting over",
+            },
         ],
         input: Some(Input {
             key: "audio",
@@ -4625,6 +6877,12 @@ pub static EFFECTS: [ItemKind; 73] = [
                 default: "all",
                 doc: "which edges of the layer's box stay put",
             },
+            SettingSpec {
+                name: "resize",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether displaced pixels may extend past the layer's original box",
+            },
         ],
         input: None,
         outline: None,
@@ -4700,6 +6958,32 @@ pub static EFFECTS: [ItemKind; 73] = [
         timed: false,
         doc: "wraps a disc of the layer onto a sphere seen from the front: its middle swells, \
               its rim is squeezed",
+    },
+    ItemKind {
+        name: "page-turn",
+        role: Role::Effect,
+        registry: &PAGE_TURN,
+        primary: Primary::Property("position"),
+        settings: &[SettingSpec {
+            name: "controls",
+            choices: &[
+                "classic",
+                "top-left",
+                "top-right",
+                "bottom-left",
+                "bottom-right",
+            ],
+            default: "classic",
+            doc: "whether the fold follows `direction` (`classic`) or pulls a corner of the \
+                  layer's box towards `position`",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "turns the layer as a page rolled up off a line through `position` round a \
+              cylinder of `radius`, and draws its front: the flat part, and the curl's \
+              quarter that still faces the front, squeezed towards its rim",
     },
     ItemKind {
         name: "lens",
@@ -4948,12 +7232,20 @@ pub static EFFECTS: [ItemKind; 73] = [
         role: Role::Effect,
         registry: &BEAM,
         primary: Primary::Property("time"),
-        settings: &[SettingSpec {
-            name: "composite",
-            choices: &["off", "on"],
-            default: "off",
-            doc: "whether the layer's own drawing stays under the beam",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "composite",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the layer's own drawing stays under the beam",
+            },
+            SettingSpec {
+                name: "perspective",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether beam motion and thickness follow 3D perspective foreshortening",
+            },
+        ],
         input: None,
         outline: None,
         pivots: None,
@@ -5151,6 +7443,25 @@ pub static EFFECTS: [ItemKind; 73] = [
         doc: "cuts a hole in the layer, a polygon or star around `center`",
     },
     ItemKind {
+        name: "radial-wipe",
+        role: Role::Effect,
+        registry: &RADIAL_WIPE,
+        primary: Primary::Property("completion"),
+        settings: &[SettingSpec {
+            name: "direction",
+            choices: &["clockwise", "anticlockwise", "both"],
+            default: "clockwise",
+            doc: "which way the wedge opens from `start-angle`: clockwise, anticlockwise, or \
+                  both ways at once, half as far each",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "hides the layer in a wedge that opens about `center`, from 0 (all shown) to 1 \
+              (all hidden)",
+    },
+    ItemKind {
         name: "fractal-noise",
         role: Role::Effect,
         registry: &FRACTAL_NOISE,
@@ -5165,9 +7476,21 @@ pub static EFFECTS: [ItemKind; 73] = [
                     "turbulent-sharp",
                     "smeary",
                     "swirly",
+                    "rocky",
+                    "dynamic",
+                    "dynamic-progressive",
+                    "dynamic-twist",
+                    "max",
+                    "cloudy",
+                    "terrain",
+                    "subscale",
+                    "small-bumps",
+                    "strings",
+                    "threads",
                 ],
                 default: "basic",
-                doc: "how octaves sum: as they are, folded about mid grey, or each moved by the octaves before it (`smeary` across, `swirly` turning)",
+                doc: "how octaves sum: basic, turbulent, ridged, warped, max, cloudy, terrain, \
+                      subscale, small-bumps, strings, or threads",
             },
             SettingSpec {
                 name: "noise",
@@ -5194,6 +7517,12 @@ pub static EFFECTS: [ItemKind; 73] = [
                 doc: "`over` lays it over the layer; `replace` draws it alone where the layer is; \
                       the others blend it with the layer by the operation of that name, then lay \
                       that over by its opacity",
+            },
+            SettingSpec {
+                name: "center-subscale",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether sub-octaves scale about the layer's centre instead of the noise offset",
             },
         ],
         input: None,
@@ -5417,6 +7746,35 @@ pub static EFFECTS: [ItemKind; 73] = [
         pivots: None,
         timed: false,
         doc: "spreads each pixel over the shape of a lens's iris, by a map's levels or evenly",
+    },
+    ItemKind {
+        name: "compound-blur",
+        role: Role::Effect,
+        registry: &COMPOUND_BLUR,
+        primary: Primary::Property("blurriness"),
+        settings: &[
+            SettingSpec {
+                name: "placement",
+                choices: &["stretch", "center"],
+                default: "stretch",
+                doc: "how `map`'s box lies on the layer's: stretched over it, or centred on it",
+            },
+            SettingSpec {
+                name: "inverted",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether `map`'s luminance is taken from 1, so that dark parts blur most",
+            },
+        ],
+        input: Some(Input {
+            key: "map",
+            reads: Reads::Drawing,
+        }),
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "averages each pixel over a square `blurriness` times the luminance of a map \
+              there each way, evenly without one",
     },
     ItemKind {
         name: "drop-shadow",
@@ -5827,6 +8185,28 @@ pub static EFFECTS: [ItemKind; 73] = [
         doc: "combines the layer at offset moments in time to create motion trails and ghosts",
     },
     ItemKind {
+        name: "time-displace",
+        role: Role::Effect,
+        registry: &TIME_DISPLACE,
+        primary: Primary::Property("max-time"),
+        settings: &[SettingSpec {
+            name: "placement",
+            choices: &["stretch", "center"],
+            default: "stretch",
+            doc: "how `map`'s box lies on the layer's: stretched over it, or centred on it",
+        }],
+        input: Some(Input {
+            key: "map",
+            reads: Reads::Drawing,
+        }),
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "draws each pixel as the layer was or will be at another moment, `max-time` times \
+              (2 × the luminance of a map there − 1) seconds away, in steps of 1/`resolution`; \
+              the layer's own luminance without a map",
+    },
+    ItemKind {
         name: "posterize-time",
         role: Role::Clock,
         registry: &POSTERIZE_TIME,
@@ -5839,6 +8219,208 @@ pub static EFFECTS: [ItemKind; 73] = [
         doc: "holds the layer on steps of its own time, `frame-rate` steps a second: its content, \
               masks, effects and own transform change only on a step, as drawn on twos or threes, \
               while its parents and the camera move on",
+    },
+    ItemKind {
+        name: "channel-combiner",
+        role: Role::Effect,
+        registry: &CHANNEL_COMBINER,
+        primary: Primary::Setting("from"),
+        settings: &[
+            SettingSpec {
+                name: "from",
+                choices: &[
+                    "rgb-to-hls",
+                    "hls-to-rgb",
+                    "rgb-to-yuv",
+                    "yuv-to-rgb",
+                    "straight-to-premultiplied",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "hue",
+                    "lightness",
+                    "luminance",
+                    "saturation",
+                    "saturation-multiplied",
+                    "min-rgb",
+                    "max-rgb",
+                ],
+                default: "rgb-to-hls",
+                doc: "source colour-space conversion or channel/level to read",
+            },
+            SettingSpec {
+                name: "to",
+                choices: &[
+                    "lightness",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "hue",
+                    "saturation",
+                    "red-only",
+                    "green-only",
+                    "blue-only",
+                    "alpha-only",
+                    "hue-only",
+                    "lightness-only",
+                    "saturation-only",
+                ],
+                default: "lightness",
+                doc: "destination channel or colour component for scalar sources",
+            },
+            SettingSpec {
+                name: "inverted",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the combined value is inverted (`1 - v`) before writing",
+            },
+            SettingSpec {
+                name: "solid-alpha",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether output alpha is forced to 1 inside the layer's box",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "converts colour spaces or copies a channel/level (such as `max-rgb` or `luminance`) \
+              into another channel",
+    },
+    ItemKind {
+        name: "remove-color-matting",
+        role: Role::Effect,
+        registry: &REMOVE_COLOR_MATTING,
+        primary: Primary::Property("background"),
+        settings: &[SettingSpec {
+            name: "clipping",
+            choices: &["on", "off"],
+            default: "on",
+            doc: "whether un-premultiplied channel values are clamped to `[0, 1]`",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "un-premultiplies a background matte colour from semi-transparent pixels",
+    },
+    ItemKind {
+        name: "cross-blur",
+        role: Role::Effect,
+        registry: &CROSS_BLUR,
+        primary: Primary::Property("radius-x"),
+        settings: &[
+            SettingSpec {
+                name: "transfer",
+                choices: &["blend", "add", "screen", "multiply", "lighten", "darken"],
+                default: "blend",
+                doc: "how the horizontal and vertical blur passes combine",
+            },
+            SettingSpec {
+                name: "edges",
+                choices: &["transparent", "repeat"],
+                default: "transparent",
+                doc: "whether pixels beyond the layer's edge read transparent or repeat edge pixels",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "runs independent horizontal and vertical blurs and combines them into a cross-shaped \
+              bloom",
+    },
+    ItemKind {
+        name: "spotlight",
+        role: Role::Effect,
+        registry: &SPOTLIGHT,
+        primary: Primary::Property("intensity"),
+        settings: &[SettingSpec {
+            name: "render",
+            choices: &["light-shadow", "light-only", "light-add", "light-add-plus"],
+            default: "light-shadow",
+            doc: "how the spotlight cone illumination combines with the layer",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "illuminates the layer with a 3D cone spotlight aimed from `from` to `to`",
+    },
+    ItemKind {
+        name: "vignette",
+        role: Role::Effect,
+        registry: &VIGNETTE,
+        primary: Primary::Property("amount"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "applies optical cos^4 lens vignetting around `center` according to `angle-of-view`",
+    },
+    ItemKind {
+        name: "cartoon",
+        role: Role::Effect,
+        registry: &CARTOON,
+        primary: Primary::Property("detail-radius"),
+        settings: &[SettingSpec {
+            name: "render",
+            choices: &["fill-and-edges", "fill", "edges"],
+            default: "fill-and-edges",
+            doc: "whether to render posterised fill, Sobel ink edges, or both",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "simplifies detail into cel-shaded bands and overlays Sobel ink outlines",
+    },
+    ItemKind {
+        name: "timecode",
+        role: Role::Effect,
+        registry: &TIMECODE,
+        primary: Primary::Property("position"),
+        settings: &[
+            SettingSpec {
+                name: "display",
+                choices: &["smpte", "frames", "feet-35mm", "feet-16mm"],
+                default: "smpte",
+                doc: "timecode formatting mode",
+            },
+            SettingSpec {
+                name: "source",
+                choices: &["layer", "composition", "custom"],
+                default: "layer",
+                doc: "time source selection",
+            },
+            SettingSpec {
+                name: "drop-frame",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether SMPTE drop-frame punctuation is shown",
+            },
+            SettingSpec {
+                name: "show-box",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether a solid backing box is drawn behind the digits",
+            },
+            SettingSpec {
+                name: "composite",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether the overlay composites over the layer's original pixels",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: true,
+        doc: "renders a formatted timecode or frame counter driven by the layer's time",
     },
 ];
 
@@ -5987,6 +8569,26 @@ pub static ANIMATOR: Registry = Registry {
             "where on its line the space this animator's `tracking` adds is held still, as a \
              fraction of the line's growth: 0 keeps the line's start in place, 0.5 its middle, \
              1 its end; without it the line keeps its paragraph's alignment",
+        ),
+        point(
+            "line-spacing",
+            [0.0, 0.0],
+            &["line-spacing-x", "line-spacing-y"],
+            false,
+            "extra offset between successive lines of text, in px: the first line stays in place \
+             and each following line shifts cumulatively by its spacing",
+        ),
+        number(
+            "rotate-x",
+            0.0,
+            None,
+            "how far each part pitches about its anchor's x axis, in degrees",
+        ),
+        number(
+            "rotate-y",
+            0.0,
+            None,
+            "how far each part yaws about its anchor's y axis, in degrees",
         ),
     ],
 };
@@ -6321,9 +8923,17 @@ pub static SELECTORS: [ItemKind; 3] = [
             },
             SettingSpec {
                 name: "mode",
-                choices: &["add", "subtract", "intersect", "min", "max", "difference"],
+                choices: &[
+                    "add",
+                    "subtract",
+                    "intersect",
+                    "min",
+                    "max",
+                    "difference",
+                    "replace",
+                ],
                 default: "add",
-                doc: "how it combines with the selectors before it",
+                doc: "how it combines with the selectors before it (`replace` overwrites them)",
             },
         ],
         input: None,
@@ -6610,6 +9220,98 @@ pub static OUTER_GLOW: Registry = Registry {
     ],
 };
 
+/// The properties of a bevel and emboss finish. Lengths are px of the
+/// composition the layer sits in, measured where the layer lands ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+pub static BEVEL_EMBOSS: Registry = Registry {
+    kind: "bevel-emboss",
+    rows: &[
+        number(
+            "size",
+            5.0,
+            Some((0.0, 250.0)),
+            "width of the bevel slope from the layer's edge, in px where the layer lands",
+        ),
+        number(
+            "depth",
+            1.0,
+            Some((0.0, 10.0)),
+            "steepness of the bevel slope, 1 at 100 %",
+        ),
+        number(
+            "soften",
+            0.0,
+            Some((0.0, 16.0)),
+            "blur applied to the bevel height before shading, in px",
+        ),
+        number(
+            "angle",
+            120.0,
+            None,
+            "light azimuth in degrees counter-clockwise from right",
+        ),
+        number(
+            "altitude",
+            30.0,
+            Some((0.0, 90.0)),
+            "light elevation above the layer plane, in degrees",
+        ),
+        color(
+            "highlight-color",
+            [1.0, 1.0, 1.0, 1.0],
+            "colour laid on bevel slopes facing the light",
+        ),
+        number(
+            "highlight-opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "strength of the highlight shading, 0 to 1",
+        ),
+        color(
+            "shadow-color",
+            [0.0, 0.0, 0.0, 1.0],
+            "colour laid on bevel slopes facing away from the light",
+        ),
+        number(
+            "shadow-opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "strength of the shadow shading, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of a gradient overlay finish. Laid across the layer's landed
+/// bounding box, preserving the layer's alpha ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+pub static GRADIENT_OVERLAY: Registry = Registry {
+    kind: "gradient-overlay",
+    rows: &[
+        opacity("how much of the gradient lays on the layer's pixels, 0 to 1"),
+        number(
+            "angle",
+            90.0,
+            None,
+            "direction of the gradient ramp in degrees counter-clockwise from right",
+        ),
+        number(
+            "scale",
+            1.0,
+            Some((0.01, 10.0)),
+            "size of the gradient ramp relative to the layer's landed bounds, 1 at 100 %",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &["x", "y"],
+            false,
+            "shift of the gradient centre as a fraction of the layer's landed bounds",
+        ),
+    ],
+};
+
 /// A finish's `mode`: one of the layer blend modes, [`crate::BLEND_MODES`],
 /// from `default`.
 const fn finish_mode(default: &'static str, doc: &'static str) -> SettingSpec {
@@ -6640,7 +9342,7 @@ pub static EFFECT_COMMON: Registry = Registry {
 /// whether it lies under its layer or over it.
 ///
 /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
-pub static FINISH: [ItemKind; 6] = [
+pub static FINISH: [ItemKind; 8] = [
     ItemKind {
         name: "overlay",
         role: Role::Over,
@@ -6762,6 +9464,72 @@ pub static FINISH: [ItemKind; 6] = [
         doc: "draws a band of colour along the layer's edge where it lands, on top of \
               the layer and its other finishes",
     },
+    ItemKind {
+        name: "bevel-emboss",
+        role: Role::Over,
+        registry: &BEVEL_EMBOSS,
+        primary: Primary::Property("size"),
+        settings: &[
+            SettingSpec {
+                name: "style",
+                choices: &["inner-bevel", "outer-bevel", "emboss", "pillow-emboss"],
+                default: "inner-bevel",
+                doc: "whether the bevel slopes inside, outside, or across the layer's edge",
+            },
+            SettingSpec {
+                name: "direction",
+                choices: &["up", "down"],
+                default: "up",
+                doc: "whether the bevel rises (`up`) or sinks (`down`)",
+            },
+            SettingSpec {
+                name: "highlight-mode",
+                choices: &crate::scene::BLEND_MODES,
+                default: "screen",
+                doc: "how highlight shading lays on the layer's pixels",
+            },
+            SettingSpec {
+                name: "shadow-mode",
+                choices: &crate::scene::BLEND_MODES,
+                default: "multiply",
+                doc: "how shadow shading lays on the layer's pixels",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "shades a raised or recessed bevel along the layer's landed silhouette",
+    },
+    ItemKind {
+        name: "gradient-overlay",
+        role: Role::Over,
+        registry: &GRADIENT_OVERLAY,
+        primary: Primary::Items(&STOPS),
+        settings: &[
+            finish_mode(
+                "normal",
+                "how the gradient lays on the layer's pixels, one of the layer blend modes",
+            ),
+            SettingSpec {
+                name: "style",
+                choices: &["linear", "radial", "angle", "reflected", "diamond"],
+                default: "linear",
+                doc: "shape of the gradient ramp across the layer's landed bounds",
+            },
+            SettingSpec {
+                name: "reverse",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "`on` reverses the order of the gradient stops",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays a colour gradient across the layer's landed pixels, keeping its alpha",
+    },
 ];
 
 /// The shape item kind called `name`, if there is one.
@@ -6787,10 +9555,11 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
-        GRADIENT_STROKE, GROUP, INNER_GLOW, INSET_SHADOW, MASK, OUTER_GLOW, OUTLINE, OVERLAY, PART,
-        PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW,
-        STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
+        ANIMATOR, BEVEL_EMBOSS, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT,
+        GRADIENT_FILL, GRADIENT_OVERLAY, GRADIENT_STROKE, GROUP, INNER_GLOW, INSET_SHADOW, MASK,
+        OUTER_GLOW, OUTLINE, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT,
+        REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TIME_DISPLACE,
+        TRANSFORM_EFFECT, TRIM, TWIST, WIGGLE_PATHS, WIGGLY, ZIGZAG,
     };
 
     /// How much of a drawing effect's result replaces what came before it.
@@ -6804,6 +9573,11 @@ pub mod props {
     pub const ECHO_INTENSITY: Prop = Prop::of(&ECHO, 2);
     /// Ratio between each successive `echo` weight and the previous one.
     pub const ECHO_DECAY: Prop = Prop::of(&ECHO, 3);
+
+    /// The most `time-displace` moves a pixel in time, in seconds.
+    pub const TIME_DISPLACE_MAX: Prop = Prop::of(&TIME_DISPLACE, 0);
+    /// How many steps a second `time-displace`'s moments lie on.
+    pub const TIME_DISPLACE_RESOLUTION: Prop = Prop::of(&TIME_DISPLACE, 1);
 
     /// How many steps a second `posterize-time` holds its layer's time on.
     pub const POSTERIZE_FRAME_RATE: Prop = Prop::of(&POSTERIZE_TIME, 0);
@@ -6992,6 +9766,28 @@ pub mod props {
     pub const EXPAND_COPIES: Prop = Prop::of(&EXPAND, 2);
     /// How many amounts an expansion's copies move further out.
     pub const EXPAND_COPY_OFFSET: Prop = Prop::of(&EXPAND, 3);
+    /// How far a zigzag's ridges move off the outline, in px.
+    pub const ZIGZAG_SIZE: Prop = Prop::of(&ZIGZAG, 0);
+    /// How many ridges a zigzag places along each segment.
+    pub const ZIGZAG_RIDGES: Prop = Prop::of(&ZIGZAG, 1);
+    /// How far a twist turns points per 100 px from its centre, in degrees.
+    pub const TWIST_ANGLE: Prop = Prop::of(&TWIST, 0);
+    /// Where a twist is centred.
+    pub const TWIST_CENTER: Prop = Prop::of(&TWIST, 1);
+    /// How far a wiggle-paths modifier displaces vertices, in px.
+    pub const WIGGLE_PATHS_SIZE: Prop = Prop::of(&WIGGLE_PATHS, 0);
+    /// How many subdivisions a wiggle-paths modifier places per segment.
+    pub const WIGGLE_PATHS_DETAIL: Prop = Prop::of(&WIGGLE_PATHS, 1);
+    /// How many wiggles per second a wiggle-paths modifier runs.
+    pub const WIGGLE_PATHS_WIGGLES: Prop = Prop::of(&WIGGLE_PATHS, 2);
+    /// How closely neighbouring vertices move together, 0 to 1.
+    pub const WIGGLE_PATHS_CORRELATION: Prop = Prop::of(&WIGGLE_PATHS, 3);
+    /// Temporal phase of a wiggle-paths modifier, in degrees.
+    pub const WIGGLE_PATHS_TEMPORAL_PHASE: Prop = Prop::of(&WIGGLE_PATHS, 4);
+    /// Spatial phase of a wiggle-paths modifier, in degrees.
+    pub const WIGGLE_PATHS_SPATIAL_PHASE: Prop = Prop::of(&WIGGLE_PATHS, 5);
+    /// Random seed of a wiggle-paths modifier.
+    pub const WIGGLE_PATHS_SEED: Prop = Prop::of(&WIGGLE_PATHS, 6);
     /// The fill effect's colour.
     pub const FILL_EFFECT_COLOR: Prop = Prop::of(&FILL_EFFECT, 0);
     /// The fill effect's opacity.
@@ -7036,6 +9832,12 @@ pub mod props {
     pub const ANIMATOR_STROKE_OPACITY: Prop = Prop::of(&ANIMATOR, 18);
     /// Where on its line an animator's tracking is held still.
     pub const ANIMATOR_LINE_ANCHOR: Prop = Prop::of(&ANIMATOR, 19);
+    /// Extra offset between successive lines of text, in px.
+    pub const ANIMATOR_LINE_SPACING: Prop = Prop::of(&ANIMATOR, 20);
+    /// Per-character pitch about each part's anchor x axis, in degrees.
+    pub const ANIMATOR_ROTATE_X: Prop = Prop::of(&ANIMATOR, 21);
+    /// Per-character yaw about each part's anchor y axis, in degrees.
+    pub const ANIMATOR_ROTATE_Y: Prop = Prop::of(&ANIMATOR, 22);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.
@@ -7134,6 +9936,32 @@ pub mod props {
     pub const OUTER_GLOW_SPREAD: Prop = Prop::of(&OUTER_GLOW, 3);
     /// How much an outer glow's opacity jitters.
     pub const OUTER_GLOW_NOISE: Prop = Prop::of(&OUTER_GLOW, 4);
+    /// Width of a bevel finish's slope, in px where its layer lands.
+    pub const BEVEL_EMBOSS_SIZE: Prop = Prop::of(&BEVEL_EMBOSS, 0);
+    /// Steepness of a bevel finish's slope.
+    pub const BEVEL_EMBOSS_DEPTH: Prop = Prop::of(&BEVEL_EMBOSS, 1);
+    /// Soften radius of a bevel finish, in px.
+    pub const BEVEL_EMBOSS_SOFTEN: Prop = Prop::of(&BEVEL_EMBOSS, 2);
+    /// Light azimuth of a bevel finish, in degrees.
+    pub const BEVEL_EMBOSS_ANGLE: Prop = Prop::of(&BEVEL_EMBOSS, 3);
+    /// Light elevation of a bevel finish, in degrees.
+    pub const BEVEL_EMBOSS_ALTITUDE: Prop = Prop::of(&BEVEL_EMBOSS, 4);
+    /// Highlight colour of a bevel finish.
+    pub const BEVEL_EMBOSS_HIGHLIGHT_COLOR: Prop = Prop::of(&BEVEL_EMBOSS, 5);
+    /// Highlight opacity of a bevel finish.
+    pub const BEVEL_EMBOSS_HIGHLIGHT_OPACITY: Prop = Prop::of(&BEVEL_EMBOSS, 6);
+    /// Shadow colour of a bevel finish.
+    pub const BEVEL_EMBOSS_SHADOW_COLOR: Prop = Prop::of(&BEVEL_EMBOSS, 7);
+    /// Shadow opacity of a bevel finish.
+    pub const BEVEL_EMBOSS_SHADOW_OPACITY: Prop = Prop::of(&BEVEL_EMBOSS, 8);
+    /// How much of a gradient overlay lays on its layer.
+    pub const GRADIENT_OVERLAY_OPACITY: Prop = Prop::of(&GRADIENT_OVERLAY, 0);
+    /// Direction of a gradient overlay, in degrees.
+    pub const GRADIENT_OVERLAY_ANGLE: Prop = Prop::of(&GRADIENT_OVERLAY, 1);
+    /// Scale of a gradient overlay relative to the layer's landed bounds.
+    pub const GRADIENT_OVERLAY_SCALE: Prop = Prop::of(&GRADIENT_OVERLAY, 2);
+    /// Centre shift of a gradient overlay as a fraction of the layer's landed bounds.
+    pub const GRADIENT_OVERLAY_OFFSET: Prop = Prop::of(&GRADIENT_OVERLAY, 3);
 }
 
 #[cfg(test)]

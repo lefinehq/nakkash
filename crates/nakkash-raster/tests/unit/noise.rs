@@ -12,6 +12,7 @@ fn space(transform: Affine, time: f64) -> Space {
     Space {
         transform,
         bounds: Some(Rect::new(0.0, 0.0, 48.0, 32.0)),
+        frame: None,
         input: None,
         time,
         sound: None,

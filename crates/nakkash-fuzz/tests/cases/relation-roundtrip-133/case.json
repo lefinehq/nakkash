@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "roundtrip"
@@ -33,5 +33,5 @@
     ],
     "seconds": 4.015568
   },
-  "note": "found by calibration (seed 133): a 3D shape layer seen by a keyed camera with `target-z` 0 draws differently once the scene is written compact, split and flattened"
+  "note": "found by calibration (seed 133): a 3D shape layer seen by a keyed camera with `target-z` 0 draws differently once the scene is written compact, split and flattened; the camera was aimed only by that row, which compacting left out as a default; fixed by D214 (an aim row at its rest stays while nothing else tells the aim)"
 }

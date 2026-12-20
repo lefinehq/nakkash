@@ -17,7 +17,9 @@ use crate::state::ItemState;
 /// Replaces the outlines the merge `item` reaches by the one outline it
 /// makes of them, added in its group's space.
 pub(crate) fn apply(item: &ItemState, reach: Reach<'_>) {
-    let Reach { above, outlines } = reach;
+    let Reach {
+        above, outlines, ..
+    } = reach;
     if above.is_empty() {
         return;
     }

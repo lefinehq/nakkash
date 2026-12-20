@@ -312,3 +312,26 @@ fn a_part_at_or_past_the_camera_has_no_map(#[case] zooms: f64) {
     let world = state.nodes[0].space.unwrap();
     assert_eq!(state.view.in_depth(world, zooms * state.view.zoom), None);
 }
+
+#[test]
+fn camera_depth_of_field_computes_thin_lens_circle_of_confusion() {
+    let g = card(
+        "",
+        r#"{"id":"cam","camera":true,"zoom":2000,"z":-2000,"focus-distance":2500,"aperture":200,"blur-level":1.5},"#,
+    );
+    let state = evaluate(&g, 0.0);
+    let dof = state.view.dof.expect("aperture > 0 enables dof");
+    assert_eq!(dof.focus_distance, 2500.0);
+    assert_eq!(dof.aperture, 200.0);
+    assert_eq!(dof.blur_level, 1.5);
+    // Zero at the focus plane and behind the camera.
+    assert_eq!(state.view.coc(2500.0), 0.0);
+    assert_eq!(state.view.coc(0.0), 0.0);
+    assert_eq!(state.view.coc(-500.0), 0.0);
+    // coc = 1.5 * 200 * (2000 / 2500) * |1250 - 2500| / 1250 = 240.0
+    assert!((state.view.coc(1250.0) - 240.0).abs() < 1e-9);
+    // Default camera (aperture 0) has no dof.
+    let sharp = evaluate(&card("", ""), 0.0);
+    assert_eq!(sharp.view.dof, None);
+    assert_eq!(sharp.view.coc(1250.0), 0.0);
+}

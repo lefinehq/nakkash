@@ -42,6 +42,7 @@ mod image;
 mod key;
 mod lens;
 mod light;
+mod light_sweep;
 mod line;
 mod list;
 mod mask;
@@ -69,6 +70,7 @@ mod sphere;
 mod starfield;
 mod stroke;
 mod style;
+mod stylize;
 pub mod taper;
 mod total;
 mod vector;
@@ -92,7 +94,7 @@ pub use distort::{
     Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp,
     Wrap, distortion_box,
 };
-pub use echo::EchoSample;
+pub use echo::{EchoSample, TIME_DISPLACE_MOST_STEPS, time_displace_steps};
 pub use effect::{
     Apply, Curve, Drawing, EFFECTS, Effect, EffectContext, EffectSpec, Growth, Input, Move,
     ParamSpec, ParamType, ParamValue, Reach, Space,
@@ -106,21 +108,22 @@ pub use generate::{
     Ramp, VenetianBlinds,
 };
 pub use homography::Homography;
-pub use identity::{frame_identity, reused as drawings_reused, verify_hit};
+pub use identity::{frame_identity, node_identity, reused as drawings_reused, verify_hit};
 pub use image::Image;
 pub use key::{ColorKey, Match, SOFTNESS_REACH};
 pub use lens::{IRIS_ROWS, Iris, LensBlur, LensMap, Level as LensLevel, Row as IrisRow};
 pub use light::Bevel;
 pub use list::{
-    Blending, Clip, Finish, Frame, Glyph, GlyphDraw, ImageDraw, InsetFinish, InsetSource, Layer,
-    LayerMask, MaskMode, Matte, MatteMode, Node, OutlineFinish, OutlinePosition, PathDraw,
-    Projection, ShadowFinish, Shared,
+    BevelFinish, BevelStyle, Blending, Clip, Finish, Frame, Glyph, GlyphDraw,
+    GradientOverlayFinish, GradientStyle, ImageDraw, InsetFinish, InsetSource, Layer, LayerMask,
+    MaskMode, Matte, MatteMode, Node, OutlineFinish, OutlinePosition, PathDraw, Projection,
+    ShadowFinish, Shared,
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
 pub use noise::{Clipping as NoiseClipping, Noise};
 pub use picture::{Picture, decode_image};
-pub use pixels::{Pixel, Pixels};
+pub use pixels::{Pixel, Pixels, footprint};
 pub use plan::{
     Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, PLANS, Passes, Plan,
     PlanSpec, Shadow,

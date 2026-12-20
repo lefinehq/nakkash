@@ -572,6 +572,86 @@ fn spatial_split(
     Some((track(points)?, Some(depth)))
 }
 
+/// Keys of an effect's point that moves along a motion path (its keys
+/// carry spatial tangents). The project keeps the point in fractions of the
+/// layer's effect space and moves it along its bézier path in px, the
+/// tangents scaled as the point is, at the speed its one ease gives times
+/// the space's height ([D231]). Each span that moves is keyed at every frame
+/// of the composition between its keys, from our evaluation of that path,
+/// straight from one to the next; a held span holds. `None` for a value
+/// that is not a point in fractions of a size.
+///
+/// [D231]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D231-an-effect-point-eases-along-its-path.md
+pub(super) fn sized_path(
+    keys: &[Keyframe],
+    convert: Convert,
+    clock: Clock,
+    frame_rate: f64,
+) -> Option<Written> {
+    let Convert::Sized { size, .. } = convert else {
+        return None;
+    };
+    let scale = |numbers: &[f64], by: fn(f64, f64) -> f64| -> Vec<f64> {
+        let at = |d: usize| size[d.min(1)];
+        numbers
+            .iter()
+            .enumerate()
+            .map(|(d, &n)| by(n, at(d)))
+            .collect()
+    };
+    let to_px = |numbers: &[f64]| scale(numbers, |n, s| n * s);
+    let in_px: Vec<Keyframe> = keys
+        .iter()
+        .map(|key| {
+            let mut key = key.clone();
+            key.value = key.value.with_numbers(&to_px(&key.value.numbers()?));
+            if let Some(tangents) = key.spatial.as_mut() {
+                tangents.in_tangent = to_px(&tangents.in_tangent);
+                tangents.out_tangent = to_px(&tangents.out_tangent);
+            }
+            for ease in key.in_ease.iter_mut().chain(&mut key.out_ease) {
+                ease.speed *= size[1];
+            }
+            Some(key)
+        })
+        .collect::<Option<_>>()?;
+    let in_px = Stream::Animated(in_px);
+    let at_frame = |time: f64| {
+        let value = in_px.value_at(time);
+        convert.value(&value.with_numbers(&scale(&value.numbers()?, |n, s| n / s)))
+    };
+    let key = |time: f64, value: Json, curve: Option<Curve>| {
+        let mut object = serde_json::Map::new();
+        object.insert("t".into(), Json::String(clock.time(time)));
+        object.insert("v".into(), value);
+        if let Some(curve) = curve {
+            object.insert("curve".into(), Json::String(curve_text(curve)));
+        }
+        Json::Object(object)
+    };
+    let mut written = Vec::new();
+    for (i, at) in keys.iter().enumerate() {
+        let value = convert.value(&at.value)?;
+        let Some(next) = keys.get(i + 1) else {
+            written.push(key(at.time, value, None));
+            break;
+        };
+        if at.out_interpolation == Interpolation::Hold {
+            written.push(key(at.time, value, Some(Curve::Hold)));
+            continue;
+        }
+        written.push(key(at.time, value, Some(Curve::Linear)));
+        for time in frames_between(at.time, next.time, frame_rate) {
+            written.push(key(time, at_frame(time)?, Some(Curve::Linear)));
+        }
+    }
+    let first = written.first()?.get("v")?.clone();
+    Some(Written::Track {
+        keys: Json::Array(written),
+        first,
+    })
+}
+
 /// The times of a composition's frames strictly between `from` and `to`, in
 /// seconds, at `frame_rate`, in order from `from` to `to`: falling between
 /// the keys of a layer that runs backwards, whose composition times fall.

@@ -1,0 +1,1 @@
+- Add the `median` effect replacing each pixel with the median of its square `radius` neighbourhood (D250).

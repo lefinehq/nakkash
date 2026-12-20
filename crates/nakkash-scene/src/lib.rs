@@ -2,6 +2,7 @@
 //! and frames, then [`evaluate`] it at any frame without drawing, and
 //! [`walk`] every node of the frame at any depth.
 
+mod along;
 mod animate;
 mod audio;
 mod boolean;
@@ -33,8 +34,11 @@ mod state;
 mod text;
 mod track;
 mod trim;
+mod twist;
 mod walk;
 mod wiggle;
+mod wiggle_paths;
+mod zigzag;
 
 pub use animate::{COUNTS, GlyphParts, GlyphState, Parts};
 pub use audio::{Playing, Route, routes, routes_from};

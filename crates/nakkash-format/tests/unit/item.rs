@@ -44,7 +44,16 @@ fn particles_and_the_starfield_are_the_effects_that_run_on_with_time() {
         .filter(|kind| kind.timed)
         .map(|kind| kind.name)
         .collect();
-    assert_eq!(timed, ["particles", "starfield"]);
+    assert_eq!(
+        timed,
+        [
+            "pixel-polly",
+            "particle-world",
+            "particles",
+            "starfield",
+            "timecode",
+        ]
+    );
 }
 
 #[test]
@@ -54,7 +63,14 @@ fn every_kind_has_its_primary_settings_and_docs() {
         assert_eq!(
             kind.items().is_some(),
             matches!(kind.role, Role::Group | Role::Animator)
-                || ["parts", "gradient-fill", "gradient-stroke", "puppet"].contains(&kind.name),
+                || [
+                    "parts",
+                    "gradient-fill",
+                    "gradient-stroke",
+                    "gradient-overlay",
+                    "puppet",
+                ]
+                .contains(&kind.name),
             "only groups, animators, the `parts` selector, gradient paints and puppets hold \
              items: {}",
             kind.name
@@ -115,7 +131,7 @@ fn only_number_rows_have_a_running_total() {
         .inspect(|(kind, row)| assert_eq!(row.ty, ValueType::Number, "{}.{}", kind.name, row.name))
         .map(|(kind, row)| format!("{}.{}", kind.name, row.name))
         .collect();
-    assert_eq!(integral, ["particles.rate"]);
+    assert_eq!(integral, ["particle-world.rate", "particles.rate"]);
     assert!(crate::property::PROPERTIES.iter().all(|row| !row.integral));
 }
 

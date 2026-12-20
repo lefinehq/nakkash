@@ -8,7 +8,9 @@ use nakkash_format::Result;
 
 use crate::animate::Parts;
 use nakkash_format::key::{ANIM, FONT, RUNS, TEXT};
-use nakkash_format::text::{Align, Caps, CharacterStyle, Kerning, Leading, TextContent, TextFit};
+use nakkash_format::text::{
+    Align, Caps, CharacterStyle, Kerning, Leading, Script, TextContent, TextFit,
+};
 use nakkash_text::{
     Fit, FontAsk, FontQuery, FontSet, Slant, StyledRun, StyledText, TextFrame, TextLayout,
     Typesetter,
@@ -262,6 +264,11 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
         Caps::Small => nakkash_text::Caps::Small,
         Caps::All => nakkash_text::Caps::All,
         Caps::AllSmall => nakkash_text::Caps::AllSmall,
+    };
+    out.script = match style.script {
+        Script::Normal => nakkash_text::Script::Normal,
+        Script::Superscript => nakkash_text::Script::Superscript,
+        Script::Subscript => nakkash_text::Script::Subscript,
     };
     out.faux_bold = style.faux_bold;
     out.faux_italic = style.faux_italic;

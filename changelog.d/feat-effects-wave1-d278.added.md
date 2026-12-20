@@ -1,0 +1,1 @@
+- Add `bevel-emboss` and `gradient-overlay` layer finishes, and import outer glow, bevel and emboss, and gradient overlay layer styles onto landed finishes (D278).

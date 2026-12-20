@@ -8,6 +8,7 @@ use crate::style::Color;
 const ONE: Space = Space {
     transform: Affine::IDENTITY,
     bounds: None,
+    frame: None,
     input: None,
     time: 0.0,
     sound: None,
@@ -71,6 +72,7 @@ fn a_ramp_draws_only_where_the_layer_is_and_moves_with_it() {
     let space = Space {
         transform: Affine::translate((5.0, 0.0)),
         bounds: None,
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -292,6 +294,32 @@ fn venetian_blinds_are_counted_from_the_centre_of_the_box() {
     assert_eq!(framed.get(2, 0)[3], 0.0);
 }
 
+#[test]
+fn venetian_blinds_feather_averages_periodically_without_wrap_jumps() {
+    let run = |completion: f32, width: f32, feather: f32| {
+        let mut pixels = solid(40, 1);
+        let values = [
+            Number(completion),
+            Number(0.0),
+            Number(width),
+            Number(feather),
+        ];
+        venetian_blinds(&mut pixels, &values, &ONE);
+        pixels
+    };
+    // At completion 0 and 1, large feather still leaves all shown or all hidden.
+    let all_shown = run(0.0, 5.0, 200.0);
+    assert!(all_shown.data().iter().all(|p| (p[3] - 1.0).abs() < 1e-5));
+    let all_hidden = run(1.0, 5.0, 200.0);
+    assert!(all_hidden.data().iter().all(|p| p[3].abs() < 1e-5));
+    // With feather >> width, alpha settles near 1 - completion everywhere.
+    let wide = run(0.15, 5.0, 232.0);
+    for x in 0..40 {
+        let a = wide.get(x, 0)[3];
+        assert!((a - 0.85).abs() < 0.02, "expected ~0.85 at x={x}, got {a}");
+    }
+}
+
 /// The alphas of a 40 by 30 layer, dissolved in 10 by 6 px blocks by
 /// `completion`.
 fn dissolved(completion: f32) -> Pixels {
@@ -399,6 +427,57 @@ fn a_feathered_wipe_takes_its_feather_into_its_travel() {
     assert_eq!(half[..3], [0.0; 3]);
     assert_eq!(half[7..], [1.0; 3]);
     assert!((half[4] - 0.3875).abs() < 1e-5, "{half:?}");
+}
+
+/// A 20 by 20 grey layer wiped about its middle, (10, 10), `completion` of
+/// the way from `start` degrees, `direction` (0 clockwise, 1
+/// anticlockwise, 2 both): the alpha at the middle of each quarter, top
+/// right, bottom right, bottom left, top left.
+fn radially_wiped(completion: f32, start: f32, feather: f32, direction: u8) -> [f32; 4] {
+    let mut pixels = solid(20, 20);
+    let values = [
+        Number(completion),
+        Number(start),
+        At([10.0, 10.0]),
+        Number(feather),
+        Choice(direction),
+    ];
+    radial_wipe(&mut pixels, &values, &ONE);
+    [(15, 4), (15, 15), (4, 15), (4, 4)].map(|(x, y)| pixels.get(x, y)[3])
+}
+
+#[test]
+fn a_radial_wipe_opens_from_up_the_way_it_turns() {
+    assert_eq!(radially_wiped(0.0, 0.0, 0.0, 0), [1.0; 4]);
+    assert_eq!(radially_wiped(1.0, 0.0, 0.0, 0), [0.0; 4]);
+    // A quarter turn clockwise from up hides the top right.
+    assert_eq!(radially_wiped(0.25, 0.0, 0.0, 0), [0.0, 1.0, 1.0, 1.0]);
+    // Anticlockwise, the top left.
+    assert_eq!(radially_wiped(0.25, 0.0, 0.0, 1), [1.0, 1.0, 1.0, 0.0]);
+    // Both ways, half as far each: a half turn hides the top half.
+    assert_eq!(radially_wiped(0.5, 0.0, 0.0, 2), [0.0, 1.0, 1.0, 0.0]);
+    // From 90 degrees, a half turn clockwise hides the bottom half.
+    assert_eq!(radially_wiped(0.5, 90.0, 0.0, 0), [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn a_radial_wipe_fades_its_edges_over_its_feather() {
+    // A wedge from up to the right, its edges along the axes; pixel
+    // (15, 4)'s centre, (15.5, 4.5), lies 5.5 px inside both, so a 20 px
+    // fade about the edge shows 0.5 - 5.5 / 20 of it.
+    let mut pixels = solid(20, 20);
+    let values = [
+        Number(0.25),
+        Number(0.0),
+        At([10.0, 10.0]),
+        Number(20.0),
+        Choice(0),
+    ];
+    radial_wipe(&mut pixels, &values, &ONE);
+    let alpha = pixels.get(15, 4)[3];
+    assert!((alpha - (0.5 - 5.5 / 20.0)).abs() < 1e-4, "{alpha}");
+    // Opposite the wedge, every edge is far: all shows.
+    assert_eq!(pixels.get(2, 17)[3], 1.0);
 }
 
 /// A 21 by 21 grey layer with an iris about its middle pixel.
@@ -543,6 +622,7 @@ fn beam_at(length: f32, time: f32, composite: u8) -> Pixels {
         color(1.0, 1.0, 1.0),
         color(1.0, 1.0, 1.0),
         Choice(composite),
+        Choice(0),
     ];
     let mut pixels = solid(20, 5);
     beam(&mut pixels, &values, &ONE);
@@ -609,11 +689,39 @@ fn a_beam_caps_its_ends_round_by_half_its_thickness() {
         color(1.0, 1.0, 1.0),
         color(1.0, 1.0, 1.0),
         Choice(0),
+        Choice(0),
     ];
     let mut pixels = solid(20, 5);
     beam(&mut pixels, &wide, &ONE);
     close(pixels.get(0, 2), [1.0; 4]);
     close(pixels.get(19, 2), [1.0; 4]);
+}
+
+#[test]
+fn beam_perspective_interpolates_projectively_when_thicknesses_differ() {
+    let make = |persp: u8| {
+        let vals = [
+            At([0.0, 10.0]),
+            At([100.0, 10.0]),
+            Number(0.5),
+            Number(0.333_333_34), // front = 0.5, back = 0.0
+            Number(40.0),
+            Number(4.0),
+            Number(0.0),
+            color(1.0, 1.0, 1.0),
+            color(1.0, 1.0, 1.0),
+            Choice(0),
+            Choice(persp),
+        ];
+        beam_plan(&vals, &ONE).stroke.expect("stroke")
+    };
+    let linear = make(0);
+    let persp = make(1);
+    // Linear midpoint is x=50, thickness=22; projective midpoint moves far forward (x≈90.9) and thins (w≈7.27).
+    assert!((linear.to.x - 50.0).abs() < 1e-3);
+    assert!((linear.thickness[1] - 22.0).abs() < 1e-3);
+    assert!(persp.to.x > 85.0, "persp.to.x={}", persp.to.x);
+    assert!(persp.thickness[1] < 10.0, "persp.w={}", persp.thickness[1]);
 }
 
 /// The index of `name` in `modes`, as a choice.
@@ -725,4 +833,39 @@ fn warping_fractal_types_move_each_octave_by_the_ones_before(#[case] fractal: u8
     assert_ne!(warped, render(0, 6.0));
     // One octave has none before it to move it: it is the basic noise.
     assert_eq!(render(fractal, 1.0), render(0, 1.0));
+}
+
+#[test]
+fn extended_fractal_types_and_center_subscale_produce_distinct_valid_noise() {
+    let base = {
+        let mut v = noise_values(0.0, 0.0).to_vec();
+        v[7] = Number(4.0);
+        v.push(Choice(0));
+        let mut p = solid(32, 32);
+        fractal_noise(&mut p, &v, &ONE);
+        p
+    };
+    for fractal in 7u8..=16 {
+        let mut v = noise_values(0.0, 0.0).to_vec();
+        v[7] = Number(4.0);
+        v[15] = Choice(fractal);
+        v.push(Choice(0));
+        let mut p = solid(32, 32);
+        fractal_noise(&mut p, &v, &ONE);
+        assert!(p.data().iter().all(|px| (0.0..=1.0).contains(&px[0])));
+        assert_ne!(p, base, "fractal {fractal} should differ from basic");
+    }
+    let space = Space {
+        bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 32.0, 32.0)),
+        ..ONE
+    };
+    let mut off = noise_values(0.0, 0.0).to_vec();
+    off[7] = Number(4.0);
+    off.push(Choice(0));
+    let mut on = off.clone();
+    on[20] = Choice(1);
+    let (mut p_off, mut p_on) = (solid(32, 32), solid(32, 32));
+    fractal_noise(&mut p_off, &off, &space);
+    fractal_noise(&mut p_on, &on, &space);
+    assert_ne!(p_off, p_on);
 }
