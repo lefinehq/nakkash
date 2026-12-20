@@ -49,9 +49,11 @@ pub(crate) fn runs(plan: &Plan) -> Option<bool> {
         // Swirly noise turns each octave by the sine and cosine of the
         // level so far, which the GPU approximates: swirly block noise
         // stays on the CPU.
-        Plan::FractalNoise(noise) => {
-            Some(noise.kind != NoiseKind::Block || noise.fractal != Fractal::Swirly)
-        }
+        Plan::FractalNoise(noise) => Some(
+            !noise.center_subscale
+                && (noise.fractal as u32) <= (Fractal::Rocky as u32)
+                && (noise.kind != NoiseKind::Block || noise.fractal != Fractal::Swirly),
+        ),
         Plan::Ramp(_)
         | Plan::FourColor(_)
         | Plan::Grid(_)

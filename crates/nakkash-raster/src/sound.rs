@@ -250,7 +250,9 @@ const SILENT: f64 = 1e-3;
 /// `audio-spectrum`.
 pub(crate) fn spectrum(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let composite = choice(values, 18) == 1;
-    let blend_overlapping = choice(values, 19) == 1;
+    let blend_overlapping = values
+        .get(19)
+        .is_some_and(|v| matches!(*v, ParamValue::Choice(1)));
     let Some(heard) = space.sound.as_deref() else {
         if !composite {
             pixels.data_mut().fill([0.0; 4]);

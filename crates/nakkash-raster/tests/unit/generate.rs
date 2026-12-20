@@ -808,3 +808,38 @@ fn warping_fractal_types_move_each_octave_by_the_ones_before(#[case] fractal: u8
     // One octave has none before it to move it: it is the basic noise.
     assert_eq!(render(fractal, 1.0), render(0, 1.0));
 }
+
+#[test]
+fn extended_fractal_types_and_center_subscale_produce_distinct_valid_noise() {
+    let base = {
+        let mut v = noise_values(0.0, 0.0).to_vec();
+        v[7] = Number(4.0);
+        v.push(Choice(0));
+        let mut p = solid(32, 32);
+        fractal_noise(&mut p, &v, &ONE);
+        p
+    };
+    for fractal in 7u8..=16 {
+        let mut v = noise_values(0.0, 0.0).to_vec();
+        v[7] = Number(4.0);
+        v[15] = Choice(fractal);
+        v.push(Choice(0));
+        let mut p = solid(32, 32);
+        fractal_noise(&mut p, &v, &ONE);
+        assert!(p.data().iter().all(|px| (0.0..=1.0).contains(&px[0])));
+        assert_ne!(p, base, "fractal {fractal} should differ from basic");
+    }
+    let space = Space {
+        bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 32.0, 32.0)),
+        ..ONE
+    };
+    let mut off = noise_values(0.0, 0.0).to_vec();
+    off[7] = Number(4.0);
+    off.push(Choice(0));
+    let mut on = off.clone();
+    on[20] = Choice(1);
+    let (mut p_off, mut p_on) = (solid(32, 32), solid(32, 32));
+    fractal_noise(&mut p_off, &off, &space);
+    fractal_noise(&mut p_on, &on, &space);
+    assert_ne!(p_off, p_on);
+}

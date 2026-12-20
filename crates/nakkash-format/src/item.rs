@@ -7228,9 +7228,20 @@ pub static EFFECTS: [ItemKind; 103] = [
                     "smeary",
                     "swirly",
                     "rocky",
+                    "dynamic",
+                    "dynamic-progressive",
+                    "dynamic-twist",
+                    "max",
+                    "cloudy",
+                    "terrain",
+                    "subscale",
+                    "small-bumps",
+                    "strings",
+                    "threads",
                 ],
                 default: "basic",
-                doc: "how octaves sum: as they are, folded about mid grey, ridged (`rocky`), or each moved by the octaves before it (`smeary` across, `swirly` turning)",
+                doc: "how octaves sum: basic, turbulent, ridged, warped, max, cloudy, terrain, \
+                      subscale, small-bumps, strings, or threads",
             },
             SettingSpec {
                 name: "noise",
@@ -7257,6 +7268,12 @@ pub static EFFECTS: [ItemKind; 103] = [
                 doc: "`over` lays it over the layer; `replace` draws it alone where the layer is; \
                       the others blend it with the layer by the operation of that name, then lay \
                       that over by its opacity",
+            },
+            SettingSpec {
+                name: "center-subscale",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether sub-octaves scale about the layer's centre instead of the noise offset",
             },
         ],
         input: None,

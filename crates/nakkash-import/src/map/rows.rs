@@ -1113,9 +1113,19 @@ const FRACTALS: &[(i64, &str)] = &[
     (3, "turbulent-smooth"),
     (4, "turbulent-basic"),
     (5, "turbulent-sharp"),
+    (7, "dynamic"),
+    (8, "dynamic-progressive"),
+    (9, "dynamic-twist"),
+    (11, "max"),
     (12, "smeary"),
     (13, "swirly"),
     (14, "rocky"),
+    (15, "cloudy"),
+    (16, "terrain"),
+    (17, "subscale"),
+    (18, "small-bumps"),
+    (19, "strings"),
+    (20, "threads"),
 ];
 const NOISES: &[(i64, &str)] = &[
     (1, "block"),
@@ -1631,7 +1641,7 @@ macro_rules! fractal_noise_rows {
             ),
             row(
                 "ADBE Fractal Noise-0021",
-                To::OnlyDefault("a sub-scale about the centre"),
+                To::Setting("center-subscale", OFF_ON),
                 Number,
                 Parameter,
             ),

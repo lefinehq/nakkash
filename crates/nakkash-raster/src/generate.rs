@@ -752,6 +752,26 @@ pub enum Fractal {
     Swirly,
     /// Each octave ridged into sharp crags (`(1 - |2n - 1|)^2`).
     Rocky,
+    /// Octaves warped diagonally by the preceding octave's level.
+    Dynamic,
+    /// Octaves progressively warped by the accumulated level.
+    DynamicProgressive,
+    /// Octaves progressively curled by the accumulated level.
+    DynamicTwist,
+    /// Takes the maximum weighted octave value at each pixel.
+    Max,
+    /// Smooth soft-billowed cloud ridges.
+    Cloudy,
+    /// Hybrid multifractal terrain: higher octaves weighted by lower-octave height.
+    Terrain,
+    /// High-frequency sub-octave emphasis.
+    Subscale,
+    /// Fine ridged bumps emphasized on higher octaves.
+    SmallBumps,
+    /// Thin dark valleys between broad bright bands.
+    Strings,
+    /// Ultra-thin bright filament ridges.
+    Threads,
 }
 
 /// How value noise blends between lattice values, by `noise`'s choices.
@@ -822,11 +842,18 @@ pub struct FractalNoise {
     pub opacity: f32,
     /// How the noise combines with the layer.
     pub operation: Operation,
+    /// Whether sub-octaves scale about the layer's centre instead of `offset`.
+    pub center_subscale: bool,
+    /// Layer box centre in layer coordinates (used when `center_subscale`).
+    pub layer_center: [f32; 2],
 }
 
 /// [`FractalNoise`] from `fractal-noise`'s values in `space`.
 pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> FractalNoise {
     let scale = number(values, 3);
+    let layer_center = space.bounds.map_or([0.0, 0.0], |b| {
+        [(b.x0 + b.x1) as f32 * 0.5, (b.y0 + b.y1) as f32 * 0.5]
+    });
     FractalNoise {
         back: space.transform.inverse(),
         contrast: number(values, 0),
@@ -852,7 +879,17 @@ pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> Fracta
             3 => Fractal::TurbulentSharp,
             4 => Fractal::Smeary,
             5 => Fractal::Swirly,
-            _ => Fractal::Rocky,
+            6 => Fractal::Rocky,
+            7 => Fractal::Dynamic,
+            8 => Fractal::DynamicProgressive,
+            9 => Fractal::DynamicTwist,
+            10 => Fractal::Max,
+            11 => Fractal::Cloudy,
+            12 => Fractal::Terrain,
+            13 => Fractal::Subscale,
+            14 => Fractal::SmallBumps,
+            15 => Fractal::Strings,
+            _ => Fractal::Threads,
         },
         kind: match choice(values, 16) {
             0 => NoiseKind::Spline,
@@ -868,6 +905,10 @@ pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> Fracta
         invert: choice(values, 18) == 1,
         opacity: number(values, 14),
         operation: mode(NOISE_MODES, values, 19),
+        center_subscale: values
+            .get(20)
+            .is_some_and(|v| matches!(*v, ParamValue::Choice(1))),
+        layer_center,
     }
 }
 
@@ -1115,6 +1156,19 @@ impl FractalNoise {
             (dx * cos + dy * sin) / self.scale[0],
             (-dx * sin + dy * cos) / self.scale[1],
         ];
+        // Pivot in noise-cell space when scaling sub-octaves about the layer's centre.
+        let pivot = if self.center_subscale {
+            let (cdx, cdy) = (
+                self.layer_center[0] - self.offset[0],
+                self.layer_center[1] - self.offset[1],
+            );
+            [
+                (cdx * cos + cdy * sin) / self.scale[0],
+                (-cdx * sin + cdy * cos) / self.scale[1],
+            ]
+        } else {
+            [0.0, 0.0]
+        };
         let (sub_sin, sub_cos) = self.sub_rotation.sin_cos();
         let turbulent = matches!(
             self.fractal,
@@ -1122,38 +1176,72 @@ impl FractalNoise {
         );
         let warp = Warp::of(self.fractal);
         let (mut sum, mut total, mut weight) = (0.0f32, 0.0f32, 1.0f32);
+        let mut max_val = 0.0f32;
+        let mut prev_n = 1.0f32;
         let octaves = self.octaves();
         for octave in 0..octaves {
             // The last octave weighs by the fraction of complexity left.
             let share = (self.complexity - octave as f32).min(1.0);
-            let n = value_noise(
+            let raw_n = value_noise(
                 [p[0], p[1], self.evolution],
                 self.seed.wrapping_add(octave),
                 self.kind as usize,
             );
-            let n = if self.fractal == Fractal::Rocky {
-                let r = 1.0 - (2.0 * n - 1.0).abs();
-                r * r
-            } else if turbulent {
-                (2.0 * n - 1.0).abs()
-            } else {
-                n
+            let n = match self.fractal {
+                Fractal::Rocky => {
+                    let r = 1.0 - (2.0 * raw_n - 1.0).abs();
+                    r * r
+                }
+                Fractal::Cloudy => {
+                    let r = 1.0 - (2.0 * raw_n - 1.0).abs();
+                    r * r * (3.0 - 2.0 * r)
+                }
+                Fractal::SmallBumps => {
+                    let r = 1.0 - (2.0 * raw_n - 1.0).abs();
+                    r * r * r
+                }
+                Fractal::Strings => 1.0 - (2.0 * raw_n - 1.0).abs().powf(0.45),
+                Fractal::Threads => (1.0 - (2.0 * raw_n - 1.0).abs()).powi(4),
+                _ if turbulent => (2.0 * raw_n - 1.0).abs(),
+                _ => raw_n,
             };
-            sum += n * weight * share;
-            total += weight * share;
+            let w = match self.fractal {
+                Fractal::Terrain if octave > 0 => weight * prev_n.clamp(0.05, 1.0),
+                Fractal::Subscale if octave > 0 => weight * 1.25,
+                _ => weight,
+            };
+            if self.fractal == Fractal::Max {
+                max_val = max_val.max(n * (1.0 - 0.15 * octave as f32).max(0.2) * share);
+            }
+            sum += n * w * share;
+            total += w * share;
+            prev_n = n;
             weight *= self.influence;
-            let mut scaled = [p[0] / self.scaling, p[1] / self.scaling];
+            let mut scaled = [
+                pivot[0] + (p[0] - pivot[0]) / self.scaling,
+                pivot[1] + (p[1] - pivot[1]) / self.scaling,
+            ];
             // A warping type moves the next octave by the level so far.
             if let Some(warp) = warp {
-                let [dx, dy] = warp.by(sum / total.max(f32::EPSILON));
-                scaled = [scaled[0] + dx, scaled[1] + dy];
+                let basis = match self.fractal {
+                    Fractal::Dynamic => raw_n,
+                    _ => sum / total.max(f32::EPSILON),
+                };
+                let [wx, wy] = warp.by(basis);
+                scaled = [scaled[0] + wx, scaled[1] + wy];
             }
             p = [
                 scaled[0] * sub_cos + scaled[1] * sub_sin + self.sub_offset[0] / NOISE_CELL,
                 -scaled[0] * sub_sin + scaled[1] * sub_cos + self.sub_offset[1] / NOISE_CELL,
             ];
         }
-        let mut v = if total > 0.0 { sum / total } else { 0.5 };
+        let mut v = if self.fractal == Fractal::Max {
+            max_val
+        } else if total > 0.0 {
+            sum / total
+        } else {
+            0.5
+        };
         if self.fractal == Fractal::TurbulentSmooth {
             // Turbulent smooth: the creases rounded off.
             v = v * v * (3.0 - 2.0 * v);
@@ -1193,8 +1281,8 @@ impl Warp {
     /// The warp of the fractal type `fractal`, if it warps.
     fn of(fractal: Fractal) -> Option<Warp> {
         match fractal {
-            Fractal::Smeary => Some(Warp::Smear),
-            Fractal::Swirly => Some(Warp::Swirl),
+            Fractal::Smeary | Fractal::Dynamic | Fractal::DynamicProgressive => Some(Warp::Smear),
+            Fractal::Swirly | Fractal::DynamicTwist => Some(Warp::Swirl),
             _ => None,
         }
     }

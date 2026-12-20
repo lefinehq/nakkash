@@ -326,9 +326,10 @@ fn particle_world_emits_3d_particles_and_advances_deterministically() {
         .expect("particle-world spec");
     let defaults: Vec<ParamValue> = spec.params.iter().map(|p| p.default).collect();
     let mut vals = defaults.clone();
-    // shape = faded-sphere (4), rate = 60, birth-size = 0.4, max-opacity = 1.0, opacity-map = constant (1)
+    // shape = faded-sphere (4), rate = 60, birth-size = 4.0, max-opacity = 1.0, opacity-map = constant (1)
     vals[0] = ParamValue::Number(60.0);
-    vals[19] = ParamValue::Number(0.4);
+    vals[19] = ParamValue::Number(4.0);
+    vals[20] = ParamValue::Number(4.0);
     vals[22] = ParamValue::Number(1.0);
     vals[39] = ParamValue::Choice(4);
     vals[41] = ParamValue::Choice(1);
