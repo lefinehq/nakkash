@@ -6510,6 +6510,30 @@ pub(super) static KINDS: &[Kind] = &[
         }),
     },
     Kind {
+        match_name: "CC Tiler",
+        item: "tiler",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Tiler-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Tiler-0001", To::Prop("scale"), Number, Parameter),
+            row("CC Tiler-0002", To::Prop("center"), Point, SourceCentre),
+            row("CC Tiler-0003", To::Prop("blend"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Channel Blur",
         item: "channel-blur",
         table: &EFFECTS,

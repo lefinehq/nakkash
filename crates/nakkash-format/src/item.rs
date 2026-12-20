@@ -3289,6 +3289,32 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the tiler effect.
+pub static TILER: Registry = Registry {
+    kind: "tiler",
+    rows: &[
+        number(
+            "scale",
+            1.0,
+            Some((0.0, 100.0)),
+            "the tile scale relative to the layer size; 0.5 tiles two across",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre about which the layer scales and tiles, in px of the layer",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original image to keep, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of the channel blur effect.
 pub static CHANNEL_BLUR: Registry = Registry {
     kind: "channel-blur",
@@ -4352,7 +4378,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 87] = [
+pub static EFFECTS: [ItemKind; 88] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4626,6 +4652,18 @@ pub static EFFECTS: [ItemKind; 87] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "tiler",
+        role: Role::Effect,
+        registry: &TILER,
+        primary: Primary::Property("scale"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "scales the layer about `center` by `scale` and tiles it seamlessly across its bounds",
     },
     ItemKind {
         name: "channel-blur",

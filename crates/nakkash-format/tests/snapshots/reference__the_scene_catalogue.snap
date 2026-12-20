@@ -3444,6 +3444,63 @@ expression: text
       "timed": false
     },
     {
+      "name": "tiler",
+      "role": "effect",
+      "doc": "scales the layer about `center` by `scale` and tiles it seamlessly across its bounds",
+      "primary": {
+        "property": "scale"
+      },
+      "properties": [
+        {
+          "name": "scale",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the tile scale relative to the layer size; 0.5 tiles two across"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre about which the layer scales and tiles, in px of the layer"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original image to keep, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "channel-blur",
       "role": "effect",
       "doc": "blurs each colour and alpha channel independently with a Gaussian",

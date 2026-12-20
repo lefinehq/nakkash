@@ -1227,3 +1227,43 @@ fn scale_wipe_zero_is_noop_and_positive_stretch_leaves_behind_half_unchanged() {
     assert_eq!(wiped.data()[32 * 64 + 10], base.data()[32 * 64 + 10]);
     assert_ne!(wiped.data()[32 * 64 + 55], base.data()[32 * 64 + 55]);
 }
+
+#[test]
+fn tiler_repeats_layer_at_half_scale() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        if x < 32 && y < 32 {
+            [1.0, 0.0, 0.0, 1.0]
+        } else {
+            [0.0, 0.0, 1.0, 1.0]
+        }
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut noop = base.clone();
+    tiler(
+        &mut noop,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(0.0),
+        ],
+        &space,
+    );
+    assert_eq!(noop, base);
+
+    let mut tiled = base.clone();
+    tiler(
+        &mut tiled,
+        &[
+            ParamValue::Number(0.5),
+            ParamValue::Point([0.0, 0.0]),
+            ParamValue::Number(0.0),
+        ],
+        &space,
+    );
+    // At scale 0.5 about (0, 0), quadrant (32..48, 32..48) wraps into (0..32, 0..32) red!
+    assert!(tiled.data()[38 * 64 + 38][0] > 0.9);
+}

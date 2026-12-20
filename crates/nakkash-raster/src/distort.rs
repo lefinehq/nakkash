@@ -1898,3 +1898,39 @@ pub(crate) fn scale_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
         Some([p[0] - axis[0] * shift, p[1] - axis[1] * shift])
     });
 }
+
+/// `tiler`: scales the layer about `center` by `scale` and wraps coordinates
+/// modulo the layer's bounds, blending back with the original by `blend`.
+pub(crate) fn tiler(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let scale = number(values, 0);
+    let blend = number(values, 2).clamp(0.0, 1.0);
+    if (scale - 1.0).abs() <= 1e-6 || scale <= 1e-4 || blend >= 1.0 {
+        return;
+    }
+    let center = point(values, 1);
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let x0 = bounds.x0 as f32;
+    let y0 = bounds.y0 as f32;
+    let before = (blend > 0.0).then(|| pixels.clone());
+    remap(pixels, space, |p| {
+        let tx = (p[0] - center[0]) / scale + center[0];
+        let ty = (p[1] - center[1]) / scale + center[1];
+        let sx = x0 + (tx - x0).rem_euclid(w);
+        let sy = y0 + (ty - y0).rem_euclid(h);
+        Some([sx, sy])
+    });
+    if let Some(orig) = before {
+        for (dst, src) in pixels.data_mut().iter_mut().zip(orig.data()) {
+            for c in 0..4 {
+                dst[c] = dst[c] * (1.0 - blend) + src[c] * blend;
+            }
+        }
+    }
+}

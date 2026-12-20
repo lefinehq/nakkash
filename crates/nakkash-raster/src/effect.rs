@@ -3897,6 +3897,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "tiler",
+        params: &[
+            ParamSpec {
+                name: "scale",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "the tile scale relative to the layer size; 0.5 tiles two across",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the centre about which the layer scales and tiles, in px of the layer",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original image to keep, 0 to 1",
+            },
+        ],
+        doc: "scales the layer about `center` by `scale` and tiles it seamlessly across its bounds",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::tiler,
+        },
+    },
+    EffectSpec {
         name: "channel-blur",
         params: &[
             ParamSpec {
