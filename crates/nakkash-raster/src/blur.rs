@@ -338,6 +338,74 @@ pub(crate) fn channel_blur(pixels: &mut Pixels, values: &[ParamValue], space: &S
     }
 }
 
+/// `matte-choker`: iteratively softens and thresholds/chokes the alpha matte
+/// in two passes (`softness-1`/`choke-1`/`gray-softness-1` then
+/// `softness-2`/`choke-2`/`gray-softness-2`), repeated `iterations` times.
+pub(crate) fn matte_choker(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let iters = number(values, 6).round().clamp(0.0, 5.0) as usize;
+    if iters == 0 {
+        return;
+    }
+    let passes = [
+        (
+            number(values, 0).max(0.0),
+            number(values, 1).clamp(-127.0, 127.0),
+            number(values, 2).clamp(0.0, 1.0),
+        ),
+        (
+            number(values, 3).max(0.0),
+            number(values, 4).clamp(-127.0, 127.0),
+            number(values, 5).clamp(0.0, 1.0),
+        ),
+    ];
+    let [sx, sy] = scales(space);
+    for _ in 0..iters {
+        for &(softness, choke, gray_softness) in &passes {
+            if softness <= 0.0 && choke == 0.0 && gray_softness >= 1.0 {
+                continue;
+            }
+            let mut blurred = pixels.clone();
+            if softness > 0.0 {
+                let sigma = softness * SIGMA_PER_BLURRINESS;
+                blur(
+                    &mut blurred,
+                    &Blur::gaussian([sigma * sx, sigma * sy], Edges::Transparent),
+                );
+            }
+            let threshold = 0.5 + choke / 254.0;
+            let half = 0.5 * gray_softness;
+            let lo = (threshold - half).clamp(0.0, 1.0);
+            let hi = (threshold + half).clamp(0.0, 1.0);
+            let span = hi - lo;
+            for (dst, blr) in pixels.data_mut().iter_mut().zip(blurred.data()) {
+                let a_in = blr[3].clamp(0.0, 1.0);
+                let new_a = if span <= 1e-6 {
+                    if a_in >= threshold { 1.0 } else { 0.0 }
+                } else {
+                    ((a_in - lo) / span).clamp(0.0, 1.0)
+                };
+                if new_a <= 0.0 {
+                    *dst = [0.0; 4];
+                } else if dst[3] > 1e-5 {
+                    let scale = new_a / dst[3];
+                    dst[0] = (dst[0] * scale).clamp(0.0, new_a);
+                    dst[1] = (dst[1] * scale).clamp(0.0, new_a);
+                    dst[2] = (dst[2] * scale).clamp(0.0, new_a);
+                    dst[3] = new_a;
+                } else if blr[3] > 1e-5 {
+                    let scale = new_a / blr[3];
+                    dst[0] = (blr[0] * scale).clamp(0.0, new_a);
+                    dst[1] = (blr[1] * scale).clamp(0.0, new_a);
+                    dst[2] = (blr[2] * scale).clamp(0.0, new_a);
+                    dst[3] = new_a;
+                } else {
+                    *dst = [0.0; 4];
+                }
+            }
+        }
+    }
+}
+
 /// `box-blur`'s passes: `iterations` box passes of `radius`, in the
 /// layer's px.
 pub(crate) fn box_blur_plan(values: &[ParamValue], space: &Space) -> Blur {

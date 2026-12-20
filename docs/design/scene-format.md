@@ -441,6 +441,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `color-cycle` | `phase-from` | `red`, `green`, `blue`, `alpha`, `shift`, `repetitions`, `blend` | `add-from`: `intensity`, `red`, `green`, `blue`, `hue`, `lightness`, `saturation`, `value`, `alpha`, `zero`; `add-mode`: `wrap`, `clamp`, `average`, `screen`; `modify`: `all`, `red`, `green`, `blue`, `red-green`, `green-blue`, `red-blue`, `hue`, `lightness`, `saturation`, `hue-lightness`, `lightness-saturation`, `hue-saturation`, `none`; `interpolate`: `on`, `off`; `modify-alpha`: `on`, `off` |
 | `exposure` | `exposure` | `exposure`, `offset`, `gamma` | `space`: `linear`, `gamma` |
 | `brightness-contrast` | `brightness` | `brightness`, `contrast` | `legacy`: `off`, `on` |
+| `matte-choker` | `softness-1` | `softness-1`, `choke-1`, `gray-softness-1`, `softness-2`, `choke-2`, `gray-softness-2`, `iterations` | |
 | `cell-pattern` | `evolution` | `evolution`, `contrast`, `disperse`, `size`, `offset`, `seed` | `pattern`: `bubbles`, `crystals`, `plates`, `static-plates`, `crystallize`, `separator`, `pillow`, `tubular`; `polarity`: `normal`, `inverted`; `overflow`: `clip`, `soft-clamp`, `wrap-back` |
 | `toner` | `midtones` | `shadows`, `darktones`, `midtones`, `brights`, `highlights`, `blend` | `tones`: `tritone`, `duotone`, `pentone`, `solid` |
 | `tiler` | `scale` | `scale`, `center`, `blend` | |

@@ -1546,3 +1546,46 @@ fn channel_blur_blurs_channels_independently() {
     assert_eq!(center[2], 0.6);
     assert_eq!(center[3], 1.0);
 }
+
+#[test]
+fn matte_choker_expands_on_negative_choke_and_shrinks_on_positive() {
+    let img = Pixels::made(15, 15, |i| {
+        let (x, y) = (i % 15, i / 15);
+        if (5..=9).contains(&x) && (5..=9).contains(&y) {
+            [1.0, 0.2, 0.2, 1.0]
+        } else {
+            [0.0, 0.0, 0.0, 0.0]
+        }
+    });
+    let mut expanded = img.clone();
+    matte_choker(
+        &mut expanded,
+        &[
+            ParamValue::Number(4.0),
+            ParamValue::Number(-100.0),
+            ParamValue::Number(0.2),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(1.0),
+            ParamValue::Number(1.0),
+        ],
+        &ONE,
+    );
+    let mut shrunk = img.clone();
+    matte_choker(
+        &mut shrunk,
+        &[
+            ParamValue::Number(4.0),
+            ParamValue::Number(100.0),
+            ParamValue::Number(0.2),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(1.0),
+            ParamValue::Number(1.0),
+        ],
+        &ONE,
+    );
+    let sum_a = |p: &Pixels| p.data().iter().map(|px| px[3]).sum::<f32>();
+    assert!(sum_a(&expanded) > sum_a(&img));
+    assert!(sum_a(&shrunk) < sum_a(&img));
+}

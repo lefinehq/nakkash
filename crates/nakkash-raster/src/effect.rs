@@ -3897,6 +3897,66 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "matte-choker",
+        params: &[
+            ParamSpec {
+                name: "softness-1",
+                default: ParamValue::Number(3.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "first pass geometric alpha softness, in px",
+            },
+            ParamSpec {
+                name: "choke-1",
+                default: ParamValue::Number(0.0),
+                range: Some((-127.0, 127.0)),
+                choices: &[],
+                doc: "first pass matte choke (-127 expands, +127 shrinks)",
+            },
+            ParamSpec {
+                name: "gray-softness-1",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "first pass grey-level transition softness, 0 to 1",
+            },
+            ParamSpec {
+                name: "softness-2",
+                default: ParamValue::Number(3.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "second pass geometric alpha softness, in px",
+            },
+            ParamSpec {
+                name: "choke-2",
+                default: ParamValue::Number(0.0),
+                range: Some((-127.0, 127.0)),
+                choices: &[],
+                doc: "second pass matte choke (-127 expands, +127 shrinks)",
+            },
+            ParamSpec {
+                name: "gray-softness-2",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "second pass grey-level transition softness, 0 to 1",
+            },
+            ParamSpec {
+                name: "iterations",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 5.0)),
+                choices: &[],
+                doc: "number of choke pass pairs to apply",
+            },
+        ],
+        doc: "softens and chokes or expands a layer's alpha matte in two iterative passes",
+        reach: matte_choker_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::matte_choker,
+        },
+    },
+    EffectSpec {
         name: "cell-pattern",
         params: &[
             ParamSpec {
@@ -5928,7 +5988,7 @@ impl Effect {
         };
         let transparent = |i: usize| matches!(self.values[i], ParamValue::Choice(0));
         let spills = match self.spec.name {
-            "glow" | "drop-shadow" | "directional-blur" => true,
+            "glow" | "drop-shadow" | "directional-blur" | "matte-choker" => true,
             "gaussian-blur" => transparent(2),
             "channel-blur" => transparent(4),
             "box-blur" => transparent(3),
@@ -6573,6 +6633,14 @@ fn channel_blur_reach(values: &[ParamValue]) -> Reach {
         .map(|i| number_at(values, i))
         .fold(0.0f32, f32::max);
     Reach::Within(gaussian_span(widest * blur::SIGMA_PER_BLURRINESS))
+}
+
+/// `matte-choker` spreads by the sum of its two softness passes per iteration.
+fn matte_choker_reach(values: &[ParamValue]) -> Reach {
+    let iters = number_at(values, 6).round().clamp(0.0, 5.0);
+    let s1 = number_at(values, 0).max(0.0);
+    let s2 = number_at(values, 3).max(0.0);
+    Reach::Within(gaussian_span((s1 + s2) * iters * blur::SIGMA_PER_BLURRINESS))
 }
 
 /// `box-blur` spreads by its radius and the pixel beyond it, once per

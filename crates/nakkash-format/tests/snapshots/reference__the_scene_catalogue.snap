@@ -3444,6 +3444,126 @@ expression: text
       "timed": false
     },
     {
+      "name": "matte-choker",
+      "role": "effect",
+      "doc": "softens and chokes or expands a layer's alpha matte in two iterative passes",
+      "primary": {
+        "property": "softness-1"
+      },
+      "properties": [
+        {
+          "name": "softness-1",
+          "type": "number",
+          "rest": {
+            "value": "3"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "first pass geometric alpha softness, in px"
+        },
+        {
+          "name": "choke-1",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -127.0,
+            127.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "first pass matte choke (-127 expands, +127 shrinks)"
+        },
+        {
+          "name": "gray-softness-1",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "first pass grey-level transition softness, 0 to 1"
+        },
+        {
+          "name": "softness-2",
+          "type": "number",
+          "rest": {
+            "value": "3"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "second pass geometric alpha softness, in px"
+        },
+        {
+          "name": "choke-2",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -127.0,
+            127.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "second pass matte choke (-127 expands, +127 shrinks)"
+        },
+        {
+          "name": "gray-softness-2",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "second pass grey-level transition softness, 0 to 1"
+        },
+        {
+          "name": "iterations",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "number of choke pass pairs to apply"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "cell-pattern",
       "role": "effect",
       "doc": "generates procedural 2D cellular Voronoi noise in cells of `size` px",

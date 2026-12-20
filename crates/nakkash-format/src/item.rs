@@ -3289,6 +3289,55 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `matte-choker`.
+pub static MATTE_CHOKER: Registry = Registry {
+    kind: "matte-choker",
+    rows: &[
+        number(
+            "softness-1",
+            3.0,
+            Some((0.0, 500.0)),
+            "first pass geometric alpha softness, in px",
+        ),
+        number(
+            "choke-1",
+            0.0,
+            Some((-127.0, 127.0)),
+            "first pass matte choke (-127 expands, +127 shrinks)",
+        ),
+        number(
+            "gray-softness-1",
+            0.5,
+            Some((0.0, 1.0)),
+            "first pass grey-level transition softness, 0 to 1",
+        ),
+        number(
+            "softness-2",
+            3.0,
+            Some((0.0, 500.0)),
+            "second pass geometric alpha softness, in px",
+        ),
+        number(
+            "choke-2",
+            0.0,
+            Some((-127.0, 127.0)),
+            "second pass matte choke (-127 expands, +127 shrinks)",
+        ),
+        number(
+            "gray-softness-2",
+            0.5,
+            Some((0.0, 1.0)),
+            "second pass grey-level transition softness, 0 to 1",
+        ),
+        number(
+            "iterations",
+            1.0,
+            Some((0.0, 5.0)),
+            "number of choke pass pairs to apply",
+        ),
+    ],
+};
+
 /// The properties of `cell-pattern`.
 pub static CELL_PATTERN: Registry = Registry {
     kind: "cell-pattern",
@@ -4456,7 +4505,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 90] = [
+pub static EFFECTS: [ItemKind; 91] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4730,6 +4779,18 @@ pub static EFFECTS: [ItemKind; 90] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "matte-choker",
+        role: Role::Effect,
+        registry: &MATTE_CHOKER,
+        primary: Primary::Property("softness-1"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "softens and chokes or expands a layer's alpha matte in two iterative passes",
     },
     ItemKind {
         name: "cell-pattern",
