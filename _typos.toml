@@ -1,11 +1,13 @@
 [files]
 # Fixture projects and their snapshots hold the authors' own spelling;
-# the German example instance holds German copy.
+# the German example instance holds German copy; flagship showcase scenes
+# include frame-by-frame typewriter prefixes.
 extend-exclude = [
   "crates/nakkash-import/tests/fixtures/",
   "*.snap",
   "vendor/",
   "examples/instance/promo-de.json",
+  "examples/showcase/*.json",
 ]
 
 [default.extend-words]
