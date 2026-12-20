@@ -3002,6 +3002,41 @@ pub static POSTERIZE_TIME: Registry = Registry {
     )],
 };
 
+/// The properties of `channel-combiner`: combines or converts channels.
+pub static CHANNEL_COMBINER: Registry = Registry {
+    kind: "channel-combiner",
+    rows: &[],
+};
+
+/// The properties of `remove-color-matting`: removes background matte fringe.
+pub static REMOVE_COLOR_MATTING: Registry = Registry {
+    kind: "remove-color-matting",
+    rows: &[color(
+        "background",
+        [0.0, 0.0, 0.0, 1.0],
+        "the matte background colour to remove from partially transparent pixels",
+    )],
+};
+
+/// The properties of `cross-blur`: combines horizontal and vertical directional blurs.
+pub static CROSS_BLUR: Registry = Registry {
+    kind: "cross-blur",
+    rows: &[
+        number(
+            "radius-x",
+            0.0,
+            Some((0.0, 10_000.0)),
+            "horizontal blur radius, in px",
+        ),
+        number(
+            "radius-y",
+            0.0,
+            Some((0.0, 10_000.0)),
+            "vertical blur radius, in px",
+        ),
+    ],
+};
+
 /// The properties of `simple-choker`.
 pub static SIMPLE_CHOKER: Registry = Registry {
     kind: "simple-choker",
@@ -5248,7 +5283,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 103] = [
+pub static EFFECTS: [ItemKind; 106] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -7970,6 +8005,119 @@ pub static EFFECTS: [ItemKind; 103] = [
         doc: "holds the layer on steps of its own time, `frame-rate` steps a second: its content, \
               masks, effects and own transform change only on a step, as drawn on twos or threes, \
               while its parents and the camera move on",
+    },
+    ItemKind {
+        name: "channel-combiner",
+        role: Role::Effect,
+        registry: &CHANNEL_COMBINER,
+        primary: Primary::Setting("from"),
+        settings: &[
+            SettingSpec {
+                name: "from",
+                choices: &[
+                    "rgb-to-hls",
+                    "hls-to-rgb",
+                    "rgb-to-yuv",
+                    "yuv-to-rgb",
+                    "straight-to-premultiplied",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "hue",
+                    "lightness",
+                    "luminance",
+                    "saturation",
+                    "saturation-multiplied",
+                    "min-rgb",
+                    "max-rgb",
+                ],
+                default: "rgb-to-hls",
+                doc: "source colour-space conversion or channel/level to read",
+            },
+            SettingSpec {
+                name: "to",
+                choices: &[
+                    "lightness",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "hue",
+                    "saturation",
+                    "red-only",
+                    "green-only",
+                    "blue-only",
+                    "alpha-only",
+                    "hue-only",
+                    "lightness-only",
+                    "saturation-only",
+                ],
+                default: "lightness",
+                doc: "destination channel or colour component for scalar sources",
+            },
+            SettingSpec {
+                name: "inverted",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the combined value is inverted (`1 - v`) before writing",
+            },
+            SettingSpec {
+                name: "solid-alpha",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether output alpha is forced to 1 inside the layer's box",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "converts colour spaces or copies a channel/level (such as `max-rgb` or `luminance`) \
+              into another channel",
+    },
+    ItemKind {
+        name: "remove-color-matting",
+        role: Role::Effect,
+        registry: &REMOVE_COLOR_MATTING,
+        primary: Primary::Property("background"),
+        settings: &[SettingSpec {
+            name: "clipping",
+            choices: &["on", "off"],
+            default: "on",
+            doc: "whether un-premultiplied channel values are clamped to `[0, 1]`",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "un-premultiplies a background matte colour from semi-transparent pixels",
+    },
+    ItemKind {
+        name: "cross-blur",
+        role: Role::Effect,
+        registry: &CROSS_BLUR,
+        primary: Primary::Property("radius-x"),
+        settings: &[
+            SettingSpec {
+                name: "transfer",
+                choices: &["blend", "add", "screen", "multiply", "lighten", "darken"],
+                default: "blend",
+                doc: "how the horizontal and vertical blur passes combine",
+            },
+            SettingSpec {
+                name: "edges",
+                choices: &["transparent", "repeat"],
+                default: "transparent",
+                doc: "whether pixels beyond the layer's edge read transparent or repeat edge pixels",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "runs independent horizontal and vertical blurs and combines them into a cross-shaped \
+              bloom",
     },
 ];
 

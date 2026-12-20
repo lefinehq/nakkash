@@ -6694,6 +6694,141 @@ pub const EFFECTS: &[EffectSpec] = &[
         reach: stays,
         apply: Apply::TimeDisplace,
     },
+    EffectSpec {
+        name: "channel-combiner",
+        params: &[
+            ParamSpec {
+                name: "from",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "rgb-to-hls",
+                    "hls-to-rgb",
+                    "rgb-to-yuv",
+                    "yuv-to-rgb",
+                    "straight-to-premultiplied",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "hue",
+                    "lightness",
+                    "luminance",
+                    "saturation",
+                    "saturation-multiplied",
+                    "min-rgb",
+                    "max-rgb",
+                ],
+                doc: "source colour-space conversion or scalar channel/level",
+            },
+            ParamSpec {
+                name: "to",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "lightness",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "hue",
+                    "saturation",
+                    "red-only",
+                    "green-only",
+                    "blue-only",
+                    "alpha-only",
+                    "hue-only",
+                    "lightness-only",
+                    "saturation-only",
+                ],
+                doc: "destination channel for scalar sources",
+            },
+            ParamSpec {
+                name: "inverted",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the combined value is inverted before writing",
+            },
+            ParamSpec {
+                name: "solid-alpha",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether output alpha is forced to 1 inside the layer's box",
+            },
+        ],
+        doc: "converts colour spaces or copies a channel/level into another channel",
+        reach: channel_combiner_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: channel::channel_combiner,
+        },
+    },
+    EffectSpec {
+        name: "remove-color-matting",
+        params: &[
+            ParamSpec {
+                name: "background",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the matte background colour to un-premultiply",
+            },
+            ParamSpec {
+                name: "clipping",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether un-premultiplied channel values clamp to `[0, 1]`",
+            },
+        ],
+        doc: "un-premultiplies a background matte colour from semi-transparent pixels",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::remove_color_matting,
+        },
+    },
+    EffectSpec {
+        name: "cross-blur",
+        params: &[
+            ParamSpec {
+                name: "radius-x",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 10_000.0)),
+                choices: &[],
+                doc: "horizontal blur radius, in px",
+            },
+            ParamSpec {
+                name: "radius-y",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 10_000.0)),
+                choices: &[],
+                doc: "vertical blur radius, in px",
+            },
+            ParamSpec {
+                name: "transfer",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["blend", "add", "screen", "multiply", "lighten", "darken"],
+                doc: "how the horizontal and vertical blur passes combine",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["transparent", "repeat"],
+                doc: "whether pixels beyond the layer's edge read transparent or repeat",
+            },
+        ],
+        doc: "combines independent horizontal and vertical blurs into a cross-shaped bloom",
+        reach: cross_blur_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::cross_blur,
+        },
+    },
 ];
 
 /// An effect with its parameter values, checked against its row.
@@ -7598,6 +7733,30 @@ fn shift_reach(values: &[ParamValue]) -> Reach {
     match values[0] {
         ParamValue::Choice(8) => Reach::Bounds,
         _ => Reach::Within(0.0),
+    }
+}
+
+/// `channel-combiner` fills empty pixels inside the layer's box when
+/// `solid-alpha` is `on` or an inverted value is written to alpha.
+fn channel_combiner_reach(values: &[ParamValue]) -> Reach {
+    let solid = matches!(values.get(3), Some(ParamValue::Choice(1)));
+    let inv_alpha = matches!(values.get(2), Some(ParamValue::Choice(1)))
+        && matches!(values.get(1), Some(ParamValue::Choice(4 | 10)));
+    if solid || inv_alpha {
+        Reach::Bounds
+    } else {
+        Reach::Within(0.0)
+    }
+}
+
+/// `cross-blur` spreads up to three Gaussian standard deviations along its
+/// larger axis.
+fn cross_blur_reach(values: &[ParamValue]) -> Reach {
+    let max_r = number_at(values, 0).max(number_at(values, 1)).max(0.0);
+    if max_r <= 0.0 {
+        Reach::Within(0.0)
+    } else {
+        Reach::Within((3.0 * max_r * blur::SIGMA_PER_BLURRINESS).ceil() + 1.0)
     }
 }
 

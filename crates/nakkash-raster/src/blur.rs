@@ -291,6 +291,49 @@ pub(crate) fn gaussian_blur(pixels: &mut Pixels, values: &[ParamValue], space: &
     blur(pixels, &gaussian_blur_plan(values, space));
 }
 
+/// `cross-blur`: blurs independently horizontally (`radius-x`) and vertically
+/// (`radius-y`) and combines the two passes by `transfer`.
+pub(crate) fn cross_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let rx = number(values, 0).max(0.0) * SIGMA_PER_BLURRINESS;
+    let ry = number(values, 1).max(0.0) * SIGMA_PER_BLURRINESS;
+    if rx <= 0.0 && ry <= 0.0 {
+        return;
+    }
+    let transfer = choice(values, 2);
+    let edges = Edges::from_choice(choice(values, 3));
+    let [sx, sy] = scales(space);
+    let mut horiz = pixels.clone();
+    let mut vert = pixels.clone();
+    if rx > 0.0 {
+        gaussian(&mut horiz, [rx * sx, 0.0], edges);
+    }
+    if ry > 0.0 {
+        gaussian(&mut vert, [0.0, ry * sy], edges);
+    }
+    for (out, (h, v)) in pixels
+        .data_mut()
+        .iter_mut()
+        .zip(horiz.data().iter().zip(vert.data().iter()))
+    {
+        for c in 0..4 {
+            out[c] = match transfer {
+                // Blend (average)
+                0 => 0.5 * (h[c] + v[c]),
+                // Add
+                1 => (h[c] + v[c]).min(1.0),
+                // Screen
+                2 => (h[c] + v[c] - h[c] * v[c]).clamp(0.0, 1.0),
+                // Multiply
+                3 => h[c] * v[c],
+                // Lighten
+                4 => h[c].max(v[c]),
+                // Darken
+                _ => h[c].min(v[c]),
+            };
+        }
+    }
+}
+
 /// `channel-blur`: blurs each RGBA channel independently with a Gaussian
 /// whose standard deviation is [`SIGMA_PER_BLURRINESS`] of that channel's
 /// blurriness in the layer's px.
@@ -309,7 +352,10 @@ pub(crate) fn channel_blur(pixels: &mut Pixels, values: &[ParamValue], space: &S
     let [sx, sy] = scales(space);
     let make_blur = |b: f32| {
         let s = b * SIGMA_PER_BLURRINESS;
-        Blur::gaussian([if x { s * sx } else { 0.0 }, if y { s * sy } else { 0.0 }], edges)
+        Blur::gaussian(
+            [if x { s * sx } else { 0.0 }, if y { s * sy } else { 0.0 }],
+            edges,
+        )
     };
     if blurriness[0] == blurriness[1]
         && blurriness[1] == blurriness[2]
@@ -427,7 +473,10 @@ pub(crate) fn image_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     if blur_px > 0.0 {
         let [sx, sy] = scales(space);
         let sigma = blur_px * SIGMA_PER_BLURRINESS;
-        blur(&mut map, &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat));
+        blur(
+            &mut map,
+            &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat),
+        );
     }
     let eff_soft = if auto_soft {
         softness.max(0.08) * (completion * (1.0 - completion) * 4.0).min(1.0)
@@ -438,7 +487,11 @@ pub(crate) fn image_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     for (dst, src) in pixels.data_mut().iter_mut().zip(map.data()) {
         let a = src[3].clamp(0.0, 1.0);
         let (r, g, b) = if a > 1e-5 {
-            ((src[0] / a).clamp(0.0, 1.0), (src[1] / a).clamp(0.0, 1.0), (src[2] / a).clamp(0.0, 1.0))
+            (
+                (src[0] / a).clamp(0.0, 1.0),
+                (src[1] / a).clamp(0.0, 1.0),
+                (src[2] / a).clamp(0.0, 1.0),
+            )
         } else {
             (0.0, 0.0, 0.0)
         };
@@ -522,7 +575,10 @@ pub(crate) fn glass(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     if softness > 0.0 {
         let [sx, sy] = scales(space);
         let sigma = softness * 0.35 * SIGMA_PER_BLURRINESS;
-        blur(&mut map, &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat));
+        blur(
+            &mut map,
+            &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat),
+        );
     }
     let heights: Vec<f32> = map
         .data()
@@ -530,7 +586,11 @@ pub(crate) fn glass(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         .map(|p| {
             let a = p[3].clamp(0.0, 1.0);
             let (r, g, b) = if a > 1e-5 {
-                ((p[0] / a).clamp(0.0, 1.0), (p[1] / a).clamp(0.0, 1.0), (p[2] / a).clamp(0.0, 1.0))
+                (
+                    (p[0] / a).clamp(0.0, 1.0),
+                    (p[1] / a).clamp(0.0, 1.0),
+                    (p[2] / a).clamp(0.0, 1.0),
+                )
             } else {
                 (0.0, 0.0, 0.0)
             };

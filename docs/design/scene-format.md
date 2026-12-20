@@ -534,6 +534,9 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `echo` | `count` | `count`, `time`, `intensity`, `decay` | `operator`: `add`, `maximum`, `minimum`, `screen`, `in-back`, `in-front`, `blend` |
 | `time-displace` | `max-time` | `max-time`, `resolution` | `placement`: `stretch`, `center` |
 | `posterize-time` | `frame-rate` | `frame-rate` | |
+| `channel-combiner` | `from` | | `to`: `lightness`, `red`, `green`, `blue`, `alpha`, `hue`, `saturation`, `red-only`, `green-only`, `blue-only`, `alpha-only`, `hue-only`, `lightness-only`, `saturation-only`; `inverted`: `off`, `on`; `solid-alpha`: `off`, `on` |
+| `remove-color-matting` | `background` | `background` | `clipping`: `on`, `off` |
+| `cross-blur` | `radius-x` | `radius-x`, `radius-y` | `transfer`: `blend`, `add`, `screen`, `multiply`, `lighten`, `darken`; `edges`: `transparent`, `repeat` |
 
 **Effect mix.** Every drawing effect (every entry above except `posterize-time`) also takes an optional, animatable `mix` property from `0` to `1` (`1` at rest), blending in premultiplied RGBA between what came before the effect (`0`, leaving it untouched) and the effect's full result (`1`) ([D167](decisions/D167-an-effect-may-mix-its-result-with-what-came-before-it.md)).
 

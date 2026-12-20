@@ -2666,6 +2666,15 @@ expression: text
           ],
           "default": "off",
           "doc": "`on` fills where the layer does not draw instead, inside its box: the colour takes the layer's transparency as its coverage, and what the layer drew is cleared"
+        },
+        {
+          "name": "masks",
+          "choices": [
+            "off",
+            "all"
+          ],
+          "default": "off",
+          "doc": "`all` fills the union of every mask on the layer instead of the layer's own alpha"
         }
       ],
       "input": null,
@@ -7060,6 +7069,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how far back in time a `line` particle reaches along its path, in seconds: one frame of the composition, as After Effects draws its lines"
+        },
+        {
+          "name": "inherit-velocity",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "share of the producer's velocity inherited by newly born particles"
         }
       ],
       "settings": [
@@ -7067,10 +7091,15 @@ expression: text
           "name": "animation",
           "choices": [
             "explosive",
-            "direction"
+            "direction",
+            "twirl",
+            "twirly",
+            "vortex",
+            "fire",
+            "jet-sideways"
           ],
           "default": "explosive",
-          "doc": "how particles leave: every way, or towards `direction`"
+          "doc": "how particles leave: every way, towards `direction`, spiralling (`twirl`, `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)"
         },
         {
           "name": "shape",
@@ -7079,10 +7108,16 @@ expression: text
             "disc",
             "bubble",
             "line",
-            "star"
+            "star",
+            "motion-polygon",
+            "tri-polygon",
+            "quad-polygon",
+            "cube",
+            "lens-convex",
+            "lens-concave"
           ],
           "default": "faded",
-          "doc": "what a particle looks like: a soft dot, a solid one, a ring, a streak `streak` seconds of its path long whatever its size, or a star of four rays reaching twice its size"
+          "doc": "what a particle looks like: soft/solid/ring/lens dot, streak, star, or tumbling polygon"
         },
         {
           "name": "opacity-map",
@@ -7732,6 +7767,15 @@ expression: text
           ],
           "default": "off",
           "doc": "whether the layer's own drawing stays under the bands"
+        },
+        {
+          "name": "blend-overlapping",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether overlapping bands screen-blend their colours instead of painting over"
         }
       ],
       "input": {
@@ -8229,6 +8273,15 @@ expression: text
           ],
           "default": "all",
           "doc": "which edges of the layer's box stay put"
+        },
+        {
+          "name": "resize",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether displaced pixels may extend past the layer's original box"
         }
       ],
       "input": null,
@@ -8478,7 +8531,20 @@ expression: text
           "doc": "the radius of the cylinder the page rolls round, in px of the layer"
         }
       ],
-      "settings": [],
+      "settings": [
+        {
+          "name": "controls",
+          "choices": [
+            "classic",
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ],
+          "default": "classic",
+          "doc": "whether the fold follows `direction` (`classic`) or pulls a corner of the layer's box towards `position`"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,
@@ -11039,10 +11105,20 @@ expression: text
             "turbulent-sharp",
             "smeary",
             "swirly",
-            "rocky"
+            "rocky",
+            "dynamic",
+            "dynamic-progressive",
+            "dynamic-twist",
+            "max",
+            "cloudy",
+            "terrain",
+            "subscale",
+            "small-bumps",
+            "strings",
+            "threads"
           ],
           "default": "basic",
-          "doc": "how octaves sum: as they are, folded about mid grey, ridged (`rocky`), or each moved by the octaves before it (`smeary` across, `swirly` turning)"
+          "doc": "how octaves sum: basic, turbulent, ridged, warped, max, cloudy, terrain, subscale, small-bumps, strings, or threads"
         },
         {
           "name": "noise",
@@ -11099,6 +11175,15 @@ expression: text
           ],
           "default": "over",
           "doc": "`over` lays it over the layer; `replace` draws it alone where the layer is; the others blend it with the layer by the operation of that name, then lay that over by its opacity"
+        },
+        {
+          "name": "center-subscale",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether sub-octaves scale about the layer's centre instead of the noise offset"
         }
       ],
       "input": null,
@@ -13599,6 +13684,191 @@ expression: text
         }
       ],
       "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "channel-combiner",
+      "role": "effect",
+      "doc": "converts colour spaces or copies a channel/level (such as `max-rgb` or `luminance`) into another channel",
+      "primary": {
+        "setting": "from"
+      },
+      "properties": [],
+      "settings": [
+        {
+          "name": "from",
+          "choices": [
+            "rgb-to-hls",
+            "hls-to-rgb",
+            "rgb-to-yuv",
+            "yuv-to-rgb",
+            "straight-to-premultiplied",
+            "red",
+            "green",
+            "blue",
+            "alpha",
+            "hue",
+            "lightness",
+            "luminance",
+            "saturation",
+            "saturation-multiplied",
+            "min-rgb",
+            "max-rgb"
+          ],
+          "default": "rgb-to-hls",
+          "doc": "source colour-space conversion or channel/level to read"
+        },
+        {
+          "name": "to",
+          "choices": [
+            "lightness",
+            "red",
+            "green",
+            "blue",
+            "alpha",
+            "hue",
+            "saturation",
+            "red-only",
+            "green-only",
+            "blue-only",
+            "alpha-only",
+            "hue-only",
+            "lightness-only",
+            "saturation-only"
+          ],
+          "default": "lightness",
+          "doc": "destination channel or colour component for scalar sources"
+        },
+        {
+          "name": "inverted",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the combined value is inverted (`1 - v`) before writing"
+        },
+        {
+          "name": "solid-alpha",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether output alpha is forced to 1 inside the layer's box"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "remove-color-matting",
+      "role": "effect",
+      "doc": "un-premultiplies a background matte colour from semi-transparent pixels",
+      "primary": {
+        "property": "background"
+      },
+      "properties": [
+        {
+          "name": "background",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the matte background colour to remove from partially transparent pixels"
+        }
+      ],
+      "settings": [
+        {
+          "name": "clipping",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether un-premultiplied channel values are clamped to `[0, 1]`"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "cross-blur",
+      "role": "effect",
+      "doc": "runs independent horizontal and vertical blurs and combines them into a cross-shaped bloom",
+      "primary": {
+        "property": "radius-x"
+      },
+      "properties": [
+        {
+          "name": "radius-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal blur radius, in px"
+        },
+        {
+          "name": "radius-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical blur radius, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "transfer",
+          "choices": [
+            "blend",
+            "add",
+            "screen",
+            "multiply",
+            "lighten",
+            "darken"
+          ],
+          "default": "blend",
+          "doc": "how the horizontal and vertical blur passes combine"
+        },
+        {
+          "name": "edges",
+          "choices": [
+            "transparent",
+            "repeat"
+          ],
+          "default": "transparent",
+          "doc": "whether pixels beyond the layer's edge read transparent or repeat edge pixels"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,

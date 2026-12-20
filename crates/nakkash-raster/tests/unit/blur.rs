@@ -1492,10 +1492,18 @@ fn median_removes_isolated_spike_and_respects_alpha_toggle() {
         }
     });
     let mut noop = img.clone();
-    median(&mut noop, &[ParamValue::Number(0.0), ParamValue::Choice(0)], &ONE);
+    median(
+        &mut noop,
+        &[ParamValue::Number(0.0), ParamValue::Choice(0)],
+        &ONE,
+    );
     assert_eq!(noop, img);
 
-    median(&mut img, &[ParamValue::Number(1.0), ParamValue::Choice(0)], &ONE);
+    median(
+        &mut img,
+        &[ParamValue::Number(1.0), ParamValue::Choice(0)],
+        &ONE,
+    );
     let c = img.data()[4 * 9 + 4];
     assert!((c[0] - 0.2).abs() < 0.01 && (c[1] - 0.4).abs() < 0.01 && (c[2] - 0.6).abs() < 0.01);
 
@@ -1508,11 +1516,19 @@ fn median_removes_isolated_spike_and_respects_alpha_toggle() {
         }
     });
     let mut keep_a = hole.clone();
-    median(&mut keep_a, &[ParamValue::Number(1.0), ParamValue::Choice(0)], &ONE);
+    median(
+        &mut keep_a,
+        &[ParamValue::Number(1.0), ParamValue::Choice(0)],
+        &ONE,
+    );
     assert_eq!(keep_a.data()[4 * 9 + 4][3], 0.0);
 
     let mut filt_a = hole.clone();
-    median(&mut filt_a, &[ParamValue::Number(1.0), ParamValue::Choice(1)], &ONE);
+    median(
+        &mut filt_a,
+        &[ParamValue::Number(1.0), ParamValue::Choice(1)],
+        &ONE,
+    );
     assert!((filt_a.data()[4 * 9 + 4][3] - 1.0).abs() < 0.01);
 }
 
@@ -1588,4 +1604,24 @@ fn matte_choker_expands_on_negative_choke_and_shrinks_on_positive() {
     let sum_a = |p: &Pixels| p.data().iter().map(|px| px[3]).sum::<f32>();
     assert!(sum_a(&expanded) > sum_a(&img));
     assert!(sum_a(&shrunk) < sum_a(&img));
+}
+
+#[test]
+fn cross_blur_spreads_along_horizontal_and_vertical_axes() {
+    let mut img = Pixels::transparent(17, 17);
+    img.data_mut()[8 * 17 + 8] = [1.0, 1.0, 1.0, 1.0];
+    cross_blur(
+        &mut img,
+        &[
+            ParamValue::Number(10.0),
+            ParamValue::Number(10.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert!(img.get(8, 6)[3] > 0.01);
+    assert!(img.get(6, 8)[3] > 0.01);
+    // Diagonal remains zero since horizontal and vertical passes are independent.
+    assert_eq!(img.get(6, 6)[3], 0.0);
 }

@@ -1085,6 +1085,32 @@ pub(crate) fn broadcast_colors(pixels: &mut Pixels, values: &[ParamValue], _spac
     });
 }
 
+/// `remove-color-matting`: un-premultiplies a background matte colour from
+/// semi-transparent pixels (`straight_out = (straight - bg * (1 - a)) / a`).
+pub(crate) fn remove_color_matting(pixels: &mut Pixels, values: &[ParamValue], _space: &Space) {
+    let bg = rgb(values, 0);
+    let clipping = choice(values, 1) == 0;
+    for pixel in pixels.data_mut() {
+        let a = pixel[3];
+        if a <= 1e-6 {
+            *pixel = [0.0; 4];
+            continue;
+        }
+        let s = [pixel[0] / a, pixel[1] / a, pixel[2] / a];
+        let inv_a = 1.0 / a;
+        let clear = 1.0 - a;
+        for c in 0..3 {
+            let mut u = (s[c] - bg[c] * clear) * inv_a;
+            u = if clipping {
+                u.clamp(0.0, 1.0)
+            } else {
+                u.max(0.0)
+            };
+            pixel[c] = u * a;
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/colour.rs"]
 mod tests;
