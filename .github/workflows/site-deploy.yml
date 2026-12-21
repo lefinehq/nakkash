@@ -1,62 +1,238 @@
 name: Site deploy
 
-# Deploys the built documentation site to its static host. Manual only, and
-# inert until the repository has what it needs:
+# Publishes the documentation site to https://nakkash.lefine.ai (the Worker
+# `nakkash-site`) once a commit on `development` has passed CI and Site: both
+# push runs for that exact commit ended in success, coverage and the jobs the
+# merge queue requires among them. Pull requests, forks, the merge queue,
+# `main`, tags and a commit the branch has moved past never deploy.
 #
-# - secret CLOUDFLARE_API_TOKEN: an API token allowed to edit Pages;
-# - secret CLOUDFLARE_ACCOUNT_ID: the account that holds the project;
-# - variable CLOUDFLARE_PAGES_PROJECT: the Pages project's name;
-# - variable SITE_ORIGIN: the site's origin, such as https://docs.example.org,
-#   for canonical links and the sitemap.
+# One file, run from two branches, because GitHub starts workflow_run only
+# from the default branch (`main`), with `main` as the run's ref, while the
+# environment `nakkash-production` lets only `development` in:
 #
-# To deploy on every push to `development` later, add a `push` trigger.
+# - `dispatch` runs from the copy of this file on `main` each time a run of CI
+#   or Site ends. It builds nothing, holds no secrets and checks out only
+#   site/deploy of `main` itself, never the run that ended. When both push
+#   runs of a commit on `development` passed and it is still the head, the end
+#   of the later one starts this workflow on `development` with that commit as
+#   `sha` (site/deploy/gate.mjs dispatch).
+# - `gate`, `build` and `publish` run from `development`, for that dispatch or
+#   one started by hand there. The gate asks GitHub the same again, for the
+#   commit the run checked out, which must be the one asked for.
+#
+# The publish job runs in the environment `nakkash-production` (development
+# only), which holds the secrets CLOUDFLARE_API_TOKEN, allowed to edit the
+# Worker `nakkash-site` and nothing else, and CLOUDFLARE_ACCOUNT_ID. It
+# changes which version of that Worker serves; routes, DNS and the account
+# stay as they are. Setup, the first activation, recovery and rollback:
+# site/README.md#deploying.
 on:
+  # The dispatch job never checks out or runs anything of the run that ended:
+  # it reads that run's commit and id, asks GitHub about them, and starts this
+  # workflow on `development`. It has no secrets.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI, Site]
+    types: [completed]
+    branches: [development]
   workflow_dispatch:
     inputs:
-      branch:
-        description: "The deployment's branch name on the host (production when it is the project's production branch)"
-        required: true
-        default: development
+      sha:
+        description: The commit to publish; it must be development's head. Empty for the head.
+        required: false
+        default: ""
+      force:
+        description: Publish it even when it is already live
+        type: boolean
+        default: false
+      trigger:
+        description: Leave at by-hand. The automatic dispatch sends checks-passed, which never forces.
+        type: choice
+        options: [by-hand, checks-passed]
+        default: by-hand
 
-permissions:
-  contents: read
+permissions: {}
 
-concurrency:
-  group: site-deploy
-  cancel-in-progress: false
+env:
+  SITE_ORIGIN: https://nakkash.lefine.ai
 
 jobs:
-  deploy:
-    if: ${{ vars.CLOUDFLARE_PAGES_PROJECT != '' && vars.SITE_ORIGIN != '' }}
+  # From `main`: starts the deploy on `development` when this run's end is the
+  # one that should. No secrets, no build.
+  dispatch:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'development' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # read the runs and their jobs, and start this workflow on development
+      contents: read # check out site/deploy of main
+    steps:
+      # site/deploy of the default branch's own commit, not the run that ended.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: site/deploy
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: site/.node-version
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node site/deploy/gate.mjs dispatch
+
+  # On `development`: whether the run's own commit may go out (site/deploy/gate.mjs).
+  # Run by hand on another branch, it fails and says so. No secrets.
+  gate:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # read the runs of CI and Site and CI's jobs
+      contents: read # check out site/deploy and read the branch's head
+    outputs:
+      ready: ${{ steps.gate.outputs.ready }}
+      sha: ${{ steps.gate.outputs.sha }}
+      force: ${{ steps.gate.outputs.force }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: site/deploy
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: site/.node-version
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT_SHA: ${{ inputs.sha }}
+          TRIGGER: ${{ inputs.trigger }}
+          FORCE: ${{ inputs.force }}
+        run: node site/deploy/gate.mjs
+
+  # Builds the site from that commit, as Site does, and stamps it with the
+  # commit (/release.json). No secrets here either.
+  build:
+    needs: gate
+    if: needs.gate.outputs.ready == 'true' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # check out the commit
     defaults:
       run:
         working-directory: site
     env:
-      SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
-      # Read from the environment by the check below, which refuses any
-      # name that could be more than a branch before the deploy uses it.
-      DEPLOY_BRANCH: ${{ inputs.branch }}
+      COMMIT: ${{ needs.gate.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Check the branch name
-        run: |
-          if ! [[ "$DEPLOY_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]; then
-            echo "::error::branch must match ^[A-Za-z0-9._/-]+$"
-            exit 1
-          fi
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           package_json_file: site/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: site/.node-version
-          cache: pnpm
-          cache-dependency-path: site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # Builds, writes the search index and runs the link, SEO, design and guard checks.
       - run: pnpm run build
-      - uses: cloudflare/wrangler-action@v3
+      - name: Stamp the commit
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          printf '{"commit":"%s"}\n' "$COMMIT" > dist/release.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy site/dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=${{ env.DEPLOY_BRANCH }}
+          name: site-dist-${{ needs.gate.outputs.sha }}
+          path: site/dist
+          if-no-files-found: error
+          retention-days: 3
+
+  # Publishes the build and checks the live site. One deploy at a time, never
+  # cancelled midway; of the runs waiting, only the newest goes on.
+  publish:
+    needs: [gate, build]
+    if: needs.gate.outputs.ready == 'true' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out site/deploy and read the branch's head
+    environment:
+      name: nakkash-production
+      url: https://nakkash.lefine.ai
+    concurrency:
+      group: nakkash-site-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: site/deploy
+    env:
+      COMMIT: ${{ needs.gate.outputs.sha }}
+    steps:
+      - name: Check the deploy secrets
+        working-directory: .
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::The environment nakkash-production lacks the secret(s)$missing. See site/README.md#deploying."
+            exit 1
+          fi
+      # Only the deploy tooling, from the same commit; the site's packages and
+      # scripts never run in this job.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout: site/deploy
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: site/deploy/package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: site/.node-version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site-dist-${{ needs.gate.outputs.sha }}
+          path: site/dist
+      # Asks GitHub for development's head before the upload and again before
+      # any traffic moves. If it is no longer this commit, the result is
+      # `stale`, the old version keeps serving, and a newer commit's own run
+      # deploys that one. A build without its share card or icons is refused
+      # before the upload.
+      - name: Publish
+        id: publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          # Only by hand, with `force`: the commit goes out again even when it
+          # is already live. A dispatched run never forces.
+          FORCE: ${{ needs.gate.outputs.force }}
+        run: node publish.mjs
+      - name: Check the live site
+        if: steps.publish.outputs.result != 'stale'
+        env:
+          # A commit that was already live was built by an earlier run.
+          REBUILT: ${{ steps.publish.outputs.result == 'already-live' && 'true' || '' }}
+        run: node smoke.mjs --origin "$SITE_ORIGIN" --dist ../dist --commit "$COMMIT" ${REBUILT:+--rebuilt}
+      - name: Summary
+        if: always() && steps.publish.outcome != 'skipped'
+        env:
+          RESULT: ${{ steps.publish.outputs.result }}
+          HEAD: ${{ steps.publish.outputs.head }}
+          VERSION: ${{ steps.publish.outputs.version_id }}
+          PREVIOUS: ${{ steps.publish.outputs.previous_version_id }}
+          UPLOADED: ${{ steps.publish.outputs.uploaded_version_id }}
+          OUTCOME: ${{ job.status }}
+        run: bash summary.sh >> "$GITHUB_STEP_SUMMARY"
