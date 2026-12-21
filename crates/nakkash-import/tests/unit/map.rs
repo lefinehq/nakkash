@@ -7661,3 +7661,47 @@ fn light_sweep_maps_beam_and_edge_parameters() {
     assert_eq!(fx["color"], json!([1, 0.5, 0, 1]));
     assert_eq!(fx["reception"], json!("cutout"));
 }
+
+/// A track matte takes the layer its file names, or the one just above.
+/// The top layer has none above, and the original draws it unmatted, so
+/// it imports without a matte and nothing is reported (D314); a named
+/// matte layer the composition lacks is still reported.
+#[test]
+fn a_top_layers_track_matte_with_no_layer_above_is_left_out() {
+    use crate::TrackMatte;
+    use crate::model::LayerKind;
+    use crate::test_support::build::{comp, layer, project};
+    let shape = |id: u32, name: &str, matte: TrackMatte, named: Option<u32>| {
+        let mut layer = layer(id, name, vec![]);
+        layer.kind = LayerKind::Shape;
+        layer.track_matte = matte;
+        layer.matte_layer = named;
+        layer
+    };
+    let layers = vec![
+        shape(1, "Top", TrackMatte::Alpha, None),
+        shape(2, "Below", TrackMatte::Luma, None),
+        shape(3, "Lost", TrackMatte::Alpha, Some(99)),
+    ];
+    let imported = import(
+        &project(vec![(5, "Main", comp(layers, 2.0))]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    let by_id = |id: &str| {
+        imported.json["layers"]
+            .as_array()
+            .and_then(|layers| layers.iter().find(|l| l["id"] == id))
+            .unwrap_or_else(|| panic!("the layer {id}: {}", imported.json))
+    };
+    assert!(by_id("top").get("matte").is_none(), "{}", by_id("top"));
+    assert_eq!(by_id("below")["matte"], "top luma");
+    assert!(by_id("lost").get("matte").is_none(), "{}", by_id("lost"));
+    let reported: Vec<&str> = imported
+        .mapping
+        .unsupported
+        .iter()
+        .map(|f| f.what.as_str())
+        .collect();
+    assert_eq!(reported, ["a track matte without its matte layer"]);
+}
