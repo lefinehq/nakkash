@@ -1734,7 +1734,12 @@ fn drawing_up_to(
             // layers share them.
             let (instance, children) = sources.instances.of(*index, inner.frame, || {
                 let mut children = Vec::new();
-                if opaque_enough(comp.background) {
+                // The background lasts the composition's length, as a
+                // layer without a span does: a remap to its very end
+                // shows neither ([D307]).
+                //
+                // [D307]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D307-a-composition-remapped-to-its-end-draws-no-background.md
+                if opaque_enough(comp.background) && inner.frame < comp.duration_frames {
                     children.push(fill(canvas.to_path(TOLERANCE), color(comp.background)));
                 }
                 children.extend(nodes(sources, Canvas::Comp(*index), inner)?);

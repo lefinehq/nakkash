@@ -457,6 +457,32 @@ fn a_comp_is_an_isolated_layer_clipped_to_its_canvas_over_its_background() {
     assert_eq!(dot.opacity, 0.5);
 }
 
+/// The card of [`COMP`] remapped to its own time by a layer that lasts past
+/// its end, which the remap reaches at frame 10.
+const REMAPPED: &str = r##"{"nakkash":1,"size":"200x100","fps":10,"dur":"2s",
+  "comps":{"card":{"size":"40x30","fps":10,"dur":"1s","bg":"#102030","layers":[
+    {"id":"dot","rect":"10x10"}]}},
+  "layers":[{"id":"c","comp":"card","anim":{"remap":[[0,0,"linear"],[20,2]]}}]}"##;
+
+#[rstest]
+#[case::within_it(9.0, 2)]
+#[case::at_its_very_end(10.0, 0)]
+fn a_comp_remapped_to_its_end_draws_no_background(#[case] frame: f64, #[case] children: usize) {
+    // At its end, the dot and the background both end with the card: the
+    // layer draws nothing, as the same layer without the remap does.
+    let session = session(REMAPPED);
+    let list = session.display_list(frame).unwrap();
+    let drawn: usize = list
+        .nodes
+        .iter()
+        .map(|node| match node {
+            Node::Layer(layer) => layer.children.len(),
+            _ => 1,
+        })
+        .sum();
+    assert_eq!(drawn, children);
+}
+
 /// [`COMP`] with its layer moved and collapsed, with or without its effect.
 fn collapsed(effect: bool) -> String {
     let collapsed = COMP.replace(
