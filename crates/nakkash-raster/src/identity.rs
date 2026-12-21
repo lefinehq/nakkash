@@ -605,6 +605,7 @@ impl Identities {
                 noise,
                 mode,
                 knockout,
+                range,
             }) => {
                 h.u8(0);
                 h.color(*color);
@@ -616,6 +617,7 @@ impl Identities {
                 h.f32(*noise);
                 h.plain(mode);
                 h.bool(*knockout);
+                h.f32(*range);
             }
             Finish::BevelEmboss(BevelFinish {
                 size,

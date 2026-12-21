@@ -407,6 +407,12 @@ pub struct ShadowFinish {
     pub mode: BlendMode,
     /// Whether the layer's pre-opacity alpha cuts the shadow under the layer.
     pub knockout: bool,
+    /// Share of the blurred coverage that already lays the shadow at full
+    /// strength, 0 to 1: coverage is divided by it and capped at 1. `1`
+    /// leaves the blur as it is; a glow's range ([D316]).
+    ///
+    /// [D316]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D316-a-glow-s-range-lays-its-blur-stronger.md
+    pub range: f32,
 }
 
 /// How a matte's drawing is read.

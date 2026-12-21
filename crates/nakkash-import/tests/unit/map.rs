@@ -5559,10 +5559,31 @@ fn outer_glow_bevel_emboss_and_gradient_overlay_styles_become_finishes() {
     assert_eq!(finishes[0]["shadow"], serde_json::json!(0.0));
     assert_eq!(finishes[0]["mode"], serde_json::json!("screen"));
     assert_eq!(finishes[0]["size"], serde_json::json!(124));
+    // A glow left at its default range of 50 % keeps it (D316).
+    assert_eq!(finishes[0]["range"], serde_json::json!(0.5));
     assert_eq!(finishes[1]["bevel-emboss"], serde_json::json!(5));
     assert_eq!(finishes[1]["depth"], serde_json::json!(1.59));
     assert_eq!(finishes[1]["soften"], serde_json::json!(1.2));
     assert!(finishes[2]["gradient-overlay"].is_array());
+
+    // A stored range is read as a share.
+    let res = imported(vec![Child::Group(Group {
+        enabled: true,
+        ..group(
+            "outerGlow/enabled",
+            vec![Child::Property(property(
+                "outerGlow/range",
+                Stream::Static(Value::Number(20.0)),
+            ))],
+        )
+    })]);
+    let finishes = finishes_of(&res);
+    assert_eq!(finishes[0]["range"], serde_json::json!(0.2), "{finishes:?}");
+    assert!(
+        res.mapping.ignored.keys().all(|why| !why.contains("range")),
+        "{:?}",
+        res.mapping.ignored
+    );
 }
 
 #[test]

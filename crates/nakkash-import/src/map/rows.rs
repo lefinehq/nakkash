@@ -2695,11 +2695,14 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
+            // The share of the blurred edge laid at full strength: the
+            // glow's coverage over it, capped at 1 (D316). 50 % when the
+            // project leaves it at its default.
             row(
                 "outerGlow/range",
-                To::Ignore("glow range uses Gaussian falloff"),
-                Number,
-                Absent,
+                To::Prop("range"),
+                Percent,
+                Missing::Number(50.0),
             ),
             row(
                 "outerGlow/jitter",

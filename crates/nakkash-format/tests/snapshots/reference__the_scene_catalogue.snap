@@ -14774,6 +14774,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern"
+        },
+        {
+          "name": "range",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.01,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "share of the blurred edge that already lays at full strength, 0.01 to 1; a glow's range, 1 leaves the blur as it is"
         }
       ],
       "settings": [

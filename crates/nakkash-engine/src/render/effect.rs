@@ -119,7 +119,8 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
         BEVEL_EMBOSS_SHADOW_OPACITY, BEVEL_EMBOSS_SIZE, BEVEL_EMBOSS_SOFTEN,
         GRADIENT_OVERLAY_ANGLE, GRADIENT_OVERLAY_OFFSET, GRADIENT_OVERLAY_OPACITY,
         GRADIENT_OVERLAY_SCALE, SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE,
-        SHADOW_OPACITY, SHADOW_SIZE, SHADOW_SPREAD, STOP_COLOR, STOP_OFFSET, STOP_OPACITY,
+        SHADOW_OPACITY, SHADOW_RANGE, SHADOW_SIZE, SHADOW_SPREAD, STOP_COLOR, STOP_OFFSET,
+        STOP_OPACITY,
     };
     let mut out = Vec::new();
     for (i, item) in node.finish.iter().enumerate() {
@@ -137,6 +138,7 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
                     noise: item.number(SHADOW_NOISE).clamp(0.0, 1.0) as f32,
                     mode,
                     knockout: item.setting("knockout") != "off",
+                    range: item.number(SHADOW_RANGE).clamp(0.01, 1.0) as f32,
                 }));
             }
             "bevel-emboss" => {

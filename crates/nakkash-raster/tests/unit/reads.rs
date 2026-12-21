@@ -218,6 +218,7 @@ fn finished_layer_children_are_counted_as_floated_at_fast_quality() {
             noise: 0.0,
             mode: crate::blend::BlendMode::Normal,
             knockout: true,
+            range: 1.0,
         })];
         Node::Layer(layer)
     };

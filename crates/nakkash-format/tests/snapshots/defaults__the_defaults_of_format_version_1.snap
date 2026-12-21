@@ -985,6 +985,7 @@ shadow distance = Number(5.0)
 shadow size = Number(5.0)
 shadow spread = Number(0.0)
 shadow noise = Number(0.0)
+shadow range = Number(1.0)
 shadow mode = "multiply"
 shadow knockout = "on"
 bevel-emboss size = Number(5.0)

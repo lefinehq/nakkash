@@ -300,7 +300,8 @@ fn the_finish_kinds_lie_over_and_under_their_layer_at_the_originals_defaults() {
             "distance",
             "size",
             "spread",
-            "noise"
+            "noise",
+            "range"
         ]
     );
     let rest = |kind: &'static ItemKind, name: &str| {
@@ -320,6 +321,7 @@ fn the_finish_kinds_lie_over_and_under_their_layer_at_the_originals_defaults() {
         ("size", Value::Number(5.0)),
         ("spread", Value::Number(0.0)),
         ("noise", Value::Number(0.0)),
+        ("range", Value::Number(1.0)),
     ];
     for (name, value) in shadow_rests {
         assert_eq!(rest(shadow, name), value, "shadow {name}");

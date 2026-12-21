@@ -9083,6 +9083,13 @@ pub static SHADOW: Registry = Registry {
             Some((0.0, 1.0)),
             "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern",
         ),
+        number(
+            "range",
+            1.0,
+            Some((0.01, 1.0)),
+            "share of the blurred edge that already lays at full strength, 0.01 to 1; \
+             a glow's range, 1 leaves the blur as it is",
+        ),
     ],
 };
 
@@ -9680,6 +9687,8 @@ pub mod props {
     pub const SHADOW_SPREAD: Prop = Prop::of(&SHADOW, 5);
     /// How much a shadow's opacity jitters.
     pub const SHADOW_NOISE: Prop = Prop::of(&SHADOW, 6);
+    /// Share of a shadow's blurred edge that already lays at full strength.
+    pub const SHADOW_RANGE: Prop = Prop::of(&SHADOW, 7);
     /// Width of a bevel finish's slope, in px where its layer lands.
     pub const BEVEL_EMBOSS_SIZE: Prop = Prop::of(&BEVEL_EMBOSS, 0);
     /// Steepness of a bevel finish's slope.
