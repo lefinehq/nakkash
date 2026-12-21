@@ -2891,10 +2891,26 @@ impl<'a> Painter<'a> {
                     rect.height() / f64::from(height),
                 )
         };
+        let placed = transform * stretch(draw.picture.width(), draw.picture.height());
+        let target = (u32::from(self.ctx.width()), u32::from(self.ctx.height()));
+        if let Some(grid) = draw.picture.on_grid(placed, target) {
+            // Drawn small without a turn: its pixels are the target's.
+            let (x, y) = (grid.x as f64, grid.y as f64);
+            self.ctx.set_transform(Affine::IDENTITY);
+            self.ctx.set_paint_transform(Affine::translate((x, y)));
+            self.ctx.set_paint(grid.paint);
+            self.ctx.fill_rect(&Rect::new(
+                x,
+                y,
+                x + f64::from(grid.width),
+                y + f64::from(grid.height),
+            ));
+            self.ctx.reset_paint_transform();
+            return;
+        }
         // How far one picture pixel reaches on the target, along whichever
         // of its sides is drawn longer.
-        let [a, b, c, d, _, _] =
-            (transform * stretch(draw.picture.width(), draw.picture.height())).as_coeffs();
+        let [a, b, c, d, _, _] = placed.as_coeffs();
         let (paint, width, height) = draw.picture.paint(a.hypot(b).max(c.hypot(d)));
         self.ctx.set_transform(transform);
         self.ctx.set_paint_transform(stretch(width, height));
