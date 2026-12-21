@@ -44,7 +44,7 @@ Every cell of the home page's comparison (`#compare`, `src/content/compare.ts`) 
 | HyperFrames | 342 MB | measured, "Measuring install size" below: the CLI's package and the Chrome it downloads, 341.7 MB; Node and FFmpeg are not counted |
 | Remotion | 882 MB | measured, "Measuring install size" below: the project's `node_modules` with its Chrome, 882.3 MB; Node is not counted |
 
-This row replaced ".aep import" on 2026-12-20 (Fatih). What that row said, for the record: nakkash imports `.aep` projects and `.mogrt` templates (`nakkash import`, Beta); HyperFrames has no `.aep` reader; Remotion's `after-effects.mdx` goes through Lottie exported with Bodymovin, so neither browser tool reads the project file.
+This row replaced ".aep import" on 2026-12-20 (Fatih). What that row said, for the record: nakkash imports `.aep` projects and `.mogrt` templates (`nakkash import`, Beta); HyperFrames has no `.aep` reader; Remotion's docs route `.aep` work through Lottie exported with Bodymovin, so neither browser tool reads the project file.
 
 ### Pre-render check
 
