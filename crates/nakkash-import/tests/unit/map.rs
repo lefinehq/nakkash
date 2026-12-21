@@ -2471,6 +2471,53 @@ mod effects {
         );
     }
 
+    /// Card Wipe's position and rotation jitter amounts are drawn only at
+    /// their definition's default, none, so a card wipe that jitters is
+    /// reported; a jitter speed alone moves nothing and stays quiet.
+    #[test]
+    fn a_card_wipe_that_jitters_is_reported() {
+        let definition = EffectDefinition {
+            name: "Card Wipe".into(),
+            parameters: [
+                "APC CardWipeCam-0074",
+                "APC CardWipeCam-0078",
+                "APC CardWipeCam-0082",
+                "APC CardWipeCam-0086",
+                "APC CardWipeCam-0090",
+                "APC CardWipeCam-0094",
+            ]
+            .iter()
+            .map(|name| parameter(name, slider(0.0, 0.0, 360.0)))
+            .collect(),
+        };
+        let import = defined(
+            vec![
+                group(
+                    "APC CardWipeCam",
+                    vec![
+                        Child::Property(number("APC CardWipeCam-0082", 15.0)),
+                        Child::Property(number("APC CardWipeCam-0090", 30.0)),
+                    ],
+                ),
+                group(
+                    "APC CardWipeCam",
+                    vec![
+                        Child::Property(number("APC CardWipeCam-0074", 0.0)),
+                        Child::Property(number("APC CardWipeCam-0076", 5.0)),
+                    ],
+                ),
+            ],
+            vec![("APC CardWipeCam", definition)],
+        )
+        .expect("imports");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            ["card Y rotation jitter amount", "card Z jitter amount"]
+        );
+        assert_eq!(import.mapping.unsupported.len(), 2);
+    }
+
     /// Transition preset control effects draw nothing and emit no unsupported
     /// diagnostics.
     #[test]

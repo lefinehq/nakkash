@@ -8629,9 +8629,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0074",
-                To::Ignore("X jitter amount"),
+                To::OnlyDefault("card X jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0076",
@@ -8641,9 +8641,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0078",
-                To::Ignore("Y jitter amount"),
+                To::OnlyDefault("card Y jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0080",
@@ -8653,9 +8653,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0082",
-                To::Ignore("Z jitter amount"),
+                To::OnlyDefault("card Z jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0084",
@@ -8677,9 +8677,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0086",
-                To::Ignore("X rot jitter amount"),
+                To::OnlyDefault("card X rotation jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0088",
@@ -8689,9 +8689,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0090",
-                To::Ignore("Y rot jitter amount"),
+                To::OnlyDefault("card Y rotation jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0092",
@@ -8701,9 +8701,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0094",
-                To::Ignore("Z rot jitter amount"),
+                To::OnlyDefault("card Z rotation jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0096",
