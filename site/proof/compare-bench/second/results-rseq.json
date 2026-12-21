@@ -1,0 +1,147 @@
+{
+ "series": "pseq.json",
+ "quiet": {
+  "load": [
+   4.26,
+   6.79,
+   7.37
+  ],
+  "waited_s": 135,
+  "quiet": true,
+  "top": [
+   "184.0 Spotify Helper (Renderer)",
+   "54.4 Google Chrome Helper (Aperitif Renderer)",
+   "34.7 WindowServer",
+   "15.7 Antigravity Helper",
+   "15.1 Antigravity Helper (Renderer)"
+  ]
+ },
+ "start": "2026-12-21 00:57:43",
+ "runs": [
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.448,
+   "load1": 4.26,
+   "procs": 1,
+   "fp_sum_mib": 131.7,
+   "rss_sum_mib": 143.3,
+   "round": 1
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 3.299,
+   "load1": 4.26,
+   "procs": 28,
+   "fp_sum_mib": 2712.9,
+   "rss_sum_mib": 2490.0,
+   "round": 1
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 5.071,
+   "load1": 4.64,
+   "procs": 12,
+   "fp_sum_mib": 856.3,
+   "rss_sum_mib": 1641.0,
+   "round": 1
+  },
+  {
+   "tool": "hyperframes-sw",
+   "exit": 0,
+   "wall_s": 3.778,
+   "load1": 4.98,
+   "procs": 28,
+   "fp_sum_mib": 859.4,
+   "rss_sum_mib": 2483.7,
+   "round": 1
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 3.212,
+   "load1": 5.39,
+   "procs": 28,
+   "fp_sum_mib": 2717.0,
+   "rss_sum_mib": 2483.7,
+   "round": 2
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 4.681,
+   "load1": 5.39,
+   "procs": 11,
+   "fp_sum_mib": 830.1,
+   "rss_sum_mib": 1615.7,
+   "round": 2
+  },
+  {
+   "tool": "hyperframes-sw",
+   "exit": 0,
+   "wall_s": 3.122,
+   "load1": 5.44,
+   "procs": 28,
+   "fp_sum_mib": 884.0,
+   "rss_sum_mib": 2527.2,
+   "round": 2
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.447,
+   "load1": 5.48,
+   "procs": 1,
+   "fp_sum_mib": 131.9,
+   "rss_sum_mib": 143.5,
+   "round": 2
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 4.8,
+   "load1": 5.48,
+   "procs": 11,
+   "fp_sum_mib": 836.2,
+   "rss_sum_mib": 1621.6,
+   "round": 3
+  },
+  {
+   "tool": "hyperframes-sw",
+   "exit": 0,
+   "wall_s": 3.161,
+   "load1": 5.44,
+   "procs": 28,
+   "fp_sum_mib": 891.1,
+   "rss_sum_mib": 2532.8,
+   "round": 3
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.461,
+   "load1": 5.89,
+   "procs": 1,
+   "fp_sum_mib": 131.6,
+   "rss_sum_mib": 143.2,
+   "round": 3
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 3.253,
+   "load1": 5.89,
+   "procs": 28,
+   "fp_sum_mib": 2697.8,
+   "rss_sum_mib": 2476.3,
+   "round": 3
+  }
+ ],
+ "end_load": [
+  5.89,
+  6.92,
+  7.4
+ ]
+}

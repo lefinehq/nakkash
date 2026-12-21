@@ -1,0 +1,101 @@
+The comparison's benchmark (site/proof/compare-tools.md#benchmark has the scene, the commands, the method and the fairness notes).
+Machine: Apple M4 Max (14 cores, 36 GB), macOS 26.3, Node 24.22.1, FFmpeg 9.0.1. Measured 2026-12-20.
+Versions: nakkash 1.0.0 (origin/development 54efa6a3, release build), HyperFrames CLI 0.10.57, Remotion 4.0.550.
+Each: wall clock of one render to H.264 MP4, five rounds after one warm-up round, order rotated each round, parallelism capped at 5.
+
+scene: 10 s at 1080p (1920x1080, 30 fps, 300 frames)
+default encoders (nakkash: VideoToolbox H.264; HyperFrames and Remotion: libx264)
+nakkash median 0.8 s (0.822 s; min 0.779, max 0.859; runs 0.846, 0.783, 0.822, 0.779, 0.859; warm-up 0.861); peak memory median 230 MiB (min 226, max 231)
+HyperFrames median 3.7 s (3.737 s; min 3.485, max 4.044; runs 3.737, 4.044, 3.645, 3.485, 3.873; warm-up 6.210); peak memory median 2775 MiB (min 2724, max 2802)
+Remotion median 4.0 s (3.962 s; min 3.766, max 4.237; runs 4.051, 3.766, 3.962, 4.237, 3.806; warm-up 3.884); peak memory median 2449 MiB (min 2444, max 2451)
+
+the browser tools with their hardware encoders (VideoToolbox), same scene
+HyperFrames --gpu median 4.4 s (4.413 s; min 3.420, max 5.035; runs 3.420, 3.471, 5.035, 4.779, 4.413; warm-up 3.977); peak memory median 2685 MiB (min 2658, max 2768)
+Remotion --hardware-acceleration=if-possible median 4.1 s (4.146 s; min 3.644, max 5.118; runs 3.644, 3.682, 4.823, 4.146, 5.118; warm-up 3.822); peak memory median 1711 MiB (min 1704, max 1726)
+(`nakkash render --digest`, which hashes every frame and writes no file, was timed in the same rounds: median 4.4 s; it hashes the frames at full precision and is not a render-only time, so it is not used.)
+
+scene: 60 s at 1080p (1920x1080, 30 fps, 1800 frames; the same 10 s played six times: nakkash six comp layers, HyperFrames a timeline repeated five times, Remotion the frame modulo 300)
+default encoders
+nakkash median 5.2 s (5.248 s; min 4.805, max 5.586; runs 5.248, 5.180, 4.805, 5.586, 5.370; warm-up 4.115); peak memory median 227 MiB (min 222, max 246); load 10.9, 9.9, 15.1, 13.4, 12.1
+HyperFrames median 17.6 s (17.628 s; min 17.149, max 21.193; runs 17.711, 17.169, 17.628, 17.149, 21.193; warm-up 16.789); peak memory median 3006 MiB (min 2980, max 3044); load 10.2, 9.8, 14.7, 14.2, 11.9
+Remotion median 17.8 s (17.756 s; min 17.644, max 18.051; runs 18.051, 17.644, 17.756, 17.711, 17.887; warm-up 18.175); peak memory median 2559 MiB (min 2550, max 2563); load 12.8, 10.8, 16.8, 16.5, 13.3
+(The 60 s rounds ran while other jobs loaded the machine, load average 10 to 17 on 14 cores; the 10 s rounds ran at a load of about 3 to 10, not recorded per run. An earlier 60 s series under heavier load, with one Remotion render timing out at 30 s a frame, was discarded.)
+
+Install size (du -sk on APFS, 1 MB = 1,000,000 bytes): nakkash binary 51.3 MB; HyperFrames 341.7 MB (npx package 118.3 MB, chrome-headless-shell 223.4 MB; Node and FFmpeg not counted); Remotion 882.3 MB (node_modules of `npx create-video --blank`, Chrome Headless Shell 481.5 MB of it; Node not counted).
+
+
+Second series, 2026-12-21: candidate rows (not on the page; method in site/proof/compare-tools.md, "Candidate rows").
+Machine: the same Apple M4 Max (14 cores, 36 GB), macOS 26.3, Node 24.22.1, FFmpeg 9.0.1.
+Versions: nakkash 1.0.0 (origin/development 7990d8af, release build), HyperFrames CLI 0.10.57, Remotion 4.0.550, reinstalled from scratch.
+Each series: one warm-up round and five counted rounds, order rotated each round, parallelism capped at 5, all under `mac-run --prio low`.
+Before each series the harness waited until the 1-minute load was under 4.5 (this Mac's idle load with its usual apps open is about 4) and recorded it; the load during a series includes the renders themselves.
+Scripts, plans and every run as JSON: site/proof/compare-bench/second/.
+
+10 s at 1080p to H.264 MP4 (as the page's row); memory is the peak of the summed physical footprint, an upper bound
+  load at the start 4.24 6.34 6.61 (1, 5, 15 min); waited 0 s; busiest: 110.2 Spotify Helper (Renderer); 32.1 language_server; 26.3 WindowServer
+  nakkash median 0.79 s (min 0.78, max 0.79; runs 0.78, 0.79, 0.79, 0.78, 0.79; warm-up 0.80); peak memory median 195 MiB (min 195, max 204); load 5.1, 4.8, 4.7, 8.4, 7.9
+  HyperFrames median 3.56 s (min 3.46, max 3.69; runs 3.69, 3.49, 3.56, 3.46, 3.59; warm-up 3.73); peak memory median 2688 MiB (min 2306, max 2705); load 4.3, 4.8, 4.7, 8.5, 7.9
+  Remotion median 3.67 s (min 3.65, max 3.71; runs 3.69, 3.65, 3.65, 3.71, 3.67; warm-up 3.74); peak memory median 1662 MiB (min 1655, max 1673); load 5.1, 5.1, 8.7, 8.5, 8.4
+  load at the end 8.57
+
+peak memory, 10 s at 1080p (memory series: `footprint` sampled back to back, so the times are slower and not used)
+  load at the start 2.81 5.60 6.78 (1, 5, 15 min); waited 0 s; busiest: 134.0 Google Chrome Helper (Aperitif Renderer); 18.9 Python; 12.1 WindowServer
+  nakkash median 0.77 s (min 0.77, max 0.79; runs 0.77, 0.77, 0.79, 0.79, 0.77; warm-up 0.78); summed footprint median 195 MiB (min 195, max 211); footprint tool median 195 MiB (min 195, max 211); summed RSS median 227 MiB (min 226, max 242); load 11.4, 11.8, 11.0, 9.7, 10.3
+  HyperFrames median 4.64 s (min 4.28, max 4.74; runs 4.66, 4.46, 4.28, 4.64, 4.74; warm-up 4.18); summed footprint median 2720 MiB (min 2679, max 2883); footprint tool median 730 MiB (min 658, max 1123); summed RSS median 2780 MiB (min 2762, max 2818); load 4.3, 11.8, 10.4, 10.1, 10.3
+  Remotion median 3.83 s (min 3.83, max 3.86; runs 3.83, 3.83, 3.83, 3.86, 3.86; warm-up 3.88); summed footprint median 1681 MiB (min 1676, max 1693); footprint tool median 1510 MiB (min 1500, max 1524); summed RSS median 2469 MiB (min 2465, max 2483); load 10.0, 11.4, 10.4, 9.7, 10.1
+  load at the end 11.73
+
+peak memory, 60 s at 1080p (memory series)
+  load at the start 4.35 6.21 6.92 (1, 5, 15 min); waited 90 s; busiest: 51.8 WindowServer; 38.4 Google Chrome Helper (Aperitif); 23.7 Antigravity Helper (Renderer)
+  nakkash median 3.98 s (min 3.98, max 4.15; runs 4.15, 4.00, 3.98, 3.98, 3.98; warm-up 3.99); footprint tool median 202 MiB (min 200, max 210); summed footprint median 202 MiB (min 202, max 210); summed RSS median 234 MiB (min 233, max 241); load 16.1, 16.2, 17.8, 18.9, 20.7
+  HyperFrames median 13.53 s (min 12.89, max 14.01; runs 13.60, 13.06, 13.53, 12.89, 14.01; warm-up 15.94); footprint tool median 3170 MiB (min 3135, max 3191); summed footprint median 3271 MiB (min 3263, max 3299); summed RSS median 3026 MiB (min 3022, max 3035); load 12.4, 15.5, 17.8, 17.7, 19.5
+  Remotion median 18.43 s (min 18.09, max 18.64; runs 18.64, 18.09, 18.43, 18.43, 18.46; warm-up 19.42); footprint tool median 1642 MiB (min 1619, max 1657); summed footprint median 1746 MiB (min 1729, max 1757); summed RSS median 2575 MiB (min 2556, max 2578); load 15.4, 16.1, 18.9, 18.5, 18.0
+  load at the end 24.48
+
+one still: frame 150 of the 10 s scene as a PNG, command to file
+  load at the start 4.30 7.41 7.22 (1, 5, 15 min); waited 150 s; busiest: 181.8 Spotify Helper (Renderer); 80.7 git; 13.8 WindowServer
+  nakkash median 0.026 s (min 0.022, max 0.026; runs 0.026, 0.026, 0.025, 0.022, 0.026; warm-up 0.026); load 4.1, 4.1, 4.1, 4.0, 4.0
+  HyperFrames median 1.049 s (min 1.027, max 1.112; runs 1.047, 1.049, 1.071, 1.112, 1.027; warm-up 1.226); load 4.3, 4.1, 4.1, 4.1, 4.0
+  Remotion median 0.820 s (min 0.814, max 0.852; runs 0.814, 0.850, 0.820, 0.820, 0.852; warm-up 1.093); load 4.3, 4.1, 4.1, 4.0, 4.0
+  load at the end 4.02
+
+60 s at 1080p to H.264 MP4
+  load at the start 4.02 7.25 7.17 (1, 5, 15 min); waited 0 s; busiest: 106.7 Spotify Helper (Renderer); 22.7 WindowServer; 8.8 Google Chrome Helper (Aperitif)
+  nakkash median 3.99 s (min 3.97, max 4.03; runs 4.03, 3.97, 3.99, 3.99, 4.00; warm-up 3.99); load 7.9, 7.1, 9.8, 13.1, 13.3
+  HyperFrames median 12.46 s (min 12.19, max 13.64; runs 12.19, 12.46, 12.50, 12.32, 13.64; warm-up 12.26); load 6.4, 7.5, 9.7, 12.3, 13.0
+  Remotion median 17.52 s (min 17.13, max 17.74; runs 17.74, 17.52, 17.36, 17.57, 17.13; warm-up 52.12); load 9.0, 7.7, 13.9, 14.8, 12.3
+  load at the end 14.74
+
+10 s at 3840x2160 to H.264 MP4
+  load at the start 4.23 7.60 7.64 (1, 5, 15 min); waited 150 s; busiest: 102.5 Spotify Helper (Renderer); 28.5 WindowServer; 11.3 Google Chrome Helper (Aperitif)
+  nakkash median 2.59 s (min 2.57, max 2.63; runs 2.63, 2.58, 2.59, 2.63, 2.57; warm-up 2.63); peak memory (summed footprint) median 688 MiB (min 656, max 719); load 7.1, 6.9, 6.9, 10.1, 10.2
+  HyperFrames median 6.28 s (min 6.25, max 6.61; runs 6.25, 6.46, 6.28, 6.61, 6.28; warm-up 6.88); peak memory (summed footprint) median 5287 MiB (min 5276, max 5361); load 6.4, 6.9, 7.0, 7.9, 9.7
+  Remotion median 6.65 s (min 6.39, max 8.72; runs 6.65, 6.39, 6.69, 8.72, 6.55; warm-up 7.01); peak memory (summed footprint) median 4752 MiB (min 4733, max 4790); load 7.8, 7.1, 8.3, 9.6, 10.1
+  load at the end 10.67
+
+10 s at 1080p as 300 PNG files (for the determinism check; one warm-up and two counted rounds)
+  load at the start 4.26 6.79 7.37 (1, 5, 15 min); waited 135 s; busiest: 184.0 Spotify Helper (Renderer); 54.4 Google Chrome Helper (Aperitif Renderer); 34.7 WindowServer
+  nakkash median 0.45 s (min 0.45, max 0.46; runs 0.45, 0.46; warm-up 0.45); peak memory (summed footprint) median 132 MiB (min 132, max 132); load 5.5, 5.9
+  HyperFrames median 3.23 s (min 3.21, max 3.25; runs 3.21, 3.25; warm-up 3.30); peak memory (summed footprint) median 2707 MiB (min 2698, max 2717); load 5.4, 5.9
+  Remotion median 4.74 s (min 4.68, max 4.80; runs 4.68, 4.80; warm-up 5.07); peak memory (summed footprint) median 833 MiB (min 830, max 836); load 5.4, 5.5
+  HyperFrames --no-browser-gpu median 3.14 s (min 3.12, max 3.16; runs 3.12, 3.16; warm-up 3.78); peak memory (summed footprint) median 888 MiB (min 884, max 891); load 5.4, 5.4
+  load at the end 5.89
+
+determinism: every decoded frame hashed (ffmpeg framemd5 for MP4, MD5 of the RGB pixels for PNG) and compared between runs
+  nakkash MP4: 6 runs x 300 frames, identical: yes; files byte for byte identical: no
+  HyperFrames MP4: 6 runs x 300 frames, identical: yes; files byte for byte identical: yes
+  Remotion MP4: 6 runs x 300 frames, identical: yes; files byte for byte identical: yes
+  nakkash PNG: 3 runs x 300 frames, identical: yes
+  HyperFrames PNG: 3 runs x 300 frames, identical: yes
+  Remotion PNG: 3 runs x 300 frames, identical: yes
+  HyperFrames PNG --no-browser-gpu: 3 runs x 300 frames, identical: yes
+  (nakkash's MP4 files differ from run to run by one or two bytes inside the first frame's H.264 packet, written by the system's encoder; every decoded frame is identical. `nakkash render --digest` hashes the frames themselves.)
+
+notes
+  The 10 s memory series' footprint-tool column is not a peak for HyperFrames: one `footprint` call over its 28 to 31 processes takes longer than its 2 s capture phase, so a run got one sample in that phase or none (658 to 1123 MiB). The 60 s series runs long enough for 44 to 51 samples a run; there the footprint tool reads 3 to 6 % under the summed footprint, so memory shared between the processes is small, and the 10 s summed footprint is a fair upper bound.
+  The 4K scenes: nakkash's scene drawn at 3840x2160 with every size doubled (nakkash-scene-4k.json); HyperFrames `--resolution landscape-4k` and Remotion `--scale=2`, each tool's documented way to render the same composition at twice the size. Frame 150 against nakkash's: SSIM 0.986 (HyperFrames), 0.986 (Remotion); 0.999 between the two browser tools.
+
+Linux container image, smallest documented setup that renders (docker image size as Docker reports it, uncompressed, 1 MB = 1,000,000 bytes; linux/amd64, built 2026-12-21 with Docker Engine 29.8.2 (OrbStack) on this Mac and each rendered the 10 s scene to H.264 MP4 in its container; times under emulation are not comparable and not reported)
+  nakkash 141.5 MB: debian:bookworm-slim (74.9 MB) + the v1.0.0 x86_64-unknown-linux-gnu release binary (64.9 MB) + `nakkash codecs fetch` (OpenH264, 1.7 MB). nakkash publishes no Dockerfile; this one follows docs/guide/install.md (second/Dockerfile.nakkash).
+  HyperFrames 2,319.8 MB: the CLI's own Dockerfile.render, the image `hyperframes render --docker` builds (node:22.23.5-bookworm-slim, Debian chromium, chrome-headless-shell 158, a pinned static FFmpeg, eight font packages, hyperframes 0.10.57).
+  Remotion 980.9 MB: the Dockerfile recommended in Remotion's docs (docker.mdx: node:22-bookworm-slim, the Chrome libraries, `npm i` of the project, `npx remotion browser ensure`), with the CLI render in place of the docs' example render.mjs (second/Dockerfile.remotion).

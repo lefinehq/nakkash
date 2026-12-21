@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "nakkash",
+  "cwd": "/tmp/cmp-bench2",
+  "cmd": [
+   "<nakkash checkout>/target/release/nakkash",
+   "render",
+   "nk/scene4k.json",
+   "--out",
+   "/tmp/cmp-bench2/out/nk4k.mp4",
+   "--threads",
+   "5"
+  ]
+ },
+ {
+  "tool": "hyperframes",
+  "cwd": "/tmp/cmp-bench2/hf",
+  "cmd": [
+   "node",
+   "/tmp/cmp-bench2/home/.npm/_npx/1112b1cc2afeddb8/node_modules/.bin/hyperframes",
+   "render",
+   "--output",
+   "/tmp/cmp-bench2/out/hf4k.mp4",
+   "--workers",
+   "5",
+   "--resolution",
+   "landscape-4k"
+  ]
+ },
+ {
+  "tool": "remotion",
+  "cwd": "/tmp/cmp-bench2/rm",
+  "cmd": [
+   "node",
+   "node_modules/.bin/remotion",
+   "render",
+   "MyComp",
+   "/tmp/cmp-bench2/out/rm4k.mp4",
+   "--concurrency=5",
+   "--scale=2"
+  ]
+ }
+]
