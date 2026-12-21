@@ -5,20 +5,18 @@ import { Icon } from "./icon";
 import { asset } from "~/content/asset";
 import w22 from "~/brand/W22.svg?raw";
 
-// The marks: Phosphor 2.1.1 (MIT, ~/assets/icons-ph/LICENSE-phosphor.txt), inlined as the Engine cards inline theirs. Each
-// mark is in the page in two weights, thin (`.mt`) and bold (`.mb`); the take's CSS shows one (styles/compare.css). One
-// `role="img"` per mark carries the word a screen reader says: "Yes", "No", and "Leads" for the trophy beside a cell where
-// nakkash leads (an accessible name, as the logos' and ticks' are, so no word is added to the page or hidden from its count).
-import checkThin from "~/assets/icons-ph/check-regular.svg?raw";
+// The marks: Phosphor 2.1.1 (MIT, ~/assets/icons-ph/LICENSE-phosphor.txt), inlined as the Engine cards inline theirs: a
+// bold tick and cross, set in a tinted disc and a ring by styles/compare.css, and the trophy beside a cell where nakkash
+// leads. One `role="img"` per mark carries the word a screen reader says: "Yes", "No" and "Leads" (an accessible name, as
+// the logos' are, so no word is added to the page or hidden from its count).
 import checkBold from "~/assets/icons-ph/check-bold.svg?raw";
-import xThin from "~/assets/icons-ph/x-regular.svg?raw";
 import xBold from "~/assets/icons-ph/x-bold.svg?raw";
 import trophy from "~/assets/icons-ph/trophy-fill.svg?raw";
 
-const glyph = (svg: string, cls: string) => svg.replace("<svg ", `<svg class="${cls}" aria-hidden="true" `).replace(' fill="currentColor"', "");
-const YES = glyph(checkThin, "mt") + glyph(checkBold, "mb");
-const NO = glyph(xThin, "mt") + glyph(xBold, "mb");
-const LEAD = glyph(trophy, "ld");
+const glyph = (svg: string) => svg.replace("<svg ", '<svg aria-hidden="true" ').replace(' fill="currentColor"', "");
+const YES = glyph(checkBold);
+const NO = glyph(xBold);
+const LEAD = glyph(trophy);
 
 // The column heads are the tools' logos (Fatih, 2026-12-20). nakkash: the L17 key tile beside the wordmark W22. The others:
 // their own published files, unchanged, in public/media/compare/ (sources, commits and terms in site/proof/compare-tools.md):
@@ -81,11 +79,10 @@ const CellBody = ({ c }: { c: Cell }) => (
 /**
  * nakkash next to HyperFrames and Remotion (content/compare.ts; every cell sourced in site/proof/compare-tools.md).
  *
- * Trial, 2026-12-21 (removed once Fatih picks): one real `<table>`, set three ways by `html[data-ct]` (root.tsx reads
- * `?ct=1|2|3`; take 1 without it), each a port of a top-tier pricing table (styles/compare.css; shots and measures in
- * reports/nakkash-landing/compare-tools/pro/): 1 vercel.com/pricing, 2 clerk.com/pricing, 3 supabase.com/pricing. On
- * phones all three show one tool's column at a time, picked by its logo (the references' plan pickers); the picker is
- * three buttons named by their logos, so it adds no words. A cell where nakkash leads is green with a trophy named "Leads".
+ * One real `<table>`, a port of supabase.com/pricing's plan comparison (styles/compare.css; Fatih's pick 2026-12-21 from
+ * ports of Vercel's, Clerk's and Supabase's tables, shots in reports/nakkash-landing/compare-tools/pro/). On phones it
+ * shows one tool's column at a time, picked by its logo, as Supabase's "Change plan" box does; the picker is three
+ * buttons named by their logos, so it adds no words. A cell where nakkash leads is green with a trophy named "Leads".
  */
 export const Compare = component$(() => {
   const col = useSignal(0);

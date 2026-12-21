@@ -32,13 +32,10 @@ export default component$(() => {
             the first paint, unless the reader asked for reduced motion. If the titles' script has not taken over
             in 3 s (it failed to load), everything shows. Without script nothing is held.
             First, the lights: drawn live by default (`data-gl="1"`, behaviour/gpu-light.js); `?gl=0` keeps the posters and video
-            loops, `?gl=webgpu|webgl` forces a path. Set before the first paint.
-            Trial, 2026-12-21 (removed once Fatih picks): ?ct=1|2|3 sets the comparison table's take (`#compare`,
-            styles/compare.css); take 1 without it. */}
+            loops, `?gl=webgpu|webgl` forces a path. Set before the first paint. */}
         <script
           dangerouslySetInnerHTML={
             "(function(d){var g=new URLSearchParams(location.search).get('gl');if(g!=='0')d.dataset.gl=g||'1'})(document.documentElement);" +
-            "(function(d){var c=new URLSearchParams(location.search).get('ct');if(/^[23]$/.test(c||''))d.dataset.ct=c})(document.documentElement);" +
             "(function(d){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;d.classList.add('tt-wait');setTimeout(function(){if(!d.classList.contains('tt-on'))d.classList.remove('tt-wait')},3000)})(document.documentElement)"
           }
         />
