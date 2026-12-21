@@ -34,10 +34,10 @@ use crate::memory;
 use crate::screen::Screen;
 
 /// A drawing's key: the identity of what is drawn, the size of the canvas
-/// it is drawn on, the bits of the transform it is drawn at, and the bits
-/// of where the canvas lies on the frame, which strokes measured on the
-/// screen are drawn by.
-type Key = (Id, (u16, u16), [u64; 6], [u64; 9]);
+/// it is drawn on, the bits of the transform it is drawn at, the bits
+/// of where the canvas lies on the frame (which strokes measured on the
+/// screen are drawn by), and whether it is drawn with float colours.
+type Key = (Id, (u16, u16), [u64; 6], [u64; 9], bool);
 
 /// The drawings of one frame's nodes drawn alone, kept by identity. It is
 /// shared by the painters of the frame and safe to use from several
@@ -78,6 +78,7 @@ impl Reads {
     ///
     /// # Errors
     /// The one `draw` returns, or a failed copy.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn drawn(
         &self,
         nodes: &[Node],
@@ -85,6 +86,7 @@ impl Reads {
         size: (u16, u16),
         screen: &Screen,
         accel: Option<&dyn Accelerator>,
+        floats: bool,
         draw: impl FnOnce() -> Result<Surface>,
     ) -> Result<Surface> {
         let id = locked(&self.ids).list(nodes);
@@ -111,6 +113,7 @@ impl Reads {
             size,
             transform.as_coeffs().map(f64::to_bits),
             screen.bits(),
+            floats,
         );
         let kept = locked(&self.drawn).get(&key).map(Arc::clone);
         let pixels = match kept {
@@ -152,7 +155,7 @@ impl Reads {
                 }
             }
         } else {
-            drawn.retain(|&(at, _, _, _), kept| {
+            drawn.retain(|&(at, _, _, _, _), kept| {
                 let stays = at != id;
                 if !stays {
                     memory::keep(kept.bytes(), kept.at(), false);
@@ -176,7 +179,7 @@ impl Reads {
                 let left = locked(&self.left);
                 drawn
                     .keys()
-                    .min_by_key(|(id, _, _, _)| left.get(id).copied().unwrap_or(0))
+                    .min_by_key(|(id, _, _, _, _)| left.get(id).copied().unwrap_or(0))
                     .copied()
             };
             let Some(key) = victim else {
@@ -210,10 +213,19 @@ fn count(
     left: &mut HashMap<Id, usize>,
     seen: &mut HashSet<Id>,
 ) {
-    for node in nodes {
+    let steep_adjust = nodes.iter().rposition(|n| {
+        matches!(
+            n,
+            Node::Layer(l)
+                if l.adjust && l.blend.steep() && l.opacity > 0.0 && !l.effects.is_empty()
+        )
+    });
+    for (i, node) in nodes.iter().enumerate() {
         let Node::Layer(layer) = node else {
             continue;
         };
+        let floats = floats || steep_adjust.is_some_and(|at| i < at);
+        let inner_floats = floats || layer.blend.steep() || !layer.finishes.is_empty();
         let mut drawn_alone = |inner: &[Node], ids: &mut Identities, seen: &mut HashSet<Id>| {
             let id = ids.list(inner);
             *left.entry(id).or_default() += 1;
@@ -224,24 +236,22 @@ fn count(
         for input in layer.effects.iter().filter_map(|effect| effect.input()) {
             let input = std::slice::from_ref(&**input);
             if drawn_alone(input, ids, seen) {
-                inner.push((input, floats));
+                inner.push((input, inner_floats));
             }
         }
         if let Some(matte) = &layer.matte {
             let source = std::slice::from_ref(&*matte.source);
             if drawn_alone(source, ids, seen) {
-                inner.push((source, floats));
+                inner.push((source, floats || !layer.finishes.is_empty()));
             }
         }
         if !crate::render::draws_children_alone(layer, floats)
             || drawn_alone(&layer.children, ids, seen)
         {
-            // The moments of a shutter and the body of a finished layer are
-            // drawn with float colours at either quality ([`Layer::shutter`]).
-            inner.push((
-                &layer.children,
-                floats || layer.shutter || !layer.finishes.is_empty(),
-            ));
+            // The moments of a shutter, the body of a finished layer, and a
+            // steep-blended layer are drawn with float colours at either
+            // quality ([`Layer::shutter`], [`crate::blend::BlendMode::steep`]).
+            inner.push((&layer.children, inner_floats || layer.shutter));
         }
         for (nodes, floats) in inner {
             count(nodes, floats, ids, left, seen);

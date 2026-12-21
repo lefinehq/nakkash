@@ -31,7 +31,13 @@ fn reading(read: &Arc<Node>, effects: usize) -> Node {
 
 /// Draws `node` alone at `transform` through `reads`, counting the
 /// drawings in `drawn`.
-fn read(reads: &Reads, node: &Node, transform: Affine, drawn: &Cell<usize>) -> Pixels {
+fn read_at(
+    reads: &Reads,
+    node: &Node,
+    transform: Affine,
+    floats: bool,
+    drawn: &Cell<usize>,
+) -> Pixels {
     reads
         .drawn(
             std::slice::from_ref(node),
@@ -39,6 +45,7 @@ fn read(reads: &Reads, node: &Node, transform: Affine, drawn: &Cell<usize>) -> P
             (2, 2),
             &crate::screen::Screen::frame(2, 2),
             None,
+            floats,
             || {
                 drawn.set(drawn.get() + 1);
                 Ok(Surface::Cpu(Pixels::transparent(2, 2)))
@@ -46,6 +53,12 @@ fn read(reads: &Reads, node: &Node, transform: Affine, drawn: &Cell<usize>) -> P
         )
         .and_then(|surface| surface.into_pixels(None))
         .expect("drawn")
+}
+
+/// Draws `node` alone at `transform` through `reads`, counting the
+/// drawings in `drawn`.
+fn read(reads: &Reads, node: &Node, transform: Affine, drawn: &Cell<usize>) -> Pixels {
+    read_at(reads, node, transform, true, drawn)
 }
 
 #[test]
@@ -211,6 +224,43 @@ fn finished_layer_children_are_counted_as_floated_at_fast_quality() {
     assert!(!crate::render::draws_children_alone(&child, false));
     assert!(crate::render::draws_children_alone(&child, true));
     let nodes = [finished(), finished()];
+    let reads = Reads::of(&nodes, false);
+    let mut ids = Identities::default();
+    assert_eq!(
+        locked(&reads.left).get(&ids.list(&child.children)),
+        Some(&2)
+    );
+}
+
+#[test]
+fn same_node_drawn_as_bytes_and_floats_uses_separate_entries() {
+    let node = Arc::new(square(1.0, Color::WHITE));
+    let reads = Reads::of(&[reading(&node, 2)], true);
+    let drawn = Cell::new(0);
+    read_at(&reads, &node, Affine::IDENTITY, false, &drawn);
+    read_at(&reads, &node, Affine::IDENTITY, true, &drawn);
+    assert_eq!(drawn.get(), 2);
+    assert!(locked(&reads.drawn).is_empty());
+    assert!(locked(&reads.left).is_empty());
+}
+
+#[test]
+fn steep_blended_layer_children_are_counted_as_floated_at_fast_quality() {
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))])
+        .expect("a known effect");
+    let fill = Effect::new("fill", &[]).expect("a known effect");
+    let mut grandchild = Layer::new(vec![square(2.0, Color::WHITE)]);
+    grandchild.effects = vec![blur];
+    let mut child = Layer::new(vec![Node::Layer(grandchild)]);
+    child.effects = vec![fill];
+    let steep = || {
+        let mut layer = Layer::new(vec![Node::Layer(child.clone())]);
+        layer.blend = crate::blend::BlendMode::ColorDodge;
+        Node::Layer(layer)
+    };
+    assert!(!crate::render::draws_children_alone(&child, false));
+    assert!(crate::render::draws_children_alone(&child, true));
+    let nodes = [steep(), steep()];
     let reads = Reads::of(&nodes, false);
     let mut ids = Identities::default();
     assert_eq!(
