@@ -5043,9 +5043,9 @@ pub const EFFECTS: &[EffectSpec] = &[
             },
             ParamSpec {
                 name: "proportional",
-                default: ParamValue::Choice(1),
+                default: ParamValue::Choice(0),
                 range: None,
-                choices: &["on", "off"],
+                choices: &["off", "on"],
                 doc: "whether bend deflection scales with the distance between `base` and `top` over 100 px",
             },
         ],

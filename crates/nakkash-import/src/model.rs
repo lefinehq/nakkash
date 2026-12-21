@@ -198,6 +198,7 @@ impl Composition {
 /// The composition's seconds that `knots` from [`Composition::protected_time`]
 /// show `elapsed` seconds after the layer's start: straight between knots,
 /// held before the first and after the last.
+#[cfg(any(feature = "bake", test))]
 pub fn along(knots: &[[f64; 2]], elapsed: f64) -> f64 {
     let next = knots.partition_point(|k| k[0] <= elapsed);
     match (
