@@ -23,14 +23,28 @@ export type Film = {
   sound?: boolean;
   /** the poster's frame, in seconds into the film (the hero starts its first film there, so the poster flows into motion) */
   still?: number;
+  /** the 1080p cut's length in seconds, as its file says; the build fails when the file disagrees (scripts/check-seo.mjs) */
+  seconds: number;
+  /**
+   * When this cut was first published as a film on the web: the first time the site served its files, in UTC. The
+   * home page's structured data gives it as the film's upload date. A new cut is a new file and gets the date it
+   * goes live, never a guess.
+   */
+  published: string;
 };
 
+/**
+ * The site went live at its address with the showcase on 2026-12-20 at 17:51:41 UTC, from the commit merged as
+ * ec84e0ef. Every file under `public/media/showcase/` is byte-identical to that commit's, so all nine cuts share it.
+ */
+const LIVE = "2026-12-20T17:51:41Z";
+
 export const FILMS: Film[] = [
-  { id: "velo", title: "Velo", kind: "Launch film", blurb: "A studio site comes together in an editor, then a title cuts through glass and light.", source: "showcase_01_velo_v6.mp4", still: 7.333 },
-  { id: "solis", title: "Solis", kind: "Brand and site", blurb: "A mark, a storefront and the code behind it, in one cut.", source: "showcase_02_solis_v6.mp4", still: 7 },
-  { id: "lumen", title: "Lumen", kind: "Product tool", blurb: "Objects orbit a line of type, then a node canvas builds the shot.", source: "showcase_03_lumen_v10.mp4", still: 12 },
-  { id: "koma", title: "Koma", kind: "Hardware film", blurb: "A field recorder in bronze, told one line of type at a time.", source: "showcase_04_koma_v6.mp4", still: 2 },
-  { id: "forma", title: "Forma", kind: "Design suite", blurb: "One site across three screens, an archive and a poster.", source: "showcase_05_forma_v2.mp4", still: 12.5 },
+  { id: "velo", title: "Velo", kind: "Launch film", blurb: "A studio site comes together in an editor, then a title cuts through glass and light.", source: "showcase_01_velo_v6.mp4", still: 7.333, seconds: 12.583, published: LIVE },
+  { id: "solis", title: "Solis", kind: "Brand and site", blurb: "A mark, a storefront and the code behind it, in one cut.", source: "showcase_02_solis_v6.mp4", still: 7, seconds: 18.583, published: LIVE },
+  { id: "lumen", title: "Lumen", kind: "Product tool", blurb: "Objects orbit a line of type, then a node canvas builds the shot.", source: "showcase_03_lumen_v10.mp4", still: 12, seconds: 17.5, published: LIVE },
+  { id: "koma", title: "Koma", kind: "Hardware film", blurb: "A field recorder in bronze, told one line of type at a time.", source: "showcase_04_koma_v6.mp4", still: 2, seconds: 18.75, published: LIVE },
+  { id: "forma", title: "Forma", kind: "Design suite", blurb: "One site across three screens, an archive and a poster.", source: "showcase_05_forma_v2.mp4", still: 12.5, seconds: 19.5, published: LIVE },
 ];
 
 /**
@@ -40,10 +54,10 @@ export const FILMS: Film[] = [
  * music. The cards loop muted; the open view plays the sound.
  */
 export const REELS: Film[] = [
-  { id: "wj-json", title: "Scenes are JSON", kind: "Reel", blurb: "Why an agent edits a scene file instead of a timeline.", source: "01-nakkash-wojak-15s-scenes-are-json.mp4", tall: true, sound: true },
-  { id: "wj-native", title: "Native engine", kind: "Reel", blurb: "One Rust build that renders without a browser.", source: "02-nakkash-wojak-15s-native-engine.mp4", tall: true, sound: true },
-  { id: "wj-check", title: "Auto check", kind: "Reel", blurb: "Every frame checked in numbers before it renders.", source: "03-nakkash-wojak-15s-auto-check.mp4", tall: true, sound: true },
-  { id: "wj-agents", title: "Made for agents", kind: "Reel", blurb: "One scene, many checked variants, made for AI agents.", source: "04-nakkash-wojak-15s-ai-agents.mp4", tall: true, sound: true },
+  { id: "wj-json", title: "Scenes are JSON", kind: "Reel", blurb: "Why an agent edits a scene file instead of a timeline.", source: "01-nakkash-wojak-15s-scenes-are-json.mp4", tall: true, sound: true, seconds: 15, published: LIVE },
+  { id: "wj-native", title: "Native engine", kind: "Reel", blurb: "One Rust build that renders without a browser.", source: "02-nakkash-wojak-15s-native-engine.mp4", tall: true, sound: true, seconds: 15, published: LIVE },
+  { id: "wj-check", title: "Auto check", kind: "Reel", blurb: "Every frame checked in numbers before it renders.", source: "03-nakkash-wojak-15s-auto-check.mp4", tall: true, sound: true, seconds: 15, published: LIVE },
+  { id: "wj-agents", title: "Made for agents", kind: "Reel", blurb: "One scene, many checked variants, made for AI agents.", source: "04-nakkash-wojak-15s-ai-agents.mp4", tall: true, sound: true, seconds: 15, published: LIVE },
 ];
 
 /**

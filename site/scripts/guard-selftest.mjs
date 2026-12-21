@@ -6,6 +6,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkDesign } from "./check-design.mjs";
+import { checkSeo } from "./check-seo.mjs";
 
 const DIST = new URL("../dist/", import.meta.url).pathname;
 const REPO = join(DIST, "..", "..");
@@ -99,7 +100,8 @@ const plants = [
   },
   {
     what: "an h1 line over seven words",
-    plant: (d) => edit(d, (h) => h.replace("Write a scene.", "Write a scene with far more words than the cap.")),
+    // in the h1 itself: the share card's alt in the head says the same words
+    plant: (d) => edit(d, (h) => h.replace(/(<h1\b[^>]*>[\s\S]*?)Write a scene\./, "$1Write a scene with far more words than the cap.")),
     expect: /the h1's lines have/,
   },
   {
@@ -176,8 +178,57 @@ for (const p of plants) {
   console.log(`  ${found.length ? "caught" : "MISSED"}  ${p.what}${found.length ? `: ${found[0].slice(0, 110)}` : ""}`);
   if (!found.length) failed++;
 }
+// The search and share guard (check-seo.mjs), planted the same way: the built landing passes, each lie is caught.
+// It reads the card and the films from the build itself, so only the page is planted.
+const landing = readFileSync(join(DIST, "index.html"), "utf8");
+const runSeo = (html) => {
+  const problems = [];
+  checkSeo({ DIST, pages: new Map([[join(DIST, "index.html"), { route: "/", html, ids: new Set() }]]), problems, sitemap: false });
+  return problems;
+};
+/** `html` with `f` applied to each meta tag that names `key` */
+const retag = (html, key, f) => html.replace(/<meta\b[^>]*>/g, (t) => (t.includes(`"${key}"`) ? f(t) : t));
+/** `html` with `f` applied to each link tag that holds `text` */
+const relink = (html, text, f) => html.replace(/<link\b[^>]*>/g, (t) => (t.includes(text) ? f(t) : t));
+/** `html` with `f` applied to its JSON-LD */
+const reld = (html, f) => html.replace(/(<script\b[^>]*application\/ld\+json[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, json, b) => {
+  const data = JSON.parse(json);
+  f(data["@graph"]);
+  return `${a}${JSON.stringify(data).replace(/</g, "\\u003c")}${b}`;
+});
+const video = (graph) => graph.find((n) => n["@type"] === "VideoObject");
+const seoBase = runSeo(landing);
+if (seoBase.length) {
+  console.error(`Guard self-test: the unplanted landing already fails the SEO check:\n  ${seoBase.join("\n  ")}`);
+  process.exit(1);
+}
+const seoPlants = [
+  { what: "a card type that is not the file's", plant: (h) => retag(h, "og:image:type", (t) => t.replace("image/jpeg", "image/png")), expect: /og:image:type is "image\/png", but the card is image\/jpeg/ },
+  { what: "a card size that is not the file's", plant: (h) => retag(h, "og:image:width", (t) => t.replace('"1200"', '"1201"')), expect: /og:image size is 1201x630, but the card is 1200x630/ },
+  { what: "a card URL with a stale version", plant: (h) => retag(h, "og:image", (t) => t.replace(/\?v=[0-9a-f]+/, "?v=0000000000")), expect: /has \?v=0000000000, but the file's content version is/ },
+  { what: "a large card image that is not the card", plant: (h) => retag(h, "twitter:image", (t) => t.replace("/media/og.jpg", "/media/og-old.jpg")), expect: /twitter:image is not og:image/ },
+  { what: "a second JSON-LD script", plant: (h) => h.replace("</head>", '<script type="application/ld+json">{}</script></head>'), expect: /2 application\/ld\+json scripts, not one/ },
+  { what: "a graph node twice", plant: (h) => reld(h, (g) => g.push({ ...g[0] })), expect: /the node .* appears twice/ },
+  {
+    what: "an application without ratings",
+    plant: (h) => reld(h, (g) => g.push({ "@type": "SoftwareApplication", "@id": "#app", name: "x", offers: { "@type": "Offer", price: "0" } })),
+    expect: /an application without real ratings or reviews/,
+  },
+  { what: "a video without its upload date", plant: (h) => reld(h, (g) => delete video(g).uploadDate), expect: /a video without uploadDate/ },
+  { what: "a video length that is not its file's", plant: (h) => reld(h, (g) => (video(g).duration = "PT30S")), expect: /duration PT30S but the file is/ },
+  // the icon set (2026-12-21)
+  { what: "an icon size that is not the file's", plant: (h) => relink(h, "favicon-48.png", (t) => t.replace('sizes="48x48"', 'sizes="64x64"')), expect: /link says sizes 64x64, but the file is 48x48/ },
+  { what: "a second icon link of one kind", plant: (h) => h.replace("</head>", '<link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg"></head>'), expect: /two icon image\/svg\+xml any links/ },
+  { what: "a manifest link to no file", plant: (h) => relink(h, "site.webmanifest", (t) => t.replace(/href="[^"]*"/, 'href="/gone.webmanifest?v=0"')), expect: /gone\.webmanifest\?v=0 is not a file in the build/ },
+];
+for (const p of seoPlants) {
+  const found = runSeo(p.plant(landing)).filter((x) => p.expect.test(x));
+  console.log(`  ${found.length ? "caught" : "MISSED"}  ${p.what}${found.length ? `: ${found[0].slice(0, 110)}` : ""}`);
+  if (!found.length) failed++;
+}
+
 if (failed) {
   console.error(`Guard self-test: ${failed} planted fault(s) not caught.`);
   process.exit(1);
 }
-console.log(`Guard self-test: all ${plants.length} planted faults caught, the clean landing passes.`);
+console.log(`Guard self-test: all ${plants.length + seoPlants.length} planted faults caught, the clean landing passes.`);
