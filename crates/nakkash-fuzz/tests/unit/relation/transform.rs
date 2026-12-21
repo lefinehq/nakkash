@@ -128,6 +128,21 @@ fn fast_leaves_out_an_effect_a_level_cuts(#[case] scene: Value, #[case] compared
     assert_eq!(fast(&scene).is_some(), compared);
 }
 
+#[rstest::rstest]
+// Repro bdbe318f1703: stroked 3D text under an ambient light keyed to 21, 10 levels apart.
+#[case::an_ambient_light_keyed_to_21(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"ŞIK brown","animate":[{"animator":[{"wiggly":"char"}],"stroke":"#54643E"}],"3d":true},{"id":"l5","light":"ambient","anim":{"intensity":[[4,21]]}}]}), false)]
+#[case::two_lights_summed_past_it(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true},{"id":"a","light":"ambient","intensity":1.5},{"id":"b","light":"point","intensity":1.5}]}), false)]
+#[case::a_layer_taking_three_times_the_light(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true,"ambient":3},{"id":"a","light":"ambient"}]}), false)]
+#[case::a_light_in_a_composition(json!({"nakkash":1,"dur":"1f","comps":{"c":{"size":"1920x1080","dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true},{"id":"a","light":"point","intensity":3}]}},"layers":[{"id":"i","comp":"c"}]}), false)]
+// Within the most gain: drawn `fast` and compared.
+#[case::ambient_and_point_light_of_1(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true},{"id":"a","light":"ambient"},{"id":"b","light":"point"}]}), true)]
+#[case::a_point_light_of_2(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true,"diffuse":0.5},{"id":"a","light":"point","intensity":2}]}), true)]
+#[case::a_material_without_lights(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true,"ambient":5}]}), true)]
+fn fast_leaves_out_lights_past_their_most_gain(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(fast(&scene).is_some(), compared);
+}
+
 #[test]
 fn remap_identity_maps_the_layer_s_time_to_itself() {
     let other = remap_identity(&simple()).unwrap();

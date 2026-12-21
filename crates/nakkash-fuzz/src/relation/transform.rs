@@ -436,11 +436,26 @@ pub const CUTS: [(&str, &str); 2] = [
     ),
 ];
 
+/// The most gain lights may give a lit 3D layer's colour that `quality`
+/// compares ([D309]). Shading multiplies a px's straight colour by
+/// `ambient` times the ambient lights' intensity plus `diffuse` times the
+/// others' (each light's colour at most 1), and the straight colour of a
+/// faint edge px is its 8-bit level over its alpha: a level of rounding
+/// between `fast` and `precise` there comes out times that gain. Measured
+/// on stroked 3D text: a gain of 2 (ambient 2, a point light of 2, ambient
+/// and point light of 1 each) is within 2 levels; 3 (ambient 3, two ambient
+/// lights of 1.5, a point light of 3, or `ambient` 3 on the layer) is 3
+/// levels apart, 4 is 4, 8 is 8.
+///
+/// [D309]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D309-quality-leaves-out-lights-that-multiply-a-level-past-its-rule.md
+pub const MOST_LIGHT_GAIN: f64 = 2.0;
+
 /// The scene itself, to be drawn `fast`, unless an effect of [`GAINS`] in it
-/// is set past its most at any of its keys, or it holds an effect of
-/// [`CUTS`] that reads a level.
+/// is set past its most at any of its keys, its lights shade a layer by more
+/// than [`MOST_LIGHT_GAIN`], or it holds an effect of [`CUTS`] that reads a
+/// level.
 pub fn fast(scene: &Value) -> Option<Other> {
-    if past_most(scene) > 1.0 || cut_by_a_level(scene) {
+    if past_most(scene) > 1.0 || light_gain(scene) > MOST_LIGHT_GAIN || cut_by_a_level(scene) {
         return None;
     }
     Some(Other {
@@ -480,6 +495,49 @@ fn past_most(value: &Value) -> f64 {
         Value::Array(items) => items.iter().map(past_most).fold(0.0, f64::max),
         _ => 0.0,
     }
+}
+
+/// The most gain the lights of `scene` give any lit layer's colour, at any
+/// of their keys: the intensities of all its lights summed, times the
+/// largest `ambient` or `diffuse` of a layer that is not a light. A light
+/// shades the layers of its list and of the compositions collapsed under
+/// it, so the scene's sum bounds what reaches each layer; 0 without lights.
+fn light_gain(scene: &Value) -> f64 {
+    let comps = scene[key::COMPS].as_object();
+    let lists = std::iter::once(roots(scene)).chain(
+        comps
+            .into_iter()
+            .flat_map(|comps| comps.values())
+            .filter_map(|comp| comp[key::LAYERS].as_array())
+            .map(Vec::as_slice),
+    );
+    let (mut lights, mut taken) = (0.0, 1.0_f64);
+    for layer in lists.flatten() {
+        match layer.get(key::LIGHT).is_some() {
+            true => lights += most_of(layer, "intensity", 1.0),
+            false => {
+                let material = most_of(layer, "ambient", 1.0).max(most_of(layer, "diffuse", 1.0));
+                taken = taken.max(material);
+            }
+        }
+    }
+    lights * taken
+}
+
+/// The largest magnitude `layer` gives the number `name`, written or at any
+/// key of it animated; `rest` when it gives none.
+fn most_of(layer: &Value, name: &str, rest: f64) -> f64 {
+    let keys = layer[key::ANIM][name]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|keyed| keyed.get(1));
+    std::iter::once(&layer[name])
+        .chain(keys)
+        .filter_map(Value::as_f64)
+        .map(f64::abs)
+        .reduce(f64::max)
+        .unwrap_or(rest)
 }
 
 /// Whether `value`, any part of a scene, holds an effect of [`CUTS`] that
