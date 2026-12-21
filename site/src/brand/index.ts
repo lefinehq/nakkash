@@ -2,7 +2,9 @@
  * The brand, in one place. The mark is M04. Since 2026-12-20 the favicon and
  * the app icons are the nav's key: L17's black mark on the ice-blue tile
  * (#AAE7FF, --acc in sRGB; `public/favicon.svg` and `.ico`, `icon.svg`,
- * `icon-512.png`, and `apple-touch-icon.png` full bleed, as iOS rounds it). The wordmark pick is
+ * `icon-512.png`, and `apple-touch-icon.png` full bleed, as iOS rounds it). The head links them with
+ * `public/icons/`: the ICO's own 32 and 48 px entries as PNGs, and the 192 and 512 px PNGs that
+ * `site.webmanifest` names (192 is the 512 scaled down once, never redrawn). The wordmark pick is
  * still open: swap `WORDMARK` and `LOCKUP` here and every page follows.
  * Flat, one colour (`currentColor`), no gradients.
  */

@@ -1,11 +1,12 @@
 name: CI failure notify
 
-# Sends one Telegram message when a check workflow fails, nothing on
-# success. Needs the repository secrets TG_BOT_TOKEN and TG_CHAT_ID.
-# workflow_run fires only from the copy of this file on the default branch.
+# Sends one Telegram message when a check workflow or the site's deploy
+# fails, nothing on success. Needs the repository secrets TG_BOT_TOKEN and
+# TG_CHAT_ID. workflow_run fires only from the copy of this file on the
+# default branch.
 on:
   workflow_run:
-    workflows: [CI, References, Site]
+    workflows: [CI, References, Site, Site deploy]
     types: [completed]
 
 permissions: {}

@@ -85,60 +85,14 @@ for (const [, page] of pages) {
   }
 }
 
-for (const required of ["404.html", "sitemap.xml", "pagefind/pagefind.js", "robots.txt", "llms.txt", "og.png", "site.webmanifest"]) {
+for (const required of ["404.html", "sitemap.xml", "pagefind/pagefind.js", "robots.txt", "llms.txt", "site.webmanifest"]) {
   if (!existsSync(join(DIST, required))) problems.push(`dist/${required} is missing`);
 }
 
-// SEO checks: every indexable page carries a canonical link, non-empty description,
-// Open Graph + large Twitter card image, and valid Schema.org JSON-LD; sitemap excludes noindex routes.
-function tagAttrs(tag) {
-  const out = {};
-  for (const m of tag.matchAll(/\s([a-zA-Z_:][\w:.-]*)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
-    out[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? "";
-  }
-  return out;
-}
-
-const sitemapXml = existsSync(join(DIST, "sitemap.xml")) ? readFileSync(join(DIST, "sitemap.xml"), "utf8") : "";
-let jsonLdPages = 0;
-for (const [, page] of pages) {
-  const head = page.html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
-  const metas = [...head.matchAll(/<meta\b[^>]*>/gi)].map((m) => tagAttrs(m[0]));
-  const linksHead = [...head.matchAll(/<link\b[^>]*>/gi)].map((m) => tagAttrs(m[0]));
-  const robots = metas.find((a) => a.name?.toLowerCase() === "robots")?.content ?? "";
-  const isNoIndex = /\bnoindex\b/i.test(robots);
-  if (isNoIndex) {
-    if (sitemapXml.includes(`${page.route}</loc>`)) {
-      problems.push(`dist/sitemap.xml lists noindex route ${page.route}`);
-    }
-    continue;
-  }
-  const canonical = linksHead.find((a) => a.rel?.toLowerCase() === "canonical")?.href ?? "";
-  if (!/^https?:\/\//i.test(canonical)) {
-    problems.push(`${page.route}: missing canonical link`);
-  }
-  const desc = metas.find((a) => a.name?.toLowerCase() === "description")?.content?.trim() ?? "";
-  if (!desc) problems.push(`${page.route}: missing or empty meta description`);
-  const ogImg = metas.find((a) => a.property?.toLowerCase() === "og:image")?.content ?? "";
-  if (!/^https?:\/\/.+\/og\.png$/i.test(ogImg)) {
-    problems.push(`${page.route}: missing og:image pointing at /og.png`);
-  }
-  const twCard = metas.find((a) => a.name?.toLowerCase() === "twitter:card")?.content ?? "";
-  if (twCard !== "summary_large_image") {
-    problems.push(`${page.route}: twitter:card must be summary_large_image`);
-  }
-  const ld = head.match(/<script\b[^>]*type=["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/i)?.[1];
-  if (!ld) {
-    problems.push(`${page.route}: missing application/ld+json structured data`);
-  } else {
-    try {
-      JSON.parse(ld);
-      jsonLdPages++;
-    } catch (err) {
-      problems.push(`${page.route}: invalid application/ld+json (${err.message})`);
-    }
-  }
-}
+// Search and share: canonical links, descriptions, the share card against its file, one JSON-LD graph per page
+// with what rich results need, and a sitemap of exactly the indexable pages (check-seo.mjs).
+const seo = await import("./check-seo.mjs");
+const seoReport = seo.checkSeo({ DIST, pages, problems });
 
 const design = await import("./check-design.mjs");
 const report = design.checkDesign({ DIST, pages, problems });
@@ -147,5 +101,6 @@ if (problems.length) {
   console.error(`The built site has ${problems.length} problem(s):\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`Site check: ${pages.size} pages (${jsonLdPages} with JSON-LD), ${links} internal links and assets and ${titleFiles} title render files, all present.`);
+console.log(`Site check: ${pages.size} pages, ${links} internal links and assets and ${titleFiles} title render files, all present.`);
+console.log(`SEO check: ${seoReport}`);
 console.log(`Design check: ${report}`);
