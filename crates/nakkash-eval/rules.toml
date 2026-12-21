@@ -259,6 +259,9 @@ file = "LICENSE-APACHE"
 [[ignore]]
 file = "LICENSE-MIT"
 
+[[ignore]]
+file = "THIRD_PARTY_LICENSES.txt"
+
 # The vendored crate's files cargo does not build from: the manifest as
 # published before normalising, its packaging note, its licences and its
 # examples, which are targets of their own.
