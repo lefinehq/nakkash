@@ -1,6 +1,6 @@
 # Security policy
 
-nakkash is in early development and has no supported releases yet.
+Security fixes are supported for the current `v1.0.x` release line.
 
 ## Reporting a vulnerability
 

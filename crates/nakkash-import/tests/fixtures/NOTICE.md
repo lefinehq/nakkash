@@ -10,4 +10,4 @@ The `.aep` projects and Lottie exports in this folder are third-party files, cop
 
 The Apache-2.0 text is in [`LICENSE-APACHE`](../../../../LICENSE-APACHE) at the root of this repository.
 
-Never add a project whose licence forbids redistribution. Such projects are read only by the local sweep in `tests/sweep.rs`, from `$MOTION_AEP_SAMPLES`.
+Never add a project whose licence forbids redistribution. Such projects are read only by the local sweep in `tests/sweep.rs`, from `$NAKKASH_AEP_SAMPLES`.

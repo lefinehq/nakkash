@@ -64,4 +64,6 @@ Rust developers, motion designers and people who work in desktop compositing too
 
 ## Licence
 
-Apache-2.0 or MIT, at your option. See [LICENSE-APACHE](LICENSE-APACHE) and [LICENSE-MIT](LICENSE-MIT).
+The `nakkash` source code is dual-licensed under Apache-2.0 or MIT, at your option. See [LICENSE-APACHE](LICENSE-APACHE) and [LICENSE-MIT](LICENSE-MIT).
+
+Prebuilt binaries statically link third-party libraries (including Apache-2.0, BSD, ISC, Unicode-3.0, CDLA-Permissive-2.0, and the Alliance for Open Media Patent License 1.0 for `rav1e`), embed the SIL OFL 1.1 `InterVariable` font, and on Linux may optionally download Cisco's OpenH264 binary at runtime via `nakkash codecs fetch`. See [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) for full third-party notices.
