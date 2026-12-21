@@ -48,7 +48,13 @@ pub const TARGETS: &[TargetSpec] = &[
 ];
 
 /// Documentation and licence files bundled alongside the release binary.
-pub const BUNDLE_DOCS: &[&str] = &["README.md", "LICENSE-APACHE", "LICENSE-MIT", "CHANGELOG.md"];
+pub const BUNDLE_DOCS: &[&str] = &[
+    "README.md",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+    "THIRD_PARTY_LICENSES.txt",
+    "CHANGELOG.md",
+];
 
 /// Combined checksum manifest written next to release archives.
 pub const CHECKSUMS_FILE: &str = "SHA256SUMS.txt";
