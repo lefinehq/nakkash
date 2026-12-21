@@ -14,9 +14,12 @@ use crate::list::{LayerMask, MaskMode};
 use crate::par;
 use crate::pixels::Pixels;
 
-/// The Gaussian's standard deviation per px of feather: an edge feathered
-/// by `f` fades over about `f`, half inside the outline and half outside.
-pub const SIGMA_PER_FEATHER: f32 = 0.3;
+/// The Gaussian's standard deviation per px of feather: a straight edge
+/// feathered by `f` fades from 90 % to 10 % over about `f` (0.95 `f`), half
+/// inside the outline and half outside ([D317]).
+///
+/// [D317]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D317-a-mask-feather-fades-over-its-whole-width.md
+pub const SIGMA_PER_FEATHER: f32 = 0.37;
 
 /// How much of a layer each pixel of the frame keeps, 0 to 1, row by row:
 /// the masks combined in order. `None` when no mask cuts, because every

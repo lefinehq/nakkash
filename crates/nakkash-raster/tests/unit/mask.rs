@@ -91,3 +91,21 @@ fn feather_fades_an_edge_about_it() {
     assert!((faded[19] + faded[20] - 1.0).abs() < 0.05);
     assert!(faded[14] > 0.9 && faded[25] < 0.1);
 }
+
+#[test]
+fn a_feathered_edge_fades_from_90_to_10_percent_over_its_feather() {
+    // A straight edge at 100 feathered by 40: the original's feather is the
+    // whole width the edge fades over, not two thirds of it (D317).
+    let mut half = vec![0.0f32; 200];
+    half[..100].fill(1.0);
+    let faded = feathered(half, 200, 1, [40.0 * SIGMA_PER_FEATHER, 0.0]);
+    // From the middle of the covered half: the frame's own edge fades too.
+    let first_below = |level: f32| {
+        50 + faded[50..]
+            .iter()
+            .position(|&c| c < level)
+            .expect("it fades")
+    };
+    let width = first_below(0.1) - first_below(0.9);
+    assert!((36..=40).contains(&width), "fades over {width} px");
+}
