@@ -3,7 +3,7 @@ set -eu
 
 VERSION="${NAKKASH_SHOWCASE_VERSION:-v1.0.0}"
 ARCHIVE="nakkash-showcase-assets-${VERSION}.tar.gz"
-EXPECTED_SHA256="fcbba71bbc72ea9e5b9c2780b380643adf330f685ff35a528a65db7fa0c30d49"
+EXPECTED_SHA256="392f4cca7a161d78cecf7a624f611e98dc34ce253f6cdea98302a98284dd2ab3"
 BASE_URL="${NAKKASH_RELEASE_URL:-https://github.com/lefinehq/nakkash/releases/download/${VERSION}}"
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"

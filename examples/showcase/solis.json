@@ -6071,7 +6071,7 @@
         {
           "id": "b4ed-val",
           "text": "\"daylight\"",
-          "font": ".SF NS Mono 21 400",
+          "font": "Inter Display 21 400",
           "fill": "#76E6D8",
           "anchor": [
             0,

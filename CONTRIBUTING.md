@@ -175,3 +175,10 @@ Logs go to stderr, never stdout, so command output stays clean for agents. They 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) in English, for example `feat: add colour parsing` or `fix: reject negative times`.
 - Sign your commits (`git commit -S`).
 - Keep each commit to one task, with its tests.
+
+## Licensing of contributions
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in the work by you, as defined in the Apache-2.0 license, shall
+be dual licensed as above (`MIT OR Apache-2.0`), without any additional terms
+or conditions.
