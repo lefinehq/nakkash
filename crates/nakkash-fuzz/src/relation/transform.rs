@@ -222,9 +222,12 @@ pub fn translate(scene: &Value) -> Option<Other> {
 /// The effects `supersample` leaves out, each with why: what they draw
 /// depends on the grid of px they run on, not only on the area the
 /// layer covers, so twice the px averaged is not the layer at its size.
-/// Measured on the first campaign's cases (D103): each holds the rule once
-/// its features are several px wide.
-pub const ON_THE_GRID: [(&str, &str); 2] = [
+/// Measured on the first campaign's cases (D103): `bevel` and
+/// `polar-coordinates` hold the rule once their features are several px
+/// wide; `find-edges` holds it at no size ([D308]).
+///
+/// [D308]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D308-supersample-leaves-out-find-edges.md
+pub const ON_THE_GRID: [(&str, &str); 3] = [
     (
         "bevel",
         "lights each px by the slope of the layer's alpha, taken from its \
@@ -239,6 +242,14 @@ pub const ON_THE_GRID: [(&str, &str); 2] = [
          past the rule where edges are a large share of a small frame (a letter \
          on 62x29 px: a mean of 1.94 and 1.6 % past; 60 px type: 0.24 and \
          0.23 %)",
+    ),
+    (
+        "find-edges",
+        "takes each px's slope from the 3x3 px around it, so its lines are a \
+         px or two of the grid wide at any size: twice the px draw them half \
+         as wide, and the averaged line is half as dark however large the \
+         layer (a 25x150 letter: a mean of 4.79 and 5.2 % past; the letter \
+         ten times larger: 0.69 and 0.71 %)",
     ),
 ];
 

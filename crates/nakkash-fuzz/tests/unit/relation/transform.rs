@@ -80,6 +80,8 @@ fn supersample_doubles_the_canvas_and_the_instance() {
 #[case::polar_coordinates_in_a_composition(json!({"nakkash":1,"size":"62x29","dur":"1f","comps":{"c0":{"size":"108x82","dur":"8f","layers":[{"id":"l0","text":"Ö"}]},"w0":{"size":"124x58","dur":"9f","layers":[{"id":"l2","comp":"c0","fx":[{"polar-coordinates":0.1}]}]}},"layers":[{"id":"l2","comp":"w0"}]}), false)]
 #[case::a_1_px_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"path":"M85.33,17.08 L54.55,57.34 L67.13,78.58 Z"},{"stroke":"#FFFFFF","gap-2":1,"cap":"square"}]}]}), false)]
 #[case::an_animated_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"2f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","dash":6,"anim":{"gap":[[0,1],[1,8]]}}]}]}), false)]
+// Edges found on a letter's 3x3 px (repro 8bc9366709b1).
+#[case::find_edges_on_a_letter(json!({"nakkash":1,"size":"25x150","dur":"1f","layers":[{"id":"l0","text":"Ş","fx":[{"find-edges":"dark-on-light"}]}]}), false)]
 // An extrusion a point light shades (repro 1235e9b7089f), and a sphere a 2D collapsed instance hands to the
 // root's camera (repro 1c757d2f4d40 is the same sphere in the root).
 #[case::a_point_lit_extrusion(json!({"nakkash":1,"dur":"1f","comps":{"w0":{"size":"144x254","dur":"2f","layers":[{"id":"l0","text":"AVAWAY Away","fill":"#875B58","fx":[{"extrude":14494,"ambient":0,"light-intensity":88,"light-offset":[-0.24,0.16],"light-type":"point"}]}]}},"layers":[{"id":"l0","comp":"w0"}]}), false)]
