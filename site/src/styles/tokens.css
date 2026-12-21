@@ -78,6 +78,10 @@
   /* the nav's spring (behaviour/nav.js, k 420 c 40; titles.js samples it at c 41, critically damped) as a CSS curve */
   --spring: linear(0, 0.102, 0.259, 0.43, 0.578, 0.688, 0.778, 0.844, 0.889, 0.923, 0.947, 0.963, 0.975, 0.983, 0.988, 0.992, 0.995, 0.996, 0.997, 0.998, 0.999, 0.999, 0.999, 1, 1); --t-spring: .55s;
   --scrim: rgb(0 0 0 / .74); --focus: rgb(220 232 255 / .85);
+  /* The one green, an exception to the one hue that Fatih asked for (2026-12-21: "önde olduklarımızı yeşil yap"): a
+     comparison cell where nakkash leads (components/site/compare.tsx). Soft, not neon: rgb(143 215 176), 12.5:1 on the
+     black ground and 11.2:1 on --win-hi, so it reads as text. Never alone: a lead cell also carries a mark named "Leads". */
+  --lead-g: oklch(0.82 0.09 160); --lead-g-bg: oklch(0.82 0.09 160 / .1);
   /* the picked key (2026-12-19, B4 ice blue): the logo tile, the nav's icon tiles and "Get started" */
   --acc: oklch(0.9 0.08 235); --acc-d: oklch(0.74 0.1 240); --acc-ink: #050506;
   /* the docs' code colours (2026-12-20, content/markdown.ts names them at build time, styles/docs.css applies them), in

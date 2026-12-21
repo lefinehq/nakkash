@@ -1,0 +1,128 @@
+[
+ {
+  "tool": "nakkash-digest",
+  "exit": 0,
+  "wall_s": 4.303,
+  "peak_rss_mib": 146.2,
+  "round": 1
+ },
+ {
+  "tool": "hyperframes-gpu",
+  "exit": 0,
+  "wall_s": 3.977,
+  "peak_rss_mib": 2692.0,
+  "round": 1
+ },
+ {
+  "tool": "remotion-hw",
+  "exit": 0,
+  "wall_s": 3.822,
+  "peak_rss_mib": 1710.2,
+  "round": 1
+ },
+ {
+  "tool": "hyperframes-gpu",
+  "exit": 0,
+  "wall_s": 3.42,
+  "peak_rss_mib": 2657.6,
+  "round": 2
+ },
+ {
+  "tool": "remotion-hw",
+  "exit": 0,
+  "wall_s": 3.644,
+  "peak_rss_mib": 1705.1,
+  "round": 2
+ },
+ {
+  "tool": "nakkash-digest",
+  "exit": 0,
+  "wall_s": 4.297,
+  "peak_rss_mib": 154.0,
+  "round": 2
+ },
+ {
+  "tool": "remotion-hw",
+  "exit": 0,
+  "wall_s": 3.682,
+  "peak_rss_mib": 1703.7,
+  "round": 3
+ },
+ {
+  "tool": "nakkash-digest",
+  "exit": 0,
+  "wall_s": 4.311,
+  "peak_rss_mib": 138.5,
+  "round": 3
+ },
+ {
+  "tool": "hyperframes-gpu",
+  "exit": 0,
+  "wall_s": 3.471,
+  "peak_rss_mib": 2726.0,
+  "round": 3
+ },
+ {
+  "tool": "nakkash-digest",
+  "exit": 0,
+  "wall_s": 4.441,
+  "peak_rss_mib": 169.9,
+  "round": 4
+ },
+ {
+  "tool": "hyperframes-gpu",
+  "exit": 0,
+  "wall_s": 5.035,
+  "peak_rss_mib": 2685.2,
+  "round": 4
+ },
+ {
+  "tool": "remotion-hw",
+  "exit": 0,
+  "wall_s": 4.823,
+  "peak_rss_mib": 1711.4,
+  "round": 4
+ },
+ {
+  "tool": "hyperframes-gpu",
+  "exit": 0,
+  "wall_s": 4.779,
+  "peak_rss_mib": 2680.5,
+  "round": 5
+ },
+ {
+  "tool": "remotion-hw",
+  "exit": 0,
+  "wall_s": 4.146,
+  "peak_rss_mib": 1725.6,
+  "round": 5
+ },
+ {
+  "tool": "nakkash-digest",
+  "exit": 0,
+  "wall_s": 4.537,
+  "peak_rss_mib": 161.8,
+  "round": 5
+ },
+ {
+  "tool": "remotion-hw",
+  "exit": 0,
+  "wall_s": 5.118,
+  "peak_rss_mib": 1722.7,
+  "round": 6
+ },
+ {
+  "tool": "nakkash-digest",
+  "exit": 0,
+  "wall_s": 4.426,
+  "peak_rss_mib": 153.8,
+  "round": 6
+ },
+ {
+  "tool": "hyperframes-gpu",
+  "exit": 0,
+  "wall_s": 4.413,
+  "peak_rss_mib": 2768.2,
+  "round": 6
+ }
+]

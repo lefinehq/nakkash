@@ -169,6 +169,39 @@
    "alpha": true,
    "start": 0.333,
    "settle": 1.6
+  },
+  "side-by-side": {
+   "w": 834,
+   "h": 530,
+   "ink": [
+    75,
+    77,
+    758,
+    453
+   ],
+   "glow": [
+    48,
+    48,
+    788,
+    483
+   ],
+   "lines": [
+    [
+     78,
+     201
+    ],
+    [
+     220,
+     452
+    ]
+   ],
+   "ref": 123,
+   "min": 123,
+   "sparks": true,
+   "codec": "hvc1",
+   "alpha": true,
+   "start": 0.333,
+   "settle": 1.6
   }
  }
 }

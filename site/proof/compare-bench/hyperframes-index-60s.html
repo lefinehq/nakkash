@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Inter Variable"; src: url("InterVariable.ttf") format("truetype"); font-weight: 100 900; font-display: block; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0b0b10; }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0b0b10; }
+      .clip { position: absolute; }
+      #bar { left: 560px; top: 948px; width: 800px; height: 24px; border-radius: 12px; background: #46d19e; }
+      #box { left: 320px; top: 420px; width: 320px; height: 320px; border-radius: 48px; background: #5b8cff; }
+      #dot { left: 860px; top: 480px; width: 200px; height: 200px; border-radius: 50%; background: #ffb547; }
+      #title { left: 0; width: 1920px; top: 132px; height: 96px; line-height: 96px; text-align: center;
+        font-family: "Inter Variable"; font-size: 96px; font-weight: 600; color: #f2f4ff; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="60" data-fps="30" data-width="1920" data-height="1080">
+      <div id="bar" class="clip" data-start="0" data-duration="60" data-track-index="0"></div>
+      <div id="box" class="clip" data-start="0" data-duration="60" data-track-index="1"></div>
+      <div id="dot" class="clip" data-start="0" data-duration="60" data-track-index="2"></div>
+      <div id="title" class="clip" data-start="0" data-duration="60" data-track-index="3">Write a scene.</div>
+    </div>
+    <script>
+      // power2 is GSAP's cubic: power2.out = out-cubic, power2.inOut = in-out-cubic (the same curves as the other two scenes).
+      const tl0 = gsap.timeline({ paused: true }); const tl = gsap.timeline({ repeat: 5 }); tl0.add(tl, 0);
+      tl.fromTo("#bar", { scaleX: 0 }, { scaleX: 1, duration: 2, ease: "power2.out" }, 0);
+      tl.fromTo("#box", { x: 0 }, { x: 960, duration: 4, ease: "power2.inOut" }, 1);
+      tl.to("#box", { x: 0, duration: 4, ease: "power2.inOut" }, 5);
+      tl.fromTo("#box", { rotation: 0 }, { rotation: 180, duration: 8, ease: "power2.inOut" }, 1);
+      tl.fromTo("#dot", { scale: 0 }, { scale: 1, duration: 1, ease: "power2.out" }, 0.5);
+      tl.fromTo("#dot", { y: 0 }, { y: 180, duration: 4, ease: "power2.inOut" }, 2);
+      tl.to("#dot", { y: 0, duration: 3, ease: "power2.inOut" }, 6);
+      tl.fromTo("#title", { y: 40 }, { y: 0, duration: 1, ease: "power2.out" }, 0.5);
+      tl.fromTo("#title", { opacity: 0 }, { opacity: 1, duration: 1, ease: "power2.out" }, 0.5);
+      tl.to("#title", { opacity: 0, duration: 0.8, ease: "power2.inOut" }, 9);
+      tl.set({}, {}, 10); tl0.set({}, {}, 60);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl0;
+      tl0.seek(0);
+    </script>
+  </body>
+</html>

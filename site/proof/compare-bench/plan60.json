@@ -1,0 +1,5 @@
+[
+ {"tool":"nakkash","cwd":"/tmp/cmp-bench","cmd":["<nakkash checkout>/target/release/nakkash","render","nk/scene60.json","--out","out/nk60.mp4","--threads","5"]},
+ {"tool":"hyperframes","cwd":"/tmp/cmp-bench/hf60","cmd":["node","/tmp/cmp-bench/home/.npm/_npx/1112b1cc2afeddb8/node_modules/.bin/hyperframes","render","--output","/tmp/cmp-bench/out/hf60.mp4","--workers","5"]},
+ {"tool":"remotion","cwd":"/tmp/cmp-bench/rm60","cmd":["node","node_modules/.bin/remotion","render","MyComp","/tmp/cmp-bench/out/rm60.mp4","--concurrency=5"]}
+]
