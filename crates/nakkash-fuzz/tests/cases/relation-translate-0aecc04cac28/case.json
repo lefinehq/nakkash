@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "translate"
+    }
+  },
+  "frames": [
+    11
+  ],
+  "signature": "relation translate",
+  "note": "found by the fuzz loop in case 1774",
+  "reduction": {
+    "tests": 87,
+    "cached": 47,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 2,
+    "rounds": 5,
+    "before": {
+      "nodes": 102,
+      "fields": 59,
+      "bytes": 3076
+    },
+    "after": {
+      "nodes": 3,
+      "fields": 1,
+      "bytes": 125
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 17.301485796
+  }
+}

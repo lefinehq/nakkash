@@ -1614,3 +1614,43 @@ fn a_magnified_layer_drawn_as_pixels_is_resampled_inside_a_layer_at_its_size() {
     );
     assert_eq!(twice, alone);
 }
+
+/// A box an effect grows the layer's to leaves the canvas although the
+/// layer's own box does not: the effect after it, reading anywhere in the
+/// grown box, reads the part off the canvas too. Found by the fuzz loop's
+/// `translate` relation (0aecc04cac28): a warp after tiles reaching far
+/// down read clear where the canvas ended, two rows earlier once moved.
+#[test]
+fn an_effect_reading_a_grown_box_reads_the_part_off_the_canvas() {
+    // A 16 by 16 box, red above blue, tiled 32 px down, then bent by an
+    // arc, which reads each px from below it, most in the middle.
+    let half = |y0: f64, color: Color| fill(Rect::new(0.0, y0, 16.0, y0 + 8.0).to_path(0.1), color);
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            transform: Affine::translate((8.0, 0.0)),
+            effects: vec![
+                Effect::new("repeat-tile", &[("down", ParamValue::Number(32.0))]).unwrap(),
+                Effect::new("shape-warp", &[("bend", ParamValue::Number(1.0))]).unwrap(),
+            ],
+            bounds: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+            ..Layer::new(vec![
+                half(0.0, Color::rgba(1.0, 0.0, 0.0, 1.0)),
+                half(8.0, Color::rgba(0.0, 0.0, 1.0, 1.0)),
+            ])
+        })],
+        ..Frame::default()
+    };
+    // The grown box, 48 rows, on a canvas that holds it, and on one 16
+    // rows high, which holds only the layer's own box.
+    let whole = render_with(&frame, 32, 48, RenderOptions::GOLDEN).unwrap();
+    let cut = render_with(&frame, 32, 16, RenderOptions::GOLDEN).unwrap();
+    let mut differ = 0;
+    for y in 0..16 {
+        for x in 0..32 {
+            let (a, b) = (cut.pixel(x, y).unwrap(), whole.pixel(x, y).unwrap());
+            let near = a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 1);
+            differ += usize::from(!near);
+        }
+    }
+    assert_eq!(differ, 0, "{differ} px differ");
+}

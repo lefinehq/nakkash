@@ -368,6 +368,25 @@ fn makes_pixels(layer: &Layer) -> bool {
     layer.blend.laid_in_floats() || !layer.finishes.is_empty() || makes_body_pixels(layer)
 }
 
+/// The layer's box with every box its effects read anywhere in: an effect
+/// that grows the box (`repeat-tile`, `motion-tile`) leaves the grown box
+/// to the effects after it, so a warp after a tile reads the tiles past
+/// the layer's own box. `None` for a layer without a box.
+fn read_box(layer: &Layer) -> Option<Rect> {
+    let own = layer.bounds?;
+    let (read, _) = layer
+        .effects
+        .iter()
+        .fold((own, own), |(read, bounds), effect| {
+            let read = match effect.reach() {
+                Reach::Within(_) => read,
+                Reach::Bounds | Reach::Grows(_) | Reach::Anywhere => read.union(bounds),
+            };
+            (read, effect.grown(bounds))
+        });
+    Some(read)
+}
+
 /// The sphere `layer` draws, when it draws one alone ([D160]): what a
 /// crossing group resolves px by px by its surface's depth.
 ///
@@ -1686,7 +1705,8 @@ impl<'a> Painter<'a> {
     }
 
     /// The plane a flat layer is drawn on when its effects read anywhere in
-    /// its box and the box leaves the canvas: its own transform, as a
+    /// its box and the box leaves the canvas, or one an effect grows it to
+    /// before another reads it does ([`read_box`]): its own transform, as a
     /// projection, so it draws on a buffer of its whole box as a projected
     /// layer does. On the canvas's grid, the part of the box off the canvas
     /// would never be drawn, and an effect that reads it (a polar
@@ -1697,7 +1717,7 @@ impl<'a> Painter<'a> {
         if !layer.motion.is_empty() || projected::grid_reach(layer).is_some() {
             return None;
         }
-        let landed = (parent * layer.transform).transform_rect_bbox(layer.bounds?);
+        let landed = (parent * layer.transform).transform_rect_bbox(read_box(layer)?);
         let canvas = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
         let inside = landed.union(canvas) == canvas;
         (!inside).then(|| Projection::new(Homography::from(layer.transform)))
