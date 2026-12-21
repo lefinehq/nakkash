@@ -1,0 +1,17 @@
+# The VP6 Decoder from the NihAV Project
+
+This is a tiny sliver of NihAV stripped out: just the VP5/VP6 decoder, and a couple related bits and pieces to make it work.
+
+NihAV is a research multimedia framework with some demonstration tools.
+
+## License
+
+This portion of [NihAV](https://nihav.org) is kindly relicensed by the author to be used by the [Ruffle](https://ruffle.rs) project under the MIT License - see [COPYING](COPYING) for details.
+
+As also noted on: https://codecs.multimedia.cx/nihav-relicensed-code/
+
+## In nakkash
+
+Copied unchanged from the `nihav-vp6` repository at commit `b412f20bb62d3e84a022e34a2cdb08f84584a58f`;
+only `license = "MIT"` and `publish = false` were added to each `Cargo.toml`. `nakkash-video` decodes
+VP6 footage in FLV files with it (D313).

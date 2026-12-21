@@ -561,6 +561,41 @@ fn a_collapsed_comp_draws_past_its_canvas(#[case] keys: &str, #[case] want: [[u8
     assert_eq!(colours(&reaching_arm(keys), &REACH), want);
 }
 
+/// A 200x100 scene, red, under `tint`: a composition the scene's size
+/// whose one layer adjusts all of it, filling what is below blue, laid at
+/// `position` with `keys` added.
+fn tinting(position: &str, keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","bg":"#000000",
+        "comps":{{"tint":{{"size":"200x100","dur":"1s","layers":[
+          {{"id":"blue","rect":"200x100","fill":"#FFFFFF","anchor":[0,0],"position":[0,0],
+            "adjust":true,"fx":[{{"fill":"#0000FF"}}]}}]}}}},
+        "layers":[
+          {{"id":"red","rect":"200x100","fill":"#FF0000","anchor":[0,0],"position":[0,0]}},
+          {{"id":"t","comp":"tint","anchor":[100,50],"position":{position}{keys}}}]}}"##
+    )
+}
+
+/// An adjusting layer in a collapsed composition adjusts what the canvas
+/// the composition sits in drew below it, where it lands there; in an
+/// uncollapsed one, or one its layer fades, only the composition's own
+/// layers below it, here none (D312).
+#[rstest]
+#[case::collapsed("[100,50]", r#","collapse":true"#, [[0, 0, 255], [0, 0, 255]])]
+#[case::collapsed_and_moved("[200,50]", r#","collapse":true"#, [[255, 0, 0], [0, 0, 255]])]
+#[case::uncollapsed("[100,50]", "", [[255, 0, 0], [255, 0, 0]])]
+#[case::collapsed_and_faded("[100,50]", r#","collapse":true,"opacity":0.5"#, [[255, 0, 0], [255, 0, 0]])]
+fn a_collapsed_comps_adjusting_layer_adjusts_what_is_below_it(
+    #[case] position: &str,
+    #[case] keys: &str,
+    #[case] want: [[u8; 3]; 2],
+) {
+    assert_eq!(
+        colours(&tinting(position, keys), &[(50, 50), (150, 50)]),
+        want
+    );
+}
+
 /// A collapsed composition's masks cut its layers in its own coordinates,
 /// where they land, before its effects; its layers are then drawn on their
 /// own, so their blend modes stop at it (D135).

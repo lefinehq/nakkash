@@ -247,7 +247,10 @@ fn nodes(sources: Sources<'_>, at: Canvas, state: &FrameState) -> Result<Vec<Nod
             .filter_map(|&i| matted(sources, at, state, i, &read).transpose())
             .collect::<Result<_>>()?;
         match group.len() {
-            1 => nodes.extend(drawn),
+            1 => drawn.into_iter().for_each(|node| match node {
+                Node::Layer(layer) if passes_through(&layer) => nodes.extend(layer.children),
+                node => nodes.push(node),
+            }),
             _ => {
                 let ids: Vec<&str> = group.iter().map(|&i| state.nodes[i].id.as_str()).collect();
                 tracing::debug!(frame = state.frame, ids = ?ids, "planes cross");
@@ -1697,11 +1700,16 @@ fn drawing_up_to(
             // (D54, D135).
             let masks = mask::masks(&node.mask);
             // Its own blend modes reach what is below unless its effects
-            // or masks need its drawing on its own, or an adjusting layer
-            // inside needs only its composition below it.
-            let isolate =
-                !effects.is_empty() || !masks.is_empty() || comp.nodes.iter().any(|n| n.adjust);
+            // or masks need its drawing on its own. An adjusting layer
+            // inside applies to what is below it in the canvas the
+            // composition sits in, so its move is laid into each of its
+            // layers, and [`nodes`] lays them among that canvas's ([D312]).
+            //
+            // [D312]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D312-an-adjusting-layer-in-a-collapsed-composition-adjusts-what-is-below-it.md
+            let isolate = !effects.is_empty() || !masks.is_empty();
+            let adjusts = children.iter().any(|n| matches!(n, Node::Layer(l) if l.adjust));
             let content = match masks.is_empty() {
+                true if adjusts => lifted(node.transform, children),
                 true => moved(node.transform, children),
                 false => vec![Node::Layer(Layer {
                     transform: node.transform,
@@ -2293,6 +2301,96 @@ fn opaque_enough(rgba: [f64; 4]) -> bool {
 
 /// Wraps `children` in a layer that only moves them, or returns them as they
 /// are under the identity.
+/// Whether `layer` only holds a collapsed composition's layers, among them
+/// an adjusting one, and does nothing to them on its own: full opacity, the
+/// normal blend mode, no effects, masks, matte, finishes, clip, motion or
+/// plane. Its layers are then laid among those of the canvas it sits in,
+/// so an adjusting one applies to what that canvas drew below it ([D312]).
+/// Otherwise the rasteriser draws it on its own, and they adjust only the
+/// composition's layers below them.
+///
+/// [D312]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D312-an-adjusting-layer-in-a-collapsed-composition-adjusts-what-is-below-it.md
+fn passes_through(layer: &Layer) -> bool {
+    !layer.adjust
+        && !layer.isolate
+        && layer.opacity >= 1.0
+        && layer.blend == BlendMode::Normal
+        && layer.clip.is_none()
+        && layer.effects.is_empty()
+        && layer.masks.is_empty()
+        && layer.finishes.is_empty()
+        && layer.matte.is_none()
+        && layer.motion.is_empty()
+        && !layer.shutter
+        && layer.projection.is_none()
+        && layer.transform == Affine::IDENTITY
+        && layer
+            .children
+            .iter()
+            .any(|child| matches!(child, Node::Layer(l) if l.adjust))
+}
+
+/// `children` moved by `transform`, as [`moved`] moves them, but with each
+/// adjusting layer among them moved on its own rather than in a group, so
+/// it stays a sibling of the others and of what [`nodes`] lays them among
+/// ([D312]). The runs of other nodes between them move as groups that only
+/// move, so their blend modes still reach what is below.
+///
+/// [D312]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D312-an-adjusting-layer-in-a-collapsed-composition-adjusts-what-is-below-it.md
+fn lifted(transform: Affine, children: Vec<Node>) -> Vec<Node> {
+    if transform == Affine::IDENTITY {
+        return children;
+    }
+    // A move without an inverse shows nothing: whatever the grouping.
+    if transform.determinant().abs() < f64::EPSILON {
+        return moved(transform, children);
+    }
+    let mut out = Vec::new();
+    let mut run = Vec::new();
+    for child in children {
+        match child {
+            Node::Layer(layer) if layer.adjust => {
+                out.extend(moved(transform, std::mem::take(&mut run)));
+                out.push(Node::Layer(adjust_moved(transform, layer)));
+            }
+            node => run.push(node),
+        }
+    }
+    out.extend(moved(transform, run));
+    out
+}
+
+/// The adjusting layer `layer` with `transform` laid onto the coordinates
+/// it is drawn in, as a group moving it by `transform` would: its plane or
+/// its own transform and moves, and its matte, which is drawn in those
+/// coordinates. `transform` has an inverse.
+fn adjust_moved(transform: Affine, mut layer: Layer) -> Layer {
+    match &mut layer.projection {
+        Some(projection) => {
+            let by = Homography::from(transform);
+            projection.matrix = by * projection.matrix;
+            for sample in &mut projection.samples {
+                *sample = by * *sample;
+            }
+        }
+        None => {
+            layer.transform = transform * layer.transform;
+            let back = transform.inverse();
+            for step in &mut layer.motion {
+                *step = transform * *step * back;
+            }
+        }
+    }
+    if let Some(matte) = &mut layer.matte {
+        let source = std::mem::replace(&mut *matte.source, Node::Layer(Layer::new(Vec::new())));
+        *matte.source = Node::Layer(Layer {
+            transform,
+            ..Layer::new(vec![source])
+        });
+    }
+    layer
+}
+
 fn moved(transform: Affine, children: Vec<Node>) -> Vec<Node> {
     if transform == Affine::IDENTITY {
         return children;
