@@ -569,3 +569,79 @@ fn footage_and_rests_added_for_reading_leave_seeds_alone() {
     assert_ne!(title, moved);
     assert_eq!(bare.seed(title), with_footage.seed(moved));
 }
+
+#[test]
+fn percent_sliders_read_in_percent_from_their_definitions() {
+    let slider_param = |match_name: &str, name: &str, min, max, default, percent| Parameter {
+        match_name: match_name.into(),
+        name: name.into(),
+        invisible: false,
+        animatable: true,
+        control: Control::Slider {
+            default,
+            min: Some(min),
+            max: Some(max),
+            percent,
+        },
+    };
+    let definition = crate::model::EffectDefinition {
+        name: "Test Fx".into(),
+        parameters: vec![
+            slider_param("TEST-0001", "Level Pct", 0.0, 255.0, 127.5, true),
+            slider_param("TEST-0002", "Level Default", 0.0, 255.0, 127.5, true),
+            slider_param("TEST-0003", "Unit Pct", 0.0, 1.0, 1.0, true),
+            slider_param("TEST-0004", "Unit Default", 0.0, 1.0, 0.5, true),
+            slider_param("TEST-0005", "Hundred Pct", 0.0, 100.0, 50.0, true),
+            slider_param("TEST-0006", "Unit Plain", 0.0, 1.0, 1.0, false),
+            slider_param("TEST-0007", "Level Plain", 0.0, 255.0, 1.0, false),
+        ],
+    };
+    let fx = group(
+        "TEST FX",
+        vec![
+            Child::Property(property("TEST-0001", number(192.0))),
+            Child::Property(property("TEST-0003", number(0.6))),
+            Child::Property(property("TEST-0005", number(37.0))),
+            Child::Property(property("TEST-0006", number(0.4))),
+            Child::Property(property("TEST-0007", number(2.5))),
+        ],
+    );
+    let solid = layer(
+        1,
+        "Solid",
+        vec![Child::Group(group(
+            "ADBE Effect Parade",
+            vec![Child::Group(fx)],
+        ))],
+    );
+    let mut project = project(vec![(5, "Main", comp(vec![solid], 2.0))]);
+    project.effects.insert("TEST FX".into(), definition);
+    let (host, _) = ProjectHost::new(&project, &super::super::Layouts::default());
+    let main = child(&host, PROJECT, Select::Name("Main"));
+    let solid = child(&host, main, Select::Name("Solid"));
+    let parade = child(&host, solid, Select::Name("ADBE Effect Parade"));
+    let effect = child(&host, parade, Select::Index(1));
+    let read_num = |mn: &str| {
+        let id = child(&host, effect, Select::Name(mn));
+        let val = match host.value_at(id, 0.0, false) {
+            Ok(Val::Number(n)) => n,
+            other => panic!("{mn}: {other:?}"),
+        };
+        (val, host.unit(id)[0])
+    };
+    let (v, u) = read_num("TEST-0001");
+    assert!((v - 192.0 * 100.0 / 255.0).abs() < 1e-9, "{v}");
+    assert!((u - 100.0 / 255.0).abs() < 1e-12, "{u}");
+    let (v, u) = read_num("TEST-0002");
+    assert!((v - 50.0).abs() < 1e-9, "{v}");
+    assert!((u - 100.0 / 255.0).abs() < 1e-12, "{u}");
+    let (v, u) = read_num("TEST-0003");
+    assert!((v - 60.0).abs() < 1e-9, "{v}");
+    assert_eq!(u, 100.0);
+    let (v, u) = read_num("TEST-0004");
+    assert!((v - 50.0).abs() < 1e-9, "{v}");
+    assert_eq!(u, 100.0);
+    assert_eq!(read_num("TEST-0005"), (37.0, 1.0));
+    assert_eq!(read_num("TEST-0006"), (0.4, 1.0));
+    assert_eq!(read_num("TEST-0007"), (2.5, 1.0));
+}

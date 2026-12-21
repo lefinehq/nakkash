@@ -917,6 +917,9 @@ pub(crate) enum PardBody {
         /// The default.
         #[br(seek_before = at(0x8C), map = signed_fixed)]
         default: f64,
+        /// Display flags: bit 0 shows the value in percent.
+        #[br(seek_before = at(0x92))]
+        display: u16,
     },
     /// An angle, in degrees.
     #[br(pre_assert(control == 3))]

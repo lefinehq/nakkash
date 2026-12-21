@@ -145,11 +145,16 @@ fn parameter(match_name: String, pard: &Pard, label: &str) -> Parameter {
             max: Some(f64::from(max)),
             percent: false,
         },
-        PardBody::FixedSlider { min, max, default } => Control::Slider {
+        PardBody::FixedSlider {
+            min,
+            max,
+            default,
+            display,
+        } => Control::Slider {
             default,
             min: Some(min),
             max: Some(max),
-            percent: false,
+            percent: display & 0x01 != 0,
         },
         PardBody::FloatSlider {
             min,
