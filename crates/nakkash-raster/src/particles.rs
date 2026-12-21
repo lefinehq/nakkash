@@ -15,7 +15,7 @@
 //! as in After Effects' CC Particle Systems II, which greys the sizes out
 //! for lines. A star is a sparkle of four rays along the layer's axes.
 
-use vello_cpu::kurbo::Point;
+use vello_cpu::kurbo::{Affine, Point};
 
 use crate::colour::{choice, number, rgb};
 use crate::effect::{ParamValue, Space};
@@ -584,6 +584,34 @@ fn polygon_splat(
     });
 }
 
+/// A texture layer's drawing and where its box lies on it: `to` takes a
+/// point of the unit square, `(0, 0)` to `(1, 1)` across the box, to the
+/// drawing's pixels.
+pub(crate) struct Texture<'a> {
+    pub(crate) pixels: &'a Pixels,
+    pub(crate) to: Affine,
+}
+
+impl<'a> Texture<'a> {
+    /// The texture `input` reads, laid as `space` lays the reading layer: its
+    /// box is where the drawing has it on the frame's grid, moved by where
+    /// the drawing starts. A drawing without a box is the texture whole.
+    pub(crate) fn of(input: &'a crate::effect::Input, space: &Space) -> Texture<'a> {
+        let pixels = input.pixels();
+        let to = match input.bounds {
+            Some(b) => {
+                Affine::translate((-input.origin[0], -input.origin[1]))
+                    * space.transform
+                    * Affine::new([b.width(), 0.0, 0.0, b.height(), b.x0, b.y0])
+            }
+            None => {
+                Affine::scale_non_uniform(f64::from(pixels.width()), f64::from(pixels.height()))
+            }
+        };
+        Texture { pixels, to }
+    }
+}
+
 /// Draws a rotated textured quad sampling `tex`, tinted by `paint`.
 fn textured_quad_splat(
     out: &mut Pixels,
@@ -591,7 +619,7 @@ fn textured_quad_splat(
     radius: f32,
     angle: f32,
     tilt: f32,
-    tex: &Pixels,
+    tex: &Texture<'_>,
     paint: Paint,
 ) {
     if radius < 0.35 || paint.opacity <= 0.0 {
@@ -604,7 +632,6 @@ fn textured_quad_splat(
     let x1 = (centre[0] + reach).ceil() as i64;
     let y0 = (centre[1] - reach).floor() as i64;
     let y1 = (centre[1] + reach).ceil() as i64;
-    let (tw, th) = (f64::from(tex.width()), f64::from(tex.height()));
     let (sin_a, cos_a) = angle.sin_cos();
     let data = out.data_mut();
     for y in y0.max(0)..y1.min(height) {
@@ -616,7 +643,8 @@ fn textured_quad_splat(
             if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
                 continue;
             }
-            let s = tex.sample(f64::from(u) * tw, f64::from(v) * th);
+            let at = tex.to * Point::new(f64::from(u), f64::from(v));
+            let s = tex.pixels.sample(at.x, at.y);
             let sa = s[3].clamp(0.0, 1.0);
             if sa <= 0.0 {
                 continue;
@@ -729,7 +757,7 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
     let [a, b, c, d, ..] = space.transform.as_coeffs();
     let grid_scale = ((a * d - b * c).abs().sqrt()) as f32;
     let axes = [[a as f32, b as f32], [c as f32, d as f32]];
-    let tex_input = space.input.as_ref().map(|inp| inp.pixels());
+    let texture = space.input.as_ref().map(|input| Texture::of(input, space));
 
     let project = |p3: [f32; 3]| -> Option<([f32; 2], f32, f32)> {
         let r = rotate_3d(p3, cam_rx, cam_ry, cam_rz);
@@ -908,7 +936,7 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
             5 => splat(&mut out, p.centre, p.radius_px, Shape::Bubble, p.paint),
             7 => polygon_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, 3, p.paint),
             _ => {
-                if let Some(tex) = tex_input {
+                if let Some(tex) = &texture {
                     textured_quad_splat(
                         &mut out,
                         p.centre,
