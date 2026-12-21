@@ -350,6 +350,12 @@ pub struct LensMap {
     pub inverted: bool,
     /// The level that stays sharp.
     pub focal: f64,
+    /// Where px `(0, 0)` of the map's drawing lies on the grid
+    /// ([`Input::origin`](crate::effect::Input::origin)): a map whose box
+    /// reaches past the frame is drawn whole on a shifted canvas ([D320]).
+    ///
+    /// [D320]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D320-a-map-is-read-whole-where-its-layer-lays-it-past-the-frame.md
+    pub origin: [f64; 2],
 }
 
 impl LensMap {
@@ -373,6 +379,13 @@ impl LensMap {
             ),
             false => (at - target.center() + map_box.center().to_vec2()).to_point(),
         }
+    }
+
+    /// The px of the map's drawing that the layer's point `at` reads, the
+    /// layer's box being `target`.
+    pub fn read_at(&self, at: Point, target: Rect) -> Point {
+        let there = self.transform * self.on_map(at, target);
+        Point::new(there.x - self.origin[0], there.y - self.origin[1])
     }
 
     /// The map's level of `pixel`, taken from 1 when inverted: how far
@@ -418,6 +431,7 @@ pub(crate) fn lens_blur_plan(values: &[ParamValue], space: &Space) -> LensBlur {
             level,
             inverted,
             focal,
+            origin: input.origin,
         }),
     }
 }
@@ -447,6 +461,7 @@ pub(crate) fn compound_blur_plan(values: &[ParamValue], space: &Space) -> LensBl
             level: Level::Luminance,
             inverted,
             focal: 0.0,
+            origin: input.origin,
         }),
     }
 }
@@ -480,13 +495,12 @@ fn spread_plan(pixels: &mut Pixels, plan: LensBlur, space: &Space) {
     };
     let width = usize::from(pixels.width());
     let target = map.target(pixels.width(), pixels.height());
-    let to = map.transform;
-    let back = to.inverse();
+    let back = map.transform.inverse();
     let source = input.pixels();
     let radii: Vec<f64> = (0..pixels.data().len())
         .map(|i| {
             let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
-            let there = to * map.on_map(at, target);
+            let there = map.read_at(at, target);
             radius * (map.level_of(source.sample(there.x, there.y)) - map.focal).abs()
         })
         .collect();

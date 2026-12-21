@@ -33,7 +33,8 @@ fn whole(v: f64) -> f32 {
 
 /// From the centre of px (x, y) of a `width` by `height` grid to the
 /// point of the map it reads, as `lens_blur` reads it: through the
-/// layer's coordinates, onto the map's box, and back to the grid.
+/// layer's coordinates, onto the map's box, back to the grid, and onto the
+/// map's drawing, which starts at `origin` of the grid.
 fn map_affine(map: &LensMap, width: u16, height: u16) -> Affine {
     let target = map.target(width, height);
     let map_box = map.map_bounds.unwrap_or(target);
@@ -48,7 +49,10 @@ fn map_affine(map: &LensMap, width: u16, height: u16) -> Affine {
         }
         false => Affine::translate(map_box.center() - target.center()),
     };
-    map.transform * onto * map.transform.inverse()
+    Affine::translate((-map.origin[0], -map.origin[1]))
+        * map.transform
+        * onto
+        * map.transform.inverse()
 }
 
 impl Gpu {

@@ -241,7 +241,7 @@ pub(crate) fn display_list(sources: Sources<'_>, state: &FrameState) -> Result<F
 fn nodes(sources: Sources<'_>, at: Canvas, state: &FrameState) -> Result<Vec<Node>> {
     let read = ReadLayers::default();
     let mut nodes = Vec::new();
-    for group in paint_groups(state) {
+    for group in paint_groups(state, &at.graph(sources.graph).nodes) {
         let drawn: Vec<Node> = group
             .iter()
             .filter_map(|&i| matted(sources, at, state, i, &read).transpose())
@@ -311,12 +311,16 @@ impl ReadLayers {
 
 /// The visible nodes of `state` that draw, in the order they draw ([D58]): list
 /// order, except that each run of adjacent 3D nodes draws back to front
-/// ([`back_to_front`]); a flat node between two runs keeps them apart.
+/// ([`back_to_front`]); a flat node between two runs keeps them apart, and
+/// so does an adjusting one, 3D or not, which keeps its place in the list
+/// and adjusts only what is listed below it ([D319]). `list` is the
+/// canvas's nodes, which `state` holds the states of.
 ///
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
+/// [D319]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D319-an-adjusting-layer-splits-a-run-of-3d-layers.md
 #[cfg(test)]
-pub(crate) fn paint_order(state: &FrameState) -> Vec<usize> {
-    paint_groups(state).into_iter().flatten().collect()
+pub(crate) fn paint_order(state: &FrameState, list: &[GraphNode]) -> Vec<usize> {
+    paint_groups(state, list).into_iter().flatten().collect()
 }
 
 /// The visible nodes of `state` that draw, in groups in the order they
@@ -325,7 +329,7 @@ pub(crate) fn paint_order(state: &FrameState) -> Vec<usize> {
 /// the rasteriser resolves them px by px ([D131]).
 ///
 /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
-pub(crate) fn paint_groups(state: &FrameState) -> Vec<Vec<usize>> {
+pub(crate) fn paint_groups(state: &FrameState, list: &[GraphNode]) -> Vec<Vec<usize>> {
     // A node that draws nothing, such as a pivot, splits no run.
     let visible: Vec<usize> = (0..state.nodes.len())
         .filter(|&i| state.nodes[i].visible())
@@ -341,8 +345,11 @@ pub(crate) fn paint_groups(state: &FrameState) -> Vec<Vec<usize>> {
         })
         .collect();
     let deep = |i: usize| state.nodes[i].space.is_some();
+    // An adjusting node is a run of its own ([D319]).
+    let adjusts = |i: usize| list.get(i).is_some_and(|node| node.adjust);
     let mut order = Vec::with_capacity(visible.len());
-    for run in visible.chunk_by(|&a, &b| deep(a) == deep(b)) {
+    let together = |&a: &usize, &b: &usize| deep(a) == deep(b) && !adjusts(a) && !adjusts(b);
+    for run in visible.chunk_by(together) {
         match deep(run[0]) {
             true => order.extend(back_to_front(state, run)),
             false => order.extend(run.iter().map(|&i| vec![i])),
@@ -752,7 +759,9 @@ fn layer_at(
                             } else {
                                 let read_k = ReadLayers::default();
                                 let mut below = Vec::new();
-                                for group in paint_groups(&state_k) {
+                                for group in
+                                    paint_groups(&state_k, &ctx.at.graph(sources.graph).nodes)
+                                {
                                     let indices: Vec<usize> =
                                         group.into_iter().filter(|&j| j < ctx.i).collect();
                                     if indices.is_empty() {

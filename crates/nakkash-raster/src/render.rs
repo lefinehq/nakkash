@@ -1102,14 +1102,21 @@ impl<'a> Painter<'a> {
                 // left in the accelerator for an effect that runs there,
                 // brought to the CPU for one that runs on the CPU.
                 // For effects that lay a map/matte box over the target
-                // (`displacement-map`, `set-matte`), draw onto a shifted canvas
-                // covering `transform * map_box` when the map extends outside
-                // the frame so off-frame map pixels are not clipped away.
+                // (`displacement-map`, `set-matte` [D296]; the lens map of
+                // `lens-blur`, `compound-blur` and `time-displace` [D320]),
+                // draw onto a shifted canvas covering `transform * map_box`
+                // when the map extends outside the frame so off-frame map
+                // pixels are not clipped away.
+                //
+                // [D296]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D296-unclipped-off-frame-input-surfaces-for-displacement-map-and-set-matte.md
+                // [D320]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D320-a-map-is-read-whole-where-its-layer-lays-it-past-the-frame.md
                 let nodes = std::slice::from_ref(&**node);
                 let (draw_transform, size, origin) = match (effect.spec().name, bounds) {
-                    ("displacement-map" | "set-matte", Some(map_box))
-                        if map_box.width() > 0.0 && map_box.height() > 0.0 =>
-                    {
+                    (
+                        "displacement-map" | "set-matte" | "lens-blur" | "compound-blur"
+                        | "time-displace",
+                        Some(map_box),
+                    ) if map_box.width() > 0.0 && map_box.height() > 0.0 => {
                         let corners = [
                             transform * Point::new(map_box.x0, map_box.y0),
                             transform * Point::new(map_box.x1, map_box.y0),

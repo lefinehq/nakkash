@@ -1099,11 +1099,18 @@ fn a_blurred_layer_does_not_fade_in_at_its_start(#[case] fx: &str) {
     assert!((opacity - 1.0).abs() < 1e-4, "opacity {opacity}");
 }
 
+/// The groups of `scene`'s root nodes in the order they draw at frame 0.
+fn root_groups(scene: &str) -> Vec<Vec<usize>> {
+    let session = session(scene);
+    let state = session.frame(0.0).expect("a frame");
+    paint_groups(&state, &session.graph().expect("a graph").root.nodes)
+}
+
 /// The ids of `scene`'s root nodes in the order they draw at frame 0.
 fn painted(scene: &str) -> Vec<String> {
     let session = session(scene);
     let state = session.frame(0.0).expect("a frame");
-    paint_order(&state)
+    paint_order(&state, &session.graph().expect("a graph").root.nodes)
         .into_iter()
         .map(|i| state.nodes[i].id.clone())
         .collect()
@@ -1140,6 +1147,34 @@ fn a_layer_that_draws_nothing_splits_no_run() {
            {"id":"b","rect":"10x10","3d":true,"z":200}"#,
     ));
     assert_eq!(order, ["b", "a"]);
+}
+
+/// D319: an adjusting layer keeps its place in the list, however near
+/// the camera it is, and keeps the 3D runs on each side apart.
+#[test]
+fn an_adjusting_3d_layer_keeps_its_place_and_splits_the_run() {
+    let order = painted(&scene(
+        r##"{"id":"a","rect":"10x10","3d":true,"z":-50},
+           {"id":"b","rect":"10x10","3d":true,"z":200},
+           {"id":"adj","rect":"10x10","3d":true,"z":-500,"adjust":true,"fx":[{"fill":"#0000FF"}]},
+           {"id":"c","rect":"10x10","3d":true,"z":-80},
+           {"id":"d","rect":"10x10","3d":true,"z":300}"##,
+    ));
+    assert_eq!(order, ["b", "a", "adj", "d", "c"]);
+}
+
+/// D319: a 3D adjusting layer nearer the camera than a 3D layer listed
+/// above it adjusts only what is listed below it: the red card above it
+/// stays red, the green one below turns blue.
+#[test]
+fn an_adjusting_3d_layer_leaves_a_layer_listed_above_it_alone() {
+    let layers = r##"{"id":"below","rect":"60x60","fill":"#00FF00","3d":true,"position":[50,50],"z":100},
+        {"id":"adj","rect":"200x100","3d":true,"z":-100,"adjust":true,"fx":[{"fill":"#0000FF"}]},
+        {"id":"above","rect":"60x60","fill":"#FF0000","3d":true,"position":[150,50],"z":100}"##;
+    assert_eq!(
+        colours(&scene(layers), &[(50, 50), (150, 50)]),
+        [[0, 0, 255], [255, 0, 0]]
+    );
 }
 
 #[test]
@@ -1865,8 +1900,7 @@ fn red_blue(image: &nakkash_raster::Image, x: u32, y: u32) -> (u8, u8) {
 #[test]
 fn crossing_planes_hide_each_other_on_either_side_of_where_they_meet() {
     let scene = crossed(50.0, 0.0);
-    let state = session(&scene).frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(root_groups(&scene), [vec![0, 1]]);
     let image = drawn_at(&scene, 0.0, nakkash_raster::Quality::Precise);
     let (left, right) = (red_blue(&image, 150, 150), red_blue(&image, 250, 150));
     // One side shows red, the other blue, both opaque.
@@ -1890,8 +1924,7 @@ fn a_matted_plane_of_a_crossing_group_is_resolved_px_by_px() {
         1,
     );
     let scene = format!("{}{cut}", scene.trim_end().trim_end_matches("]}"));
-    let state = session(&scene).frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(root_groups(&scene), [vec![0, 1]]);
     let whole = drawn_at(&crossed(50.0, 0.0), 0.0, nakkash_raster::Quality::Precise);
     let x = match red_blue(&whole, 250, 150).1 == 255 {
         true => 250,
@@ -1909,8 +1942,7 @@ fn a_matted_plane_of_a_crossing_group_is_resolved_px_by_px() {
 #[case::turned_but_in_front(30.0, -300.0)]
 fn planes_that_do_not_cross_draw_whole(#[case] turn: f64, #[case] z: f64) {
     let scene = crossed(turn, z);
-    let state = session(&scene).frame(0.0).expect("a frame");
-    assert!(paint_groups(&state).iter().all(|group| group.len() == 1));
+    assert!(root_groups(&scene).iter().all(|group| group.len() == 1));
     let frame = list(&scene, 0.0);
     assert!(
         frame
@@ -2045,9 +2077,7 @@ fn a_plane_through_a_sphere_is_resolved_px_by_px() {
     // A plane tilted through the ball's centre: nearer than its surface on
     // one side of the middle, farther on the other.
     let wall = r##",{"id":"wall","rect":"120x120","fill":"#00FF00","3d":true,"at":"40 40","rotate-x":60}"##;
-    let session = session(&ball(wall));
-    let state = session.frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(root_groups(&ball(wall)), [vec![0, 1]]);
     let [above, middle, below] = colours(&ball(wall), &[(40, 27), (40, 40), (40, 53)])[..] else {
         panic!("three points");
     };
@@ -2078,8 +2108,7 @@ fn a_matted_sphere_through_a_plane_is_resolved_px_by_px() {
         r#""at":"40 40","matte":"cut alpha"}"#,
         1,
     );
-    let state = session(&scene).frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(root_groups(&scene), [vec![0, 1]]);
     assert_eq!(
         colours(&scene, &[(40, 30), (40, 50)]),
         [[255, 0, 0], [0, 255, 0]]
@@ -2092,9 +2121,7 @@ fn two_spheres_apart_are_ordered_and_two_that_meet_are_one_group() {
         |z: i32| format!(r##",{{"id":"pea","sphere":8,"color":"#0000FF","at":"40 40","z":{z}}}"##);
     assert_eq!(painted(&ball(&small(-60))), ["ball", "pea"]);
     assert_eq!(painted(&ball(&small(60))), ["pea", "ball"]);
-    let session = session(&ball(&small(-20)));
-    let state = session.frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(root_groups(&ball(&small(-20))), [vec![0, 1]]);
     // The pea sticks out of the ball's front.
     assert_eq!(colours(&ball(&small(-20)), &[(40, 40)]), [[0, 0, 255]]);
 }
@@ -2183,9 +2210,10 @@ fn a_solid_is_ordered_against_a_plane_and_lit_on_its_walls() {
         ["slab", "wall"]
     );
     // A plane through the slab is resolved with it px by px.
-    let session = session(&slab("#000000", 30, solid, &wall(10)));
-    let state = session.frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![1, 0]]);
+    assert_eq!(
+        root_groups(&slab("#000000", 30, solid, &wall(10))),
+        [vec![1, 0]]
+    );
     // A sun from the side shades its front.
     let sun = r#",{"id":"sun","light":"directional","rotate-y":-70}"#;
     let turned = r#","extrude":30,"rotate-x":-60"#;
