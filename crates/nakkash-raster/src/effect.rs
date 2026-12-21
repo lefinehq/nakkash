@@ -7595,6 +7595,35 @@ impl Effect {
             )
     }
 
+    /// Whether the paint it lays over its content in 8 bits is the colour
+    /// it means ([D311]): an opaque paint is, but a translucent one is
+    /// premultiplied by its alpha and rounded to a level, colour and alpha
+    /// both, before it is composed, and its compose rounds each product
+    /// again. A `fill` at 46 % lays an alpha of 117 for 117.3 and a red of
+    /// 34 for 33.58, both moving the content the same way: 3 levels from
+    /// the float pipeline once its layer is laid. Such an effect runs on
+    /// its layer's pixels in floats on an 8-bit canvas, rounded once.
+    ///
+    /// [D311]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D311-a-translucent-fill-runs-on-floats-at-fast.md
+    pub fn paints_exactly_in_8_bits(&self) -> bool {
+        match self.spec.apply {
+            Apply::Pixels { over: Some(_), .. } if self.spec.name == "fill" => {
+                let [
+                    ParamValue::Color(color),
+                    ParamValue::Number(opacity),
+                    ParamValue::Number(fade),
+                    ..,
+                ] = self.values.as_slice()
+                else {
+                    return true;
+                };
+                let share = color.a * opacity;
+                (share <= 0.0 || share >= 1.0) && *fade >= 1.0
+            }
+            _ => true,
+        }
+    }
+
     /// Whether it reads the layer's pixels from before any of its effects ran.
     pub fn reads_original(&self) -> bool {
         self.mix > 0.0 && matches!(self.spec.apply, Apply::WithOriginal(_))

@@ -448,7 +448,7 @@ pub(crate) fn draws_children_alone(layer: &Layer, floats: bool) -> bool {
     if !isolated {
         return false;
     }
-    let steps = Steps::of(layer, children_floated(layer, inner_floats));
+    let steps = Steps::of(layer, children_floated(layer, inner_floats), inner_floats);
     if steps.on_pixels.iter().any(Effect::pins) {
         return false;
     }
@@ -1445,7 +1445,11 @@ impl<'a> Painter<'a> {
             && self.open == 0
             && isolated
             && projected::holds_own_px(&layer.children, parent * layer.transform);
-        let steps = Steps::of(layer, children_floated(layer, self.floats()) || holds_own);
+        let steps = Steps::of(
+            layer,
+            children_floated(layer, self.floats()) || holds_own,
+            self.floats(),
+        );
         // A transparent layer draws nothing, effects included.
         let opacity = base_opacity * steps.moved.opacity;
         if opacity <= 0.0 {
@@ -2063,7 +2067,7 @@ impl<'a> Painter<'a> {
             let Some(projection) = &layer.projection else {
                 continue;
             };
-            let steps = Steps::of(layer, children_floated(layer, self.floats()));
+            let steps = Steps::of(layer, children_floated(layer, self.floats()), self.floats());
             let opacity = layer.opacity * steps.moved.opacity;
             if opacity <= 0.0 {
                 continue;
@@ -2910,14 +2914,18 @@ impl Steps<'_> {
     /// the first effect that reads pixels apply as it is drawn.
     /// With `floated_children`, its children make pixels on the float
     /// canvas ([`makes_pixels`]), which the context cannot paint over, so
-    /// its effects run on its pixels too.
-    fn of(layer: &Layer, floated_children: bool) -> Steps<'_> {
+    /// its effects run on its pixels too. On an 8-bit context (not
+    /// `floats`), an effect whose paint is not exact in 8 bits runs on its
+    /// pixels as well ([`Effect::paints_exactly_in_8_bits`]).
+    fn of(layer: &Layer, floated_children: bool, floats: bool) -> Steps<'_> {
         // A corner pin lays what came before it as a plane, which is made
         // of pixels, as an effect that reads them is.
         let reads = layer
             .effects
             .iter()
-            .position(|e| e.reads_pixels() || e.pins())
+            .position(|e| {
+                e.reads_pixels() || e.pins() || (!floats && !e.paints_exactly_in_8_bits())
+            })
             .unwrap_or(layer.effects.len());
         let on_canvas = !layer.masks.is_empty() || !layer.motion.is_empty() || floated_children;
         let (drawing, on_pixels) = match reads < layer.effects.len() || on_canvas {
