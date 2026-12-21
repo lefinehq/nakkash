@@ -23,9 +23,19 @@ export const site = {
   repo: "https://github.com/lefinehq/nakkash",
   /** The branch the site is built from, and the one source links point at. */
   branch: "development",
-  /** Default Open Graph / Twitter share card image (1200x630 PNG under `public/`). */
-  ogImage: "/og.png",
-  ogImageAlt: "nakkash — Open-source motion graphics engine in Rust. Small scene files, native renders.",
+  /**
+   * The share card of every page (Open Graph, the large summary card and the structured data's image): one
+   * image for the whole site, which has one dark look. The file is served as made, under `public/media/`, so
+   * pages ask for it with its content version (`asset()`): a new card is a new URL. The type and the size are
+   * the file's own; `scripts/check-seo.mjs` fails the build when they stop matching it.
+   */
+  ogImage: {
+    path: "/media/og.jpg",
+    type: "image/jpeg",
+    width: 1200,
+    height: 630,
+    alt: "\"Write a scene.\" in white over a band of light on a black horizon, with the nakkash wordmark below.",
+  },
   author: {
     name: "Lefine",
     url: "https://lefine.ai",

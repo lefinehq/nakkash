@@ -1,4 +1,4 @@
-// Serves the built site (dist/) the way Cloudflare Pages will: index.html for a folder, 404.html when nothing
+// Serves the built site (dist/) the way its host does (deploy/wrangler.jsonc): index.html for a folder, 404.html when nothing
 // matches, and the headers from dist/_headers (path globs with `*`). `pnpm preview` runs it on port 4185.
 import { createServer } from "node:http";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";

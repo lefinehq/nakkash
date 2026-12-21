@@ -1,0 +1,14 @@
+{
+  "name": "nakkash-site-deploy",
+  "description": "The tools that publish the built site (../dist) to its host, kept apart from the site's own build: the publish job installs only this.",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.15.0",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\""
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0",
+    "yaml": "2.9.1"
+  }
+}

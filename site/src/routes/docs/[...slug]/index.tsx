@@ -69,7 +69,6 @@ export const head: DocumentHead = ({ resolveValue }) => {
           description,
           route: page.route,
           group: page.group,
-          date: page.date,
           faq,
         }),
       ),

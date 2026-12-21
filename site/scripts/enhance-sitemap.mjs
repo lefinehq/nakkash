@@ -1,7 +1,9 @@
 // Post-processes `dist/sitemap.xml` after `qwik build`:
 // - strips any route marked `noindex` in its built HTML (e.g. historical `docs/plans/`, `404`),
 //   preventing "Submitted URL marked noindex" warnings in search consoles;
-// - sorts routes deterministically and assigns clean priority/changefreq/lastmod hints.
+// - sorts routes deterministically and assigns clean priority/changefreq hints.
+// No <lastmod>: the build date is not when a page changed, and a date that is always today teaches crawlers to
+// ignore it (check-seo.mjs fails a sitemap that carries one).
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -48,7 +50,6 @@ for (const file of htmlFiles(DIST)) {
 
 const raw = readFileSync(SITEMAP, "utf8");
 const locs = [...raw.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
-const today = new Date().toISOString().slice(0, 10);
 
 function metaFor(pathname) {
   if (pathname === "/") return { priority: "1.0", changefreq: "weekly" };
@@ -85,7 +86,7 @@ const xml =
   kept
     .map(
       (u) =>
-        `  <url><loc>${u.loc}</loc><lastmod>${today}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`,
+        `  <url><loc>${u.loc}</loc><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`,
     )
     .join("\n") +
   `\n</urlset>\n`;
