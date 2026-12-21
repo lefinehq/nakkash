@@ -174,17 +174,35 @@ fn holds(r: vec4<f32>, p: vec2<f32>) -> bool {
     return p.x >= r.x && p.x < r.z && p.y >= r.y && p.y < r.w;
 }
 
-// `f32::rem_euclid` for `b` above 0: `a` less the multiple of `b` at or
-// below it, rounded once, as the remainder of a division and the sum after
-// it round.
+// `f32::rem_euclid` for `b` above 0: the truncated remainder, corrected
+// when GPU division rounds `a / b` across a whole number, then shifted by
+// `b` when negative. Values just below a multiple of `b` whose remainder
+// rounds up to `b` stay at `b` on the upper edge, matching Rust's
+// `f32::rem_euclid` instead of jumping to `0`.
 fn wrapped(a: f32, b: f32) -> f32 {
-    let n = floor(a / b);
-    var r = fma(-n, b, a);
-    // The quotient rounded across a whole number.
-    if r < 0.0 {
-        r = r + b;
-    } else if r >= b {
-        r = r - b;
+    let q = trunc(a / b);
+    var r = fma(-q, b, a);
+    if a >= 0.0 {
+        if r < 0.0 {
+            r = r + b;
+        } else if r >= b {
+            let next = fma(-(q + 1.0), b, a);
+            if next >= 0.0 {
+                r = next;
+            }
+        }
+    } else {
+        if r > 0.0 {
+            r = r - b;
+        } else if r <= -b {
+            let next = fma(-(q - 1.0), b, a);
+            if next <= 0.0 {
+                r = next;
+            }
+        }
+        if r < 0.0 {
+            r = r + b;
+        }
     }
     return r;
 }
