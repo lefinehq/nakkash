@@ -16,6 +16,8 @@ use strum::{Display, EnumIter};
 pub struct Project {
     /// The file version stored in `head`, which decides some record layouts.
     pub version: Version,
+    /// The platform the project was last saved on.
+    pub platform: Platform,
     /// The project's colour depth: 8, 16 or 32 bits per channel, when known.
     pub bits_per_channel: Option<u8>,
     /// Every item. A folder's contents follow the folder and name it as theirs.
@@ -797,13 +799,24 @@ macro_rules! coded {
     };
 }
 
+coded! {
+    /// The platform that wrote a project
+    /// ([spec](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md#head)).
+    pub enum Platform: u32 {
+        /// Windows.
+        Windows = 12,
+        /// macOS, on either processor.
+        Mac = 13 | 14,
+    }
+}
+
 mod effect;
 mod text;
 
 pub use effect::{Control, EffectDefinition, Parameter};
 pub use text::{
     BaselineOption, Caps, CharacterStyle, ComposedLine, ComposedSegment, Justification, Kerning,
-    LeadingType, LineJoin, ParagraphStyle, Run, TextDocument, TextFrame,
+    LeadingType, LineJoin, Outlines, ParagraphStyle, Run, TextDocument, TextFrame,
 };
 
 coded! {

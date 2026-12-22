@@ -93,6 +93,7 @@ pub fn decode(file: &[u8]) -> Result<Project> {
             major: head.major,
             minor: head.minor,
         },
+        platform: head.platform().into(),
         bits_per_channel: depth.and_then(|d| Nhed::BITS.get(usize::from(d)).copied()),
         items,
         effects: decoder.effects.into_inner(),

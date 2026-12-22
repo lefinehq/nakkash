@@ -1071,7 +1071,8 @@ The layer's box is the box its lines cover, which for point text starts above an
 | `caps` | character | `normal`, `small`, `all` or `all-small` |
 | `script` | character | `normal`, `superscript` or `subscript` |
 | `faux-bold` | character | `true` or `false` |
-| `faux-italic` | character | `true` or `false` |
+| `faux-italic` | character | `true`, `false` or an angle from 0 to 45, e.g. `11` |
+| `outlines` | character | `font`, `cff` or `truetype` |
 | `lang` | character | a language tag such as `tr` or `pt-BR` |
 | `align` | paragraph | `left`, `right`, `center`, `justify-left`, `justify-right`, `justify-center` or `justify-all` |
 | `indent-first` | paragraph | a number of px |

@@ -16149,8 +16149,14 @@ expression: text
     },
     {
       "name": "faux-italic",
-      "form": "`true` or `false`",
-      "doc": "slants the glyphs, for a face without an italic",
+      "form": "`true`, `false` or an angle from 0 to 45, e.g. `11`",
+      "doc": "slants the glyphs, for a face without an italic: by 10.5 degrees, not at all, or by an angle in degrees",
+      "on_layer": false
+    },
+    {
+      "name": "outlines",
+      "form": "`font`, `cff` or `truetype`",
+      "doc": "the outline format the glyphs are drawn as: the font's own (the default), or the one the text was made with; `cff` glyphs are drawn 0.7 % larger than their advances",
       "on_layer": false
     },
     {

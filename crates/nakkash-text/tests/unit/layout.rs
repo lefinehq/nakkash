@@ -112,10 +112,16 @@ fn font_with(tag: &[u8; 4]) -> FontData {
 }
 
 #[rstest::rstest]
-#[case::cff(b"CFF ", CFF_OUTLINE_SCALE)]
-#[case::variable_cff(b"CFF2", 1.0)]
-#[case::truetype(b"glyf", 1.0)]
-fn only_a_cff_font_draws_its_outlines_larger(#[case] tag: &[u8; 4], #[case] scale: f64) {
+#[case::cff(b"CFF ", Outlines::Font, CFF_OUTLINE_SCALE)]
+#[case::variable_cff(b"CFF2", Outlines::Font, 1.0)]
+#[case::truetype(b"glyf", Outlines::Font, 1.0)]
+#[case::truetype_as_cff(b"glyf", Outlines::Cff, CFF_OUTLINE_SCALE)]
+#[case::cff_as_truetype(b"CFF ", Outlines::TrueType, 1.0)]
+fn only_cff_outlines_are_drawn_larger(
+    #[case] tag: &[u8; 4],
+    #[case] outlines: Outlines,
+    #[case] scale: f64,
+) {
     let run = GlyphRun {
         line: 0,
         style_run: 0,
@@ -123,6 +129,7 @@ fn only_a_cff_font_draws_its_outlines_larger(#[case] tag: &[u8; 4], #[case] scal
         font: font_with(tag),
         size: 100.0,
         stretch: 1.0,
+        outlines,
         coords: Vec::new(),
         glyphs: Vec::new(),
     };

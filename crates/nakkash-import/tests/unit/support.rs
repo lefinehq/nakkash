@@ -203,6 +203,7 @@ pub(crate) fn sample_project() -> Project {
             major: 94,
             minor: 9,
         },
+        platform: crate::model::Platform::Mac,
         bits_per_channel: Some(8),
         items: vec![
             item(1, "Scenes", None, ItemKind::Folder),
@@ -236,6 +237,7 @@ pub(crate) fn sample_document() -> TextDocument {
     };
     let character = CharacterStyle {
         font: "Inter-Bold".into(),
+        outlines: Some(crate::model::Outlines::TrueType),
         size: 44.0,
         faux_bold: false,
         faux_italic: false,
@@ -603,6 +605,7 @@ pub(crate) mod build {
                 major: 94,
                 minor: 9,
             },
+            platform: crate::model::Platform::Mac,
             bits_per_channel: Some(8),
             items: comps
                 .into_iter()
