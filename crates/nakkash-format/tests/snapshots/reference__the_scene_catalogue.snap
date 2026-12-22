@@ -12682,7 +12682,7 @@ expression: text
           "components": [],
           "range": [
             0.0,
-            4000.0
+            16000.0
           ],
           "broadcast": false,
           "spatial": false,

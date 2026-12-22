@@ -1139,6 +1139,27 @@ mod effects {
         );
     }
 
+    /// The original's amount counts for each of the four neighbours,
+    /// `sharpen`'s for their mean (D331); its most of 4000 fits too.
+    #[rstest::rstest]
+    #[case(20.0, 80.0)]
+    #[case(12.0, 48.0)]
+    #[case(4000.0, 16_000.0)]
+    fn sharpen_counts_each_neighbour(#[case] original: f64, #[case] amount: f64) {
+        let import = imported(vec![group(
+            "ADBE Sharpen",
+            vec![
+                Child::Property(number("ADBE Sharpen-0000", 1.0)),
+                Child::Property(number("ADBE Sharpen-0001", original)),
+                Child::Property(number("ADBE Force CPU GPU", 1.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(fx["sharpen"].as_f64(), Some(amount));
+        assert!(import.mapping.unsupported.is_empty());
+    }
+
     #[test]
     fn legacy_box_blur_maps_radius_iterations_and_settings() {
         let import = imported(vec![group(

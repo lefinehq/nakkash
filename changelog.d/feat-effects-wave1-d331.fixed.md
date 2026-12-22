@@ -1,0 +1,1 @@
+- An imported `ADBE Sharpen` is now four times as strong: its amount counts for each of the four neighbours, not for their mean ([D331](docs/design/decisions/D331-an-imported-sharpen-counts-each-neighbour.md)).
