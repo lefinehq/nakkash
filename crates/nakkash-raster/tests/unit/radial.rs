@@ -685,3 +685,110 @@ fn light_burst_handles_non_finite_pixels_and_centers_without_panicking() {
     );
     assert_eq!(bad_center, before);
 }
+
+/// A bright box 40 px wide and 60 high, its top left corner `at` px into a
+/// grid of `size`.
+fn boxed(size: [u16; 2], at: [usize; 2]) -> Pixels {
+    let width = usize::from(size[0]);
+    let mut pixels = Pixels::transparent(size[0], size[1]);
+    for y in at[1]..at[1] + 60 {
+        for x in at[0]..at[0] + 40 {
+            pixels.data_mut()[y * width + x] = [0.9, 0.6, 0.3, 1.0];
+        }
+    }
+    pixels
+}
+
+/// The same box about the same centre draws the same wherever both lie on
+/// the grid (D337).
+#[rstest]
+#[case::centre_inside([60.0, 50.0])]
+#[case::centre_off_the_pixels([60.3, 49.8])]
+#[case::centre_outside([-20.0, 30.0])]
+fn a_blur_along_rays_moves_with_its_layer(#[case] centre: [f32; 2]) {
+    let zoom = |amount: f32| {
+        move |pixels: &mut Pixels, c: [f32; 2]| {
+            let centre = Point::new(f64::from(c[0]), f64::from(c[1]));
+            let stretch = Stretch::Behind(f64::from(amount));
+            super::zoom(pixels, centre, stretch, Fade::Flat, Edges::Transparent);
+        }
+    };
+    let fast = |mode: u8| {
+        move |pixels: &mut Pixels, c: [f32; 2]| {
+            radial_fast_blur(pixels, &fast_values(1.0, c, mode), &ONE);
+        }
+    };
+    type Blur<'a> = &'a dyn Fn(&mut Pixels, [f32; 2]);
+    let blurs: [(&str, Blur<'_>); 5] = [
+        ("zoom 1 %", &zoom(0.01)),
+        ("zoom 20 %", &zoom(0.2)),
+        ("standard", &fast(0)),
+        ("brightest", &fast(1)),
+        ("darkest", &fast(2)),
+    ];
+    for (name, blur) in blurs {
+        let mut still = boxed([200, 160], [40, 20]);
+        blur(&mut still, centre);
+        let mut moved = boxed([200, 160], [43, 22]);
+        blur(&mut moved, [centre[0] + 3.0, centre[1] + 2.0]);
+        for y in 0..158 {
+            for x in 0..197 {
+                let (a, b) = (still.get(x, y), moved.get(x + 3, y + 2));
+                let most = (0..4).fold(0.0f32, |m, c| m.max((a[c] - b[c]).abs()));
+                assert!(most < 1e-4, "{name} at {x}, {y}: {a:?} and {b:?}");
+            }
+        }
+    }
+}
+
+/// However the grid is seen from the centre, its rays lie a whole number of
+/// steps from the x axis, a power of two to a turn, at most one px apart
+/// at its farthest px, and hold every pixel (D337).
+#[test]
+fn rays_part_a_turn_the_same_way_from_every_centre() {
+    for (x, y) in [
+        (30.0, 20.0),
+        (0.0, 0.0),
+        (-5.0, 20.0),
+        (90.0, -7.5),
+        (30.0, 400.0),
+        (-900.0, 21.0),
+    ] {
+        let centre = Point::new(x, y);
+        let view = View::of(61.0, 47.0, centre);
+        let rays = Rays::of(&view, Stretch::Behind(0.1), Edges::Transparent);
+        let turn = (TAU / rays.step).round();
+        assert!((turn as usize).is_power_of_two(), "{centre:?}: {turn}");
+        assert!(rays.step * view.far <= 1.0, "{centre:?}: {rays:?}");
+        let first = rays.from / rays.step;
+        assert!((first - first.round()).abs() < 1e-6, "{centre:?}: {first}");
+        assert_eq!(rays.whole, rays.count == turn as usize, "{centre:?}");
+        for i in 0..61 * 47 {
+            let along = rays.along(angle(centre_of(i, 61) - centre));
+            assert!(along <= rays.count as f64, "{centre:?} px {i}: {along}");
+        }
+    }
+}
+
+/// A centre however far off the grid is read by a few rays, and blurs
+/// without overflowing (D337).
+#[rstest]
+#[case(1e6)]
+#[case(1e12)]
+#[case(1e20)]
+#[case(1e30)]
+fn a_centre_far_off_the_grid_reads_few_rays(#[case] away: f64) {
+    for centre in [
+        Point::new(away, 20.0),
+        Point::new(-away, -away),
+        Point::new(30.0, away),
+    ] {
+        let view = View::of(61.0, 47.0, centre);
+        let rays = Rays::of(&view, Stretch::Behind(0.0), Edges::Transparent);
+        assert!((1..=400).contains(&rays.count), "{centre:?}: {rays:?}");
+        let mut pixels = smooth(61, 47);
+        let at = [centre.x as f32, centre.y as f32];
+        radial_fast_blur(&mut pixels, &fast_values(50.0, at, 0), &ONE);
+        assert!(pixels.data().iter().flatten().all(|v| v.is_finite()));
+    }
+}

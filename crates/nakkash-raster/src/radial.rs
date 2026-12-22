@@ -102,11 +102,6 @@ impl View {
     fn whole(&self) -> bool {
         self.width >= TAU
     }
-
-    /// `a`, turned whole turns to lie at or past `from`.
-    fn unwind(&self, a: f64) -> f64 {
-        self.from + (a - self.from).rem_euclid(TAU)
-    }
 }
 
 /// The rays a zoom reads on a grid: ray `j` runs out from the centre at
@@ -132,12 +127,27 @@ pub struct Rays {
 }
 
 impl Rays {
-    /// The rays from `view`: one px apart where the grid is farthest from
-    /// the centre, a ray every 1/far radians. Each reads from the nearest
-    /// pixel's distance to the farthest's, and with `edges` repeated as
-    /// far either way as `stretch` reaches from them.
+    /// The rays from `view`: at most one px apart where the grid is
+    /// farthest from the centre. They part a whole turn from the x axis
+    /// into a power of two, so the same rays are read wherever the centre
+    /// lies on the grid: only a grid that reaches past the next power of
+    /// two reads others, twice as many ([D337]). Each reads from the
+    /// nearest pixel's distance to the farthest's, and with `edges`
+    /// repeated as far either way as `stretch` reaches from them.
+    ///
+    /// [D337]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D337-a-radial-blurs-rays-do-not-follow-the-grid.md
     fn of(view: &View, stretch: Stretch, edges: Edges) -> Rays {
-        let rays = ((view.width * view.far).ceil() as usize).max(1);
+        // In floats: seen from far enough off, a turn holds more rays than
+        // a whole number counts, though the grid spans few of them.
+        let turn = (TAU * view.far).max(1.0).log2().ceil().exp2();
+        let step = TAU / turn;
+        let (from, count) = if view.whole() {
+            (0.0, turn as usize)
+        } else {
+            let before = (view.from / step).floor();
+            let past = ((view.from + view.width) / step).ceil();
+            (before * step, ((past - before) as usize).max(1))
+        };
         let (inward, outward) = match edges {
             Edges::Transparent => (0.0, 0.0),
             Edges::Repeat => reach(stretch),
@@ -145,13 +155,18 @@ impl Rays {
         let first = (view.near * (1.0 - inward).max(0.0)).floor();
         let last = view.far * (1.0 + outward);
         Rays {
-            from: view.from,
-            step: view.width / rays as f64,
-            count: rays,
+            from,
+            step,
+            count,
             first,
             samples: (last.ceil() - first) as usize + 2,
             whole: view.whole(),
         }
+    }
+
+    /// Where the angle `a` falls among the rays: ray `j` at `j`.
+    fn along(&self, a: f64) -> f64 {
+        (a - self.from).rem_euclid(TAU) / self.step
     }
 }
 
@@ -265,21 +280,23 @@ pub(crate) fn zoom(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: F
         return;
     }
     let view = View::of(width as f64, height as f64, centre);
+    let geometry = Rays::of(&view, stretch, edges);
     let Rays {
+        from,
         count: rays,
         step,
         first,
         samples: count,
         ..
-    } = Rays::of(&view, stretch, edges);
-    let along = |i: usize| (view.unwind(angle(centre_of(i, width) - centre)) - view.from) / step;
+    } = geometry;
+    let along = |i: usize| geometry.along(angle(centre_of(i, width) - centre));
     let keys: Vec<u32> = (0..width * height)
         .map(|i| (along(i).floor().max(0.0) as usize).min(rays - 1) as u32)
         .collect();
     let (order, starts) = sorted(&keys, rays);
     let source = pixels.clone();
     let read = |line: &mut Line, j: usize| {
-        let a = view.from + j as f64 * step;
+        let a = from + j as f64 * step;
         let (dx, dy) = (a.cos(), -a.sin());
         line.read(first, count, None, |r| {
             sample(&source, edges, centre.x + dx * r, centre.y + dy * r)
@@ -563,19 +580,24 @@ pub(crate) fn radial_fast_blur(pixels: &mut Pixels, values: &[ParamValue], space
     if !view.far.is_finite() || !view.near.is_finite() {
         return;
     }
-    let rays = ((view.width * view.far).ceil() as usize).max(1);
-    let step = view.width / rays as f64;
-    let first = view.near.floor();
-    let samples = ((view.far.ceil() - first) as usize + 2).max(2);
+    let geometry = Rays::of(&view, Stretch::Behind(0.0), Edges::Transparent);
+    let Rays {
+        from,
+        count: rays,
+        step,
+        first,
+        samples,
+        ..
+    } = geometry;
     let share = (amount / 100.0).clamp(0.0, 1.0);
-    let along = |i: usize| (view.unwind(angle(centre_of(i, width) - centre)) - view.from) / step;
+    let along = |i: usize| geometry.along(angle(centre_of(i, width) - centre));
     let keys: Vec<u32> = (0..width * height)
         .map(|i| (along(i).floor().max(0.0) as usize).min(rays - 1) as u32)
         .collect();
     let (order, starts) = sorted(&keys, rays);
     let source = pixels.clone();
     let read = |buf: &mut Vec<Pixel>, j: usize| {
-        let a = view.from + j as f64 * step;
+        let a = from + j as f64 * step;
         let (dx, dy) = (a.cos(), -a.sin());
         let step_layer = (ia * dx + ic * dy).hypot(ib * dx + id * dy);
         let alpha = if share >= 1.0 {
