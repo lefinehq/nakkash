@@ -104,7 +104,7 @@ fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] c
 #[case::rays_of_24464_percent(json!({"nakkash":1,"dur":"11f","layers":[{"id":"l1","text":"Ab","fill":"#A1B3CB","fx":[{"light-burst":24464}],"collapse":true}]}), false)]
 #[case::rays_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":100,"anim":{"intensity":[[0,100],[1,9000]]}}]}]}), false)]
 // Within the most gain: drawn `fast` and compared.
-#[case::rays_of_2000_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":2000}]}]}), true)]
+#[case::rays_of_1000_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":1000}]}]}), true)]
 // Repro ef72afe2ceb6: a sphere sharpened by 2938 %, 18 levels apart.
 #[case::sharpened_by_2938_percent(json!({"nakkash":1,"dur":"22f","layers":[{"id":"l3","sphere":97.03,"fx":[{"sharpen":2938}]}]}), false)]
 #[case::sharpened_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l3","sphere":97,"fx":[{"sharpen":100,"anim":{"amount":[[0,100],[1,400]]}}]}]}), false)]

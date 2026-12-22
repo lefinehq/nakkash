@@ -140,6 +140,14 @@ fn particles_fly_their_direction_and_fall_with_gravity() {
 }
 
 #[test]
+fn a_vortex_without_extra_rises_in_a_line() {
+    // One particle a second, born at 0: 0.5 s at 0.8 times 25 px a second.
+    let vortex = system(1.0, 25.0, 0.0, 4, 0.5);
+    assert!(vortex.get(32, 22)[3] > 0.9, "{:?}", vortex.get(32, 22));
+    assert_eq!(vortex.get(32, 32), [0.0; 4]);
+}
+
+#[test]
 fn the_same_frame_draws_the_same_particles() {
     assert_eq!(
         system(30.0, 15.0, 5.0, 0, 0.7),

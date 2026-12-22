@@ -6127,7 +6127,7 @@ expression: text
     {
       "name": "light-burst",
       "role": "effect",
-      "doc": "casts volumetric radial light rays outward from `center`",
+      "doc": "turns the layer into light rays streaming outward from `center`",
       "primary": {
         "property": "intensity"
       },
@@ -6145,7 +6145,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged"
+          "doc": "brightness of the light rays in percent; 0 leaves the layer unchanged"
         },
         {
           "name": "center",
@@ -7159,7 +7159,7 @@ expression: text
             "jet-sideways"
           ],
           "default": "explosive",
-          "doc": "how particles leave: every way, towards `direction`, spiralling (`twirl`, `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)"
+          "doc": "how particles leave: every way, towards `direction`, spiralling (`twirl`, `twirly`), rising (`fire`, and `vortex`, which `extra` swirls), or perpendicular (`jet-sideways`)"
         },
         {
           "name": "shape",

@@ -392,9 +392,10 @@ pub const GAINS: [(&str, &str, f64, &str); 2] = [
     (
         "light-burst",
         "intensity",
-        2370.0,
-        "adds the mean of 32 samples along each ray times `intensity` in \
-         percent, and up to 1.35 times that with `halo`; the mean evens out \
+        1185.0,
+        "draws the mean of 32 samples along each ray times `intensity` in \
+         percent, twice that when `straight` and up to 1.35 times that with \
+         `halo`; the mean evens out \
          much of the rounding, so text under rays of 4000 % is within 2 \
          levels of `precise`, under 8000 % 4 levels and under 24464 % 9 \
          (the most is a gain of 32)",

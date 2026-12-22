@@ -648,10 +648,16 @@ pub(crate) fn radial_fast_blur(pixels: &mut Pixels, values: &[ParamValue], space
     }
 }
 
-/// `light-burst`: casts volumetric radial light rays outward from `center`
-/// (`CC Light Burst 2.5`, [D252]).
+/// `light-burst`: the layer turned into light rays streaming outward from
+/// `center` (`CC Light Burst 2.5`, [D252], [D328]).
+///
+/// Only the rays are left, not the layer they come from. Every step along a
+/// ray adds the same light whichever way `burst` weighs it, so `straight`,
+/// which does not fade, is twice as bright as `fade`. `intensity` scales
+/// the colour of the rays and not their alpha.
 ///
 /// [D252]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D252-light-burst-casts-volumetric-radial-light-rays.md
+/// [D328]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D328-light-burst-keeps-only-its-rays.md
 pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let intensity = crate::colour::number(values, 0) / 100.0;
     let ray_len = crate::colour::number(values, 2) / 100.0;
@@ -701,6 +707,9 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     };
 
     const STEPS: usize = 32;
+    // One over the weights of a ray that fades: `fade` and `center` add up
+    // to half the steps, `straight` to all of them.
+    const STEP_LIGHT: f32 = 2.0 / STEPS as f32;
     let span = ray_len.clamp(-2.0, 2.0);
     let max_dim = (w.max(h) as f32).max(1.0);
     crate::par::each(pixels.data_mut(), |i, dst| {
@@ -710,7 +719,6 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         let dx = px - cx;
         let dy = py - cy;
         let mut acc = [0.0f32; 4];
-        let mut wsum = 0.0f32;
         for s in 0..STEPS {
             let t = (s as f32 + 0.5) / STEPS as f32;
             let (u, wt) = match burst {
@@ -725,28 +733,19 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
             for c in 0..4 {
                 acc[c] += sp[c] * wt;
             }
-            wsum += wt;
         }
-        if wsum > 0.0 {
-            let inv = intensity / wsum;
-            let halo_boost = if halo {
-                1.0 + 0.35 * (-(dx.hypot(dy) / (max_dim * 0.25)).powi(2)).exp()
-            } else {
-                1.0
-            };
-            let scale = inv * halo_boost;
-            let ray_a = (acc[3] * scale).clamp(0.0, 1.0);
-            let out_a = (dst[3] + ray_a * (1.0 - dst[3])).clamp(0.0, 1.0);
-            for c in 0..3 {
-                let ray_c = if colorize {
-                    acc[3] * tint[c] * scale
-                } else {
-                    acc[c] * scale
-                };
-                dst[c] = (dst[c] + ray_c).clamp(0.0, out_a);
-            }
-            dst[3] = out_a;
+        let halo_boost = if halo {
+            1.0 + 0.35 * (-(dx.hypot(dy) / (max_dim * 0.25)).powi(2)).exp()
+        } else {
+            1.0
+        };
+        let light = STEP_LIGHT * halo_boost;
+        let alpha = (acc[3] * light).clamp(0.0, 1.0);
+        for c in 0..3 {
+            let ray = if colorize { acc[3] * tint[c] } else { acc[c] };
+            dst[c] = (ray * light * intensity).clamp(0.0, alpha);
         }
+        dst[3] = alpha;
     });
 }
 

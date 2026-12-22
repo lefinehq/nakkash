@@ -575,3 +575,75 @@ fn light_burst_casts_rays_outward_from_center_and_zero_intensity_is_noop() {
     // Pixels outside the bright square along rays from (24, 24) should now glow.
     assert!(rays.get(32, 24)[0] > 0.05 && rays.get(32, 24)[3] > 0.05);
 }
+
+/// A faint grey square right of the centre of a 64 by 64 frame, burst from
+/// the frame's centre at `intensity` percent.
+fn faint_burst(intensity: f32, burst: u8) -> Pixels {
+    let mut pixels = Pixels::transparent(64, 64);
+    for y in 28..36 {
+        for x in 40..48 {
+            pixels.data_mut()[y * 64 + x] = [0.1, 0.1, 0.1, 0.2];
+        }
+    }
+    light_burst(
+        &mut pixels,
+        &[
+            ParamValue::Number(intensity),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(60.0),
+            ParamValue::Color(crate::Color::WHITE),
+            ParamValue::Choice(burst),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    pixels
+}
+
+#[test]
+fn light_burst_leaves_only_the_rays() {
+    // The rays of the square's inner edge have barely entered it, so it is
+    // fainter there than the square was; past the square they go on.
+    let rays = faint_burst(100.0, 0);
+    assert!(rays.get(40, 32)[3] < 0.1, "{:?}", rays.get(40, 32));
+    assert!(rays.get(52, 32)[3] > 0.01, "{:?}", rays.get(52, 32));
+}
+
+#[test]
+fn a_straight_ray_adds_as_much_light_a_step_as_a_fading_one() {
+    // A ray that stays within the light: `straight` counts every step in
+    // full, `fade` half of them on average.
+    let even = |burst| {
+        let mut pixels = Pixels::transparent(32, 32);
+        pixels.data_mut().fill([0.1, 0.1, 0.1, 0.2]);
+        light_burst(
+            &mut pixels,
+            &[
+                ParamValue::Number(100.0),
+                ParamValue::Point([16.0, 16.0]),
+                ParamValue::Number(50.0),
+                ParamValue::Color(crate::Color::WHITE),
+                ParamValue::Choice(burst),
+                ParamValue::Choice(0),
+                ParamValue::Choice(0),
+            ],
+            &ONE,
+        );
+        pixels.get(20, 16)
+    };
+    let (fade, straight) = (even(0), even(1));
+    assert!((fade[3] - 0.2).abs() < 1e-4, "{fade:?}");
+    assert!((straight[3] - 0.4).abs() < 1e-4, "{straight:?}");
+}
+
+#[test]
+fn light_burst_intensity_dims_the_colour_of_the_rays_not_their_alpha() {
+    let (full, half) = (
+        faint_burst(100.0, 1).get(46, 32),
+        faint_burst(50.0, 1).get(46, 32),
+    );
+    assert!(full[3] > 0.05, "{full:?}");
+    assert!((half[3] - full[3]).abs() < 1e-6, "{half:?} {full:?}");
+    assert!((half[0] - full[0] / 2.0).abs() < 1e-6, "{half:?} {full:?}");
+}

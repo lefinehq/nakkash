@@ -23,6 +23,11 @@ use crate::pixels::Pixels;
 use crate::total::Total;
 
 /// The point in `values[i]`.
+/// How fast a `vortex` particle rises, as a share of `velocity`, read off
+/// m563's comets
+/// ([D328](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D328-light-burst-keeps-only-its-rays.md)).
+const VORTEX_RISE: f32 = 0.8;
+
 fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
     match values[i] {
         ParamValue::Point(p) => p,
@@ -215,7 +220,7 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 2 => turn + std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * 0.6,
                 // Twirly: swirling outward with tighter spread.
                 3 => turn + std::f32::consts::FRAC_PI_2 * 0.75 + (draw(2) - 0.5) * 0.9,
-                // Vortex: tight tangential swirl around the producer.
+                // Vortex: the swirl `extra` adds to its rise, below.
                 4 => turn + std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * 0.35,
                 // Fire: rising flame cone upwards.
                 5 => -std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * extra.clamp(0.1, 2.0) * 0.5,
@@ -227,13 +232,19 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 }
             };
             let mag = velocity * (1.0 + (draw(3) - 0.5) * extra.min(2.0));
-            let speed = [heading.cos() * mag, heading.sin() * mag];
+            let speed = match animation {
+                4 => [
+                    heading.cos() * velocity * extra,
+                    heading.sin() * velocity * extra - velocity * VORTEX_RISE,
+                ],
+                _ => [heading.cos() * mag, heading.sin() * mag],
+            };
             let at = |t: f32| {
                 let mut pos = flight(start, speed, gravity, resistance, t);
                 // Twirly (3) and Vortex (4) continuously swirl around the producer.
                 if animation == 3 || animation == 4 {
                     let omega = if animation == 4 {
-                        (extra.abs().max(0.25) * 2.5).min(12.0)
+                        (extra.abs() * 2.5).min(12.0)
                     } else {
                         (extra.abs().max(0.25) * 1.5).min(8.0)
                     };

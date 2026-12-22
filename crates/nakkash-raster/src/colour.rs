@@ -384,7 +384,8 @@ pub(crate) fn posterize(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
 /// `hue-saturation`'s plan: in `adjust`, hues turn by `hue` degrees,
 /// saturation and lightness move towards their ends by their shares; in
 /// `colorize`, every colour takes the `colorize-` hue and saturation and
-/// keeps its luma, moved by `colorize-lightness`. Lightness at 1 is white
+/// its own luma, moved by `colorize-lightness`, as its lightness, so a
+/// lighter colour is as saturated. Lightness at 1 is white
 /// and at -1 black. A share moves a value towards 0 when below 0, towards 1
 /// when above.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -452,7 +453,7 @@ pub(crate) fn hue_saturation(pixels: &mut Pixels, values: &[ParamValue], space: 
         } => {
             each(pixels, |[r, g, b, a]| {
                 let luma = r * LUMA[0] + g * LUMA[1] + b * LUMA[2];
-                let [r, g, b] = lighten(from_hsl([hue, saturation, luma]), lightness);
+                let [r, g, b] = from_hsl([hue, saturation, towards(luma, lightness)]);
                 [r, g, b, a]
             });
         }

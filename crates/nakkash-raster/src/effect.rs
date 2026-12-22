@@ -1287,7 +1287,8 @@ pub const EFFECTS: &[EffectSpec] = &[
                     "jet-sideways",
                 ],
                 doc: "how particles leave: every way, towards `direction`, spiralling (`twirl`, \
-                      `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)",
+                      `twirly`), rising (`fire`, and `vortex`, which `extra` swirls), or perpendicular \
+                      (`jet-sideways`)",
             },
             ParamSpec {
                 name: "shape",
@@ -2051,7 +2052,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(100.0),
                 range: Some((0.0, 30_000.0)),
                 choices: &[],
-                doc: "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged",
+                doc: "brightness of the light rays in percent; 0 leaves the layer unchanged",
             },
             ParamSpec {
                 name: "center",
@@ -2096,7 +2097,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "tints the light rays by `color`",
             },
         ],
-        doc: "casts volumetric radial light rays outward from `center`",
+        doc: "turns the layer into light rays streaming outward from `center`",
         reach: in_box,
         apply: Apply::Pixels {
             over: None,

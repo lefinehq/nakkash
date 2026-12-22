@@ -4384,7 +4384,7 @@ pub static LIGHT_BURST: Registry = Registry {
             "intensity",
             100.0,
             Some((0.0, 30_000.0)),
-            "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged",
+            "brightness of the light rays in percent; 0 leaves the layer unchanged",
         ),
         point(
             "center",
@@ -6302,7 +6302,7 @@ pub static EFFECTS: [ItemKind; 110] = [
         outline: None,
         pivots: None,
         timed: false,
-        doc: "casts volumetric radial light rays outward from `center`",
+        doc: "turns the layer into light rays streaming outward from `center`",
     },
     ItemKind {
         name: "broadcast-colors",
@@ -6498,7 +6498,8 @@ pub static EFFECTS: [ItemKind; 110] = [
                 ],
                 default: "explosive",
                 doc: "how particles leave: every way, towards `direction`, spiralling (`twirl`, \
-                      `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)",
+                      `twirly`), rising (`fire`, and `vortex`, which `extra` swirls), or perpendicular \
+                      (`jet-sideways`)",
             },
             SettingSpec {
                 name: "shape",
