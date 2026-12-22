@@ -15,7 +15,7 @@ use kurbo::{Rect, Size};
 use parley::FontData;
 use skrifa::charmap::Charmap;
 use skrifa::instance::{LocationRef, NormalizedCoord, Size as FontSize};
-use skrifa::{FontRef, GlyphId, MetadataProvider};
+use skrifa::{FontRef, GlyphId, MetadataProvider, Tag};
 
 /// A laid-out text.
 #[derive(Debug, Clone, PartialEq)]
@@ -95,7 +95,23 @@ pub struct Glyph {
     pub cluster: Range<usize>,
 }
 
+/// How much larger than the font's design the outlines of a font with a
+/// `CFF ` table are drawn, about each glyph's origin: measured on the corpus
+/// references ([D325]).
+///
+/// [D325]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D325-cff-outlines-are-drawn-slightly-larger-than-their-advances.md
+pub const CFF_OUTLINE_SCALE: f64 = 1.007;
+
 impl GlyphRun {
+    /// How much larger than their design the run's glyphs are drawn, about
+    /// their origins: [`CFF_OUTLINE_SCALE`] for a font with a `CFF ` table,
+    /// 1 for any other. Advances, and so the layout, do not change with it.
+    pub fn outline_scale(&self) -> f64 {
+        let cff = FontRef::from_index(self.font.data.data(), self.font.index)
+            .is_ok_and(|font| font.table_data(Tag::new(b"CFF ")).is_some());
+        if cff { CFF_OUTLINE_SCALE } else { 1.0 }
+    }
+
     /// The box each glyph's outline covers, in the layout's coordinates (y
     /// down), at the run's size and the font's position on its axes; `None`
     /// for a glyph that draws nothing, such as a space, and for every glyph
@@ -112,6 +128,7 @@ impl GlyphRun {
         #[expect(clippy::cast_possible_truncation, reason = "font sizes fit an f32")]
         let metrics =
             font.glyph_metrics(FontSize::new(self.size as f32), LocationRef::new(&coords));
+        let scale = self.outline_scale();
         self.glyphs
             .iter()
             .map(|glyph| {
@@ -120,10 +137,10 @@ impl GlyphRun {
                 (b.x_min < b.x_max || b.y_min < b.y_max).then(|| {
                     // Outlines are y-up, about the glyph's origin.
                     Rect::new(
-                        glyph.x + f64::from(b.x_min),
-                        glyph.y - f64::from(b.y_max) * self.stretch,
-                        glyph.x + f64::from(b.x_max),
-                        glyph.y - f64::from(b.y_min) * self.stretch,
+                        glyph.x + f64::from(b.x_min) * scale,
+                        glyph.y - f64::from(b.y_max) * scale * self.stretch,
+                        glyph.x + f64::from(b.x_max) * scale,
+                        glyph.y - f64::from(b.y_min) * scale * self.stretch,
                     )
                 })
             })

@@ -157,6 +157,19 @@ fn faux_italic_slants_each_glyph_about_its_origin() {
     );
 }
 
+#[test]
+fn a_grown_glyph_keeps_its_origin_and_grows_before_it_leans() {
+    assert_eq!(shape_of(1.0, 1.0, false), None);
+    let grown = shape_of(1.007, 2.0, false).expect("a scale");
+    assert_eq!(grown * Point::ORIGIN, Point::ORIGIN);
+    let corner = grown * Point::new(100.0, -100.0);
+    assert!(corner.distance(Point::new(100.7, -201.4)) < 1e-9);
+    // The slant leans the grown height.
+    let leaning = shape_of(1.007, 1.0, true).expect("a scale and a slant");
+    let top = leaning * Point::new(0.0, -100.0);
+    assert!((top.x - 100.7 * ITALIC_SLANT_DEGREES.to_radians().tan()).abs() < 1e-9);
+}
+
 /// Two letters, the second chosen by an animator that sets `offsets`.
 fn chosen_second(style: &str, offsets: &str) -> Vec<Node> {
     text_draws(

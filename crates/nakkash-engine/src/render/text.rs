@@ -76,17 +76,23 @@ pub(crate) fn bold_width(size: f64) -> f64 {
     size * (SMALL.1 + t * (LARGE.1 - SMALL.1))
 }
 
-/// How each glyph of `run` in `style` is drawn about its origin: stretched
-/// up by the run's stretch, its vertical scale over its horizontal one (the
+/// How each glyph of `run` in `style` is drawn about its origin: grown by
+/// its font's outline scale ([`GlyphRun::outline_scale`], D325), stretched up
+/// by the run's stretch, its vertical scale over its horizontal one (the
 /// layout has already set it at its horizontally scaled size), then slanted
-/// for faux italic; `None` when neither changes it.
+/// for faux italic; `None` when nothing changes it.
 fn glyph_shape(run: &GlyphRun, style: &CharacterStyle) -> Option<Affine> {
-    let stretch = (run.stretch != 1.0).then(|| Affine::scale_non_uniform(1.0, run.stretch));
+    shape_of(run.outline_scale(), run.stretch, style.faux_italic)
+}
+
+/// [`glyph_shape`] for a font drawn `grown` times its design, stretched up
+/// by `stretch` and slanted when `italic`.
+fn shape_of(grown: f64, stretch: f64, italic: bool) -> Option<Affine> {
+    let up = grown * stretch;
+    let stretch = (grown != 1.0 || up != 1.0).then(|| Affine::scale_non_uniform(grown, up));
     // Kurbo's skew moves x by `skew_x * y`; y grows downwards, so a negative
     // factor leans the glyphs' tops to the right.
-    let slant = style
-        .faux_italic
-        .then(|| Affine::skew(-ITALIC_SLANT_DEGREES.to_radians().tan(), 0.0));
+    let slant = italic.then(|| Affine::skew(-ITALIC_SLANT_DEGREES.to_radians().tan(), 0.0));
     match (slant, stretch) {
         (Some(slant), Some(stretch)) => Some(slant * stretch),
         (one, other) => one.or(other),
