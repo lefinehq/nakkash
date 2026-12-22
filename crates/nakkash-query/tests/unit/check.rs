@@ -1415,6 +1415,10 @@ fn what_the_layout_cuts_is_found_under_a_push_in(#[case] from: f64, #[case] amou
 #[case::text_in_a_composition_larger_than_the_canvas(
     r##"{"nakkash":1,"size":"17x153","dur":"4f","comps":{"c0":{"size":"236x284","dur":"7f","layers":[{"id":"l1","text":"1234 brown çağ"}]}},"layers":[{"id":"l1","comp":"c0"}]}"##
 )]
+// `relation-fix-clears-5416ab1a0dc7` in the fuzz cases
+#[case::a_shape_as_tall_as_the_canvas(
+    r##"{"nakkash":1,"size":"150x116","dur":"14f","layers":[{"id":"l4","shapes":[{"group":[{"rect":[0,0]}],"position":[112,114]},{"rect":[0,0]},{"stroke":"#FFFFFF"}]}]}"##
+)]
 fn a_printed_fix_clears_its_finding(#[case] json: &str) {
     let before = check_json(json);
     for v in &before.violations {
@@ -1430,6 +1434,29 @@ fn a_printed_fix_clears_its_finding(#[case] json: &str) {
             .collect();
         assert!(left.is_empty(), "{fix}\n{after}");
     }
+}
+
+#[test]
+fn a_shape_between_the_safe_area_and_canvas_gets_a_fix_that_clears_offscreen() {
+    let repro = r##"{"nakkash":1,"size":"150x116","dur":"14f","layers":[{"id":"l4","shapes":[{"group":[{"rect":[0,0]}],"position":[112,114]},{"rect":[0,0]},{"stroke":"#FFFFFF"}]}]}"##;
+    let before = check_json(repro);
+    let fix = before
+        .violations
+        .iter()
+        .find_map(|v| v.fix.as_deref())
+        .expect("a fix hint");
+    assert_eq!(fix, r#"l4 at="29 1""#);
+    assert!(edited(repro, fix).violations.is_empty());
+
+    let wide = r##"{"nakkash":1,"size":"1000x500","dur":"1s","layers":[{"id":"s","rect":"960x100","at":"600 center"}]}"##;
+    let before = check_json(wide);
+    let fix = before
+        .violations
+        .iter()
+        .find_map(|v| v.fix.as_deref())
+        .expect("a fix hint");
+    assert_eq!(fix, r#"s at="520 center""#);
+    assert!(edited(wide, fix).violations.is_empty());
 }
 
 /// A camera is not measured by the layout rules: it draws nothing, so it
