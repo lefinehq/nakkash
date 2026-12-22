@@ -180,6 +180,79 @@ fn still_blur_blurs_the_first_layer_nothing_moves() {
 }
 
 #[test]
+fn still_blur_skips_layers_with_wiggle_paths() {
+    // Repro 5b4c8c7be2f4: top-level `wiggle-paths` moves vertices over time.
+    let top_level = json!({
+        "nakkash": 1,
+        "dur": "10f",
+        "layers": [{
+            "id": "l2",
+            "shapes": [
+                {"path": "M44.57,163.94 L100.25,39.66 L65.01,97.27 L100.81,125.46 Z"},
+                {"wiggle-paths": 1},
+                {"gradient-fill": [{"stop": "#FFFFFF"}]}
+            ]
+        }]
+    });
+    valid(&top_level);
+    assert!(still_blur(&top_level).is_none());
+
+    // Nested inside a `group`, `wiggle-paths` still moves the layer.
+    let nested = json!({
+        "nakkash": 1,
+        "dur": "10f",
+        "layers": [{
+            "id": "l2",
+            "shapes": [{
+                "group": [
+                    {"rect": [40, 40]},
+                    {"wiggle-paths": 1},
+                    {"fill": "#FFFFFF"}
+                ]
+            }]
+        }]
+    });
+    valid(&nested);
+    assert!(still_blur(&nested).is_none());
+
+    // A child carried by a `wiggle-paths` parent is not still either.
+    let parented = json!({
+        "nakkash": 1,
+        "dur": "10f",
+        "layers": [
+            {
+                "id": "l1",
+                "shapes": [
+                    {"rect": [40, 40]},
+                    {"wiggle-paths": 1},
+                    {"fill": "#FFFFFF"}
+                ]
+            },
+            {"id": "l2", "rect": "20x20", "fill": "#FFFFFF", "parent": "l1"}
+        ]
+    });
+    valid(&parented);
+    assert!(still_blur(&parented).is_none());
+
+    // The same shape without `wiggle-paths` is eligible for `still-blur`.
+    let plain = json!({
+        "nakkash": 1,
+        "dur": "10f",
+        "layers": [{
+            "id": "l2",
+            "shapes": [
+                {"path": "M44.57,163.94 L100.25,39.66 L65.01,97.27 L100.81,125.46 Z"},
+                {"gradient-fill": [{"stop": "#FFFFFF"}]}
+            ]
+        }]
+    });
+    valid(&plain);
+    let other = still_blur(&plain).unwrap();
+    valid(&other.scene);
+    assert_eq!(other.scene["layers"][0]["mblur"], json!(true));
+}
+
+#[test]
 fn an_instance_s_slot_values_are_written_into_a_copy_of_its_composition() {
     let scene = json!({"nakkash": 1, "dur": "1f", "comps": {"c": {"size": "10x10", "dur": "1f", "bg": "$g",
         "slots": {"g": {"color": "#FF0000"}}, "layers": []}},

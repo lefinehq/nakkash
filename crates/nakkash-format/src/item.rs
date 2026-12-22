@@ -130,10 +130,11 @@ pub struct ItemKind {
     /// The key that names the layers its corners rest on, if it pins
     /// corners to layers: a corner pin's `pivots` ([`Pivots`]).
     pub pivots: Option<&'static str>,
-    /// Whether what it draws changes with its layer's time on its own,
-    /// with no property animated: particles fly on as time passes. A layer
-    /// with such an effect is drawn afresh at each moment of its motion
-    /// blur, rather than drawn once and moved ([D57]).
+    /// Whether what it draws or chooses changes with its layer's time on its
+    /// own, with no property animated: particles fly on, wiggled outlines
+    /// and selector choices wander as time passes. A layer with a timed effect
+    /// is drawn afresh at each moment of its motion blur, rather than drawn
+    /// once and moved ([D57]).
     ///
     /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub timed: bool,
@@ -5491,7 +5492,7 @@ pub static SHAPES: [ItemKind; 18] = [
         input: None,
         outline: None,
         pivots: None,
-        timed: false,
+        timed: true,
         doc: "subdivides and displaces outline vertices smoothly over time",
     },
 ];
@@ -8912,7 +8913,7 @@ pub static SELECTORS: [ItemKind; 3] = [
         input: None,
         outline: None,
         pivots: None,
-        timed: false,
+        timed: true,
         doc: "chooses each part by a smooth noise between `min` and `max` that wanders \
               `wiggles` times a second, neighbours alike by `correlation`",
     },

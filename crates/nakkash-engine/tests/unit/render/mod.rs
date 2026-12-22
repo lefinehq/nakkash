@@ -1572,6 +1572,44 @@ fn a_layer_standing_still_draws_the_same_blurred(#[case] layer: &str, #[case] fr
     }
 }
 
+/// A shape with `wiggle-paths` blurs its moving vertices when `wiggles` is
+/// positive, and stays bit-exact with `mblur` when `wiggles` is zero
+/// ([D211], [D334]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+/// [D334]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D334-wiggle-items-are-timed-in-the-format-catalogue.md
+#[test]
+fn a_wiggling_shape_blurs_when_moving_and_stays_exact_when_frozen() {
+    let scene = |modifier: &str, blur: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"120x120","dur":"10f","layers":[{{"id":"l","shapes":[{{"path":"M20,20 L100,20 L60,100 Z"}},{{{modifier}}},{{"fill":"#FFFFFF"}}]{blur}}}]}}"##
+        )
+    };
+    let moving_sharp = drawn_at(
+        &scene(r#""wiggle-paths":20"#, ""),
+        9.0,
+        nakkash_raster::Quality::Precise,
+    );
+    let moving_blurred = drawn_at(
+        &scene(r#""wiggle-paths":20"#, r#","mblur":true"#),
+        9.0,
+        nakkash_raster::Quality::Precise,
+    );
+    assert!(moving_sharp != moving_blurred);
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let frozen_sharp = drawn_at(&scene(r#""wiggle-paths":20,"wiggles":0"#, ""), 9.0, quality);
+        let frozen_blurred = drawn_at(
+            &scene(r#""wiggle-paths":20,"wiggles":0"#, r#","mblur":true"#),
+            9.0,
+            quality,
+        );
+        assert!(frozen_sharp == frozen_blurred, "{quality:?}");
+    }
+}
+
 /// Still moved layers (pinned or off-canvas effected layers) skip redundant
 /// motion-blur moves so whole-box and widened-grid paths run as without blur
 /// ([D211], [D304]).

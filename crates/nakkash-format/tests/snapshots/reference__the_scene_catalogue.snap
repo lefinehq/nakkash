@@ -2599,7 +2599,7 @@ expression: text
       "input": null,
       "outline": null,
       "pivots": null,
-      "timed": false
+      "timed": true
     }
   ],
   "effects": [
@@ -15917,7 +15917,7 @@ expression: text
       "input": null,
       "outline": null,
       "pivots": null,
-      "timed": false
+      "timed": true
     },
     {
       "name": "parts",
