@@ -203,6 +203,47 @@ fn a_layer_a_steep_blend_lays_draws_the_same_at_either_quality() {
     }
 }
 
+/// A layer laid by a mode only the float canvas lays moves what is below
+/// onto that canvas. A layer drawn as pixels after it, a projected one or
+/// one with an effect, still blends with what is there ([D336]): every mode
+/// draws at `fast` what it draws `precise`.
+///
+/// [D336]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D336-a-projected-layer-blends-with-the-float-canvas-at-fast-quality.md
+#[rstest]
+#[case::flat(false, 1.0)]
+#[case::projected(true, 1.0)]
+#[case::projected_and_faint(true, 0.5)]
+fn a_layer_blends_with_what_the_float_canvas_holds(#[case] plane: bool, #[case] opacity: f32) {
+    let subtract = BlendMode::named("subtract").unwrap();
+    assert!(subtract.laid_in_floats());
+    for spec in crate::blend::BLEND_MODES {
+        let mut above = Layer::new(vec![cover(8.0, Color::rgba(0.5, 0.25, 0.125, 1.0))]);
+        above.blend = spec.mode;
+        above.opacity = opacity;
+        above.projection = plane.then(|| Projection::new(Homography::IDENTITY));
+        let frame = Frame {
+            background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+            nodes: vec![
+                Node::Layer(Layer {
+                    blend: subtract,
+                    ..Layer::new(vec![cover(8.0, Color::rgba(0.25, 0.5, 0.75, 1.0))])
+                }),
+                Node::Layer(above),
+            ],
+            ..Frame::default()
+        };
+        let (fast, precise) = (
+            centre_at(&frame, Quality::Fast),
+            centre_at(&frame, Quality::Precise),
+        );
+        assert!(
+            near(fast, precise),
+            "{}: fast {fast:?}, precise {precise:?}",
+            spec.name
+        );
+    }
+}
+
 /// A red backdrop under a layer blending by `mode` that draws `shape`, at
 /// `quality`: the frame, without a background, so cleared pixels read as
 /// clear.

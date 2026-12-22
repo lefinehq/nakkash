@@ -628,6 +628,17 @@ impl<'a> Painter<'a> {
         pixmap
     }
 
+    /// Whether a layer laid by `blend` now meets, on the float canvas, what
+    /// is below it. The context holds only what was drawn since the canvas
+    /// was last laid on, and that is laid on it source-over: a blend left to
+    /// the context would find nothing below and be lost ([D336]). A layer
+    /// inside one the context holds open blends with that one's buffer.
+    ///
+    /// [D336]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D336-a-projected-layer-blends-with-the-float-canvas-at-fast-quality.md
+    fn blends_with_canvas(&self, blend: BlendMode) -> bool {
+        self.canvas.is_some() && self.open == 0 && blend != BlendMode::Normal
+    }
+
     /// What was drawn: the float canvas with what the context drew since
     /// laid on it, or what the context drew when nothing was laid.
     fn finish(mut self) -> Result<Drawn> {
@@ -1576,8 +1587,7 @@ impl<'a> Painter<'a> {
         // blends by a mode only the canvas lays, or holds one, is laid in
         // floats at either quality: every layer it sits in is too, so it
         // is never inside a layer open in the context.
-        let blends_with_canvas =
-            self.canvas.is_some() && self.open == 0 && blend != BlendMode::Normal;
+        let blends_with_canvas = self.blends_with_canvas(blend);
         debug_assert!(
             !floated || self.open == 0,
             "a layer laid in floats sits in no layer open in the context"
@@ -2251,7 +2261,11 @@ impl<'a> Painter<'a> {
         blend: BlendMode,
         parent: Affine,
     ) -> Result<()> {
-        if self.floats() || blend.laid_in_floats() || blend.steep() {
+        if self.floats()
+            || blend.laid_in_floats()
+            || blend.steep()
+            || self.blends_with_canvas(blend)
+        {
             let matte = layer
                 .matte
                 .as_ref()
