@@ -1349,6 +1349,10 @@ impl<'a> Painter<'a> {
         let (transform, region, cut) = match &filter.projection {
             None => {
                 let transform = parent * filter.transform;
+                if flattens(transform) {
+                    // It covers nothing, so it applies nowhere.
+                    return self.draw_pixels(drawn);
+                }
                 // Where it draws, by its alpha; a filter layer drawing
                 // nothing applies everywhere.
                 let region = match filter.children.is_empty() {
@@ -1538,6 +1542,9 @@ impl<'a> Painter<'a> {
         let transform = parent * layer.transform;
         if !isolated {
             return self.nodes(&layer.children, transform);
+        }
+        if flattens(transform) {
+            return self.nothing_laid(blend);
         }
         // Precise colours draw a shrunk layer whose effects read a few px
         // at its own size, as a plane laid down through its transform
@@ -3097,6 +3104,17 @@ impl Steps<'_> {
             grows: layer.cut_to_clip_first(),
         }
     }
+}
+
+/// Whether `transform` lays a plane onto a line or a point, as a scale of 0
+/// or a turn edge-on does: a layer drawn through it covers no px, and has no
+/// way back from the grid to its own coordinates, which its effects measure
+/// in. Such a layer draws nothing, effects included ([D333]).
+///
+/// [D333]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D333-a-layer-flattened-to-a-line-draws-nothing.md
+fn flattens(transform: Affine) -> bool {
+    let area = transform.determinant().abs();
+    area.is_nan() || area < f64::EPSILON
 }
 
 /// `pixels` laid at each of `moves`, given in the coordinates `parent`

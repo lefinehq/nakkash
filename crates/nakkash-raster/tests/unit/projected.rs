@@ -3,6 +3,7 @@
 //! worked out by hand, and against supersampled references.
 
 use super::*;
+use crate::BlendMode;
 use crate::effect::{EFFECTS, ParamValue};
 use crate::image::Image;
 use crate::list::{Frame, LayerMask, MaskMode, PathDraw, Projection};
@@ -1653,4 +1654,93 @@ fn an_effect_reading_a_grown_box_reads_the_part_off_the_canvas() {
         }
     }
     assert_eq!(differ, 0, "{differ} px differ");
+}
+
+// Flattened layers ([D333]): a layer whose transform lays it onto a line or
+// a point covers no px, and its effects have no way back from the grid.
+
+/// The transforms that flatten: a scale of 0 both ways and one way, and the
+/// turn edge-on a child of a directional light takes.
+fn flattening() -> [Affine; 4] {
+    [
+        Affine::translate((40.0, 30.0)) * Affine::scale(0.0),
+        Affine::translate((40.0, 30.0)) * Affine::scale_non_uniform(0.0, 1.0),
+        Affine::translate((40.0, 30.0)) * Affine::rotate(0.4) * Affine::scale_non_uniform(1.0, 0.0),
+        Affine::new([
+            0.0,
+            0.0,
+            -0.490_261_239_632_559,
+            0.871_575_537_124_549_3,
+            40.0,
+            30.0,
+        ]),
+    ]
+}
+
+/// Every effect as its defaults have it, reading `map` where it reads a
+/// layer, followed by one that reads what it drew.
+fn every_effect() -> Vec<Vec<Effect>> {
+    let map = Arc::new(Node::Layer(card(80.0, 60.0)));
+    EFFECTS
+        .iter()
+        .map(|spec| {
+            let effect = Effect::new(spec.name, &[]).unwrap();
+            let effect = effect.with_input(Arc::clone(&map));
+            vec![effect, Effect::new("light-burst", &[]).unwrap()]
+        })
+        .collect()
+}
+
+#[test]
+fn a_flattened_layer_draws_nothing_whatever_its_effects() {
+    let clear = draw(vec![], 80, 60);
+    for transform in flattening() {
+        for effects in every_effect() {
+            for bounds in [None, Some(Rect::new(0.0, 0.0, 80.0, 60.0))] {
+                let name = effects[0].spec().name;
+                let layer = Layer {
+                    transform,
+                    bounds,
+                    effects: effects.clone(),
+                    ..card(80.0, 60.0)
+                };
+                let drawn = draw(vec![Node::Layer(layer)], 80, 60);
+                assert_eq!(drawn.pixels(), clear.pixels(), "{name} in {transform:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_flattened_adjusting_layer_leaves_what_is_below_it() {
+    let below = || Node::Layer(card(80.0, 60.0));
+    let alone = draw(vec![below()], 80, 60);
+    for transform in flattening() {
+        for effects in every_effect() {
+            for children in [vec![], card(80.0, 60.0).children] {
+                let name = effects[0].spec().name;
+                let filter = Layer {
+                    transform,
+                    adjust: true,
+                    effects: effects.clone(),
+                    ..Layer::new(children)
+                };
+                let drawn = draw(vec![below(), Node::Layer(filter)], 80, 60);
+                assert_eq!(drawn.pixels(), alone.pixels(), "{name} in {transform:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_flattened_stencil_still_keeps_nothing_of_what_is_below() {
+    let stencil = Layer {
+        transform: Affine::scale(0.0),
+        blend: BlendMode::named("stencil-alpha").unwrap(),
+        effects: vec![Effect::new("invert", &[]).unwrap()],
+        ..card(80.0, 60.0)
+    };
+    let nodes = vec![Node::Layer(card(80.0, 60.0)), Node::Layer(stencil)];
+    let drawn = draw(nodes, 80, 60);
+    assert!(drawn.pixels().chunks(4).all(|p| p[3] == 0));
 }
