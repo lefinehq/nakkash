@@ -1,0 +1,1 @@
+- `composite-original` on a filter or adjusting layer no longer blends in the picture below it, which is not the layer's own drawing ([D330](docs/design/decisions/D330-an-adjusting-layer-has-no-original-to-composite.md)).

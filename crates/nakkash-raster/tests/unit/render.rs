@@ -1729,25 +1729,52 @@ fn composite_restores_pre_effect_original_over_effects_and_leading_moves() {
 }
 
 #[test]
-fn composite_works_on_adjustment_and_pinned_layers() {
+fn composite_finds_no_original_on_an_adjusting_layer() {
     let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
     let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
-    let fill = Effect::new("fill", &[("color", ParamValue::Color(blue))]).unwrap();
-    let in_front = Effect::new("composite-original", &[]).unwrap();
-
-    // Filter / adjustment layer: restores underlying red over its fill.
-    let adj = Frame {
+    let grey = Color::rgba(0.5, 0.5, 0.5, 1.0);
+    let fill = |color| Effect::new("fill", &[("color", ParamValue::Color(color))]).unwrap();
+    let composite = |mode: &str| {
+        let mode = crate::composite::COMPOSITE_MODES
+            .iter()
+            .position(|m| *m == mode)
+            .unwrap();
+        let mode = ParamValue::Choice(mode as u8);
+        Effect::new("composite-original", &[("mode", mode)]).unwrap()
+    };
+    let adjusted = |effects: Vec<Effect>, blend| Frame {
         nodes: vec![
             Node::Layer(Layer::new(vec![cover(8.0, red)])),
             Node::Layer(Layer {
                 adjust: true,
-                effects: vec![fill.clone(), in_front],
+                effects,
+                blend,
                 ..Layer::new(vec![])
             }),
         ],
         ..Frame::default()
     };
-    assert_eq!(centre(&adj), [255, 0, 0, 255]);
+
+    // What lies below the layer is not its original: the fill stays.
+    for mode in ["in-front", "behind", "screen", "overlay"] {
+        let frame = adjusted(vec![fill(blue), composite(mode)], BlendMode::Normal);
+        assert_eq!(centre(&frame), [0, 0, 255, 255], "{mode}");
+    }
+
+    // A chain that ends in middle grey leaves the picture as it is under
+    // `hard-light`, instead of laying the picture on itself.
+    let base = Color::rgba(0.8, 0.4, 0.2, 1.0);
+    let mut frame = adjusted(vec![fill(grey), composite("overlay")], BlendMode::HardLight);
+    frame.nodes[0] = Node::Layer(Layer::new(vec![cover(8.0, base)]));
+    let kept = centre(&frame);
+    assert!(near(kept, [204, 102, 51, 255]), "{kept:?}");
+}
+
+#[test]
+fn composite_works_on_pinned_layers() {
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    let fill = Effect::new("fill", &[("color", ParamValue::Color(blue))]).unwrap();
 
     // Pinned layer: `corner-pin` shifting right followed by `composite` (`rgb-only: off`).
     let pin = Effect::new(

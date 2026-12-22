@@ -280,8 +280,9 @@ pub struct Space {
     /// The running totals of the parameters that have one, each by the
     /// parameter's index ([`Effect::with_total`]).
     pub totals: Vec<(usize, std::sync::Arc<Total>)>,
-    /// The layer's pixels before any of its effects ran, for an effect that
-    /// reads them ([`Effect::reads_original`]).
+    /// The layer's own pixels before any of its effects ran, for an effect
+    /// that reads them ([`Effect::reads_original`]): nothing drawn on a layer
+    /// that adjusts what is below it.
     pub original: Option<Drawing>,
 }
 

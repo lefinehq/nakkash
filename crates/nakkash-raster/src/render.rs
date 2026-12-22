@@ -1395,12 +1395,13 @@ impl<'a> Painter<'a> {
                 (transform, Some(region), None)
             }
         };
+        // A filter draws nothing of its own, so its original is empty: what
+        // lies below it is only what its effects start from.
         let original = filter
             .effects
             .iter()
             .any(Effect::reads_original)
-            .then(|| drawn.to_drawing(self.accel))
-            .transpose()?;
+            .then(|| Drawing::Cpu(Pixels::transparent(self.width, self.height)));
         let mut changed = drawn.duplicate(self.accel)?;
         let mut bounds = filter.bounds;
         for effect in &filter.effects {
