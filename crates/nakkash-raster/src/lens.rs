@@ -434,7 +434,7 @@ pub(crate) fn lens_blur_plan(values: &[ParamValue], space: &Space) -> LensBlur {
         repeat,
         map: space.input.as_ref().map(|input| LensMap {
             transform: space.transform,
-            bounds: space.bounds,
+            bounds: space.layer_box(),
             map_bounds: input.bounds,
             stretch,
             level,
@@ -464,7 +464,7 @@ pub(crate) fn compound_blur_plan(values: &[ParamValue], space: &Space) -> LensBl
         repeat: false,
         map: space.input.as_ref().map(|input| LensMap {
             transform: space.transform,
-            bounds: space.bounds,
+            bounds: space.layer_box(),
             map_bounds: input.bounds,
             stretch,
             level: Level::Luminance,

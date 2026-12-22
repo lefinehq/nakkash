@@ -287,6 +287,12 @@ pub struct Space {
 }
 
 impl Space {
+    /// The layer's box: its own, or the canvas it sits on. `None` for a
+    /// layer with neither, whose box is the grid the effect runs on.
+    pub(crate) fn layer_box(&self) -> Option<Rect> {
+        self.bounds.or(self.frame)
+    }
+
     /// The running total of parameter `param`, if it has one.
     pub fn total(&self, param: usize) -> Option<&Total> {
         self.totals

@@ -1808,8 +1808,13 @@ impl<'a> Painter<'a> {
     /// blur ([`Layer::motion`], in the coordinates `parent` takes to the
     /// canvas) must hold, after its effects, all its moves bring onto the
     /// canvas: a fast layer half off the canvas brings in what lies past
-    /// its edge. `None` when the canvas's own grid holds all they read, or
-    /// some effect reads its whole box.
+    /// its edge. An effect that reads its whole box reads, on a layer
+    /// without one, the canvas the layer sits on ([`Layer::frame`]), so the
+    /// grid holds it all where its composition lands past this canvas's
+    /// edges. `None` when the canvas's own grid holds all they read, when
+    /// some effect reads the whole box a layer has ([`Painter::whole_box`]
+    /// draws those), or when the canvas it sits on lands longer than
+    /// [`projected::MAX_SIDE`].
     fn widened_grid(
         &self,
         layer: &Layer,
@@ -1857,6 +1862,7 @@ impl<'a> Painter<'a> {
             let read = to_canvas.inverse().transform_rect_bbox(canvas);
             needs[effects.len()] = needs[effects.len()].union(read);
         }
+        let mut whole = false;
         for k in (start..effects.len()).rev() {
             let after = needs[k + 1];
             let effect = &effects[k];
@@ -1872,7 +1878,13 @@ impl<'a> Painter<'a> {
                         let by = f64::from(by) * stretch;
                         after.inflate(by, by)
                     }
-                    _ => return None,
+                    _ if effect.pins() || layer.bounds.is_some() => return None,
+                    // The box of a layer without one is the canvas it sits
+                    // on, which leaves this one with its composition.
+                    _ => {
+                        whole = true;
+                        after.union(transform.transform_rect_bbox(layer.frame?))
+                    }
                 }
             };
         }
@@ -1881,6 +1893,10 @@ impl<'a> Painter<'a> {
         needs[..=start].fill(content);
         let finite = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite());
         if !needs.iter().all(finite) || needs[0] == canvas {
+            return None;
+        }
+        // A canvas laid far larger than this one is no grid to draw on.
+        if whole && needs[0].width().max(needs[0].height()) > projected::MAX_SIDE {
             return None;
         }
         // At each step, the px the grid must hold: where the layer draws

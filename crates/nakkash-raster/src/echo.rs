@@ -381,7 +381,7 @@ pub(crate) fn time_steps(values: &[ParamValue], space: &Space, own: &Pixels) -> 
     };
     let map = LensMap {
         transform: space.transform,
-        bounds: space.bounds,
+        bounds: space.layer_box(),
         map_bounds: input.bounds,
         stretch: placement == 0,
         level: Level::Luminance,

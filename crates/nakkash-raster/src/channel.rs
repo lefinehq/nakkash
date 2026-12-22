@@ -139,7 +139,7 @@ impl LayerBox {
     pub(crate) fn of(space: &Space) -> LayerBox {
         LayerBox {
             transform: space.transform,
-            bounds: space.bounds,
+            bounds: space.layer_box(),
         }
     }
 

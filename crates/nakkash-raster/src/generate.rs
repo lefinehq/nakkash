@@ -421,7 +421,7 @@ pub(crate) fn venetian_blinds_plan(values: &[ParamValue], space: &Space) -> Vene
     let (sin, cos) = number(values, 1).to_radians().sin_cos();
     VenetianBlinds {
         back: space.transform.inverse(),
-        bounds: space.bounds,
+        bounds: space.layer_box(),
         completion: number(values, 0),
         across: [cos, sin],
         width: number(values, 2).max(1e-3),
@@ -576,7 +576,7 @@ pub(crate) fn linear_wipe_plan(values: &[ParamValue], space: &Space) -> LinearWi
     let (sin, cos) = number(values, 1).to_radians().sin_cos();
     LinearWipe {
         back: space.transform.inverse(),
-        bounds: space.bounds,
+        bounds: space.layer_box(),
         completion: number(values, 0),
         turn: [sin, cos],
         feather: number(values, 2),

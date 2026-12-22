@@ -1610,6 +1610,60 @@ fn a_wiggling_shape_blurs_when_moving_and_stays_exact_when_frozen() {
     }
 }
 
+/// A composition that hangs over the frame's edges draws its layers as it
+/// does where it fits: an effect that reads the whole box of a layer
+/// without one, or measures from it, meets the composition's canvas, the
+/// part past the frame included ([D335]).
+///
+/// [D335]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D335-an-effect-reads-the-whole-canvas-of-a-composition-past-the-frame.md
+#[rstest]
+#[case::motion_tile(r#"{"motion-tile":0}"#)]
+#[case::wrap(r#"{"wrap":[20,30]}"#)]
+#[case::mirror(r#"{"mirror":[50,40],"angle":180}"#)]
+#[case::mirror_after_tile(r#"{"motion-tile":0},{"mirror":[50,40],"angle":180}"#)]
+#[case::linear_wipe(r#"{"linear-wipe":0.4,"angle":90}"#)]
+#[case::venetian_blinds(r#"{"venetian-blinds":0.5,"width":14}"#)]
+#[case::mosaic(r#"{"mosaic":7,"rows":5}"#)]
+fn a_composition_past_the_frame_draws_its_layers_as_it_does_inside(#[case] fx: &str) {
+    let scene = |[x, y]: [i32; 2]| {
+        format!(
+            r##"{{"nakkash":1,"size":"100x80","dur":"1f",
+            "comps":{{"c":{{"size":"100x80","dur":"1f","layers":[
+                {{"id":"l","at":"10 5","shapes":[{{"rect":[60,50],"position":[55,45]}},{{"fill":"#3080F0"}}],"fx":[{fx}]}}
+            ]}}}},
+            "layers":[{{"id":"i","comp":"c","position":[{x},{y}]}}]}}"##
+        )
+    };
+    let shift = [30usize, 20];
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let inside = drawn_at(&scene([50, 40]), 0.0, quality);
+        for way in [1i32, -1] {
+            let [dx, dy] = shift.map(|s| way * s as i32);
+            let past = drawn_at(&scene([50 + dx, 40 + dy]), 0.0, quality);
+            let at = |image: &nakkash_raster::Image, x: i32, y: i32| {
+                let i = (y * 100 + x) as usize * 4;
+                <[u8; 4]>::try_from(&image.pixels()[i..i + 4]).unwrap()
+            };
+            let mut shown = 0;
+            for y in dy.max(0)..80 + dy.min(0) {
+                for x in dx.max(0)..100 + dx.min(0) {
+                    let (a, b) = (at(&inside, x - dx, y - dy), at(&past, x, y));
+                    shown += usize::from(a[2] > 0);
+                    let apart = a.iter().zip(&b).map(|(a, b)| a.abs_diff(*b)).max();
+                    assert!(
+                        apart <= Some(1),
+                        "{quality:?} moved {dx} {dy}, px {x} {y}: {a:?} inside, {b:?} past"
+                    );
+                }
+            }
+            assert!(shown > 0, "{quality:?} moved {dx} {dy}: nothing compared");
+        }
+    }
+}
+
 /// Still moved layers (pinned or off-canvas effected layers) skip redundant
 /// motion-blur moves so whole-box and widened-grid paths run as without blur
 /// ([D211], [D304]).

@@ -1,0 +1,1 @@
+- Effects that tile, wrap, wipe or fill a shape or text layer draw the same when its composition hangs over the frame's edges: they read the part past the edge and measure from the composition's canvas ([D335](docs/design/decisions/D335-an-effect-reads-the-whole-canvas-of-a-composition-past-the-frame.md)).
