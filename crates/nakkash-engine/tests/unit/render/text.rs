@@ -99,6 +99,18 @@ fn a_stroke_that_leaves_no_mark_is_not_drawn(#[case] style: &str) {
 }
 
 #[test]
+fn a_text_stroke_cuts_its_sharp_corners() {
+    let nodes = text_draws(
+        r##""text":"M","font":"Inter Variable 20","style":{"stroke":"#000000","stroke-width":4}"##,
+        0.0,
+    );
+    let DrawStyle::Stroke(stroke) = &glyphs_of(&nodes[0]).style else {
+        panic!("the stroke first: {nodes:?}");
+    };
+    assert_eq!(stroke.miter_limit, STROKE_MITER_LIMIT);
+}
+
+#[test]
 fn faux_bold_strokes_the_fill_and_widens_the_stroke() {
     let nodes = text_draws(
         r##""text":"Hi","font":"Inter Variable 36","style":{"faux-bold":true,"stroke":"#000000","stroke-width":2}"##,

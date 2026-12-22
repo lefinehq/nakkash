@@ -20,6 +20,13 @@
 //! Glyphs next to each other in a run whose states are equal, such as the
 //! glyphs of a line that an animator moves by line, are drawn as one run.
 //!
+//! # Stroke
+//!
+//! A stroke follows the glyph's outline as it is drawn, after the vertical
+//! stretch and the faux italic slant, so it is as wide across a stem as
+//! along a bar. Its corners are mitred up to [`STROKE_MITER_LIMIT`] and
+//! bevelled past it (D326).
+//!
 //! # Depth
 //!
 //! On a 3D layer, a glyph an animator moves in depth (per-character 3D) is
@@ -65,6 +72,12 @@ use super::{color, moved, opaque_enough};
 
 /// How far faux italic slants glyphs from upright, in degrees.
 pub(crate) const ITALIC_SLANT_DEGREES: f64 = 10.5;
+
+/// How far a corner of a text stroke reaches, in stroke widths, before it is
+/// cut off: corners sharper than about 49° are bevelled. Measured on the
+/// corpus references (D326), which keep corners up to 2.29 and cut those
+/// from 2.53.
+pub(crate) const STROKE_MITER_LIMIT: f64 = 2.4;
 
 /// The width of the stroke that thickens glyphs of `size` px for faux bold:
 /// 1/24 of the size at 9 px and below, 1/32 at 36 px and above, and linear
@@ -398,9 +411,10 @@ impl<'a> Face<'a> {
         let stroke = (opaque_enough(state.stroke) && state.stroke_width > 0.0).then(|| Ink {
             paint: Paints::Stroke,
             color: state.stroke,
-            styles: vec![DrawStyle::Stroke(StrokeStyle::new(
-                state.stroke_width + self.bold,
-            ))],
+            styles: vec![DrawStyle::Stroke(StrokeStyle {
+                miter_limit: STROKE_MITER_LIMIT,
+                ..StrokeStyle::new(state.stroke_width + self.bold)
+            })],
         });
         let (bottom, top) = match self.order {
             PaintOrder::FillOver => (stroke, fill),

@@ -35,6 +35,7 @@ mod extract;
 mod extrude;
 mod finish;
 mod generate;
+mod glyph;
 mod grain;
 mod homography;
 mod identity;

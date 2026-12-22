@@ -627,7 +627,9 @@ pub struct GlyphDraw {
     pub size: f32,
     /// The glyphs, positioned on their baselines.
     pub glyphs: Vec<Glyph>,
-    /// Applied to each glyph about its own origin, such as a slant for faux italic.
+    /// Applied to each glyph's outline about its own origin, such as a slant
+    /// for faux italic. A stroke is laid along the outline it gives, so its
+    /// width is not changed by it.
     pub glyph_transform: Option<Affine>,
     /// A variable font's position on its axes, normalised as the font's
     /// `fvar`/`avar` tables give it; empty for static fonts.

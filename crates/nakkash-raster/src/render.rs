@@ -17,6 +17,7 @@ use crate::blend::BlendMode;
 use crate::crossing;
 use crate::echo::{EchoOperator, EchoSample};
 use crate::effect::{Drawing, Effect, EffectContext, Input, Move, ParamValue, Reach, Space};
+use crate::glyph;
 use crate::homography::Homography;
 use crate::image::Image;
 use crate::list::{
@@ -2925,7 +2926,19 @@ impl<'a> Painter<'a> {
         self.set_paint(&draw.paint);
         match &draw.style {
             DrawStyle::Fill(rule) => self.ctx.set_fill_rule(rule.to_vello()),
-            DrawStyle::Stroke(stroke) => self.ctx.set_stroke(stroke.to_vello()),
+            DrawStyle::Stroke(stroke) => {
+                self.ctx.set_stroke(stroke.to_vello());
+                // Stroked as it is shaped, not shaped as it is stroked (D326).
+                if draw.glyph_transform.is_some()
+                    && let Some(outlines) = glyph::outlines(draw)
+                {
+                    for outline in &outlines {
+                        self.ctx.stroke_path(outline);
+                    }
+                    self.ctx.reset_paint_transform();
+                    return Ok(());
+                }
+            }
         }
         let mut run = self
             .ctx
