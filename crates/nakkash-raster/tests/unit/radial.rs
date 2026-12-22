@@ -647,3 +647,41 @@ fn light_burst_intensity_dims_the_colour_of_the_rays_not_their_alpha() {
     assert!((half[3] - full[3]).abs() < 1e-6, "{half:?} {full:?}");
     assert!((half[0] - full[0] / 2.0).abs() < 1e-6, "{half:?} {full:?}");
 }
+
+#[test]
+fn light_burst_handles_non_finite_pixels_and_centers_without_panicking() {
+    let mut nan_pixels = Pixels::transparent(16, 16);
+    nan_pixels.data_mut().fill([f32::NAN; 4]);
+    light_burst(
+        &mut nan_pixels,
+        &[
+            ParamValue::Number(100.0),
+            ParamValue::Point([8.0, 8.0]),
+            ParamValue::Number(50.0),
+            ParamValue::Color(crate::Color::WHITE),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert!(nan_pixels.data().iter().flatten().all(|c| c.is_finite()));
+
+    let mut bad_center = Pixels::transparent(16, 16);
+    bad_center.data_mut()[8 * 16 + 8] = [0.5, 0.5, 0.5, 1.0];
+    let before = bad_center.clone();
+    light_burst(
+        &mut bad_center,
+        &[
+            ParamValue::Number(100.0),
+            ParamValue::Point([f32::NAN, 8.0]),
+            ParamValue::Number(50.0),
+            ParamValue::Color(crate::Color::WHITE),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert_eq!(bad_center, before);
+}

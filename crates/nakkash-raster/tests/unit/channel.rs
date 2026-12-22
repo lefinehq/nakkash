@@ -265,3 +265,39 @@ fn channel_combiner_max_rgb_to_alpha_and_remove_color_matting_unmults_cleanly() 
     assert!((after_rcm[1] - 0.25).abs() < 1e-5, "{after_rcm:?}");
     assert!((after_rcm[3] - 0.5).abs() < 1e-5, "{after_rcm:?}");
 }
+
+#[test]
+fn set_matte_with_a_singular_transform_stays_finite() {
+    for composite in [0, 1] {
+        for inverted in [0, 1] {
+            let (mut pixels, mut space) = white();
+            let matte = pixels.clone();
+            space.transform = Affine::scale_non_uniform(0.0, 1.0);
+            space.input = Some(crate::effect::Input::new(matte, space.bounds));
+            let before = pixels.clone();
+            // channel=alpha(0), inverted, behaviour=stretch(0), composite(0=on, 1=off), premultiply=0
+            set_matte(
+                &mut pixels,
+                &[
+                    Choice(0),
+                    Choice(inverted),
+                    Choice(0),
+                    Choice(composite),
+                    Choice(0),
+                ],
+                &space,
+            );
+            assert!(
+                pixels.data().iter().flatten().all(|c| c.is_finite()),
+                "composite {composite}, inverted {inverted}"
+            );
+            if composite == 1 {
+                assert_eq!(pixels, before);
+            } else if inverted == 0 {
+                assert!(pixels.data().iter().all(|p| *p == [0.0; 4]));
+            } else {
+                assert_eq!(pixels, before);
+            }
+        }
+    }
+}

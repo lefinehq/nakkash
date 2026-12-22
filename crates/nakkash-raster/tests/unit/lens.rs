@@ -273,3 +273,54 @@ fn a_compound_blur_plans_as_a_square_lens_spread() {
     assert!((middle.left + 10.0).abs() < 0.05 && (middle.right - 10.0).abs() < 0.05);
     assert!((first.left - middle.left).abs() < 0.05 && (first.right - middle.right).abs() < 0.05);
 }
+
+#[test]
+fn lens_blur_with_a_singular_transform_or_non_finite_radius_stays_finite() {
+    let iris = Iris::new(6, 0.0, 1.0, 0.0);
+    let mut rows = vec![Row {
+        dy: 0,
+        share: 1.0,
+        left: -1.0,
+        right: 1.0,
+    }];
+    for radius in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, -2.0] {
+        iris.rows(radius, &mut rows);
+        assert!(rows.is_empty(), "radius {radius}");
+    }
+
+    let mut map = Pixels::transparent(16, 16);
+    map.data_mut().fill([1.0; 4]);
+    let cases = [
+        ("collapsed", Affine::scale_non_uniform(0.0, 1.0), false),
+        (
+            "non_finite_translation",
+            Affine::new([1.0, 0.0, 0.0, 1.0, f64::INFINITY, 0.0]),
+            true,
+        ),
+    ];
+    for (name, transform, blurs_inverted) in cases {
+        for radius in [0.0, 8.0] {
+            for inverted in [0, 1] {
+                let mut pixels = impulse(16, 16, 8, 8);
+                let mut params = values(radius, 6, 0.0, 1.0, 0);
+                params[6] = ParamValue::Choice(4); // alpha
+                params[8] = ParamValue::Choice(inverted);
+                let space = Space {
+                    transform,
+                    input: Some(Input::new(map.clone(), None)),
+                    ..ONE
+                };
+                lens_blur(&mut pixels, &params, &space);
+                assert!(
+                    pixels.data().iter().flatten().all(|c| c.is_finite()),
+                    "{name} radius {radius}, inverted {inverted}"
+                );
+                if blurs_inverted && radius > 0.0 && inverted == 1 {
+                    assert!(pixels.get(8, 8)[3] < 0.5 && pixels.get(9, 8)[3] > 0.0);
+                } else {
+                    assert_eq!(pixels.get(8, 8), [1.0; 4]);
+                }
+            }
+        }
+    }
+}

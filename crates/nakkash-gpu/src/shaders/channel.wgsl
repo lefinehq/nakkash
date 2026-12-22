@@ -206,15 +206,19 @@ fn set_matte(@builtin(global_invocation_id) gid: vec3<u32>) {
     // `Pixels::sample` at the matte's point, already half a px back.
     let x = params.place.x * column + params.place.z * row + params.shift.x;
     let y = params.place.y * column + params.place.w * row + params.shift.y;
-    let x0 = floor(x);
-    let y0 = floor(y);
-    let fx = x - x0;
-    let fy = y - y0;
-    let c0 = i32(x0);
-    let r0 = i32(y0);
-    let top = towards(matte_at(c0, r0), matte_at(c0 + 1, r0), fx);
-    let bottom = towards(matte_at(c0, r0 + 1), matte_at(c0 + 1, r0 + 1), fx);
-    var m = level_of(params.level0, towards(top, bottom, fy), params.reading);
+    var sample = vec4(0.0);
+    if x >= -1.0 && x < f32(params.matte_width) && y >= -1.0 && y < f32(params.matte_height) {
+        let x0 = floor(x);
+        let y0 = floor(y);
+        let fx = x - x0;
+        let fy = y - y0;
+        let c0 = i32(x0);
+        let r0 = i32(y0);
+        let top = towards(matte_at(c0, r0), matte_at(c0 + 1, r0), fx);
+        let bottom = towards(matte_at(c0, r0 + 1), matte_at(c0 + 1, r0 + 1), fx);
+        sample = towards(top, bottom, fy);
+    }
+    var m = level_of(params.level0, sample, params.reading);
     if flag(FLAG_INVERTED) {
         m = 1.0 - m;
     }

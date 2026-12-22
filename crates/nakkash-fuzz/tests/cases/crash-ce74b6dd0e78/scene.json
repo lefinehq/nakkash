@@ -1,0 +1,6 @@
+{"nakkash":1,"dur":"5f",
+"layers":[
+{"id":"l1","light":"directional","target":[0,0]},
+{"id":"l4","pivot":true},
+{"id":"l5","shapes":[{"ellipse":[0,0]},{"gradient-fill":[{"stop":"#FFFFFF"}]}],"parent":"l1","fx":[{"lens-blur":0,"map-level":"alpha","map":"l4"},{"light-burst":1}]}
+]}

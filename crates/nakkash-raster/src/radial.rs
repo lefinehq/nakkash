@@ -672,6 +672,9 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         }
         _ => [pixels.width() as f32 * 0.5, pixels.height() as f32 * 0.5],
     };
+    if !cx.is_finite() || !cy.is_finite() {
+        return;
+    }
     let tint = crate::colour::rgb(values, 3);
     let burst = crate::colour::choice(values, 4);
     let halo = crate::colour::choice(values, 5) == 1;
@@ -681,6 +684,9 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     let (w, h) = (src.width() as usize, src.height() as usize);
     let data = src.data();
     let sample = |x: f32, y: f32| -> [f32; 4] {
+        if !(x >= -1.0 && x < w as f32 && y >= -1.0 && y < h as f32) {
+            return [0.0; 4];
+        }
         let ix = x.floor() as isize;
         let iy = y.floor() as isize;
         if ix < -1 || iy < -1 || ix >= w as isize || iy >= h as isize {
@@ -740,10 +746,20 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
             1.0
         };
         let light = STEP_LIGHT * halo_boost;
-        let alpha = (acc[3] * light).clamp(0.0, 1.0);
+        let raw_alpha = acc[3] * light;
+        let alpha = if raw_alpha.is_nan() {
+            0.0
+        } else {
+            raw_alpha.clamp(0.0, 1.0)
+        };
         for c in 0..3 {
             let ray = if colorize { acc[3] * tint[c] } else { acc[c] };
-            dst[c] = (ray * light * intensity).clamp(0.0, alpha);
+            let value = ray * light * intensity;
+            dst[c] = if value.is_nan() {
+                0.0
+            } else {
+                value.clamp(0.0, alpha)
+            };
         }
         dst[3] = alpha;
     });
