@@ -6181,7 +6181,7 @@ pub const EFFECTS: &[EffectSpec] = &[
         params: &[ParamSpec {
             name: "amount",
             default: ParamValue::Number(0.0),
-            range: Some((0.0, 16_000.0)),
+            range: Some((0.0, 4_000.0)),
             choices: &[],
             doc: "in percent of the difference from the neighbours' mean",
         }],

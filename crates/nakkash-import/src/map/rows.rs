@@ -672,12 +672,6 @@ const CC_RADIUS: f64 = 10.0;
 // unit of blurriness versus 0.3 px for `ADBE Gaussian Blur 2` and
 // `ADBE Fast Blur` (`SIGMA_PER_BLURRINESS = 0.3`).
 const LEGACY_GAUSSIAN_BLUR: f64 = 4.0 / 3.0;
-// `ADBE Sharpen` adds its amount in percent of a pixel's difference from each
-// of its four side neighbours, where `sharpen` counts in percent of the
-// difference from their mean ([D331]).
-//
-// [D331]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D331-an-imported-sharpen-counts-each-neighbour.md
-const SHARPEN: f64 = 4.0;
 const CC_ANIMATIONS: &[(i64, &str)] = &[
     (1, "explosive"),
     (2, "explosive"),
@@ -10895,12 +10889,7 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
-            row(
-                "ADBE Sharpen-0001",
-                To::Prop("amount"),
-                Times(SHARPEN),
-                Parameter,
-            ),
+            row("ADBE Sharpen-0001", To::Prop("amount"), Number, Parameter),
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),

@@ -2935,7 +2935,7 @@ pub static SHARPEN: Registry = Registry {
     rows: &[number(
         "amount",
         0.0,
-        Some((0.0, 16_000.0)),
+        Some((0.0, 4_000.0)),
         "how far each pixel moves away from its neighbours' mean, in percent of the difference",
     )],
 };

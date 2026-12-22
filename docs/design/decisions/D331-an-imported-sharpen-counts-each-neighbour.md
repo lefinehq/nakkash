@@ -1,6 +1,11 @@
 ### D331. An imported sharpen counts each neighbour
 
-**Status:** accepted, 2026-12-22.
+**Status:** withdrawn, 2026-12-22, the day it was accepted. The import passes the amount through unchanged again.
+
+**Why withdrawn.** On the full corpus the factor raised the content error of two samples, m594 (0.0386 to 0.0390) and
+m782 (0.0066 to 0.0071, and 3 to 1 of its 14 frames pass). Gains elsewhere do not offset that. By the table below,
+every factor above 1 raises both, so no smaller factor helps. The evidence for a stronger sharpen stands, and the rest
+of this record is kept as it was written, for when a reference settles the factor.
 
 **Context.** `sharpen` moves each pixel away from the mean of its four side neighbours by `amount` percent of the
 difference. The import passed the original's amount through as that percentage, which no reference had been measured
