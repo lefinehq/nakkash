@@ -8,6 +8,6 @@
 
 **Decision.** `find-edges` joins `transform::ON_THE_GRID`, so `supersample` leaves out a scene that holds it. The effect does not change.
 
-**Why.** After Effects' Find Edges also works on the layer's px: a layer drawn at twice its size gets lines one px of the larger grid wide. Widening the kernel with the layer's scale would draw what neither program draws. The rule cannot be loosened for it either: the error is a share of the edges, not of rounding, so no bound holds at every size.
+**Why.** The original effect also works on the layer's px: a layer drawn at twice its size gets lines one px of the larger grid wide. Widening the kernel with the layer's scale would draw what neither program draws. The rule cannot be loosened for it either: the error is a share of the edges, not of rounding, so no bound holds at every size.
 
 **Consequences.** Rendering does not change, so the corpus does not change. `supersample` no longer compares scenes with `find-edges`; the other relations (`translate`, `precomp`, `quality`, …) still check them. The repro is fuzz case `relation-supersample-8bc9366709b1` with status `fixed`. Without the change it replays as open.
