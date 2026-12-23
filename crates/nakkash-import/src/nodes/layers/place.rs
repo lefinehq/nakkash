@@ -8,7 +8,7 @@ use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
 use super::computed::{Computed, Wants};
 use super::{Lowering, Picture, Single, transform_of};
 use crate::layered::groups;
-use crate::model::{BlendMode, Child, LayerKind, Property, Spatial, Stream, Value as Kept};
+use crate::model::{BlendMode, Child, Layer, LayerKind, Property, Spatial, Stream, Value as Kept};
 use crate::nodes::channel::{Channel, Kind, frames, straight};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Polyline, Value};
@@ -19,6 +19,8 @@ const ARC: f64 = 1e-9;
 /// How far a key on a path may lie from one of its points and still be at
 /// it, as a share of the path's length.
 const ON_POINT: f64 = 1e-3;
+/// The most layers looked for in a merge that does not state their order.
+const MOST_LAYERS: u32 = 64;
 
 /// A point over time, in fractions of the picture with y up.
 #[derive(Debug, Clone)]
@@ -27,6 +29,13 @@ pub(super) enum Spot<'c> {
     Sides(Channel, Channel),
     /// On a path, as far along as the channel says, 0 to 1 of its length.
     Path(&'c Polyline, Channel),
+}
+
+impl Spot<'_> {
+    /// The middle, at all times.
+    pub(super) fn middle() -> Self {
+        Spot::Sides(Channel::Still(0.5), Channel::Still(0.5))
+    }
 }
 
 /// How a picture is moved: about `pivot`, to `spot`, both in fractions.
@@ -95,7 +104,7 @@ impl<'c> Lowering<'c> {
     pub(super) fn merge(&mut self, id: Id) -> Option<Picture> {
         let below = self.wired(id, "Background");
         let above = self.wired(id, "Foreground");
-        let Some(above) = above else {
+        let Some(above) = above.filter(|above| !above.layers.is_empty()) else {
             // How it would be put over says nothing without it.
             self.asked.remove(&id);
             return below;
@@ -118,6 +127,10 @@ impl<'c> Lowering<'c> {
         let mut above = self.whole(id, above, false);
         above = self.moved(id, above, &moved, to);
         above = self.masked_by(id, above);
+        if above.single.is_none() {
+            // What it is matted by would fade and blend in its place.
+            above = self.whole(id, above, false);
+        }
         above = self.faded(id, above, &opacity, "Blend");
         match blend(&mode) {
             Some(BlendMode::Normal) => {}
@@ -134,6 +147,73 @@ impl<'c> Lowering<'c> {
             layers: above.layers,
             single,
         })
+    }
+
+    /// The layers of `id` over its background, in the order it states them:
+    /// the first lies lowest. Each is shown while its switch is on.
+    pub(super) fn stacked(&mut self, id: Id) -> Option<Picture> {
+        let mut picture = self.wired(id, "Background");
+        for number in self.order(id) {
+            let input = format!("Layer{number}.Foreground");
+            let switch = format!("LayerEnabled{number}");
+            let on = self.number(id, &switch, 1.0);
+            self.seen(id, &[&input, &format!("LayerName{number}")]);
+            if on.still() == Some(0.0) {
+                continue;
+            }
+            let Some(above) = self.wired(id, &input) else {
+                continue;
+            };
+            if above.layers.is_empty() {
+                continue;
+            }
+            let to = picture.as_ref().map_or(above.size, |below| below.size);
+            let above = self.whole(id, above, false);
+            let above = self.moved(id, above, &Move::to(Spot::middle()), to);
+            let mut above = match on.still() {
+                Some(_) => above,
+                None => {
+                    if !on.is_switch() {
+                        self.note(id, format!("`{switch}` between on and off (faded)"));
+                    }
+                    self.faded(id, above, &on, &switch)
+                }
+            };
+            let single = above.single.filter(|_| picture.is_none());
+            above
+                .layers
+                .extend(picture.into_iter().flat_map(|below| below.layers));
+            picture = Some(Picture {
+                size: to,
+                layers: above.layers,
+                single,
+            });
+        }
+        picture
+    }
+
+    /// The numbers of the layers of `id`, the lowest first: as its order
+    /// says, else as they count.
+    fn order(&mut self, id: Id) -> Vec<u32> {
+        let has = |lowering: &Self, number: u32| {
+            let name = format!("Layer{number}.Foreground");
+            lowering.graph.input(id, &name).is_some()
+        };
+        let stated = match self.read(id, "LayerOrder", Wants::Other) {
+            Source::Value(Value::Point(order)) => order.clone(),
+            _ => Vec::new(),
+        };
+        let mut order: Vec<u32> = Vec::new();
+        for number in stated {
+            let number = number as u32;
+            if has(self, number) && !order.contains(&number) {
+                order.push(number);
+            }
+        }
+        if order.is_empty() {
+            order = (1..=MOST_LAYERS).filter(|n| has(self, *n)).collect();
+        }
+        order
     }
 
     /// The picture `id` moves within its own frame.
@@ -171,9 +251,10 @@ impl<'c> Lowering<'c> {
         };
         let above = self.whole(id, above?, false);
         let to = below.as_ref().map_or(above.size, |below| below.size);
-        let rest = Move::to(Spot::Sides(Channel::Still(0.5), Channel::Still(0.5)));
+        let rest = Move::to(Spot::middle());
         let above = self.moved(id, above, &rest, to);
         let above = self.masked_by(id, above);
+        let above = self.whole(id, above, false);
         let above = self.faded(id, above, &mix, "Mix");
         let mut layers = above.layers;
         layers.extend(below.into_iter().flat_map(|below| below.layers));
@@ -208,7 +289,7 @@ impl<'c> Lowering<'c> {
         }
         let stretch = Move {
             pivot: [Channel::Still(0.5), Channel::Still(0.5)],
-            spot: Spot::Sides(Channel::Still(0.5), Channel::Still(0.5)),
+            spot: Spot::middle(),
             size: [
                 Channel::Still(to[0] / width),
                 Channel::Still(to[1] / height),
@@ -293,7 +374,8 @@ impl<'c> Lowering<'c> {
         }
     }
 
-    /// `picture`, one layer, moved by `by` onto a frame of the size `to`.
+    /// `picture` moved by `by` onto a frame of the size `to`: as its one
+    /// layer, or all of its layers by a null they hang from.
     pub(super) fn moved(
         &mut self,
         id: Id,
@@ -306,14 +388,12 @@ impl<'c> Lowering<'c> {
         if by.is_rest() && from == to {
             return picture;
         }
-        let Some(single) = picture.single else {
-            return picture;
-        };
+        let free = picture.single.filter(|single| single.free);
         // The pivot in the px of what moves: the layer's own space, or the
         // frame the null's children are placed in.
-        let (origin, unit) = match single.free {
-            true => (single.origin, single.unit),
-            false => ([0.0; 2], None),
+        let (origin, unit) = match free {
+            Some(single) => (single.origin, single.unit),
+            None => ([0.0; 2], None),
         };
         let unit = unit.unwrap_or([1.0; 2]);
         let anchor = [
@@ -330,7 +410,7 @@ impl<'c> Lowering<'c> {
         children.extend(self.positions(id, by, to));
         children.push(self.driven(id, "Size", "ADBE Scale", scale));
         children.push(self.driven(id, "Angle", "ADBE Rotate Z", turn));
-        if single.free {
+        if let Some(single) = free {
             let transform = transform_of(&mut picture.layers[0]);
             // An opacity it already has stays.
             transform.children.splice(0..0, children);
@@ -344,8 +424,12 @@ impl<'c> Lowering<'c> {
         let mut null = self.layer(&name, LayerKind::Av, self.span());
         null.switches.null = true;
         transform_of(&mut null).children = children;
-        if let Some(last) = picture.layers.last_mut() {
-            last.parent = Some(null.id);
+        for layer in &mut picture.layers {
+            // Of one layer and its nulls this is the last.
+            if layer.parent.is_none() {
+                layer.parent = Some(null.id);
+                pinned(layer, from);
+            }
         }
         picture.layers.push(null);
         picture
@@ -514,6 +598,19 @@ impl<'c> Lowering<'c> {
             transform_of(layer).children.push(value);
         }
         picture
+    }
+}
+
+/// States the position of `layer` where it has none: it is in the middle of
+/// its frame, of the size `frame`, and would follow that of another.
+fn pinned(layer: &mut Layer, frame: [f64; 2]) {
+    const POSITION: &str = "ADBE Position";
+    let transform = transform_of(layer);
+    let has = |child: &Child| matches!(child, Child::Property(p) if p.match_name == POSITION);
+    if !transform.children.iter().any(has) {
+        let middle = Kept::Vector3([frame[0] / 2.0, frame[1] / 2.0, 0.0]);
+        let position = Property::new(POSITION, Stream::Static(middle));
+        transform.children.insert(0, position.into());
     }
 }
 

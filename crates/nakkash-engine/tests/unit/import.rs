@@ -57,7 +57,10 @@ fn reports_a_missing_file_and_a_file_that_is_not_a_project() {
         (error.kind, error.expected.as_deref()),
         (
             Kind::Invalid,
-            Some("one of these: `.aep`, `.mogrt`, `.prproj`, `.fcpxml`, `.comp`, `.setting`")
+            Some(
+                "one of these: `.aep`, `.mogrt`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, \
+                 `.moef`, `.motr`, `.comp`, `.setting`"
+            )
         )
     );
 }

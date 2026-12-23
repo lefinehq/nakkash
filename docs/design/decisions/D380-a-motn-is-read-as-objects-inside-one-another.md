@@ -1,0 +1,10 @@
+### D380. A `.motn` is read as objects inside one another
+
+- **Decision:** nakkash reads `.motn` projects and the templates made with the same application, `.moti` (titles), `.moef` (effects) and `.motr` (transitions), with one reader (`crates/nakkash-import/src/motn/`). The four hold the same XML and are told from other formats by its root element. The model is the file's own: objects inside one another, each with when it shows, its parameters, and the behaviours, filters and masks on it. `nakkash inspect` prints it, as every format's model ([D350](D350-every-format-reads-into-its-own-model-and-maps-through-one.md)).
+  - A parameter is known by the numbers that lead to it, never by its name, and an object by the code of its kind: names are in the language the application ran in. Among the files at hand are kinds called `图像`, `Projekt` and `形状`.
+  - Parameters stay a tree of numbers. The reader gives a type to what is one by itself (times, keys, outlines, the runs of a text, links, controls, files); what a parameter means is decided where the picture is made.
+  - Keys keep their time on their object's own clock, their handles and the number that says how they move on.
+- **Key codes:** of the numbers keys have, none says anything when it is left out: the key has its handles written beside it. 1 is by far the most common, and is taken as a straight line on weak evidence. **What 0, 6 and 13 to 17 mean is not known.** They are kept, counted by number in the report, and nobody guesses at them.
+- **Hardening:** as for `.fcpxml` ([D356](D356-a-fcpxml-is-read-as-spines-of-clips.md)): no document type that declares anything, no file opened, 256 MiB of XML, 12 million nodes. Objects and parameters are read 128 deep; the deepest file at hand nests 47 objects.
+- **Evidence:** 72 files saved by versions 5.2 to 6.4, 69 of them openly licensed. What the numbers mean was read from the parameters whose names are in English, and checked across files.
+- **Rejected:** a typed struct for each kind of object. Files state only some of an object's parameters, and one that nothing read could then not be named in the report.

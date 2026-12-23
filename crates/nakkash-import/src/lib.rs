@@ -12,6 +12,8 @@
 //!   objects that refer to one another.
 //! - **`.fcpxml`** projects ([`fcpxml`]): XML, spines of clips with others
 //!   connected to them.
+//! - **`.motn`** projects and **`.moti`**, **`.moef`** and **`.motr`**
+//!   templates ([`motn`]): XML, objects inside one another.
 //! - **`.comp`** compositions of nodes and **`.setting`** files of their tools
 //!   ([`nodes`]): one table of text, read as data.
 //!
@@ -29,6 +31,7 @@ pub mod format;
 mod layered;
 pub mod map;
 mod model;
+pub mod motn;
 pub mod nodes;
 mod parts;
 pub mod prproj;

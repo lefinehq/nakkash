@@ -31,9 +31,11 @@ use computed::{Computed, Formulas, Wants};
 use slots::Slots;
 
 pub(super) mod computed;
+mod crop;
 mod effect;
 mod fill;
 mod mask;
+mod matte;
 mod place;
 mod shape;
 mod slots;
@@ -628,11 +630,7 @@ impl<'c> Lowering<'c> {
             Some(port) => self.picture(port.tool),
             None => self.picture(id),
         };
-        picture.unwrap_or(Picture {
-            size: self.frame,
-            layers: Vec::new(),
-            single: None,
-        })
+        picture.unwrap_or(Picture::empty(self.frame))
     }
 
     /// The picture on the input `name` of `id`; `None` when nothing is.
@@ -715,8 +713,9 @@ impl<'c> Lowering<'c> {
             self.asked.remove(&id);
             return picture;
         }
-        match kind {
+        let made = match kind {
             "Merge" => self.merge(id),
+            "MultiMerge" => self.stacked(id),
             "Dissolve" => self.dissolve(id),
             "Transform" => self.transform(id),
             "Background" => Some(self.background(id)),
@@ -724,22 +723,37 @@ impl<'c> Lowering<'c> {
             "MediaIn" => Some(self.placeholder(id, &tool.name)),
             "sRender" => Some(self.shapes(id)),
             "Scale" | "BetterResize" => self.resize(id),
+            "Crop" => self.cropped(id),
+            "SetDomain" => self.bounded(id),
             "TimeStretcher" => self.retimed(id),
             "TextPlus" => self.words(id),
             "BrightnessContrast" => self.levelled(id, ["Gain", "Brightness"]),
             "ColorCorrector" => self.levelled(id, ["MasterRGBGain", "MasterRGBBrightness"]),
-            _ => {
-                let picture = self.passed(id);
-                let done = match picture.is_some() {
-                    true => "its input goes through as it is",
-                    false => "drawn as nothing",
-                };
-                self.note(id, format!("`{kind}` ({done})"));
-                // The whole tool is noted, so its inputs need not be.
-                self.asked.remove(&id);
-                picture
-            }
+            "ChannelBoolean" => self.recombined(id),
+            "MatteControl" => self.controlled(id),
+            "AlphaMultiply" => self.multiplied(id),
+            _ => self.unlike(id),
+        };
+        if made.is_none() {
+            // What it would do to a picture says nothing without one.
+            self.asked.remove(&id);
         }
+        made
+    }
+
+    /// The picture `id` takes, as it is, and a note that nothing here does
+    /// what `id` does to it.
+    fn unlike(&mut self, id: Id) -> Option<Picture> {
+        let kind = self.graph.tool(id).kind.as_str();
+        let picture = self.passed(id);
+        let done = match picture.is_some() {
+            true => "its input goes through as it is",
+            false => "drawn as nothing",
+        };
+        self.note(id, format!("`{kind}` ({done})"));
+        // The whole tool is noted, so its inputs need not be.
+        self.asked.remove(&id);
+        picture
     }
 
     /// The picture a tool takes, as it is.
@@ -838,6 +852,17 @@ impl<'c> Lowering<'c> {
                 let item = self.item(&name, picture);
                 self.showing(id, item, size)
             }
+        }
+    }
+}
+
+impl Picture {
+    /// A picture of `size` with nothing on it.
+    fn empty(size: [f64; 2]) -> Picture {
+        Picture {
+            size,
+            layers: Vec::new(),
+            single: None,
         }
     }
 }

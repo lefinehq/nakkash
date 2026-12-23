@@ -37,14 +37,21 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 |---|---|
 | `Saver`, `MediaOut` | A composition; `--comp` picks one by name. Two that take the same picture are one |
 | `Merge` | Its foreground over the layers of its background: `Center`, `Size`, `Angle`, `Blend` as `position`, `scale`, `rotate`, `opacity`, `ApplyMode` as `blend` |
+| `MultiMerge` | Its layers over its background, the first of `LayerOrder` lowest; `LayerEnabled` as `opacity` where it is keyed |
 | `Transform` | The layer's transform about `Pivot`, sizes per axis and flips too. Those after the first are null layers it hangs from |
 | `Dissolve` | Its foreground fading in by `Mix` |
 | `Scale`, `BetterResize` | A composition of the new size with the picture stretched to it |
+| `Crop` | A composition of the window's size, `XOffset` and `YOffset` px from the bottom left of the picture |
+| `SetDomain` that sets one | A mask along the domain's sides; nothing where the domain has no area |
 | `Background` | A solid, or a shape with a linear or radial gradient |
 | `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
 | `TextPlus` | A text layer: its words, keyed ones too, font, colour, alignment and line spacing |
 | `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say; one that is a line is a matte |
+| A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
+| `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
+| `AlphaMultiply` after a `ChannelBoolean` that set another alpha | The picture over black, cut to that alpha |
+| `MatteControl`: a garbage matte, a cleared or solid matte, the foreground's alpha | A matte or a mask, or the picture over black |
 | `BrightnessContrast`, `ColorCorrector` | Gain and brightness, as `levels` |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
 | `MediaIn`, a picture a macro takes from outside | A placeholder |
@@ -61,10 +68,19 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 - **Inputs a drawn tool states that the import does not read**, by name.
 - **How large a text is and where its lines stand.** No sample has an original frame of one, so `Size` is taken as the font's em in widths of the picture, and each text is named in the report ([D366](decisions/D366-texts-masks-and-colours-of-a-composition-of-nodes.md)).
 - **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters, spacing between characters.
-- **Of a mask**: its soft edge, and masks made of a picture or a B-spline; a mask on a transform or an effect, which is then done everywhere.
+- **Channels and mattes** in any other form: sums, products and differences of two pictures, an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
+- **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
+- **Of a mask**: its soft edge, and masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
 - **Blurs and glows**, whose sizes no sample measures, and what a colour tool does besides gain and brightness.
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
+
+## What the file does not say
+
+Each of these is a choice of ours, which no source or original frame confirms:
+
+- **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
+- **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
 
 ## Expressions
 
@@ -93,4 +109,4 @@ Angles are in radians. What the form does not have, such as `random`, a method o
 | Splines into streams with eases | `nodes/channel.rs` |
 | One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
 | Outputs into compositions, and the report | `nodes/layers.rs` |
-| Merges and transforms, colours and files, shapes, texts, masks, effects, time, slots | `nodes/layers/` |
+| Merges and transforms, windows, colours and files, shapes, texts, masks, mattes and channels, effects, time, slots | `nodes/layers/` |

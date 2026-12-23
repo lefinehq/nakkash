@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::{CREATORS, DEEPEST, Lowering, pictures};
+use super::{CREATORS, DEEPEST, LARGEST, Lowering, pictures};
 use crate::map::{ExpressionReport, Outcome};
 use crate::nodes::channel::{Channel, Clock};
 use crate::nodes::formula::{Formula, Name, Refusal, Scope, Val};
@@ -699,6 +699,25 @@ impl Lowering<'_> {
         let made = made.map(|(computed, _)| computed);
         self.formulas.places[at].computed = Some(made.clone());
         Some(made)
+    }
+
+    /// The size of the picture `id` gives, without making it; the frame's
+    /// where that is not known.
+    pub(super) fn size_of(&mut self, id: Id) -> [f64; 2] {
+        let around = Around {
+            graph: &self.graph,
+            clock: self.clock,
+            frame: self.frame,
+            range: self.range,
+        };
+        let start = self.clock.start;
+        let mut size = self.frame;
+        for (axis, side) in size.iter_mut().enumerate() {
+            if let Ok(known) = self.formulas.side(&around, id, axis, start) {
+                *side = known.clamp(1.0, LARGEST);
+            }
+        }
+        size
     }
 
     /// The input that alone sets the input `name` of `id`: itself, or the
