@@ -1,0 +1,20 @@
+{
+  "violated": "relation",
+  "signature": "relation split",
+  "nodes": [
+    "animator",
+    "bevel-emboss",
+    "comp",
+    "key",
+    "layer",
+    "mirror",
+    "shadow",
+    "track",
+    "wiggly"
+  ],
+  "folder": "relation-split-e5a40939",
+  "first": 423,
+  "cases": 1,
+  "reduced": true,
+  "note": "found by the fuzz loop in case 423"
+}

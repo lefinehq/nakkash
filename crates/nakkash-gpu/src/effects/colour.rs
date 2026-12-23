@@ -581,7 +581,15 @@ impl Gpu {
             * lay
             * test.back
             * Affine::translate((0.5, 0.5));
-        let [a, b, c, d, e, f] = place.as_coeffs().map(|v| v as f32);
+        let finite = test.back.is_finite() && place.is_finite();
+        if !finite && !matte.composite {
+            return;
+        }
+        let [a, b, c, d, e, f] = if finite {
+            place.as_coeffs().map(|v| v as f32)
+        } else {
+            [0.0, 0.0, 0.0, 0.0, -2.0, -2.0]
+        };
         let spans =
             (!matte.composite).then(|| self.values(batch, &spans(&test, grid.width, grid.height)));
         let flags = u32::from(matte.inverted) | u32::from(matte.composite) << 1;

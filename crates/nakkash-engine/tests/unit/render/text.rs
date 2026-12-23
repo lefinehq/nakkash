@@ -99,6 +99,18 @@ fn a_stroke_that_leaves_no_mark_is_not_drawn(#[case] style: &str) {
 }
 
 #[test]
+fn a_text_stroke_cuts_its_sharp_corners() {
+    let nodes = text_draws(
+        r##""text":"M","font":"Inter Variable 20","style":{"stroke":"#000000","stroke-width":4}"##,
+        0.0,
+    );
+    let DrawStyle::Stroke(stroke) = &glyphs_of(&nodes[0]).style else {
+        panic!("the stroke first: {nodes:?}");
+    };
+    assert_eq!(stroke.miter_limit, STROKE_MITER_LIMIT);
+}
+
+#[test]
 fn faux_bold_strokes_the_fill_and_widens_the_stroke() {
     let nodes = text_draws(
         r##""text":"Hi","font":"Inter Variable 36","style":{"faux-bold":true,"stroke":"#000000","stroke-width":2}"##,
@@ -155,6 +167,40 @@ fn faux_italic_slants_each_glyph_about_its_origin() {
         slant * nakkash_raster::kurbo::Point::ORIGIN,
         nakkash_raster::kurbo::Point::ORIGIN
     );
+}
+
+#[test]
+fn a_grown_glyph_keeps_its_origin_and_grows_before_it_leans() {
+    assert_eq!(shape_of(1.0, 1.0, 0.0), None);
+    let grown = shape_of(1.007, 2.0, 0.0).expect("a scale");
+    assert_eq!(grown * Point::ORIGIN, Point::ORIGIN);
+    let corner = grown * Point::new(100.0, -100.0);
+    assert!(corner.distance(Point::new(100.7, -201.4)) < 1e-9);
+    // The slant leans the grown height.
+    let leaning = shape_of(1.007, 1.0, 11.0).expect("a scale and a slant");
+    let top = leaning * Point::new(0.0, -100.0);
+    assert!((top.x - 100.7 * 11f64.to_radians().tan()).abs() < 1e-9);
+}
+
+#[test]
+fn a_faux_italic_leans_before_the_scales_stretch_it() {
+    // Set at 93 % width: the glyph is stretched up by 1 / 0.93, so the lean
+    // of its tops narrows with it.
+    let shape = shape_of(1.0, 1.0 / 0.93, 11.0).expect("a slant and a scale");
+    let top = shape * Point::new(0.0, -100.0);
+    let across = 100.0 * 11f64.to_radians().tan();
+    assert!(top.distance(Point::new(across, -100.0 / 0.93)) < 1e-9);
+}
+
+#[test]
+fn a_faux_italic_leans_by_the_angle_the_style_gives() {
+    let nodes = text_draws(
+        r#""text":"Hi","font":"Inter Variable 20","style":{"faux-italic":11}"#,
+        0.0,
+    );
+    let slant = glyphs_of(&nodes[0]).glyph_transform.expect("a slant");
+    let top = slant * Point::new(0.0, -10.0);
+    assert!((top.x - 10.0 * 11f64.to_radians().tan()).abs() < 1e-12);
 }
 
 /// Two letters, the second chosen by an animator that sets `offsets`.

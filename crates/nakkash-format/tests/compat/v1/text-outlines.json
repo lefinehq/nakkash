@@ -1,0 +1,6 @@
+{"nakkash":1,"size":"480x240","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"grown","at":"240 90","text":"DRAWN AS CFF","font":"Inter Variable 56 800","fill":"#1E3A5F","style":{"outlines":"cff","align":"center"}},
+{"id":"leaning","at":"240 190","text":"Leaning runs","font":"Inter Variable 48 600","fill":"#101010","style":{"align":"center","outlines":"truetype","faux-italic":11},
+ "runs":[{"range":[8,12],"faux-italic":true,"horizontal-scale":0.9}]}
+]}

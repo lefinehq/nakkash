@@ -1,0 +1,1 @@
+- Imported faux italic text leans as far as in the original render, which depends on the platform the project was saved on and on the format of the font's outlines, and text made with a CFF font keeps its slightly larger glyphs when the font at hand is the TrueType build ([D327](docs/design/decisions/D327-faux-italic-leans-by-platform-and-outline-format.md)).

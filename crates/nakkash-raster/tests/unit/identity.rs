@@ -50,6 +50,7 @@ fn full() -> Layer {
         noise: 0.0,
         mode: BlendMode::Multiply,
         knockout: true,
+        range: 1.0,
     })];
     layer.matte = Some(Matte {
         source: Box::new(square(Color::WHITE)),
@@ -234,6 +235,15 @@ fn a_change_to_any_field_changes_the_identity() {
                     unreachable!("the layer casts a shadow")
                 };
                 s.knockout = false;
+            }),
+        ),
+        (
+            "finish range",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0] else {
+                    panic!("expected shadow finish");
+                };
+                s.range = 0.5;
             }),
         ),
     ];

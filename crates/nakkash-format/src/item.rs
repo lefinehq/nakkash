@@ -130,10 +130,11 @@ pub struct ItemKind {
     /// The key that names the layers its corners rest on, if it pins
     /// corners to layers: a corner pin's `pivots` ([`Pivots`]).
     pub pivots: Option<&'static str>,
-    /// Whether what it draws changes with its layer's time on its own,
-    /// with no property animated: particles fly on as time passes. A layer
-    /// with such an effect is drawn afresh at each moment of its motion
-    /// blur, rather than drawn once and moved ([D57]).
+    /// Whether what it draws or chooses changes with its layer's time on its
+    /// own, with no property animated: particles fly on, wiggled outlines
+    /// and selector choices wander as time passes. A layer with a timed effect
+    /// is drawn afresh at each moment of its motion blur, rather than drawn
+    /// once and moved ([D57]).
     ///
     /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub timed: bool,
@@ -4089,14 +4090,14 @@ pub static STEREO_3D: Registry = Registry {
         number(
             "convergence",
             0.0,
-            Some((-10.0, 10.0)),
-            "horizontal shift between left and right views as a fraction of layer width",
+            Some((-10000.0, 10000.0)),
+            "horizontal shift per eye between left and right views, in pixels or as a fraction of layer width",
         ),
         number(
             "vertical",
             0.0,
-            Some((-10.0, 10.0)),
-            "vertical shift between left and right views as a fraction of layer height",
+            Some((-10000.0, 10000.0)),
+            "vertical shift between left and right views, in pixels or as a fraction of layer height",
         ),
         number(
             "balance",
@@ -4384,7 +4385,7 @@ pub static LIGHT_BURST: Registry = Registry {
             "intensity",
             100.0,
             Some((0.0, 30_000.0)),
-            "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged",
+            "brightness of the light rays in percent; 0 leaves the layer unchanged",
         ),
         point(
             "center",
@@ -5491,7 +5492,7 @@ pub static SHAPES: [ItemKind; 18] = [
         input: None,
         outline: None,
         pivots: None,
-        timed: false,
+        timed: true,
         doc: "subdivides and displaces outline vertices smoothly over time",
     },
 ];
@@ -6087,6 +6088,12 @@ pub static EFFECTS: [ItemKind; 110] = [
                 default: "off",
                 doc: "whether the left and right views are swapped",
             },
+            SettingSpec {
+                name: "units",
+                choices: &["percent", "pixels"],
+                default: "percent",
+                doc: "whether `convergence` and `vertical` are measured in pixels or as a fraction of layer dimensions",
+            },
         ],
         input: None,
         outline: None,
@@ -6296,7 +6303,7 @@ pub static EFFECTS: [ItemKind; 110] = [
         outline: None,
         pivots: None,
         timed: false,
-        doc: "casts volumetric radial light rays outward from `center`",
+        doc: "turns the layer into light rays streaming outward from `center`",
     },
     ItemKind {
         name: "broadcast-colors",
@@ -6492,7 +6499,8 @@ pub static EFFECTS: [ItemKind; 110] = [
                 ],
                 default: "explosive",
                 doc: "how particles leave: every way, towards `direction`, spiralling (`twirl`, \
-                      `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)",
+                      `twirly`), rising (`fire`, and `vortex`, which `extra` swirls), or perpendicular \
+                      (`jet-sideways`)",
             },
             SettingSpec {
                 name: "shape",
@@ -8905,7 +8913,7 @@ pub static SELECTORS: [ItemKind; 3] = [
         input: None,
         outline: None,
         pivots: None,
-        timed: false,
+        timed: true,
         doc: "chooses each part by a smooth noise between `min` and `max` that wanders \
               `wiggles` times a second, neighbours alike by `correlation`",
     },
@@ -9216,6 +9224,13 @@ pub static OUTER_GLOW: Registry = Registry {
             0.0,
             Some((0.0, 1.0)),
             "how much the glow's opacity jitters, 0 to 1, by a fixed pattern",
+        ),
+        number(
+            "range",
+            1.0,
+            Some((0.01, 1.0)),
+            "share of the blurred edge that already lays at full strength, 0.01 to 1; \
+             a glow's range, 1 leaves the blur as it is",
         ),
     ],
 };
@@ -9936,6 +9951,8 @@ pub mod props {
     pub const OUTER_GLOW_SPREAD: Prop = Prop::of(&OUTER_GLOW, 3);
     /// How much an outer glow's opacity jitters.
     pub const OUTER_GLOW_NOISE: Prop = Prop::of(&OUTER_GLOW, 4);
+    /// Share of an outer glow's blurred edge that already lays at full strength.
+    pub const OUTER_GLOW_RANGE: Prop = Prop::of(&OUTER_GLOW, 5);
     /// Width of a bevel finish's slope, in px where its layer lands.
     pub const BEVEL_EMBOSS_SIZE: Prop = Prop::of(&BEVEL_EMBOSS, 0);
     /// Steepness of a bevel finish's slope.

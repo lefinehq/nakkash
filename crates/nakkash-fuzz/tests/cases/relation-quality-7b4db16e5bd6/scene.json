@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"128x310","dur":"1f",
+"layers":[
+{"id":"l0","sphere":120.54,"in":"rise 197px in-out-quart @2f"},
+{"id":"l3","sphere":126.82,"fx":[{"time-displace":1,"map":"l0"}]}
+]}

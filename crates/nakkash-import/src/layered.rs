@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use crate::model::{
     BaselineOption, BlendMode, Caps, CharacterStyle, Child, Color, Composition, ExpressionEngine,
     Group, Item, Justification, Kerning, Layer, LayerKind, LeadingType, LineJoin, MotionBlur,
-    ParagraphStyle, Project, Property, Span, Stream, Switches, TrackMatte, Version,
+    ParagraphStyle, Platform, Project, Property, Span, Stream, Switches, TrackMatte, Version,
 };
 
 /// The match names of the groups a layer's properties are in.
@@ -134,6 +134,8 @@ impl Project {
         Project {
             version: Version { major: 0, minor: 0 },
             bits_per_channel: None,
+            // These formats do not say which platform saved them.
+            platform: Platform::Other(0),
             items,
             effects: BTreeMap::new(),
             expression_engine: ExpressionEngine::JavaScript,
@@ -148,6 +150,7 @@ impl CharacterStyle {
     pub(crate) fn plain(font: impl Into<String>, size: f64) -> CharacterStyle {
         CharacterStyle {
             font: font.into(),
+            outlines: None,
             size,
             faux_bold: false,
             faux_italic: false,

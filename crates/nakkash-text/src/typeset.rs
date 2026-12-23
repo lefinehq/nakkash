@@ -1074,6 +1074,7 @@ impl Reader<'_> {
                 font: font.clone(),
                 size: f64::from(run.font_size()),
                 stretch: stretch(&self.text.runs[style_run].style),
+                outlines: self.text.runs[style_run].style.outlines,
                 coords: run
                     .normalized_coords()
                     .iter()

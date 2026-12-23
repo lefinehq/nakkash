@@ -1,0 +1,31 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": "crash",
+  "frames": [],
+  "signature": "panic core/src/num/f32.rs: min > max, or either was NaN. min = #.#, max = NaN",
+  "note": "found by the fuzz loop in case 465",
+  "reduction": {
+    "tests": 168,
+    "cached": 349,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 12,
+    "before": {
+      "nodes": 103,
+      "fields": 58,
+      "bytes": 2798
+    },
+    "after": {
+      "nodes": 8,
+      "fields": 4,
+      "bytes": 275
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 36.264673509
+  }
+}

@@ -6,13 +6,15 @@
 //! Several move a run of the scene's root layers into a composition of the
 //! canvas's size, rate and length, with no background, shown in their
 //! place by one instance: the longest run in which no layer blends other
-//! than normally, filters what is below it, is 3D as the format reads it
-//! (written `3d`, or a camera, light or sphere), or collapsed
-//! (each reads what is below it in the root), and no parent, matte or
+//! than normally, lays a finish under it other than normally, filters
+//! what is below it, is 3D as the format reads it (written `3d`, or a
+//! camera, light or sphere), or collapsed (each reads what is below it in
+//! the root), and no parent, matte or
 //! input crosses the run's edge.
 
 use nakkash_format::compact::{Parts, compact};
 use nakkash_format::include::{flatten, split};
+use nakkash_format::item::Role;
 use nakkash_format::property::{LAYER, Rest};
 use nakkash_format::{Diagnostic, Document, Kind, Layer, Scene, key};
 use serde_json::{Map, Value, json};
@@ -28,6 +30,9 @@ pub const SHIFT: (i32, i32) = (3, 2);
 /// The band [`translate`] leaves out at each edge, in px: what moves in
 /// from past the canvas, and an effect's reach near it.
 pub const MARGIN: u32 = 32;
+
+/// The setting a finish's mode is written under.
+const MODE: &str = "mode";
 
 /// The id of the composition the run moves into, and of its instance.
 const RUN: &str = "relation-run";
@@ -53,8 +58,14 @@ fn roots(scene: &Value) -> &[Value] {
     scene[key::LAYERS].as_array().map_or(&[], Vec::as_slice)
 }
 
-/// The ids of the scene's root layers that are 3D as the format reads them:
-/// those written `3d`, and cameras, lights and spheres, which always are.
+/// The ids of the scene's root layers that meet the rest of the root as
+/// the format reads them, so a composition of their own would cut them off
+/// from it: those that are 3D (written `3d`, and cameras, lights and
+/// spheres, which always are), as a 3D layer meets the root's other 3D
+/// layers, lights and camera; and those with a finish laid under them
+/// ([`Role::Under`]) by a mode other than normal, as such a finish blends
+/// with what is below the layer, which in a composition of its own is
+/// nothing.
 fn in_space(scene: &Value) -> Vec<String> {
     Document::from_value(scene.clone())
         .map(|document| {
@@ -63,17 +74,26 @@ fn in_space(scene: &Value) -> Vec<String> {
                 .root
                 .layers
                 .iter()
-                .filter(|layer| layer.three_d)
+                .filter(|layer| layer.three_d || blends_under(layer))
                 .map(|layer| layer.id.clone())
                 .collect()
         })
         .unwrap_or_default()
 }
 
+/// Whether `layer` has a finish laid under it ([`Role::Under`]) by a mode
+/// other than normal.
+fn blends_under(layer: &Layer) -> bool {
+    layer.finish.iter().any(|item| {
+        item.kind.role == Role::Under
+            && item.kind.setting(MODE).is_some()
+            && item.setting(MODE) != "normal"
+    })
+}
+
 /// Whether the root layer `layer` may move into a composition: it reads
-/// nothing below it in the root and is not 3D (`space` lists the 3D ids,
-/// [`in_space`]), as a 3D layer meets the root's other 3D layers, lights
-/// and camera, and a composition of its own would cut it off from them.
+/// nothing below it in the root and does not meet the rest of the root
+/// (`space` lists the ids of those that do, [`in_space`]).
 fn movable(layer: &Value, space: &[String]) -> bool {
     let normal = layer[key::BLEND]
         .as_str()
@@ -202,9 +222,12 @@ pub fn translate(scene: &Value) -> Option<Other> {
 /// The effects `supersample` leaves out, each with why: what they draw
 /// depends on the grid of px they run on, not only on the area the
 /// layer covers, so twice the px averaged is not the layer at its size.
-/// Measured on the first campaign's cases (D103): each holds the rule once
-/// its features are several px wide.
-pub const ON_THE_GRID: [(&str, &str); 2] = [
+/// Measured on the first campaign's cases (D103): `bevel` and
+/// `polar-coordinates` hold the rule once their features are several px
+/// wide; `find-edges` holds it at no size ([D308]).
+///
+/// [D308]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D308-supersample-leaves-out-find-edges.md
+pub const ON_THE_GRID: [(&str, &str); 3] = [
     (
         "bevel",
         "lights each px by the slope of the layer's alpha, taken from its \
@@ -219,6 +242,14 @@ pub const ON_THE_GRID: [(&str, &str); 2] = [
          past the rule where edges are a large share of a small frame (a letter \
          on 62x29 px: a mean of 1.94 and 1.6 % past; 60 px type: 0.24 and \
          0.23 %)",
+    ),
+    (
+        "find-edges",
+        "takes each px's slope from the 3x3 px around it, so its lines are a \
+         px or two of the grid wide at any size: twice the px draw them half \
+         as wide, and the averaged line is half as dark however large the \
+         layer (a 25x150 letter: a mean of 4.79 and 5.2 % past; the letter \
+         ten times larger: 0.69 and 0.71 %)",
     ),
 ];
 
@@ -349,30 +380,83 @@ pub fn supersample(scene: &Value) -> Option<Other> {
 }
 
 /// The effects that multiply what their layer drew by a gain one of their
-/// parameters sets, each with that parameter, the most gain one unit of it
-/// gives, and why ([D274]). The layer is drawn in 8 bits `fast` and in
-/// floats `precise`, so the effect multiplies the level of rounding between
-/// them by its gain too.
+/// parameters sets, each with that parameter, the most of it `quality`
+/// compares, and why ([D274], [D341]). The layer is drawn in 8 bits `fast`
+/// and in floats `precise`, so the effect multiplies the level of rounding
+/// between them by its gain too; past that most, the rule's 2 levels do not
+/// hold however carefully the 8 bits round.
 ///
 /// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
-pub const GAINS: [(&str, &str, f64, &str); 1] = [(
-    "light-burst",
-    "intensity",
-    0.01 * 1.35,
-    "adds the mean of 32 samples along each ray times `intensity` in \
-     percent, and up to 1.35 times that with `halo`: text under rays of \
-     4000 % is within 2 levels of `precise`, under 8000 % 4 levels and \
-     under 24464 % 9",
-)];
+/// [D341]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D341-quality-leaves-out-what-a-level-s-rounding-moves-past-its-rule.md
+pub const GAINS: [(&str, &str, f64, &str); 2] = [
+    (
+        "light-burst",
+        "intensity",
+        1185.0,
+        "draws the mean of 32 samples along each ray times `intensity` in \
+         percent, twice that when `straight` and up to 1.35 times that with \
+         `halo`; the mean evens out \
+         much of the rounding, so text under rays of 4000 % is within 2 \
+         levels of `precise`, under 8000 % 4 levels and under 24464 % 9 \
+         (the most is a gain of 32)",
+    ),
+    (
+        "sharpen",
+        "amount",
+        150.0,
+        "moves each px from the mean of its four neighbours by `amount` in \
+         percent of the difference, so a level of rounding in the px and its \
+         neighbours moves it by up to 1 + 2 × `amount` / 100 levels: a half \
+         level stays within 2 up to 150 %. Measured: blurred text under 150 % \
+         is within 2 levels, under 200 % 3; a sphere under 350 % 2, under \
+         2938 % 18",
+    ),
+];
 
-/// The most gain of an effect of [`GAINS`] that `quality` compares: 32,
-/// within the 40 measured to hold its rule.
-pub const MOST_GAIN: f64 = 32.0;
+/// The effects whose drawing jumps where a level read from pixels crosses
+/// a value, each with why ([D341]). A level `fast` rounds within a half of
+/// one `precise` keeps can sit on either side of that value, so a px takes
+/// another branch, however close the two levels are.
+///
+/// [D341]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D341-quality-leaves-out-what-a-level-s-rounding-moves-past-its-rule.md
+pub const CUTS: [(&str, &str); 2] = [
+    (
+        "time-displace",
+        "takes each px from the moment its map's luminance names, rounded to a \
+         step of 1/`resolution` s: a luminance on a step's edge names the next \
+         moment, which may be past the layer and draw nothing (a sphere under a \
+         sphere's map: 2 px 255 levels apart)",
+    ),
+    (
+        "contour-strokes",
+        "traces where the layer's level crosses `threshold` and strokes that \
+         line: where the level changes slowly, a half level moves the line by \
+         a share of a px, which an anti-aliased stroke shows as tens of levels \
+         (a sphere of 15 px: 71 levels). One that follows a mask's outline \
+         (`source` `outline`) reads no level and is compared",
+    ),
+];
+
+/// The most gain lights may give a lit 3D layer's colour that `quality`
+/// compares ([D309]). Shading multiplies a px's straight colour by
+/// `ambient` times the ambient lights' intensity plus `diffuse` times the
+/// others' (each light's colour at most 1), and the straight colour of a
+/// faint edge px is its 8-bit level over its alpha: a level of rounding
+/// between `fast` and `precise` there comes out times that gain. Measured
+/// on stroked 3D text: a gain of 2 (ambient 2, a point light of 2, ambient
+/// and point light of 1 each) is within 2 levels; 3 (ambient 3, two ambient
+/// lights of 1.5, a point light of 3, or `ambient` 3 on the layer) is 3
+/// levels apart, 4 is 4, 8 is 8.
+///
+/// [D309]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D309-quality-leaves-out-lights-that-multiply-a-level-past-its-rule.md
+pub const MOST_LIGHT_GAIN: f64 = 2.0;
 
 /// The scene itself, to be drawn `fast`, unless an effect of [`GAINS`] in it
-/// multiplies by more than [`MOST_GAIN`] at any of its keys.
+/// is set past its most at any of its keys, its lights shade a layer by more
+/// than [`MOST_LIGHT_GAIN`], or it holds an effect of [`CUTS`] that reads a
+/// level.
 pub fn fast(scene: &Value) -> Option<Other> {
-    if gain(scene) > MOST_GAIN {
+    if past_most(scene) > 1.0 || light_gain(scene) > MOST_LIGHT_GAIN || cut_by_a_level(scene) {
         return None;
     }
     Some(Other {
@@ -381,15 +465,15 @@ pub fn fast(scene: &Value) -> Option<Other> {
     })
 }
 
-/// The most gain an effect of [`GAINS`] in `value`, any part of a scene,
-/// multiplies by: its parameter written as the effect's value or by name,
-/// or any key of it animated.
-fn gain(value: &Value) -> f64 {
+/// How far past its most an effect of [`GAINS`] in `value`, any part of a
+/// scene, is set, as a share of that most: its parameter written as the
+/// effect's value or by name, or any key of it animated.
+fn past_most(value: &Value) -> f64 {
     let own = |item: &Map<String, Value>| -> f64 {
         GAINS
             .iter()
             .filter(|(kind, ..)| item.contains_key(*kind))
-            .map(|(kind, param, per, _)| {
+            .map(|(kind, param, most, _)| {
                 let anim = item.get(key::ANIM).and_then(Value::as_object);
                 let keys = [*kind, *param]
                     .into_iter()
@@ -402,15 +486,77 @@ fn gain(value: &Value) -> f64 {
                     .flatten()
                     .chain(keys)
                     .filter_map(Value::as_f64)
-                    .map(|v| v.abs() * per)
+                    .map(|v| v.abs() / most)
                     .fold(0.0, f64::max)
             })
             .fold(0.0, f64::max)
     };
     match value {
-        Value::Object(map) => map.values().map(gain).fold(own(map), f64::max),
-        Value::Array(items) => items.iter().map(gain).fold(0.0, f64::max),
+        Value::Object(map) => map.values().map(past_most).fold(own(map), f64::max),
+        Value::Array(items) => items.iter().map(past_most).fold(0.0, f64::max),
         _ => 0.0,
+    }
+}
+
+/// The most gain the lights of `scene` give any lit layer's colour, at any
+/// of their keys: the intensities of all its lights summed, times the
+/// largest `ambient` or `diffuse` of a layer that is not a light. A light
+/// shades the layers of its list and of the compositions collapsed under
+/// it, so the scene's sum bounds what reaches each layer; 0 without lights.
+fn light_gain(scene: &Value) -> f64 {
+    let comps = scene[key::COMPS].as_object();
+    let lists = std::iter::once(roots(scene)).chain(
+        comps
+            .into_iter()
+            .flat_map(|comps| comps.values())
+            .filter_map(|comp| comp[key::LAYERS].as_array())
+            .map(Vec::as_slice),
+    );
+    let (mut lights, mut taken) = (0.0, 1.0_f64);
+    for layer in lists.flatten() {
+        match layer.get(key::LIGHT).is_some() {
+            true => lights += most_of(layer, "intensity", 1.0),
+            false => {
+                let material = most_of(layer, "ambient", 1.0).max(most_of(layer, "diffuse", 1.0));
+                taken = taken.max(material);
+            }
+        }
+    }
+    lights * taken
+}
+
+/// The largest magnitude `layer` gives the number `name`, written or at any
+/// key of it animated; `rest` when it gives none.
+fn most_of(layer: &Value, name: &str, rest: f64) -> f64 {
+    let keys = layer[key::ANIM][name]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|keyed| keyed.get(1));
+    std::iter::once(&layer[name])
+        .chain(keys)
+        .filter_map(Value::as_f64)
+        .map(f64::abs)
+        .reduce(f64::max)
+        .unwrap_or(rest)
+}
+
+/// Whether `value`, any part of a scene, holds an effect of [`CUTS`] that
+/// reads a level: any but a `contour-strokes` following a mask's outline.
+fn cut_by_a_level(value: &Value) -> bool {
+    let reads_a_level = |item: &Value| {
+        CUTS.iter().any(|(kind, _)| item.get(*kind).is_some())
+            && item.get("source").and_then(Value::as_str) != Some("outline")
+    };
+    match value {
+        Value::Object(map) => {
+            map.get(key::FX)
+                .and_then(Value::as_array)
+                .is_some_and(|fx| fx.iter().any(reads_a_level))
+                || map.values().any(cut_by_a_level)
+        }
+        Value::Array(items) => items.iter().any(cut_by_a_level),
+        _ => false,
     }
 }
 

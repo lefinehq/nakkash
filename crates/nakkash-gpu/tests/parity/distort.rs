@@ -2,7 +2,7 @@
 //! move the layer, with and without a box of its own, on odd grids.
 
 use nakkash_raster::kurbo::{Affine, Point, Rect};
-use nakkash_raster::{Accelerator, Effect, Input, Layer, Node, ParamValue, Pixels, Space};
+use nakkash_raster::{Accelerator, Drawing, Effect, Input, Layer, Node, ParamValue, Pixels, Space};
 
 use super::{effect_matches, gpu, pattern, space};
 
@@ -543,5 +543,69 @@ fn distortions_hold_where_points_are_as_far_out_as_on_a_4k_frame() {
             &pixels,
             &far,
         );
+    }
+}
+
+#[test]
+fn wrap_keeps_tiny_negative_remainders_on_the_upper_edge() {
+    let pixels = pattern(183, 119, 51);
+    let edge = space(Affine::translate((0.5, 0.5)));
+    let wrap = Effect::new(
+        "wrap",
+        &[
+            ("to", ParamValue::Point([200.0 + 1e-5, 150.0])),
+            ("blend", ParamValue::Number(0.0)),
+        ],
+    )
+    .expect("an effect");
+    effect_matches("wrap", "tiny negative", &wrap, &pixels, &edge);
+
+    let displace = Effect::new(
+        "displacement-map",
+        &[
+            ("horizontal", ParamValue::Number(-1e-5)),
+            ("vertical", ParamValue::Number(0.0)),
+            ("horizontal-from", ParamValue::Choice(8)),
+            ("vertical-from", ParamValue::Choice(10)),
+            ("behaviour", ParamValue::Choice(0)),
+            ("edges", ParamValue::Choice(1)),
+        ],
+    )
+    .expect("an effect");
+    effect_matches(
+        "displacement-map",
+        "tiny negative",
+        &displace,
+        &pixels,
+        &edge,
+    );
+}
+
+#[test]
+fn displacement_maps_read_a_shifted_input_as_on_the_cpu() {
+    let pixels = pattern(183, 119, 51);
+    let map = opaque(211, 140, 82);
+    for (space_name, space) in spaces() {
+        let space = Space {
+            input: Some(Input {
+                drawn: Drawing::Cpu(map.clone()),
+                bounds: Some(Rect::new(-31.0, 12.5, 452.0, 288.0)),
+                origin: [-23.0, 17.0],
+            }),
+            ..space
+        };
+        for lay in 0..3 {
+            for wrap in 0..2 {
+                let effect = Effect::new("displacement-map", &displacement([0, 1], lay, wrap))
+                    .expect("an effect");
+                effect_matches(
+                    "displacement-map",
+                    &format!("shifted {lay} {wrap} {space_name}"),
+                    &effect,
+                    &pixels,
+                    &space,
+                );
+            }
+        }
     }
 }

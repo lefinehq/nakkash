@@ -1,0 +1,1 @@
+- `particle-world`'s `textured-quad` particles show the texture layer's own picture: the quad is mapped onto that layer's box on its drawing instead of onto the whole frame-sized drawing, where a small texture composition came out as almost nothing ([D318](docs/design/decisions/D318-a-textured-particle-shows-its-texture-layers-box.md)).

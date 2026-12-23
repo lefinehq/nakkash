@@ -162,8 +162,11 @@ pub struct CharacterStyle {
     pub script: Script,
     /// A bold drawn by thickening the glyphs, for a face without a bold.
     pub faux_bold: bool,
-    /// An italic drawn by slanting the glyphs, for a face without an italic.
-    pub faux_italic: bool,
+    /// How far the glyphs lean right of upright, in degrees, for a face
+    /// without an italic; 0 for none.
+    pub faux_italic: f64,
+    /// The outline format the glyphs are drawn as.
+    pub outlines: Outlines,
     /// The language of the words, as a tag such as `tr` or `pt-BR`: how
     /// capitals are made and which of the font's local forms are used.
     pub lang: Option<String>,
@@ -188,7 +191,8 @@ impl CharacterStyle {
             caps: Caps::Normal,
             script: Script::Normal,
             faux_bold: false,
-            faux_italic: false,
+            faux_italic: 0.0,
+            outlines: Outlines::Font,
             lang: None,
         }
     }
@@ -374,6 +378,19 @@ pub enum Script {
     Subscript,
 }
 
+/// The outline format glyphs are drawn as. Glyphs of `CFF ` outlines are
+/// drawn slightly larger than their advances, so text made with one build of
+/// a font and set in the other keeps its look by naming the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outlines {
+    /// The format of the font the text is set in.
+    Font,
+    /// Cubic outlines, as in a `CFF ` table.
+    Cff,
+    /// Quadratic outlines, as in a `glyf` table.
+    TrueType,
+}
+
 /// How a paragraph's lines align.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Align {
@@ -433,6 +450,13 @@ pub const SCRIPTS: [(&str, Script); 3] = [
     ("normal", Script::Normal),
     ("superscript", Script::Superscript),
     ("subscript", Script::Subscript),
+];
+
+/// The names of [`Outlines`].
+pub const OUTLINES: [(&str, Outlines); 3] = [
+    ("font", Outlines::Font),
+    ("cff", Outlines::Cff),
+    ("truetype", Outlines::TrueType),
 ];
 
 /// The names of [`Align`].
@@ -595,8 +619,41 @@ fn flag(written: &Json) -> Result<bool> {
     crate::de::from_value(written)
 }
 
+/// How far `"faux-italic": true` slants glyphs, in degrees ([D196]).
+///
+/// [D196]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D196-faux-italic-slants-glyphs-ten-and-a-half-degrees.md
+pub const FAUX_ITALIC_DEGREES: f64 = 10.5;
+
+/// The most a faux italic slants glyphs, in degrees.
+const FAUX_ITALIC_MOST: f64 = 45.0;
+
+/// Reads `written` as a faux italic's slant in degrees: `true` for
+/// [`FAUX_ITALIC_DEGREES`], `false` for none, or the angle itself.
+fn slant(written: &Json) -> Result<f64> {
+    if let Some(on) = written.as_bool() {
+        return Ok(if on { FAUX_ITALIC_DEGREES } else { 0.0 });
+    }
+    let form = format!(
+        "`true`, `false` or an angle from 0 to {}",
+        fmt_num(FAUX_ITALIC_MOST)
+    );
+    let degrees = at_least(written, 0.0).map_err(|e| e.expected(form.clone()))?;
+    if degrees <= FAUX_ITALIC_MOST {
+        return Ok(degrees);
+    }
+    Err(Diagnostic::new(
+        Kind::OutOfRange,
+        format!(
+            "{} is above {}",
+            fmt_num(degrees),
+            fmt_num(FAUX_ITALIC_MOST)
+        ),
+    )
+    .expected(form))
+}
+
 /// Every style key: characters, then paragraphs, then the whole text.
-pub static STYLE_KEYS: [StyleKey; 32] = [
+pub static STYLE_KEYS: [StyleKey; 33] = [
     StyleKey {
         name: "font",
         form: "`<family or PostScript name> <size> [<weight>]`, e.g. `Lato-Black 55`",
@@ -754,11 +811,21 @@ pub static STYLE_KEYS: [StyleKey; 32] = [
     },
     StyleKey {
         name: "faux-italic",
-        form: "`true` or `false`",
-        doc: "slants the glyphs, for a face without an italic",
+        form: "`true`, `false` or an angle from 0 to 45, e.g. `11`",
+        doc: "slants the glyphs, for a face without an italic: by 10.5 degrees, not at all, or by an angle in degrees",
         on_layer: false,
         set: Setter::Character(|s, j| {
-            s.faux_italic = flag(j)?;
+            s.faux_italic = slant(j)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "outlines",
+        form: "`font`, `cff` or `truetype`",
+        doc: "the outline format the glyphs are drawn as: the font's own (the default), or the one the text was made with; `cff` glyphs are drawn 0.7 % larger than their advances",
+        on_layer: false,
+        set: Setter::Character(|s, j| {
+            s.outlines = choice(j, "outline format", &OUTLINES)?;
             Ok(())
         }),
     },

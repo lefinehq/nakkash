@@ -4,6 +4,9 @@
 //! it, keeping its decoder and the frames it decoded last so playing
 //! forward decodes each frame once.
 //!
+//! FLV files are read too (`flv`), for their VP6 video, which decodes
+//! through NihAV's VP6 decoder, vendored under MIT ([D313]).
+//!
 //! QuickTime Animation and Photo JPEG decode in this crate. H.264 decodes
 //! through the operating system's decoder where there is one ([D60]): on
 //! macOS, VideoToolbox, through `nakkash-videotoolbox`. Elsewhere it decodes
@@ -16,11 +19,13 @@
 //! whatever it draws with; this crate draws nothing.
 //!
 //! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D060-h-264-footage-decodes-through-the-system-decoder.md
+//! [D313]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D313-vp6-footage-in-flv-files-decodes-through-nihav.md
 //! [D225]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D225-h-264-footage-decodes-through-the-fetched-library-off-macos.md
 
 mod avc;
 mod colour;
 pub mod container;
+mod flv;
 mod h264;
 mod jpeg;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -28,6 +33,7 @@ mod library;
 mod qtrle;
 #[cfg(target_os = "macos")]
 mod toolbox;
+mod vp6;
 mod ycbcr;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -129,6 +135,18 @@ const CODECS: &[Codec] = &[
         name: "Photo JPEG",
         here: || true,
         make: |_| Ok(Box::new(jpeg::Photo)),
+    },
+    Codec {
+        code: *b"VP6F",
+        name: "VP6",
+        here: || true,
+        make: |track| vp6::decoder(track, false),
+    },
+    Codec {
+        code: *b"VP6A",
+        name: "VP6 with alpha",
+        here: || true,
+        make: |track| vp6::decoder(track, true),
     },
     Codec {
         code: *b"avc1",

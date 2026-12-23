@@ -9,7 +9,6 @@
 //! [D360]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D360-node-compositions-are-read-as-data.md
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 
 use nakkash_format::Result;
 use serde_json::Value as Json;
@@ -100,14 +99,7 @@ impl Opened for Composition {
 
     fn layered(&self) -> Layered<'_> {
         Layered {
-            project: Cow::Owned(crate::model::Project {
-                version: crate::model::Version { major: 0, minor: 0 },
-                bits_per_channel: None,
-                items: Vec::new(),
-                effects: BTreeMap::new(),
-                expression_engine: crate::model::ExpressionEngine::JavaScript,
-                skipped: BTreeMap::new(),
-            }),
+            project: Cow::Owned(crate::model::Project::of(Vec::new())),
             panel: Cow::Borrowed(&[]),
             notes: Vec::new(),
             stores_lines: false,

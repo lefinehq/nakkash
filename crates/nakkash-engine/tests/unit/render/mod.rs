@@ -457,6 +457,32 @@ fn a_comp_is_an_isolated_layer_clipped_to_its_canvas_over_its_background() {
     assert_eq!(dot.opacity, 0.5);
 }
 
+/// The card of [`COMP`] remapped to its own time by a layer that lasts past
+/// its end, which the remap reaches at frame 10.
+const REMAPPED: &str = r##"{"nakkash":1,"size":"200x100","fps":10,"dur":"2s",
+  "comps":{"card":{"size":"40x30","fps":10,"dur":"1s","bg":"#102030","layers":[
+    {"id":"dot","rect":"10x10"}]}},
+  "layers":[{"id":"c","comp":"card","anim":{"remap":[[0,0,"linear"],[20,2]]}}]}"##;
+
+#[rstest]
+#[case::within_it(9.0, 2)]
+#[case::at_its_very_end(10.0, 0)]
+fn a_comp_remapped_to_its_end_draws_no_background(#[case] frame: f64, #[case] children: usize) {
+    // At its end, the dot and the background both end with the card: the
+    // layer draws nothing, as the same layer without the remap does.
+    let session = session(REMAPPED);
+    let list = session.display_list(frame).unwrap();
+    let drawn: usize = list
+        .nodes
+        .iter()
+        .map(|node| match node {
+            Node::Layer(layer) => layer.children.len(),
+            _ => 1,
+        })
+        .sum();
+    assert_eq!(drawn, children);
+}
+
 /// [`COMP`] with its layer moved and collapsed, with or without its effect.
 fn collapsed(effect: bool) -> String {
     let collapsed = COMP.replace(
@@ -533,6 +559,41 @@ const REACH: [(usize, usize); 2] = [(70, 50), (110, 50)];
 )]
 fn a_collapsed_comp_draws_past_its_canvas(#[case] keys: &str, #[case] want: [[u8; 3]; 2]) {
     assert_eq!(colours(&reaching_arm(keys), &REACH), want);
+}
+
+/// A 200x100 scene, red, under `tint`: a composition the scene's size
+/// whose one layer adjusts all of it, filling what is below blue, laid at
+/// `position` with `keys` added.
+fn tinting(position: &str, keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","bg":"#000000",
+        "comps":{{"tint":{{"size":"200x100","dur":"1s","layers":[
+          {{"id":"blue","rect":"200x100","fill":"#FFFFFF","anchor":[0,0],"position":[0,0],
+            "adjust":true,"fx":[{{"fill":"#0000FF"}}]}}]}}}},
+        "layers":[
+          {{"id":"red","rect":"200x100","fill":"#FF0000","anchor":[0,0],"position":[0,0]}},
+          {{"id":"t","comp":"tint","anchor":[100,50],"position":{position}{keys}}}]}}"##
+    )
+}
+
+/// An adjusting layer in a collapsed composition adjusts what the canvas
+/// the composition sits in drew below it, where it lands there; in an
+/// uncollapsed one, or one its layer fades, only the composition's own
+/// layers below it, here none (D312).
+#[rstest]
+#[case::collapsed("[100,50]", r#","collapse":true"#, [[0, 0, 255], [0, 0, 255]])]
+#[case::collapsed_and_moved("[200,50]", r#","collapse":true"#, [[255, 0, 0], [0, 0, 255]])]
+#[case::uncollapsed("[100,50]", "", [[255, 0, 0], [255, 0, 0]])]
+#[case::collapsed_and_faded("[100,50]", r#","collapse":true,"opacity":0.5"#, [[255, 0, 0], [255, 0, 0]])]
+fn a_collapsed_comps_adjusting_layer_adjusts_what_is_below_it(
+    #[case] position: &str,
+    #[case] keys: &str,
+    #[case] want: [[u8; 3]; 2],
+) {
+    assert_eq!(
+        colours(&tinting(position, keys), &[(50, 50), (150, 50)]),
+        want
+    );
 }
 
 /// A collapsed composition's masks cut its layers in its own coordinates,
@@ -1038,11 +1099,18 @@ fn a_blurred_layer_does_not_fade_in_at_its_start(#[case] fx: &str) {
     assert!((opacity - 1.0).abs() < 1e-4, "opacity {opacity}");
 }
 
+/// The groups of `scene`'s root nodes in the order they draw at frame 0.
+fn root_groups(scene: &str) -> Vec<Vec<usize>> {
+    let session = session(scene);
+    let state = session.frame(0.0).expect("a frame");
+    paint_groups(&state, &session.graph().expect("a graph").root.nodes)
+}
+
 /// The ids of `scene`'s root nodes in the order they draw at frame 0.
 fn painted(scene: &str) -> Vec<String> {
     let session = session(scene);
     let state = session.frame(0.0).expect("a frame");
-    paint_order(&state)
+    paint_order(&state, &session.graph().expect("a graph").root.nodes)
         .into_iter()
         .map(|i| state.nodes[i].id.clone())
         .collect()
@@ -1079,6 +1147,34 @@ fn a_layer_that_draws_nothing_splits_no_run() {
            {"id":"b","rect":"10x10","3d":true,"z":200}"#,
     ));
     assert_eq!(order, ["b", "a"]);
+}
+
+/// D319: an adjusting layer keeps its place in the list, however near
+/// the camera it is, and keeps the 3D runs on each side apart.
+#[test]
+fn an_adjusting_3d_layer_keeps_its_place_and_splits_the_run() {
+    let order = painted(&scene(
+        r##"{"id":"a","rect":"10x10","3d":true,"z":-50},
+           {"id":"b","rect":"10x10","3d":true,"z":200},
+           {"id":"adj","rect":"10x10","3d":true,"z":-500,"adjust":true,"fx":[{"fill":"#0000FF"}]},
+           {"id":"c","rect":"10x10","3d":true,"z":-80},
+           {"id":"d","rect":"10x10","3d":true,"z":300}"##,
+    ));
+    assert_eq!(order, ["b", "a", "adj", "d", "c"]);
+}
+
+/// D319: a 3D adjusting layer nearer the camera than a 3D layer listed
+/// above it adjusts only what is listed below it: the red card above it
+/// stays red, the green one below turns blue.
+#[test]
+fn an_adjusting_3d_layer_leaves_a_layer_listed_above_it_alone() {
+    let layers = r##"{"id":"below","rect":"60x60","fill":"#00FF00","3d":true,"position":[50,50],"z":100},
+        {"id":"adj","rect":"200x100","3d":true,"z":-100,"adjust":true,"fx":[{"fill":"#0000FF"}]},
+        {"id":"above","rect":"60x60","fill":"#FF0000","3d":true,"position":[150,50],"z":100}"##;
+    assert_eq!(
+        colours(&scene(layers), &[(50, 50), (150, 50)]),
+        [[0, 0, 255], [255, 0, 0]]
+    );
 }
 
 #[test]
@@ -1476,6 +1572,188 @@ fn a_layer_standing_still_draws_the_same_blurred(#[case] layer: &str, #[case] fr
     }
 }
 
+/// A shape with `wiggle-paths` blurs its moving vertices when `wiggles` is
+/// positive, and stays bit-exact with `mblur` when `wiggles` is zero
+/// ([D211], [D334]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+/// [D334]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D334-wiggle-items-are-timed-in-the-format-catalogue.md
+#[test]
+fn a_wiggling_shape_blurs_when_moving_and_stays_exact_when_frozen() {
+    let scene = |modifier: &str, blur: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"120x120","dur":"10f","layers":[{{"id":"l","shapes":[{{"path":"M20,20 L100,20 L60,100 Z"}},{{{modifier}}},{{"fill":"#FFFFFF"}}]{blur}}}]}}"##
+        )
+    };
+    let moving_sharp = drawn_at(
+        &scene(r#""wiggle-paths":20"#, ""),
+        9.0,
+        nakkash_raster::Quality::Precise,
+    );
+    let moving_blurred = drawn_at(
+        &scene(r#""wiggle-paths":20"#, r#","mblur":true"#),
+        9.0,
+        nakkash_raster::Quality::Precise,
+    );
+    assert!(moving_sharp != moving_blurred);
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let frozen_sharp = drawn_at(&scene(r#""wiggle-paths":20,"wiggles":0"#, ""), 9.0, quality);
+        let frozen_blurred = drawn_at(
+            &scene(r#""wiggle-paths":20,"wiggles":0"#, r#","mblur":true"#),
+            9.0,
+            quality,
+        );
+        assert!(frozen_sharp == frozen_blurred, "{quality:?}");
+    }
+}
+
+/// A composition that hangs over the frame's edges draws its layers as it
+/// does where it fits: an effect that reads the whole box of a layer
+/// without one, or measures from it, meets the composition's canvas, the
+/// part past the frame included ([D335]).
+///
+/// [D335]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D335-an-effect-reads-the-whole-canvas-of-a-composition-past-the-frame.md
+#[rstest]
+#[case::motion_tile(r#"{"motion-tile":0}"#)]
+#[case::wrap(r#"{"wrap":[20,30]}"#)]
+#[case::mirror(r#"{"mirror":[50,40],"angle":180}"#)]
+#[case::mirror_after_tile(r#"{"motion-tile":0},{"mirror":[50,40],"angle":180}"#)]
+#[case::linear_wipe(r#"{"linear-wipe":0.4,"angle":90}"#)]
+#[case::venetian_blinds(r#"{"venetian-blinds":0.5,"width":14}"#)]
+#[case::mosaic(r#"{"mosaic":7,"rows":5}"#)]
+fn a_composition_past_the_frame_draws_its_layers_as_it_does_inside(#[case] fx: &str) {
+    let scene = |[x, y]: [i32; 2]| {
+        format!(
+            r##"{{"nakkash":1,"size":"100x80","dur":"1f",
+            "comps":{{"c":{{"size":"100x80","dur":"1f","layers":[
+                {{"id":"l","at":"10 5","shapes":[{{"rect":[60,50],"position":[55,45]}},{{"fill":"#3080F0"}}],"fx":[{fx}]}}
+            ]}}}},
+            "layers":[{{"id":"i","comp":"c","position":[{x},{y}]}}]}}"##
+        )
+    };
+    let shift = [30usize, 20];
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let inside = drawn_at(&scene([50, 40]), 0.0, quality);
+        for way in [1i32, -1] {
+            let [dx, dy] = shift.map(|s| way * s as i32);
+            let past = drawn_at(&scene([50 + dx, 40 + dy]), 0.0, quality);
+            let at = |image: &nakkash_raster::Image, x: i32, y: i32| {
+                let i = (y * 100 + x) as usize * 4;
+                <[u8; 4]>::try_from(&image.pixels()[i..i + 4]).unwrap()
+            };
+            let mut shown = 0;
+            for y in dy.max(0)..80 + dy.min(0) {
+                for x in dx.max(0)..100 + dx.min(0) {
+                    let (a, b) = (at(&inside, x - dx, y - dy), at(&past, x, y));
+                    shown += usize::from(a[2] > 0);
+                    let apart = a.iter().zip(&b).map(|(a, b)| a.abs_diff(*b)).max();
+                    assert!(
+                        apart <= Some(1),
+                        "{quality:?} moved {dx} {dy}, px {x} {y}: {a:?} inside, {b:?} past"
+                    );
+                }
+            }
+            assert!(shown > 0, "{quality:?} moved {dx} {dy}: nothing compared");
+        }
+    }
+}
+
+/// Still moved layers (pinned or off-canvas effected layers) skip redundant
+/// motion-blur moves so whole-box and widened-grid paths run as without blur
+/// ([D211], [D342]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+/// [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
+#[rstest]
+#[case::pinned_glow_color_key(
+    "308x246",
+    r##"{"id":"l0","rect":"172x184","fx":[{"corner-pin":[0,0]},{"glow":271},{"color-key":"#000000"}]"##
+)]
+#[case::off_canvas_lens(
+    "152x234",
+    r##"{"id":"l1","rect":"94x234","fx":[{"lens":11348}],"scale":[3,1]"##
+)]
+fn still_moved_layers_skip_motion_blur_and_draw_identically(
+    #[case] size: &str,
+    #[case] layer: &str,
+) {
+    let scene = |blur: &str| {
+        format!(r#"{{"nakkash":1,"size":"{size}","dur":"1f","layers":[{layer}{blur}}}]}}"#)
+    };
+    let blurred_list = list(&scene(r#","mblur":true"#), 0.0);
+    assert!(only_layer(&blurred_list).motion.is_empty());
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let sharp = drawn_at(&scene(""), 0.0, quality);
+        let blurred = drawn_at(&scene(r#","mblur":true"#), 0.0, quality);
+        assert!(sharp == blurred, "{quality:?}");
+    }
+}
+
+/// A still 3D layer with effects keeps its frame projection with empty
+/// `projection.samples` and draws identically with motion blur ([D342]).
+///
+/// [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
+#[test]
+fn a_still_3d_effected_layer_skips_projection_samples() {
+    let scene = |blur: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"200x100","dur":"12f","layers":[{{"id":"l","rect":"60x40","fill":"#FFFFFF","3d":true,"fx":[{{"fill":"#FF0000"}}]{blur}}}]}}"##
+        )
+    };
+    let blurred_list = list(&scene(r#","mblur":true"#), 0.0);
+    let projection = only_layer(&blurred_list)
+        .projection
+        .as_ref()
+        .expect("a 3D projection");
+    assert!(projection.samples.is_empty());
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let sharp = drawn_at(&scene(""), 0.0, quality);
+        let blurred = drawn_at(&scene(r#","mblur":true"#), 0.0, quality);
+        assert!(sharp == blurred, "{quality:?}");
+    }
+}
+
+/// A still layer whose corner pin animates keeps identity motion moves paired
+/// with pin moments and still blurs ([D342]).
+///
+/// [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
+#[test]
+fn a_still_layer_with_an_animated_corner_pin_still_blurs() {
+    let scene = |blur: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","layers":[{{"id":"l","rect":"80x60","fill":"#FFFFFF","at":"100 50","fx":[{{"corner-pin":[0,0],"anim":{{"top-right":[[0,[0,0]],[10,[60,20]]]}}}}]{blur}}}]}}"##
+        )
+    };
+    let blurred_list = list(&scene(r#","mblur":true"#), 5.0);
+    let layer = only_layer(&blurred_list);
+    assert!(!layer.motion.is_empty());
+    assert!(layer.motion.iter().all(|m| *m == Affine::IDENTITY));
+    assert!(
+        !layer.effects[0]
+            .pin_moments(Rect::new(0.0, 0.0, 80.0, 60.0))
+            .is_empty()
+    );
+    let sharp = drawn_at(&scene(""), 5.0, nakkash_raster::Quality::Precise);
+    let blurred = drawn_at(
+        &scene(r#","mblur":true"#),
+        5.0,
+        nakkash_raster::Quality::Precise,
+    );
+    assert!(sharp != blurred);
+}
+
 /// One-file finding 1: six cards in `#F1EEE7` (one `#E2583E`), still at
 /// frame 10, under their own `mblur`, a blurred pivot's, or none. Fast
 /// quality drew the blurred ones with each channel rounded up to a
@@ -1714,8 +1992,7 @@ fn red_blue(image: &nakkash_raster::Image, x: u32, y: u32) -> (u8, u8) {
 #[test]
 fn crossing_planes_hide_each_other_on_either_side_of_where_they_meet() {
     let scene = crossed(50.0, 0.0);
-    let state = session(&scene).frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(root_groups(&scene), [vec![0, 1]]);
     let image = drawn_at(&scene, 0.0, nakkash_raster::Quality::Precise);
     let (left, right) = (red_blue(&image, 150, 150), red_blue(&image, 250, 150));
     // One side shows red, the other blue, both opaque.
@@ -1725,6 +2002,31 @@ fn crossing_planes_hide_each_other_on_either_side_of_where_they_meet() {
     );
 }
 
+/// A matte cuts a plane of a crossing group where it lands, and the group
+/// is still resolved px by px: the turned blue plane, kept only above the
+/// middle by a hidden matte, hides the red one on its own side there and
+/// shows it below. Drawn whole behind the group, as a matted member was,
+/// it was hidden by the red plane on both.
+#[test]
+fn a_matted_plane_of_a_crossing_group_is_resolved_px_by_px() {
+    let cut = r##",{"id":"cut","rect":"400x150","fill":"#FFFFFF","at":"200 75","hidden":true}]}"##;
+    let scene = crossed(50.0, 0.0).replacen(
+        r#""rotate-y":50}"#,
+        r#""rotate-y":50,"matte":"cut alpha"}"#,
+        1,
+    );
+    let scene = format!("{}{cut}", scene.trim_end().trim_end_matches("]}"));
+    assert_eq!(root_groups(&scene), [vec![0, 1]]);
+    let whole = drawn_at(&crossed(50.0, 0.0), 0.0, nakkash_raster::Quality::Precise);
+    let x = match red_blue(&whole, 250, 150).1 == 255 {
+        true => 250,
+        false => 150,
+    };
+    let image = drawn_at(&scene, 0.0, nakkash_raster::Quality::Precise);
+    assert_eq!(red_blue(&image, x, 100), (0, 255), "kept by the matte");
+    assert_eq!(red_blue(&image, x, 200), (255, 0), "cut by the matte");
+}
+
 /// Issue 418: where no planes cross, every node is a group of its own and
 /// the display list holds no crossing group, so it draws as before.
 #[rstest]
@@ -1732,8 +2034,7 @@ fn crossing_planes_hide_each_other_on_either_side_of_where_they_meet() {
 #[case::turned_but_in_front(30.0, -300.0)]
 fn planes_that_do_not_cross_draw_whole(#[case] turn: f64, #[case] z: f64) {
     let scene = crossed(turn, z);
-    let state = session(&scene).frame(0.0).expect("a frame");
-    assert!(paint_groups(&state).iter().all(|group| group.len() == 1));
+    assert!(root_groups(&scene).iter().all(|group| group.len() == 1));
     let frame = list(&scene, 0.0);
     assert!(
         frame
@@ -1868,9 +2169,7 @@ fn a_plane_through_a_sphere_is_resolved_px_by_px() {
     // A plane tilted through the ball's centre: nearer than its surface on
     // one side of the middle, farther on the other.
     let wall = r##",{"id":"wall","rect":"120x120","fill":"#00FF00","3d":true,"at":"40 40","rotate-x":60}"##;
-    let session = session(&ball(wall));
-    let state = session.frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(root_groups(&ball(wall)), [vec![0, 1]]);
     let [above, middle, below] = colours(&ball(wall), &[(40, 27), (40, 40), (40, 53)])[..] else {
         panic!("three points");
     };
@@ -1887,15 +2186,34 @@ fn a_plane_through_a_sphere_is_resolved_px_by_px() {
     );
 }
 
+/// Fuzz `relation precomp` 169e325a2bbd: a matted sphere through a plane
+/// is resolved px by px with it, its matte cutting it where it lands. The
+/// ball, kept above the middle by a hidden matte, is in front of the wall
+/// through its centre there, and the wall shows below. Drawn whole behind
+/// the group, as a matted member was, the ball was hidden by the wall.
+#[test]
+fn a_matted_sphere_through_a_plane_is_resolved_px_by_px() {
+    let others = r##",{"id":"wall","rect":"80x80","fill":"#00FF00","3d":true,"at":"40 40"},
+        {"id":"cut","rect":"80x40","fill":"#FFFFFF","at":"40 20","hidden":true}"##;
+    let scene = ball(others).replacen(
+        r#""at":"40 40"}"#,
+        r#""at":"40 40","matte":"cut alpha"}"#,
+        1,
+    );
+    assert_eq!(root_groups(&scene), [vec![0, 1]]);
+    assert_eq!(
+        colours(&scene, &[(40, 30), (40, 50)]),
+        [[255, 0, 0], [0, 255, 0]]
+    );
+}
+
 #[test]
 fn two_spheres_apart_are_ordered_and_two_that_meet_are_one_group() {
     let small =
         |z: i32| format!(r##",{{"id":"pea","sphere":8,"color":"#0000FF","at":"40 40","z":{z}}}"##);
     assert_eq!(painted(&ball(&small(-60))), ["ball", "pea"]);
     assert_eq!(painted(&ball(&small(60))), ["pea", "ball"]);
-    let session = session(&ball(&small(-20)));
-    let state = session.frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    assert_eq!(root_groups(&ball(&small(-20))), [vec![0, 1]]);
     // The pea sticks out of the ball's front.
     assert_eq!(colours(&ball(&small(-20)), &[(40, 40)]), [[0, 0, 255]]);
 }
@@ -1984,9 +2302,10 @@ fn a_solid_is_ordered_against_a_plane_and_lit_on_its_walls() {
         ["slab", "wall"]
     );
     // A plane through the slab is resolved with it px by px.
-    let session = session(&slab("#000000", 30, solid, &wall(10)));
-    let state = session.frame(0.0).expect("a frame");
-    assert_eq!(paint_groups(&state), [vec![1, 0]]);
+    assert_eq!(
+        root_groups(&slab("#000000", 30, solid, &wall(10))),
+        [vec![1, 0]]
+    );
     // A sun from the side shades its front.
     let sun = r#",{"id":"sun","light":"directional","rotate-y":-70}"#;
     let turned = r#","extrude":30,"rotate-x":-60"#;

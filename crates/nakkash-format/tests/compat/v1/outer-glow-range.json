@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"320x180","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"card","rect":"120x60 r8","fill":"#F1FAEE","at":"160 90","finish":[
+  {"outer-glow":24,"color":"#A8DADC","opacity":0.8,"range":0.5,"mode":"screen"}
+]}
+]}

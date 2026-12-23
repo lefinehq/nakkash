@@ -13,12 +13,21 @@
 //! the few nearest and skip the rest, and a large logo drawn small would
 //! come out jagged and shimmering.
 //!
+//! Drawn small without a turn or a skew, a picture is instead resampled
+//! straight onto the target's pixel grid ([D324]): each target pixel is the
+//! tent-weighted mean of the full picture's pixels within one target pixel
+//! of its centre, along each axis on its own. A halved copy's box widens
+//! that footprint and blurs fine edges (a logo's lettering) that the
+//! reference keeps sharp; the mipmap stays for turned and 3D draws.
+//!
 //! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D037-engines-stay-behind-our-own-types.md
+//! [D324]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D324-pictures-drawn-small-resample-onto-the-pixel-grid.md
 
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
 use nakkash_format::{Diagnostic, Kind, Result};
+use vello_cpu::kurbo::Affine;
 use vello_cpu::peniko::{ImageAlphaType, ImageQuality, ImageSampler};
 use vello_cpu::{ImageSource, PixelMetadata, Pixmap};
 use zune_jpeg::JpegDecoder;
@@ -181,6 +190,180 @@ impl Picture {
             sampler: ImageSampler::new().with_quality(ImageQuality::Medium),
         };
         (paint, u32::from(pixels.width()), u32::from(pixels.height()))
+    }
+
+    /// The picture resampled onto the target's pixel grid where `placed`
+    /// maps its pixels (one unit a pixel) onto a `target` of that many
+    /// pixels: `None` unless `placed` only scales, flips and moves it and
+    /// draws it under full size along at least one axis. Each target pixel
+    /// is the tent-weighted mean of the picture's pixels within one target
+    /// pixel of its centre (or one picture pixel, where it is drawn larger),
+    /// so it reads every pixel under it and no more; past the picture's
+    /// sides is transparent. Only the target pixels in `target` are made.
+    pub(crate) fn on_grid(&self, placed: Affine, target: (u32, u32)) -> Option<OnGrid> {
+        let [a, b, c, d, e, f] = placed.as_coeffs();
+        let turned = b.abs() > 1e-9 * a.abs() || c.abs() > 1e-9 * d.abs();
+        if turned || !(a * d).is_normal() || a.abs().min(d.abs()) >= 1.0 {
+            return None;
+        }
+        let full = &self.levels.full;
+        let (width, height) = (usize::from(full.width()), usize::from(full.height()));
+        let columns = Taps::along(width, a, e, target.0)?;
+        let rows = Taps::along(height, d, f, target.1)?;
+        let (across, down) = (columns.len(), rows.len());
+        // The picture's rows any target row reads, filtered across first.
+        let (first, last) = rows.reads()?;
+        let data = full.data();
+        let mut wide = vec![0.0f32; (last - first) * across * 4];
+        crate::par::rows(
+            &mut wide,
+            across * 4,
+            || (),
+            |y, out, ()| {
+                let row = &data[(first + y) * width..][..width];
+                for (x, pixel) in out.chunks_exact_mut(4).enumerate() {
+                    let (start, weights) = columns.at(x);
+                    let mut sum = [0.0f32; 4];
+                    for (p, w) in row[start..].iter().zip(weights) {
+                        sum[0] += w * f32::from(p.r);
+                        sum[1] += w * f32::from(p.g);
+                        sum[2] += w * f32::from(p.b);
+                        sum[3] += w * f32::from(p.a);
+                    }
+                    pixel.copy_from_slice(&sum);
+                }
+            },
+        );
+        let mut bytes = vec![0u8; down * across * 4];
+        crate::par::rows(
+            &mut bytes,
+            across * 4,
+            || (),
+            |y, out, ()| {
+                let (start, weights) = rows.at(y);
+                for (x, pixel) in out.chunks_exact_mut(4).enumerate() {
+                    let mut sum = [0.0f32; 4];
+                    for (r, w) in weights.iter().enumerate() {
+                        let from = &wide[((start + r - first) * across + x) * 4..][..4];
+                        for (s, v) in sum.iter_mut().zip(from) {
+                            *s += w * v;
+                        }
+                    }
+                    // Rounded, colour kept within alpha as premultiplied needs.
+                    let alpha = sum[3].round().clamp(0.0, 255.0);
+                    for (to, s) in pixel.iter_mut().zip(sum) {
+                        *to = s.round().clamp(0.0, alpha) as u8;
+                    }
+                }
+            },
+        );
+        let pixels = Pixmap::from_parts(
+            bytes,
+            u16::try_from(across).ok()?,
+            u16::try_from(down).ok()?,
+            PixelMetadata::new(ImageAlphaType::AlphaPremultiplied, true),
+        );
+        Some(OnGrid {
+            paint: vello_cpu::Image {
+                image: ImageSource::Pixmap(Arc::new(pixels)),
+                sampler: ImageSampler::new().with_quality(ImageQuality::Low),
+            },
+            x: columns.from,
+            y: rows.from,
+            width: across as u32,
+            height: down as u32,
+        })
+    }
+}
+
+/// A picture resampled onto the target's pixel grid
+/// ([`Picture::on_grid`]): a paint whose pixels are the target's, its
+/// top-left pixel at `(x, y)`, `width` by `height` pixels.
+pub(crate) struct OnGrid {
+    /// The pixels, sampled nearest, to draw one to one.
+    pub(crate) paint: vello_cpu::Image,
+    /// The target column of its first pixel.
+    pub(crate) x: i64,
+    /// The target row of its first pixel.
+    pub(crate) y: i64,
+    /// Its width in target pixels.
+    pub(crate) width: u32,
+    /// Its height in target pixels.
+    pub(crate) height: u32,
+}
+
+/// Which picture pixels each target pixel along one axis reads, and how
+/// much of each: target pixel `from + i` reads `weights[spans[i]]` from
+/// picture pixel `starts[i]` on.
+struct Taps {
+    /// The first target pixel.
+    from: i64,
+    /// Each target pixel's first picture pixel.
+    starts: Vec<usize>,
+    /// Each target pixel's range in `weights`.
+    spans: Vec<std::ops::Range<usize>>,
+    /// The weights, in order, each target pixel's summing to the share of
+    /// its tent that falls on the picture.
+    weights: Vec<f32>,
+}
+
+impl Taps {
+    /// The taps along an axis where picture coordinate `u` (`0..size`)
+    /// lands at target coordinate `offset + scale * u`, for the target
+    /// pixels it reaches within `0..target`; `None` when it reaches none.
+    fn along(size: usize, scale: f64, offset: f64, target: u32) -> Option<Taps> {
+        let ends = [offset, offset + scale * size as f64];
+        let low = (ends[0].min(ends[1]).floor() as i64 - 1).max(0);
+        let high = (ends[0].max(ends[1]).ceil() as i64 + 1).min(i64::from(target));
+        if low >= high {
+            return None;
+        }
+        // The tent's half-width in picture pixels: one target pixel, or
+        // one picture pixel where those are the larger.
+        let radius = (1.0 / scale.abs()).max(1.0);
+        let mut taps = Taps {
+            from: low,
+            starts: Vec::new(),
+            spans: Vec::new(),
+            weights: Vec::new(),
+        };
+        for pixel in low..high {
+            let centre = (pixel as f64 + 0.5 - offset) / scale;
+            let weight = |j: i64| (1.0 - ((j as f64 + 0.5 - centre) / radius).abs()).max(0.0);
+            let reach =
+                (centre - radius - 0.5).ceil() as i64..=(centre + radius - 0.5).floor() as i64;
+            let total: f64 = reach.clone().map(weight).sum();
+            let inside = *reach.start().max(&0)..=*reach.end().min(&(size as i64 - 1));
+            let start = taps.weights.len();
+            let reads = total > 0.0 && inside.start() <= inside.end();
+            if reads {
+                taps.weights
+                    .extend(inside.clone().map(|j| (weight(j) / total) as f32));
+            }
+            taps.starts
+                .push(if reads { *inside.start() as usize } else { 0 });
+            taps.spans.push(start..taps.weights.len());
+        }
+        Some(taps)
+    }
+
+    /// How many target pixels.
+    fn len(&self) -> usize {
+        self.starts.len()
+    }
+
+    /// Target pixel `i`'s first picture pixel and weights.
+    fn at(&self, i: usize) -> (usize, &[f32]) {
+        (self.starts[i], &self.weights[self.spans[i].clone()])
+    }
+
+    /// The picture pixels any target pixel reads, as `first..last`;
+    /// `None` when none reads any.
+    fn reads(&self) -> Option<(usize, usize)> {
+        (0..self.len())
+            .filter(|&i| !self.spans[i].is_empty())
+            .map(|i| (self.starts[i], self.starts[i] + self.spans[i].len()))
+            .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
     }
 }
 
