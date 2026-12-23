@@ -612,6 +612,22 @@ impl Reader {
             }
             "adjust-volume" => clip.volume = Some(self.level(node, 0.0, value::decibels)?),
             "filter-video" | "filter-audio" => clip.filters.push(filter(node)),
+            "audio-channel-source" | "audio-role-source" if is_alone(node) => {
+                // What is changed of the only sound a clip has is changed of
+                // the clip.
+                clip.sound &= value::is_on(node.attribute("active"));
+                for child in node.children().filter(Node::is_element) {
+                    let name = child.tag_name().name();
+                    if name == "adjust-volume" && clip.volume.is_some() {
+                        clip.settings.push(name.to_owned());
+                    } else {
+                        self.adjusts(child, clip)?;
+                    }
+                }
+                if picks(node) {
+                    clip.settings.push(name.to_owned());
+                }
+            }
             "filter-video-mask" => {
                 clip.filters.extend(
                     node.children()
@@ -827,10 +843,29 @@ fn is_changed(node: Node<'_, '_>) -> bool {
         "adjust-colorConform" => !is("conformType", "conformNone"),
         "adjust-panner" => !is("amount", "0") || children,
         // Where a channel or a role comes from, and what is changed of it.
-        "audio-channel-source" | "audio-role-source" => !on || children,
+        "audio-channel-source" | "audio-role-source" => !on || children || picks(node),
         "sync-source" => node.children().filter(Node::is_element).any(is_changed),
         _ => on,
     }
+}
+
+/// Whether `node`, a channel or a role a clip plays, is the only one it
+/// states.
+fn is_alone(node: Node<'_, '_>) -> bool {
+    let is_source = |node: &Node<'_, '_>| {
+        node.has_tag_name("audio-channel-source") || node.has_tag_name("audio-role-source")
+    };
+    node.parent()
+        .is_some_and(|parent| parent.children().filter(is_source).count() == 1)
+}
+
+/// Whether `node`, a channel a clip plays, leaves out the first of its
+/// file's.
+fn picks(node: Node<'_, '_>) -> bool {
+    node.attribute("srcCh").is_some_and(|channels| {
+        let first = channels.split(',').next().unwrap_or_default();
+        first.trim() != "1"
+    })
 }
 
 fn marker(node: Node<'_, '_>) -> Result<Marker, Unread> {
@@ -920,7 +955,12 @@ fn corners(node: Node<'_, '_>) -> Result<[[f64; 2]; 4], Unread> {
 
 fn filter(node: Node<'_, '_>) -> Filter {
     Filter {
-        name: node.attribute("name").unwrap_or_default().to_owned(),
+        // One without a name goes by its effect's id.
+        name: node
+            .attribute("name")
+            .or_else(|| node.attribute("ref"))
+            .unwrap_or_default()
+            .to_owned(),
         effect: node.attribute("ref").map(str::to_owned),
         enabled: value::is_on(node.attribute("enabled")),
         sound: node.has_tag_name("filter-audio"),

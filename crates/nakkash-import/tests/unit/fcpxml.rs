@@ -6,10 +6,68 @@ use proptest::prelude::*;
 
 use super::test_support::{File, full};
 use super::*;
+use crate::map::Options;
 
 #[test]
 fn prints_a_project_as_a_tree() {
     insta::assert_snapshot!(format!("{}{}", full().read(), full().read().report()));
+}
+
+#[test]
+fn imports_a_project_as_a_scene() {
+    let import = full()
+        .read()
+        .layered()
+        .import(&Options::default())
+        .expect("a scene");
+    let scene = nakkash_format::write_document(&import.json);
+    insta::assert_snapshot!(format!("{scene}\n{}", import.mapping));
+}
+
+/// As with every format, a file of several films is asked which one.
+#[test]
+fn a_file_of_two_projects_wants_one_of_them_chosen() {
+    let xml = File::of("<gap offset=\"0s\" duration=\"1s\"/>").xml();
+    let from = xml.find("<project").expect("a project");
+    let to = xml.find("</event>").expect("its end");
+    let second = xml[from..to].replace("Main", "Second");
+    let project = read(
+        xml.replace("</event>", &format!("{second}</event>"))
+            .as_bytes(),
+    )
+    .expect("two");
+    let chosen = |comp: Option<&str>| {
+        let comp = comp.map(Into::into);
+        project.layered().import(&Options {
+            comp,
+            ..Options::default()
+        })
+    };
+    assert!(chosen(None).is_err());
+    assert_eq!(
+        chosen(Some("Second")).expect("a scene").mapping.scene,
+        "Second"
+    );
+}
+
+/// Compound clips alone, as a library hands them on: the one the other
+/// plays is no film of its own.
+#[test]
+fn a_file_without_a_project_is_its_compound_clips() {
+    let project = read(
+        br#"<fcpxml version="1.13"><resources>
+<format id="f" frameDuration="1/25s" width="200" height="100"/>
+<asset id="s" name="s" duration="9s" hasAudio="1" src="s.wav"/>
+<media id="inner" name="Inner"><sequence format="f"><spine><asset-clip ref="s" offset="0s" duration="1s"/></spine></sequence></media>
+<media id="outer" name="Outer"><sequence format="f"><spine><ref-clip ref="inner" offset="0s" duration="1s" srcEnable="audio"/></spine></sequence></media>
+</resources></fcpxml>"#,
+    )
+    .expect("a project");
+    let import = project
+        .layered()
+        .import(&Options::default())
+        .expect("one of the two");
+    assert_eq!(import.mapping.scene, "Outer");
 }
 
 #[test]
@@ -52,8 +110,8 @@ fn clips_connected_without_end_are_left_out_past_a_depth() {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(192))]
 
-    /// Whatever is done to a project's XML, reading and printing it end in
-    /// a tree or an error.
+    /// Whatever is done to a project's XML, reading it, printing it and
+    /// importing it end in a scene or an error.
     #[test]
     fn a_damaged_project_never_panics(
         cuts in prop::collection::vec((any::<prop::sample::Index>(), 0_usize..40, "[-0-9a-zA-Z<>/.,:;=\" ]{0,8}"), 1..5),
@@ -68,6 +126,7 @@ proptest! {
             let _ = project.to_string();
             let _ = project.report().to_string();
             let _ = project.model().expect("JSON");
+            let _ = project.layered().import(&Options { comp: Some("Main".into()), ..Options::default() });
         }
     }
 
@@ -88,6 +147,7 @@ proptest! {
         wilder.replace_range(values[at.index(values.len())].clone(), wild);
         if let Ok(project) = read(wilder.as_bytes()) {
             let _ = project.to_string();
+            let _ = project.layered().import(&Options { comp: Some("Main".into()), ..Options::default() });
         }
     }
 }

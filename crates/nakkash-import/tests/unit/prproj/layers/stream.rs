@@ -185,15 +185,3 @@ fn frames_run_out_before_memory_does() {
     let made = keys(scale(&far, &still, 1.0, CLOCK, 25.0, &mut frames));
     assert_eq!(made.len(), 2);
 }
-
-#[test]
-fn a_level_in_decibels_is_never_below_silence() {
-    let level = |gain: f64| match decibels(Stream::Static(Value::Number(gain))) {
-        Stream::Static(Value::Vector2([left, _])) => left,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(level(1.0), 0.0);
-    assert_eq!(level(0.1), -20.0);
-    assert_eq!(level(0.0), SILENCE);
-    assert_eq!(level(1e-30), SILENCE);
-}

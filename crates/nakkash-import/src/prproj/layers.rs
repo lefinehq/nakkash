@@ -22,11 +22,15 @@ use super::model::{
     Value as Stored,
 };
 use crate::format::Note;
-use crate::layered::{Numbers, groups};
+use crate::layered::{Numbers, REMAP};
 use crate::model::{
-    BlendMode, Child, Composition, Control, Ease, EffectDefinition, Footage, Group, Interpolation,
-    Item, ItemKind, Keyframe, Layer, LayerKind, Parameter, Property, Source, Span, Stream,
-    TrackMatte, Value,
+    BlendMode, Child, Composition, Ease, EffectDefinition, Footage, Group, Interpolation, Item,
+    ItemKind, Keyframe, Layer, LayerKind, Property, Source, Span, Stream, TrackMatte, Value,
+};
+
+use crate::timeline::{
+    self, FALLBACK_SIZE, Faded, Fades, MOST_FRAMES, centred, grouped, product, property, shown_at,
+    straight,
 };
 
 mod cut;
@@ -35,7 +39,6 @@ mod graphic;
 mod sound;
 mod stream;
 
-use fade::Fades;
 use stream::Clock;
 
 /// The components that place a clip, which are no effects.
@@ -47,13 +50,6 @@ const TRACK_MATTE: &str = "ADBE Legacy Key Track Matte";
 
 /// Effects that are another by an older name, with the same parameters.
 const ALIASES: [(&str, &str); 1] = [("ADBE Geometry", "ADBE Geometry2")];
-
-/// The size of a sequence whose own does not read.
-const FALLBACK_SIZE: [u32; 2] = [1920, 1080];
-
-/// The most frames keyed one by one in one project, so rates and lengths no
-/// film has cannot fill memory: eleven hours at 25 a second.
-const MOST_FRAMES: usize = 1_000_000;
 
 /// The most layers copied into track mattes in one project.
 const MOST_COPIES: usize = 100_000;
@@ -83,7 +79,7 @@ pub(super) fn layered(project: &Project) -> (crate::model::Project, Vec<Note>) {
         .collect();
     let mut lowering = Lowering {
         project,
-        looping: loops(project),
+        looping: timeline::loops(&shown(project)),
         numbers,
         compositions,
         parts: HashMap::new(),
@@ -115,16 +111,15 @@ pub(super) fn layered(project: &Project) -> (crate::model::Project, Vec<Note>) {
     (layered, lowering.notes)
 }
 
-/// The links from a sequence to one it shows, by their indexes, that close
-/// a loop: a sequence cannot show itself, at any depth.
-fn loops(project: &Project) -> HashSet<(usize, usize)> {
+/// For each sequence, those its clips show, by their indexes.
+fn shown(project: &Project) -> Vec<Vec<usize>> {
     let index: HashMap<&str, usize> = project
         .sequences
         .iter()
         .enumerate()
         .map(|(i, sequence)| (sequence.id.as_str(), i))
         .collect();
-    let shows: Vec<Vec<usize>> = project
+    project
         .sequences
         .iter()
         .map(|sequence| {
@@ -142,38 +137,7 @@ fn loops(project: &Project) -> HashSet<(usize, usize)> {
             shown.dedup();
             shown
         })
-        .collect();
-    let mut looping = HashSet::new();
-    let mut done = vec![false; shows.len()];
-    let mut open = vec![false; shows.len()];
-    for root in 0..shows.len() {
-        // A walk with its own stack, so a long chain of sequences cannot
-        // exhaust the thread's.
-        let mut stack = vec![(root, 0)];
-        while let Some((at, next)) = stack.pop() {
-            if next == 0 {
-                if done[at] {
-                    continue;
-                }
-                open[at] = true;
-            }
-            match shows[at].get(next) {
-                Some(&shown) => {
-                    stack.push((at, next + 1));
-                    if open[shown] {
-                        looping.insert((at, shown));
-                    } else {
-                        stack.push((shown, 0));
-                    }
-                }
-                None => {
-                    open[at] = false;
-                    done[at] = true;
-                }
-            }
-        }
-    }
-    looping
+        .collect()
 }
 
 /// The making of a layered project.
@@ -382,21 +346,17 @@ impl<'p> Lowering<'p> {
 
     /// `size` as a composition holds it: a size none can have is noted.
     fn size(&mut self, size: [u32; 2], at: &str) -> [u16; 2] {
-        let fits = |side: u32| u16::try_from(side).ok().filter(|side| *side > 0);
-        match (fits(size[0]), fits(size[1])) {
-            (Some(width), Some(height)) => [width, height],
-            _ => {
-                let [width, height] = FALLBACK_SIZE;
-                self.note(
-                    at,
-                    format!(
-                        "a frame of {}x{} px (drawn at {width}x{height})",
-                        size[0], size[1]
-                    ),
-                );
-                FALLBACK_SIZE.map(|side| side as u16)
-            }
-        }
+        timeline::sides(size).unwrap_or_else(|| {
+            let [width, height] = FALLBACK_SIZE;
+            self.note(
+                at,
+                format!(
+                    "a frame of {}x{} px (drawn at {width}x{height})",
+                    size[0], size[1]
+                ),
+            );
+            FALLBACK_SIZE
+        })
     }
 
     /// The layer a clip of picture becomes.
@@ -500,15 +460,15 @@ impl<'p> Lowering<'p> {
             opacity.and_then(|opacity| stream::numbers(&opacity.param(1)?.value, PERCENT, clock));
         let faded = place.fades.over(faded, place.span);
         match faded {
-            fade::Faded::By(Some(opacity)) => transform.push(shown_at(opacity)),
-            fade::Faded::By(None) => {}
+            Faded::By(Some(opacity)) => transform.push(shown_at(opacity)),
+            Faded::By(None) => {}
             // In a composition of its own it would have nothing to adjust.
-            fade::Faded::Twice(own, fade) if clip.adjustment => {
+            Faded::Twice(own, fade) if clip.adjustment => {
                 let rate = place.sequence.frame_rate;
-                let both = stream::product(&own, &fade, place.span, rate, &mut self.frames);
+                let both = product(&own, &fade, place.span, rate, &mut self.frames);
                 transform.push(shown_at(both));
             }
-            fade::Faded::Twice(own, fade) => {
+            Faded::Twice(own, fade) => {
                 transform.push(shown_at(own));
                 layer.properties.children = grouped(transform, effects, masks);
                 layer = self.wrapped(layer, place.size, place);
@@ -613,7 +573,7 @@ impl<'p> Lowering<'p> {
         for param in &component.params {
             let name = format!("{match_name}-{:04}", param.id);
             if let Some(Stored::Point(_)) = param.value.first() {
-                self.point(match_name, &name);
+                timeline::point(&mut self.effects, match_name, &name);
             }
             children.push(Child::Property(Property {
                 name: param.name.clone(),
@@ -624,29 +584,6 @@ impl<'p> Lowering<'p> {
             name: component.name.clone(),
             enabled: component.enabled,
             ..Group::new(match_name, children)
-        }
-    }
-
-    /// Records that the parameter `name` of the effect `match_name` is a
-    /// point.
-    fn point(&mut self, match_name: &str, name: &str) {
-        let definition = self
-            .effects
-            .entry(match_name.to_owned())
-            .or_insert_with(|| EffectDefinition {
-                name: match_name.to_owned(),
-                parameters: Vec::new(),
-            });
-        if definition.parameter(name).is_none() {
-            definition.parameters.push(Parameter {
-                match_name: name.to_owned(),
-                name: name.to_owned(),
-                invisible: false,
-                animatable: true,
-                control: Control::Point {
-                    default: vec![0.5; 2],
-                },
-            });
         }
     }
 
@@ -765,7 +702,9 @@ impl<'p> Lowering<'p> {
                 let part = place.clip.camera.map_or(Part::Whole, Part::Camera);
                 Content {
                     item: Some(self.part(shown, part)),
-                    size: usable(sequence.size).map(f64::from),
+                    size: timeline::sides(sequence.size)
+                        .unwrap_or(FALLBACK_SIZE)
+                        .map(f64::from),
                     plays: true,
                     graphic: false,
                 }
@@ -872,10 +811,10 @@ impl<'p> Lowering<'p> {
         if let Some(second) = clip.hold {
             let key = |time: f64| Keyframe {
                 out_interpolation: Interpolation::Hold,
-                ..stream::straight(time, Value::Number(second))
+                ..straight(time, Value::Number(second))
             };
             return Some(Child::Property(Property::new(
-                "ADBE Time Remapping",
+                REMAP,
                 Stream::Animated(vec![key(clip.start), key(clip.end)]),
             )));
         }
@@ -1012,7 +951,10 @@ impl<'p> Place<'p> {
             sequence,
             clip,
             size,
-            span: fades.span(clip),
+            span: fades.span(Span {
+                start: clip.start,
+                end: clip.end,
+            }),
             fades,
             at: format!("{}/{}", sequence.name, clip.name),
         }
@@ -1047,7 +989,7 @@ fn remap(clip: &Clip) -> Child {
         .iter()
         .enumerate()
         .map(|(i, key)| {
-            let mut made = stream::straight(at(key.time), Value::Number(key.source));
+            let mut made = straight(at(key.time), Value::Number(key.source));
             let ease = |pace: Option<f64>| Ease {
                 speed: pace.filter(|pace| pace.is_finite()).unwrap_or(0.0),
                 influence: 1.0 / 3.0,
@@ -1066,7 +1008,7 @@ fn remap(clip: &Clip) -> Child {
             made
         })
         .collect();
-    Child::Property(Property::new("ADBE Time Remapping", Stream::Animated(made)))
+    Child::Property(Property::new(REMAP, Stream::Animated(made)))
 }
 
 /// The parameters of a component that place what it moves, by number.
@@ -1185,27 +1127,6 @@ fn applied<'c>(clip: &'c Clip, match_name: &str) -> Option<&'c Component> {
         .find(|component| component.match_name == match_name && component.enabled)
 }
 
-/// The property `name` with one value.
-fn property(name: &str, value: Value) -> Child {
-    Child::Property(Property::new(name, Stream::Static(value)))
-}
-
-/// The property that shows a layer as far as `opacity`.
-fn shown_at(opacity: Stream) -> Child {
-    Child::Property(Property::new("ADBE Opacity", opacity))
-}
-
-/// The transform of a layer of `size` px in a composition as large.
-fn centred(size: [f64; 2]) -> Vec<Child> {
-    vec![
-        property("ADBE Anchor Point", Value::Vector3([0.5, 0.5, 0.0])),
-        property(
-            "ADBE Position",
-            Value::Vector3([size[0] / 2.0, size[1] / 2.0, 0.0]),
-        ),
-    ]
-}
-
 /// `layer`, of `size` px, as the track matte `component` cuts it.
 fn matted(component: &Component, layer: &Layer, size: [f64; 2], place: &Place<'_>) -> Matted {
     let whole = |id: u32| match component.param(id).map(|param| &param.value) {
@@ -1228,35 +1149,6 @@ fn matted(component: &Component, layer: &Layer, size: [f64; 2], place: &Place<'_
         },
         name: format!("{} matte", layer.name),
         at: format!("{}/{TRACK_MATTE}", place.at),
-    }
-}
-
-/// The groups of a layer from its transform, its effects and its masks,
-/// those that hold something. A property among the effects is the layer's
-/// own.
-fn grouped(transform: Vec<Child>, effects: Vec<Child>, masks: Vec<Child>) -> Vec<Child> {
-    let (own, effects): (Vec<Child>, Vec<Child>) = effects
-        .into_iter()
-        .partition(|child| matches!(child, Child::Property(_)));
-    let groups = [
-        (groups::MASKS, masks),
-        (groups::EFFECTS, effects),
-        (groups::TRANSFORM, transform),
-    ]
-    .into_iter()
-    .filter(|(_, children)| !children.is_empty())
-    .map(|(name, children)| Child::Group(Group::new(name, children)));
-    own.into_iter().chain(groups).collect()
-}
-
-/// `size`, or the fallback where a frame cannot have it.
-fn usable(size: [u32; 2]) -> [u32; 2] {
-    match size
-        .iter()
-        .all(|side| (1..=u32::from(u16::MAX)).contains(side))
-    {
-        true => size,
-        false => FALLBACK_SIZE,
     }
 }
 
