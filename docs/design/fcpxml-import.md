@@ -48,6 +48,7 @@ sequence "Main" 200x100, 25 fps
 | Dissolve, fade to a colour | Fades of the clips, or black laid over both. The clip going out stays whole under one that covers the frame |
 | Transition of sound | `volume` that rises and falls at every frame |
 | Generator of one colour | A solid |
+| Generator of one rectangle that states its corners, colour and opacity | A composition of that rectangle ([D387](decisions/D387-a-generator-that-states-its-rectangle-is-drawn.md)) |
 | Markers and chapters | The scene's `labels` |
 | Files | Footage found as for `.aep`, and slots |
 
@@ -62,11 +63,13 @@ Each of these is a choice of ours, which no source or render confirms. The repor
 - **A pan** over a picture moves evenly.
 - **Sounds that cross** rise as a sine and fall as its cosine, so the power stays the same. A dissolve of pictures is even.
 - **Titles.** Sizes, places and margins are px of the frame, from its middle, and a text's first baseline is at its place. A family with a face is looked for as one name (`HelveticaNeue-Medium`), a regular face by its family. An outline is as wide as the file says whichever sign it has. Of several texts and several places in one title, the first belongs to the first.
+- **A rectangle's corners** are fractions of the frame from its bottom left. In the files at hand it then frames the line of text over it, by the text's own stated place and size. How round its corners are is on a scale the file does not state: anything but 0 is drawn square. How it comes in and goes out is not stated either.
 - **Not in the report, since every file has them:** that positions, anchors and crops are per cent of the frame's height, that turns are counter-clockwise, and that of two overlapping clips in one lane the later is on top.
 
 ## What is reported and left out
 
-- **Templates.** Titles, generators, transitions and effects are drawn by templates the file names and does not hold. A title keeps its words, without what the template draws around them or how it moves them; a generator is left out; a transition is a cut.
+- **Templates.** Titles, generators, transitions and effects are drawn by templates the file names and does not hold. A title keeps its words, without what the template draws around them or how it moves them; a generator that does not state its whole picture is left out; a transition is a cut.
+- **Effects**, by name. A file gives a blur its amount and a colour effect the places of its sliders, on scales no source at hand states: how many px a blur of 12 spreads, or what an exposure of 0.52 or -19 does to a level. The curves of a colour effect are data of the application's own, applied while keeping the luma, in a way that is not published. None is mapped by a guess. A shape's or a chosen colour's name (`4 (Rectangle)`, `5 (Bright White)`) does not give its size or its colour.
 - **Titles.** Values of a template that change over time, text that shrinks into its margins, tab stops, underlines.
 - **Captions**, which are counted.
 - **Settings of clips** by the name of their element: stabilisation, colour, noise reduction, panning, loudness, several channels or roles that are changed apart.
@@ -81,4 +84,5 @@ Each of these is a choice of ours, which no source or render confirms. The repor
 | Which element holds what | `fcpxml/decode.rs` |
 | The model, and the tree `inspect` prints | `fcpxml/model.rs`, `fcpxml/tree.rs` |
 | Layers from clips: when, what, where, how loud | `fcpxml/layers.rs`, `fcpxml/layers/` |
+| A generator's rectangle | `fcpxml/layers/rectangle.rs` |
 | What it shares with `.prproj` | `timeline.rs` |

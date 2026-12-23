@@ -2,6 +2,7 @@
 //! compound or a multicam clip, or the clips joined into it.
 
 use super::flow::Flow;
+use super::rectangle::Rectangle;
 use super::{Lowering, Part, Place, Stage};
 use crate::fcpxml::model::{Clip, Content, Template};
 use crate::fcpxml::value;
@@ -207,14 +208,17 @@ impl<'p> Lowering<'p> {
         item
     }
 
-    /// The item of the picture `template` makes, where all it makes is a
-    /// colour: the file does not hold what draws any other.
+    /// The item of the picture `template` makes, where the file states all it
+    /// draws, a colour or a rectangle: it does not hold what draws any other.
     fn generated(
         &mut self,
         stage: &Stage<'p>,
         place: &Place<'p>,
         template: &'p Template,
     ) -> Option<u32> {
+        if let Some(rectangle) = Rectangle::of(template) {
+            return Some(self.rectangle(stage, place, &rectangle));
+        }
         let Some(color) = template.color() else {
             let effect = self.project.effects.get(&template.effect);
             let name = effect.map_or("", |effect| effect.name.as_str());
@@ -224,9 +228,14 @@ impl<'p> Lowering<'p> {
             );
             return None;
         };
-        let [width, height] = stage.size.map(|side| side as u32);
-        let item = self.item(
-            &place.clip.name,
+        Some(self.coloured(&place.clip.name, stage.size, color))
+    }
+
+    /// The item of a frame of `size` px filled with `color`.
+    pub(super) fn coloured(&mut self, name: &str, size: [f64; 2], color: Color) -> u32 {
+        let [width, height] = size.map(|side| side as u32);
+        self.item(
+            name,
             ItemKind::Footage(Footage {
                 width,
                 height,
@@ -235,8 +244,7 @@ impl<'p> Lowering<'p> {
                 duration: 0.0,
                 source: Source::Solid { color },
             }),
-        );
-        Some(item)
+        )
     }
 }
 
