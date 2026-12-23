@@ -1,0 +1,1 @@
+- A nested composition remapped to its very end no longer draws its background, which ends with the composition as a layer without a span does. Before, the remap showed a full frame of the background where the same layer without a remap shows nothing ([D307](docs/design/decisions/D307-a-composition-remapped-to-its-end-draws-no-background.md)).

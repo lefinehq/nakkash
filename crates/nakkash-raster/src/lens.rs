@@ -94,6 +94,9 @@ impl Iris {
     /// down, so that what spreads is the iris as it stands.
     pub fn rows(&self, radius: f64, rows: &mut Vec<Row>) {
         rows.clear();
+        if !radius.is_finite() || radius <= 0.0 {
+            return;
+        }
         let (top, bottom) = (-self.bottom * radius, -self.top * radius);
         let (first, last) = ((top - 0.5).round() as i64, (bottom + 0.5).round() as i64);
         for dy in first..=last {
@@ -250,7 +253,7 @@ pub(crate) fn spread(
     for (i, out) in pixels.data_mut().iter_mut().enumerate() {
         let r = radius(i);
         // Below a 20th of a px the iris is the pixel itself.
-        if r < 0.05 {
+        if !r.is_finite() || r < 0.05 {
             *out = source.data()[i];
             continue;
         }
@@ -264,7 +267,7 @@ pub(crate) fn spread(
             sums.sum(y + row.dy, x + row.left, x + row.right, &mut sum, row.share);
             weight += row.share * (row.right - row.left);
         }
-        if weight <= 1e-9 {
+        if !weight.is_finite() || weight <= 1e-9 {
             *out = source.data()[i];
             continue;
         }
@@ -303,7 +306,13 @@ impl Level {
             Level::Red => straight(r),
             Level::Green => straight(g),
             Level::Blue => straight(b),
-            Level::Alpha => f64::from(a),
+            Level::Alpha => {
+                if a.is_nan() {
+                    0.0
+                } else {
+                    f64::from(a)
+                }
+            }
         }
     }
 }
@@ -350,6 +359,12 @@ pub struct LensMap {
     pub inverted: bool,
     /// The level that stays sharp.
     pub focal: f64,
+    /// Where px `(0, 0)` of the map's drawing lies on the grid
+    /// ([`Input::origin`](crate::effect::Input::origin)): a map whose box
+    /// reaches past the frame is drawn whole on a shifted canvas ([D320]).
+    ///
+    /// [D320]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D320-a-map-is-read-whole-where-its-layer-lays-it-past-the-frame.md
+    pub origin: [f64; 2],
 }
 
 impl LensMap {
@@ -373,6 +388,13 @@ impl LensMap {
             ),
             false => (at - target.center() + map_box.center().to_vec2()).to_point(),
         }
+    }
+
+    /// The px of the map's drawing that the layer's point `at` reads, the
+    /// layer's box being `target`.
+    pub fn read_at(&self, at: Point, target: Rect) -> Point {
+        let there = self.transform * self.on_map(at, target);
+        Point::new(there.x - self.origin[0], there.y - self.origin[1])
     }
 
     /// The map's level of `pixel`, taken from 1 when inverted: how far
@@ -412,12 +434,13 @@ pub(crate) fn lens_blur_plan(values: &[ParamValue], space: &Space) -> LensBlur {
         repeat,
         map: space.input.as_ref().map(|input| LensMap {
             transform: space.transform,
-            bounds: space.bounds,
+            bounds: space.layer_box(),
             map_bounds: input.bounds,
             stretch,
             level,
             inverted,
             focal,
+            origin: input.origin,
         }),
     }
 }
@@ -441,12 +464,13 @@ pub(crate) fn compound_blur_plan(values: &[ParamValue], space: &Space) -> LensBl
         repeat: false,
         map: space.input.as_ref().map(|input| LensMap {
             transform: space.transform,
-            bounds: space.bounds,
+            bounds: space.layer_box(),
             map_bounds: input.bounds,
             stretch,
             level: Level::Luminance,
             inverted,
             focal: 0.0,
+            origin: input.origin,
         }),
     }
 }
@@ -475,18 +499,24 @@ fn spread_plan(pixels: &mut Pixels, plan: LensBlur, space: &Space) {
         repeat,
         map,
     } = plan;
+    if !radius.is_finite() || radius <= 0.0 {
+        return;
+    }
     let (Some(map), Some(input)) = (map, &space.input) else {
         return spread(pixels, &iris, repeat, |_| radius);
     };
     let width = usize::from(pixels.width());
     let target = map.target(pixels.width(), pixels.height());
-    let to = map.transform;
-    let back = to.inverse();
+    let back = map.transform.inverse();
+    if !back.is_finite() {
+        let r = radius * (map.level_of([0.0; 4]) - map.focal).abs();
+        return spread(pixels, &iris, repeat, |_| r);
+    }
     let source = input.pixels();
     let radii: Vec<f64> = (0..pixels.data().len())
         .map(|i| {
             let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
-            let there = to * map.on_map(at, target);
+            let there = map.read_at(at, target);
             radius * (map.level_of(source.sample(there.x, there.y)) - map.focal).abs()
         })
         .collect();

@@ -1,0 +1,5 @@
+{"nakkash":1,"dur":"1f",
+"layers":[
+{"id":"l0","text":"ŞIK brown","animate":[{"animator":[{"wiggly":"char"}],"stroke":"#54643E"}],"3d":true},
+{"id":"l5","light":"ambient","anim":{"intensity":[[4,21]]}}
+]}

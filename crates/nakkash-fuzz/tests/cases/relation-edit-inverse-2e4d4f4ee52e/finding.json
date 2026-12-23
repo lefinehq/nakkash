@@ -1,0 +1,15 @@
+{
+  "violated": "relation",
+  "signature": "relation edit-inverse",
+  "nodes": [
+    "animator",
+    "bevel-emboss",
+    "comp",
+    "layer"
+  ],
+  "folder": "relation-edit-inverse-cdf0f376",
+  "first": 480,
+  "cases": 1,
+  "reduced": true,
+  "note": "found by the fuzz loop in case 480"
+}

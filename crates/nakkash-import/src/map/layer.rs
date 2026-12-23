@@ -828,14 +828,20 @@ impl<'p> Walk<'p> {
             }
         };
         if let Some(mode) = mode {
-            match matte_layer(layer, composition).and_then(|id| ids.get(&id)) {
+            match matte_layer(layer, composition).map(|id| ids.get(&id)) {
                 // The matte layer keeps its own visibility: projects switch
                 // off the layers they use as mattes, which still matte.
-                Some(id) => {
+                Some(Some(id)) => {
                     out.keys
                         .insert("matte".into(), json!(format!("{id} {}", mode.name())));
                 }
-                None => unsupported("a track matte without its matte layer".into()),
+                Some(None) => unsupported("a track matte without its matte layer".into()),
+                // A file that names no matte layer takes the one just above;
+                // the top layer has none, and the original draws it
+                // unmatted ([D314]).
+                //
+                // [D314]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D314-a-top-layers-track-matte-with-no-layer-above-is-ignored.md
+                None => {}
             }
         }
     }

@@ -75,7 +75,7 @@ pub use geometry::{
     written_text_size,
 };
 pub use held::frames_copied;
-pub use import::{import, import_scene, is_template, measure_layouts, substitute_fonts};
+pub use import::{import, import_scene, measure_layouts, open as open_project, substitute_fonts};
 pub use nakkash_import::export::{Change as ExportChange, Plan as ExportPlan};
 pub use nakkash_raster::drawings_reused;
 pub use nakkash_raster::memory::{MemoryStats, stats as memory_stats};
@@ -93,6 +93,7 @@ pub use nakkash_format::{
     write_document, write_over,
 };
 pub use nakkash_format::{SlotType, canon, color, colors, compact, oklch, styles};
+pub use nakkash_import::format::Opened;
 pub use nakkash_import::map::{Import, Mapping, Options as ImportOptions, StoredText};
 pub use nakkash_import::{Project, Report as ImportReport};
 pub use nakkash_query::{Code, Report, Severity};

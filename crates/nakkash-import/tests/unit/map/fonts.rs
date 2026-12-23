@@ -2,6 +2,7 @@
 //! substituting a font the import was not given, and reporting both.
 
 use pretty_assertions::assert_eq;
+use serde_json::json;
 
 use super::*;
 use crate::map::{Finding, Options, import};
@@ -118,4 +119,60 @@ fn a_report_without_renamed_fonts_leaves_them_out() {
     let json = serde_json::to_value(&imported().mapping).expect("a report");
     assert!(json.get("renamed_fonts").is_none());
     assert!(!imported().mapping.to_string().contains("another name"));
+}
+
+/// `layer` once a face stands in for its font `missing`.
+fn outlines_after(layer: Json, missing: &str) -> Json {
+    let mut layer = layer;
+    outlines_in_layer(&mut layer, &BTreeMap::from([(missing, "Stand-In")]));
+    layer
+}
+
+#[test]
+fn a_stand_in_is_not_drawn_in_the_missing_fonts_outline_format() {
+    let mut import = imported();
+    assert_eq!(import.json["layers"][1]["style"]["outlines"], "truetype");
+    let mut renamed = imported();
+    renamed
+        .rename_fonts(&swap("Inter-Bold", "InterVariable-Bold"))
+        .expect("valid");
+    assert_eq!(renamed.json["layers"][1]["style"]["outlines"], "truetype");
+    import
+        .substitute_fonts(&swap("Inter-Bold", "InterVariable-Bold"))
+        .expect("valid");
+    assert_eq!(import.json["layers"][1]["style"]["outlines"], Json::Null);
+}
+
+#[test]
+fn each_run_keeps_the_outline_format_of_its_own_font() {
+    let layer = json!({
+        "font": "Gone 40", "style": {"outlines": "cff"},
+        "runs": [
+            {"range": [0, 1], "tracking": 5},
+            {"range": [1, 2], "font": "Kept 40"},
+            {"range": [2, 3], "font": "Kept 40", "outlines": "truetype"},
+        ],
+    });
+    assert_eq!(
+        outlines_after(layer.clone(), "Gone"),
+        json!({
+            "font": "Gone 40",
+            "runs": [
+                {"range": [0, 1], "tracking": 5},
+                {"range": [1, 2], "font": "Kept 40", "outlines": "cff"},
+                {"range": [2, 3], "font": "Kept 40", "outlines": "truetype"},
+            ],
+        })
+    );
+    assert_eq!(
+        outlines_after(layer, "Kept"),
+        json!({
+            "font": "Gone 40", "style": {"outlines": "cff"},
+            "runs": [
+                {"range": [0, 1], "tracking": 5},
+                {"range": [1, 2], "font": "Kept 40", "outlines": "font"},
+                {"range": [2, 3], "font": "Kept 40", "outlines": "font"},
+            ],
+        })
+    );
 }

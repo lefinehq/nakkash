@@ -1,0 +1,1 @@
+- A 3D layer with a track matte that crosses another 3D layer, such as a matted sphere through a plane, is now drawn at its depth, cut by its matte. Before, it was drawn behind every layer it crossed ([D340](docs/design/decisions/D340-a-matted-member-of-a-crossing-group-is-resolved-px-by-px.md)).

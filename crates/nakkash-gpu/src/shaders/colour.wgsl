@@ -264,7 +264,9 @@ fn hue_saturation(@builtin(global_invocation_id) gid: vec3<u32>) {
         turned = from_hsl(vec3(rem_euclid(hsl.x + n.x, 1.0), towards(hsl.y, n.y), hsl.z));
     } else {
         let luma = s.r * 0.299 + s.g * 0.587 + s.b * 0.114;
-        turned = from_hsl(vec3(n.x, n.y, luma));
+        let coloured = from_hsl(vec3(n.x, n.y, towards(luma, n.z)));
+        dst[i] = premultiplied(vec4(coloured, s.a));
+        return;
     }
     let lit = vec3(towards(turned.r, n.z), towards(turned.g, n.z), towards(turned.b, n.z));
     dst[i] = premultiplied(vec4(lit, s.a));

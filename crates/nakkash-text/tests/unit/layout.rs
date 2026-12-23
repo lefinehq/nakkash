@@ -95,3 +95,43 @@ fn a_character_the_font_lacks_has_no_glyph_and_no_advance() {
     assert_eq!(glyphs.of('\u{4E00}'), None);
     assert_eq!(glyphs.advance(u32::from(u16::MAX)), 0.0);
 }
+
+/// An OpenType file with one table, `tag`, of four zero bytes: enough for
+/// what the table directory alone decides.
+fn font_with(tag: &[u8; 4]) -> FontData {
+    let mut data = b"OTTO".to_vec();
+    // One table; the search fields are not read.
+    data.extend([0, 1, 0, 16, 0, 0, 0, 0]);
+    data.extend(tag);
+    // Checksum, offset and length.
+    for word in [0_u32, 28, 4] {
+        data.extend(word.to_be_bytes());
+    }
+    data.extend([0; 4]);
+    FontData::new(data.into(), 0)
+}
+
+#[rstest::rstest]
+#[case::cff(b"CFF ", Outlines::Font, CFF_OUTLINE_SCALE)]
+#[case::variable_cff(b"CFF2", Outlines::Font, 1.0)]
+#[case::truetype(b"glyf", Outlines::Font, 1.0)]
+#[case::truetype_as_cff(b"glyf", Outlines::Cff, CFF_OUTLINE_SCALE)]
+#[case::cff_as_truetype(b"CFF ", Outlines::TrueType, 1.0)]
+fn only_cff_outlines_are_drawn_larger(
+    #[case] tag: &[u8; 4],
+    #[case] outlines: Outlines,
+    #[case] scale: f64,
+) {
+    let run = GlyphRun {
+        line: 0,
+        style_run: 0,
+        face: 0,
+        font: font_with(tag),
+        size: 100.0,
+        stretch: 1.0,
+        outlines,
+        coords: Vec::new(),
+        glyphs: Vec::new(),
+    };
+    assert_eq!(run.outline_scale(), scale);
+}

@@ -269,6 +269,7 @@ fn shadow_finishes_lower_with_evaluated_properties_and_draw_after_overlay_and_tr
             noise: 0.1,
             mode: BlendMode::Normal,
             knockout: false,
+            range: 1.0,
         })]
     );
     let f5 = list(scene_json, 5.0);
@@ -333,6 +334,7 @@ fn inset_glow_and_outline_finishes_lower_in_list_order() {
                 noise: 0.0,
                 mode: BlendMode::Screen,
                 knockout: false,
+                range: 1.0,
             }),
             Finish::Inset(InsetFinish {
                 source: InsetSource::Center,

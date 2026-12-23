@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "found by the fuzz loop in case 113: stroked 3D text under an ambient light keyed to 21 drawn `fast` is up to 10 levels from `precise` on faint edge px; shading multiplies a px's straight colour, and so a level of its rounding, by the lights' intensity, so `quality` leaves out lights past a gain of 2 (D309)",
+  "reduction": {
+    "tests": 79,
+    "cached": 62,
+    "refused": 5,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 3,
+    "before": {
+      "nodes": 108,
+      "fields": 60,
+      "bytes": 3202
+    },
+    "after": {
+      "nodes": 6,
+      "fields": 2,
+      "bytes": 201
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 7.602517817
+  }
+}

@@ -131,7 +131,7 @@ fn styled(document: &TextDocument) -> StyledText {
                         nakkash_text::Script::Normal,
                     ),
                     faux_bold: style.faux_bold,
-                    faux_italic: style.faux_italic,
+                    faux_italic: if style.faux_italic { 10.5 } else { 0.0 },
                     ..CharacterStyle::new(FontQuery::PostScript(style.font.clone()), style.size)
                 },
             }

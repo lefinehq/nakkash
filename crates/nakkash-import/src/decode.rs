@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use nakkash_format::{Diagnostic, Kind, Place, Result};
 
+use crate::format::{Format, Opened};
 use crate::model::{
     Child, Color, CompMarker, Composition, EffectDefinition, ExpressionEngine, Footage, Item,
     ItemKind, Layer, MotionBlur, Project, Renderer, Source, Span, Stream, Switches, Value, Version,
@@ -55,6 +56,24 @@ const ROOT: &str = "RIFX";
 /// cannot exhaust the stack.
 const MAX_DEPTH: usize = 128;
 
+/// The `.aep` format.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Aep;
+
+impl Format for Aep {
+    fn extension(&self) -> &'static str {
+        ".aep"
+    }
+
+    fn recognises(&self, file: &[u8]) -> bool {
+        file.starts_with(ROOT.as_bytes())
+    }
+
+    fn open(&self, file: &[u8]) -> Result<Box<dyn Opened>> {
+        Ok(Box::new(decode(file)?))
+    }
+}
+
 /// Reads a whole `.aep` file into a [`Project`].
 ///
 /// # Errors
@@ -93,6 +112,7 @@ pub fn decode(file: &[u8]) -> Result<Project> {
             major: head.major,
             minor: head.minor,
         },
+        platform: head.platform().into(),
         bits_per_channel: depth.and_then(|d| Nhed::BITS.get(usize::from(d)).copied()),
         items,
         effects: decoder.effects.into_inner(),
@@ -252,6 +272,7 @@ impl Decoder {
                 Some(secl) => comp_markers(&self.layer(secl)?),
                 None => Vec::new(),
             },
+            part_of: None,
             panel: match scan.list(panel::CIF3)? {
                 Some(cif3) => self.panel(cif3)?,
                 None => Vec::new(),

@@ -492,6 +492,12 @@ pub struct ShadowFinish {
     pub mode: BlendMode,
     /// Whether the layer's pre-opacity alpha cuts the shadow under the layer.
     pub knockout: bool,
+    /// Share of the blurred coverage that already lays the shadow at full
+    /// strength, 0 to 1: coverage is divided by it and capped at 1. `1`
+    /// leaves the blur as it is; a glow's range ([D316]).
+    ///
+    /// [D316]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D316-a-glow-s-range-lays-its-blur-stronger.md
+    pub range: f32,
 }
 
 /// How a matte's drawing is read.
@@ -536,14 +542,12 @@ impl Layer {
         }
     }
 
-    /// Whether drawing it needs a buffer of its own.
-    pub fn is_isolated(&self) -> bool {
+    /// Whether drawing the layer's body (at full opacity, normal blend, and
+    /// without its finishes) needs a buffer of its own.
+    pub(crate) fn is_body_isolated(&self) -> bool {
         self.isolate
-            || self.opacity < 1.0
-            || self.blend != BlendMode::Normal
             || self.clip.is_some()
             || !self.effects.is_empty()
-            || !self.finishes.is_empty()
             || !self.masks.is_empty()
             || !self.motion.is_empty()
             || self.shutter
@@ -554,6 +558,14 @@ impl Layer {
                 .children
                 .iter()
                 .any(|child| matches!(child, Node::Layer(layer) if layer.adjust))
+    }
+
+    /// Whether drawing it needs a buffer of its own.
+    pub fn is_isolated(&self) -> bool {
+        self.opacity < 1.0
+            || self.blend != BlendMode::Normal
+            || !self.finishes.is_empty()
+            || self.is_body_isolated()
     }
 }
 
@@ -700,7 +712,9 @@ pub struct GlyphDraw {
     pub size: f32,
     /// The glyphs, positioned on their baselines.
     pub glyphs: Vec<Glyph>,
-    /// Applied to each glyph about its own origin, such as a slant for faux italic.
+    /// Applied to each glyph's outline about its own origin, such as a slant
+    /// for faux italic. A stroke is laid along the outline it gives, so its
+    /// width is not changed by it.
     pub glyph_transform: Option<Affine>,
     /// A variable font's position on its axes, normalised as the font's
     /// `fvar`/`avar` tables give it; empty for static fonts.

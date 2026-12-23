@@ -575,3 +575,220 @@ fn light_burst_casts_rays_outward_from_center_and_zero_intensity_is_noop() {
     // Pixels outside the bright square along rays from (24, 24) should now glow.
     assert!(rays.get(32, 24)[0] > 0.05 && rays.get(32, 24)[3] > 0.05);
 }
+
+/// A faint grey square right of the centre of a 64 by 64 frame, burst from
+/// the frame's centre at `intensity` percent.
+fn faint_burst(intensity: f32, burst: u8) -> Pixels {
+    let mut pixels = Pixels::transparent(64, 64);
+    for y in 28..36 {
+        for x in 40..48 {
+            pixels.data_mut()[y * 64 + x] = [0.1, 0.1, 0.1, 0.2];
+        }
+    }
+    light_burst(
+        &mut pixels,
+        &[
+            ParamValue::Number(intensity),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(60.0),
+            ParamValue::Color(crate::Color::WHITE),
+            ParamValue::Choice(burst),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    pixels
+}
+
+#[test]
+fn light_burst_leaves_only_the_rays() {
+    // The rays of the square's inner edge have barely entered it, so it is
+    // fainter there than the square was; past the square they go on.
+    let rays = faint_burst(100.0, 0);
+    assert!(rays.get(40, 32)[3] < 0.1, "{:?}", rays.get(40, 32));
+    assert!(rays.get(52, 32)[3] > 0.01, "{:?}", rays.get(52, 32));
+}
+
+#[test]
+fn a_straight_ray_adds_as_much_light_a_step_as_a_fading_one() {
+    // A ray that stays within the light: `straight` counts every step in
+    // full, `fade` half of them on average.
+    let even = |burst| {
+        let mut pixels = Pixels::transparent(32, 32);
+        pixels.data_mut().fill([0.1, 0.1, 0.1, 0.2]);
+        light_burst(
+            &mut pixels,
+            &[
+                ParamValue::Number(100.0),
+                ParamValue::Point([16.0, 16.0]),
+                ParamValue::Number(50.0),
+                ParamValue::Color(crate::Color::WHITE),
+                ParamValue::Choice(burst),
+                ParamValue::Choice(0),
+                ParamValue::Choice(0),
+            ],
+            &ONE,
+        );
+        pixels.get(20, 16)
+    };
+    let (fade, straight) = (even(0), even(1));
+    assert!((fade[3] - 0.2).abs() < 1e-4, "{fade:?}");
+    assert!((straight[3] - 0.4).abs() < 1e-4, "{straight:?}");
+}
+
+#[test]
+fn light_burst_intensity_dims_the_colour_of_the_rays_not_their_alpha() {
+    let (full, half) = (
+        faint_burst(100.0, 1).get(46, 32),
+        faint_burst(50.0, 1).get(46, 32),
+    );
+    assert!(full[3] > 0.05, "{full:?}");
+    assert!((half[3] - full[3]).abs() < 1e-6, "{half:?} {full:?}");
+    assert!((half[0] - full[0] / 2.0).abs() < 1e-6, "{half:?} {full:?}");
+}
+
+#[test]
+fn light_burst_handles_non_finite_pixels_and_centers_without_panicking() {
+    let mut nan_pixels = Pixels::transparent(16, 16);
+    nan_pixels.data_mut().fill([f32::NAN; 4]);
+    light_burst(
+        &mut nan_pixels,
+        &[
+            ParamValue::Number(100.0),
+            ParamValue::Point([8.0, 8.0]),
+            ParamValue::Number(50.0),
+            ParamValue::Color(crate::Color::WHITE),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert!(nan_pixels.data().iter().flatten().all(|c| c.is_finite()));
+
+    let mut bad_center = Pixels::transparent(16, 16);
+    bad_center.data_mut()[8 * 16 + 8] = [0.5, 0.5, 0.5, 1.0];
+    let before = bad_center.clone();
+    light_burst(
+        &mut bad_center,
+        &[
+            ParamValue::Number(100.0),
+            ParamValue::Point([f32::NAN, 8.0]),
+            ParamValue::Number(50.0),
+            ParamValue::Color(crate::Color::WHITE),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert_eq!(bad_center, before);
+}
+
+/// A bright box 40 px wide and 60 high, its top left corner `at` px into a
+/// grid of `size`.
+fn boxed(size: [u16; 2], at: [usize; 2]) -> Pixels {
+    let width = usize::from(size[0]);
+    let mut pixels = Pixels::transparent(size[0], size[1]);
+    for y in at[1]..at[1] + 60 {
+        for x in at[0]..at[0] + 40 {
+            pixels.data_mut()[y * width + x] = [0.9, 0.6, 0.3, 1.0];
+        }
+    }
+    pixels
+}
+
+/// The same box about the same centre draws the same wherever both lie on
+/// the grid (D337).
+#[rstest]
+#[case::centre_inside([60.0, 50.0])]
+#[case::centre_off_the_pixels([60.3, 49.8])]
+#[case::centre_outside([-20.0, 30.0])]
+fn a_blur_along_rays_moves_with_its_layer(#[case] centre: [f32; 2]) {
+    let zoom = |amount: f32| {
+        move |pixels: &mut Pixels, c: [f32; 2]| {
+            let centre = Point::new(f64::from(c[0]), f64::from(c[1]));
+            let stretch = Stretch::Behind(f64::from(amount));
+            super::zoom(pixels, centre, stretch, Fade::Flat, Edges::Transparent);
+        }
+    };
+    let fast = |mode: u8| {
+        move |pixels: &mut Pixels, c: [f32; 2]| {
+            radial_fast_blur(pixels, &fast_values(1.0, c, mode), &ONE);
+        }
+    };
+    type Blur<'a> = &'a dyn Fn(&mut Pixels, [f32; 2]);
+    let blurs: [(&str, Blur<'_>); 5] = [
+        ("zoom 1 %", &zoom(0.01)),
+        ("zoom 20 %", &zoom(0.2)),
+        ("standard", &fast(0)),
+        ("brightest", &fast(1)),
+        ("darkest", &fast(2)),
+    ];
+    for (name, blur) in blurs {
+        let mut still = boxed([200, 160], [40, 20]);
+        blur(&mut still, centre);
+        let mut moved = boxed([200, 160], [43, 22]);
+        blur(&mut moved, [centre[0] + 3.0, centre[1] + 2.0]);
+        for y in 0..158 {
+            for x in 0..197 {
+                let (a, b) = (still.get(x, y), moved.get(x + 3, y + 2));
+                let most = (0..4).fold(0.0f32, |m, c| m.max((a[c] - b[c]).abs()));
+                assert!(most < 1e-4, "{name} at {x}, {y}: {a:?} and {b:?}");
+            }
+        }
+    }
+}
+
+/// However the grid is seen from the centre, its rays lie a whole number of
+/// steps from the x axis, a power of two to a turn, at most one px apart
+/// at its farthest px, and hold every pixel (D337).
+#[test]
+fn rays_part_a_turn_the_same_way_from_every_centre() {
+    for (x, y) in [
+        (30.0, 20.0),
+        (0.0, 0.0),
+        (-5.0, 20.0),
+        (90.0, -7.5),
+        (30.0, 400.0),
+        (-900.0, 21.0),
+    ] {
+        let centre = Point::new(x, y);
+        let view = View::of(61.0, 47.0, centre);
+        let rays = Rays::of(&view, Stretch::Behind(0.1), Edges::Transparent);
+        let turn = (TAU / rays.step).round();
+        assert!((turn as usize).is_power_of_two(), "{centre:?}: {turn}");
+        assert!(rays.step * view.far <= 1.0, "{centre:?}: {rays:?}");
+        let first = rays.from / rays.step;
+        assert!((first - first.round()).abs() < 1e-6, "{centre:?}: {first}");
+        assert_eq!(rays.whole, rays.count == turn as usize, "{centre:?}");
+        for i in 0..61 * 47 {
+            let along = rays.along(angle(centre_of(i, 61) - centre));
+            assert!(along <= rays.count as f64, "{centre:?} px {i}: {along}");
+        }
+    }
+}
+
+/// A centre however far off the grid is read by a few rays, and blurs
+/// without overflowing (D337).
+#[rstest]
+#[case(1e6)]
+#[case(1e12)]
+#[case(1e20)]
+#[case(1e30)]
+fn a_centre_far_off_the_grid_reads_few_rays(#[case] away: f64) {
+    for centre in [
+        Point::new(away, 20.0),
+        Point::new(-away, -away),
+        Point::new(30.0, away),
+    ] {
+        let view = View::of(61.0, 47.0, centre);
+        let rays = Rays::of(&view, Stretch::Behind(0.0), Edges::Transparent);
+        assert!((1..=400).contains(&rays.count), "{centre:?}: {rays:?}");
+        let mut pixels = smooth(61, 47);
+        let at = [centre.x as f32, centre.y as f32];
+        radial_fast_blur(&mut pixels, &fast_values(50.0, at, 0), &ONE);
+        assert!(pixels.data().iter().flatten().all(|v| v.is_finite()));
+    }
+}

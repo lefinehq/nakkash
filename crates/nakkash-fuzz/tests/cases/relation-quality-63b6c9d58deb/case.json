@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    11
+  ],
+  "signature": "relation quality",
+  "note": "found by the fuzz loop in case 1246",
+  "reduction": {
+    "tests": 152,
+    "cached": 327,
+    "refused": 2,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 12,
+    "before": {
+      "nodes": 70,
+      "fields": 67,
+      "bytes": 2674
+    },
+    "after": {
+      "nodes": 6,
+      "fields": 5,
+      "bytes": 231
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 21.473205438
+  }
+}

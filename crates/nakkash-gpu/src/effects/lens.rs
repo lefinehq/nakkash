@@ -33,7 +33,8 @@ fn whole(v: f64) -> f32 {
 
 /// From the centre of px (x, y) of a `width` by `height` grid to the
 /// point of the map it reads, as `lens_blur` reads it: through the
-/// layer's coordinates, onto the map's box, and back to the grid.
+/// layer's coordinates, onto the map's box, back to the grid, and onto the
+/// map's drawing, which starts at `origin` of the grid.
 fn map_affine(map: &LensMap, width: u16, height: u16) -> Affine {
     let target = map.target(width, height);
     let map_box = map.map_bounds.unwrap_or(target);
@@ -48,7 +49,10 @@ fn map_affine(map: &LensMap, width: u16, height: u16) -> Affine {
         }
         false => Affine::translate(map_box.center() - target.center()),
     };
-    map.transform * onto * map.transform.inverse()
+    Affine::translate((-map.origin[0], -map.origin[1]))
+        * map.transform
+        * onto
+        * map.transform.inverse()
 }
 
 impl Gpu {
@@ -62,19 +66,33 @@ impl Gpu {
         space: &Space,
     ) {
         let (width, height) = (u32::from(grid.width), u32::from(grid.height));
-        if width == 0 || height == 0 {
+        if width == 0 || height == 0 || !plan.radius.is_finite() || plan.radius <= 0.0 {
             return;
         }
         let count = grid.count();
         let (groups, row) = pixel_groups(count);
         let chunks = width.div_ceil(CHUNK);
-        let map = plan.map.as_ref().zip(self.input(batch, space));
+        let mut radius = plan.radius;
+        let mut map = plan.map.as_ref().zip(self.input(batch, space));
+        let mut affine = None;
+        if let Some((lens_map, _)) = &map {
+            let a = map_affine(lens_map, grid.width, grid.height);
+            if lens_map.transform.inverse().is_finite() && a.is_finite() {
+                affine = Some(a);
+            } else {
+                radius = plan.radius * (lens_map.level_of([0.0; 4]) - lens_map.focal).abs();
+                map = None;
+            }
+        }
+        if map.is_none() && (!radius.is_finite() || radius < 0.05) {
+            return;
+        }
         // Without a map, the iris's rows at its one radius, as the CPU
         // works them out, and their weight.
         let mut rows = Vec::new();
         let mut weight = 0.0f64;
-        if map.is_none() && plan.radius >= 0.05 {
-            plan.iris.rows(plan.radius, &mut rows);
+        if map.is_none() && radius >= 0.05 {
+            plan.iris.rows(radius, &mut rows);
             for r in &rows {
                 weight += r.share * (r.right - r.left);
             }
@@ -123,7 +141,7 @@ impl Gpu {
         let mut placed = ([0.0f32; 4], [0.0f32; 4], [0.0f32; 4], [0.0f32; 4]);
         match &map {
             Some((lens_map, input)) => {
-                let a = map_affine(lens_map, grid.width, grid.height);
+                let a = affine.expect("finite map affine");
                 let [ca, cb, cc, cd, ..] = a.as_coeffs();
                 let base = a * Point::new(0.5, 0.5) - Vec2::new(0.5, 0.5);
                 let (wx, wy) = (base.x.floor(), base.y.floor());
@@ -164,7 +182,7 @@ impl Gpu {
         let params = params
             .u32(0)
             .u32(0)
-            .f32(plan.radius as f32)
+            .f32(radius as f32)
             .f32(focal as f32)
             .f32(weight as f32)
             .f32(plan.iris.top as f32)

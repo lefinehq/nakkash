@@ -35,8 +35,8 @@ fn all_kinds() -> impl Iterator<Item = &'static ItemKind> {
         .chain(&FINISH)
 }
 
-/// Particles and the starfield are the kinds whose drawing runs on with
-/// time by itself, so motion blur draws their layer at each moment.
+/// Particles, the starfield, the timecode overlay and wiggle items change
+/// with time by themselves.
 #[test]
 fn particles_and_the_starfield_are_the_effects_that_run_on_with_time() {
     let timed: Vec<&str> = all_kinds()
@@ -47,11 +47,13 @@ fn particles_and_the_starfield_are_the_effects_that_run_on_with_time() {
     assert_eq!(
         timed,
         [
+            "wiggle-paths",
             "pixel-polly",
             "particle-world",
             "particles",
             "starfield",
             "timecode",
+            "wiggly",
         ]
     );
 }

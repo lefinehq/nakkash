@@ -1,0 +1,1 @@
+- A layer scaled to 0 or turned edge-on draws nothing, effects included: `solid-composite` on one no longer fills the canvas, and an adjusting layer flattened that way applies nowhere ([D333](docs/design/decisions/D333-a-layer-flattened-to-a-line-draws-nothing.md)).

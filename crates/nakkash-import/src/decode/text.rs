@@ -38,12 +38,12 @@ pub(super) fn documents(body: &[u8], path: &str) -> Result<Vec<TextDocument>> {
         .iter()
         .for_each(|inheritance| inheritance.resolve(&mut cos));
     let body: Body = read(&cos).map_err(|d| inside(d, ""))?;
-    let fonts: Vec<String> = body
+    let fonts: Vec<FontInfo> = body
         .resources
         .fonts
         .value
         .into_iter()
-        .map(|font| font.value.info.postscript_name)
+        .map(|font| font.value.info)
         .collect();
     let frames = body
         .resources
@@ -220,6 +220,9 @@ struct FontInfo {
     /// `/0`: the PostScript name.
     #[serde(rename = "0")]
     postscript_name: String,
+    /// `/2`: the format of its outlines.
+    #[serde(rename = "2")]
+    outlines: Option<i64>,
 }
 
 /// A text frame.
@@ -464,7 +467,7 @@ struct Advances {
 impl DocumentRecord {
     /// The model of this document, with fonts named from `fonts` and its
     /// frame taken from `frames`.
-    fn model(self, fonts: &[String], frames: &[Wrapped<Frame>]) -> Result<TextDocument> {
+    fn model(self, fonts: &[FontInfo], frames: &[Wrapped<Frame>]) -> Result<TextDocument> {
         let text: String = self.content.text.replace(BREAK.0, &BREAK.1.to_string());
         let text = text
             .strip_suffix(BREAK.1)
@@ -535,8 +538,8 @@ impl CharacterRecord {
     ///
     /// # Errors
     /// A diagnostic when the font index is past the end of the table.
-    fn model(&self, fonts: &[String]) -> Result<CharacterStyle> {
-        let font = fonts.get(self.font).cloned().ok_or_else(|| {
+    fn model(&self, fonts: &[FontInfo]) -> Result<CharacterStyle> {
+        let font = fonts.get(self.font).ok_or_else(|| {
             Diagnostic::new(
                 Kind::Invalid,
                 format!(
@@ -548,7 +551,8 @@ impl CharacterRecord {
             .expected("a font index into the table at `/0/1/0`")
         })?;
         Ok(CharacterStyle {
-            font,
+            font: font.postscript_name.clone(),
+            outlines: font.outlines.map(Into::into),
             size: self.size,
             faux_bold: self.faux_bold,
             faux_italic: self.faux_italic,

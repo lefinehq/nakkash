@@ -248,6 +248,25 @@ fn hue_saturation_turns_hues_and_moves_saturation_and_lightness() {
 }
 
 #[test]
+fn colourising_lighter_keeps_the_saturation() {
+    let colorize = [
+        Number(0.0),
+        Number(0.0),
+        Number(0.0),
+        Number(240.0),
+        Number(0.5),
+        Number(0.25),
+        Choice(1),
+    ];
+    // Black's lightness goes a quarter of the way to white, 0.25, where a
+    // saturation of a half spans 0.125 to 0.375.
+    close(
+        after(hue_saturation, &colorize, [0.0, 0.0, 0.0, 1.0]),
+        [0.125, 0.125, 0.375, 1.0],
+    );
+}
+
+#[test]
 fn exposure_scales_light_by_stops() {
     let gamma_space = [Number(1.0), Number(0.0), Number(1.0), Choice(1)];
     close(

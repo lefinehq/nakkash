@@ -140,6 +140,14 @@ fn particles_fly_their_direction_and_fall_with_gravity() {
 }
 
 #[test]
+fn a_vortex_without_extra_rises_in_a_line() {
+    // One particle a second, born at 0: 0.5 s at 0.8 times 25 px a second.
+    let vortex = system(1.0, 25.0, 0.0, 4, 0.5);
+    assert!(vortex.get(32, 22)[3] > 0.9, "{:?}", vortex.get(32, 22));
+    assert_eq!(vortex.get(32, 32), [0.0; 4]);
+}
+
+#[test]
 fn the_same_frame_draws_the_same_particles() {
     assert_eq!(
         system(30.0, 15.0, 5.0, 0, 0.7),
@@ -388,4 +396,88 @@ fn extended_particle_animations_and_polygon_shapes_draw_distinct_frames() {
             "shape {shape} drew nothing"
         );
     }
+}
+
+/// One still textured quad of `particle-world` at the middle of a 64 by 64
+/// frame, textured by `input`.
+fn textured_quad(input: crate::effect::Input) -> Pixels {
+    let spec = crate::effect::EFFECTS
+        .iter()
+        .find(|e| e.name == "particle-world")
+        .expect("particle-world spec");
+    let mut vals: Vec<ParamValue> = spec.params.iter().map(|p| p.default).collect();
+    vals[0] = Number(1.0); // rate: one particle by 0.5 s
+    vals[1] = Number(10.0); // longevity
+    vals[5] = Number(0.0); // radius-x
+    vals[6] = Number(0.0); // radius-y
+    vals[7] = Number(0.0); // radius-z
+    vals[8] = Number(0.0); // velocity: it stays on the producer
+    vals[9] = Number(0.0); // gravity
+    vals[19] = Number(30.0); // birth-size
+    vals[20] = Number(30.0); // death-size
+    vals[21] = Number(0.0); // size-variation
+    vals[22] = Number(1.0); // max-opacity
+    vals[30] = Number(0.0); // rotation-speed
+    vals[31] = Number(0.0); // initial-rotation
+    vals[39] = Choice(9); // textured-quad
+    vals[40] = Choice(2); // birth colour throughout
+    vals[41] = Choice(1); // constant opacity
+    vals[23] = ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0));
+    let mut pixels = Pixels::transparent(64, 64);
+    let space = Space {
+        bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 64.0, 64.0)),
+        time: 0.5,
+        input: Some(input),
+        ..Space::default()
+    };
+    particle_world(&mut pixels, &vals, &space);
+    pixels
+}
+
+/// A texture laid on a canvas far larger than its box: red in its box's
+/// left half, green in the right, nothing elsewhere.
+fn texture_in_a_corner() -> Pixels {
+    let mut tex = Pixels::transparent(400, 400);
+    let width = i64::from(tex.width());
+    for (i, p) in tex.data_mut().iter_mut().enumerate() {
+        let (x, y) = (i as i64 % width, i as i64 / width);
+        if x < 16 && y < 16 {
+            *p = if x < 8 {
+                [1.0, 0.0, 0.0, 1.0]
+            } else {
+                [0.0, 1.0, 0.0, 1.0]
+            };
+        }
+    }
+    tex
+}
+
+#[test]
+fn a_textured_quad_shows_its_texture_layers_box_not_the_whole_drawing() {
+    let input = crate::effect::Input::new(
+        texture_in_a_corner(),
+        Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 16.0, 16.0)),
+    );
+    let out = textured_quad(input);
+    let ink = |channel: usize| out.data().iter().filter(|p| p[channel] > 0.5).count();
+    let (red, green) = (ink(0), ink(1));
+    assert!(red > 20 && green > 20, "red {red}, green {green}");
+    // Red on the quad's left, green on its right, as in the box.
+    let width = i64::from(out.width());
+    let mean_x = |channel: usize| {
+        let xs: Vec<i64> = (0..out.data().len())
+            .filter(|&i| out.data()[i][channel] > 0.5)
+            .map(|i| i as i64 % width)
+            .collect();
+        xs.iter().sum::<i64>() as f64 / xs.len() as f64
+    };
+    assert!(mean_x(0) < mean_x(1));
+}
+
+#[test]
+fn a_textured_quad_without_a_box_shows_the_whole_drawing() {
+    let mut tex = Pixels::transparent(16, 16);
+    tex.data_mut().fill([0.0, 0.0, 1.0, 1.0]);
+    let out = textured_quad(crate::effect::Input::new(tex, None));
+    assert!(out.data().iter().filter(|p| p[2] > 0.5).count() > 20);
 }

@@ -22,6 +22,24 @@ cargo test --workspace
 
 CI runs these commands on Linux on every pull request and again in the merge queue, and on Linux and macOS on each push to `development` and `main`. Pull requests also run the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions/D107-every-shipped-example-passes-the-whole-check-on-every-pull.md)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
 
+## Disk use and `target/`
+
+A clean `cargo test --workspace` uses about **9 GB** in `target/` on macOS with incremental compilation enabled (and about **12 GB** after adding `cargo clippy --workspace --all-targets`). Dependencies are built without debug info while workspace crates keep line tables ([D305](docs/design/decisions/D305-dependencies-drop-debug-info-and-xtask-prunes-target.md)).
+
+Over days of work on one checkout, `target/` keeps growing because Cargo never removes obsolete hashes from different command or feature combinations, and on macOS unpacked split debug info leaves superseded `.rcgu.o` codegen-unit files behind after every incremental edit.
+
+- **One-shot full runs and gates:** pass `CARGO_INCREMENTAL=0` (for example `CARGO_INCREMENTAL=0 cargo test --workspace`). A clean workspace test build drops to about **4.5 GB** with `0 B` in `incremental/`, at roughly the same clean compile time. CI sets `CARGO_INCREMENTAL=0` for the same reason.
+- **Inspect and prune safely without wiping active caches:**
+
+  ```
+  cargo xtask target status
+  cargo xtask target prune          # dry run by default: prints what would be freed
+  cargo xtask target prune --apply  # removes stale copies and superseded .rcgu.o files
+  ```
+
+  `prune` removes superseded `.rcgu.o` generations inside kept hashes, stale duplicate `incremental/` folders (and dead crashed sessions), and obsolete `.fingerprint/`, `deps/`, `build/` and `examples/` hashes while keeping the newest `--keep N` copies per unit and per `(package, target, profile, version)` slot (default `2`; pass `--keep 1` for maximum reclamation).
+- **Full reset:** run `cargo clean` when switching away from an older checkout or when you want a blank `target/`.
+
 ## Branches
 
 - Open pull requests against `development`. They land through the merge queue: `gh pr merge --squash --auto` queues the pull request once its checks pass, and the queue runs CI again on it combined with the newest `development` before it lands. A pull request the queue sends back needs a rebase and a fix; nothing lands on `development` any other way.

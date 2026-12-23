@@ -229,6 +229,34 @@ fn every_frame_moves_by_one_amount() {
 }
 
 #[rstest]
+#[case::area_size_past_high_edge((100.0, 1100.0), -100.0)]
+#[case::between_aim_and_area_past_high_edge((100.0, 1060.0), -60.0)]
+#[case::between_aim_and_area_past_low_edge((-40.0, 920.0), 40.0)]
+#[case::between_aim_and_area_already_inside((20.0, 980.0), 0.0)]
+#[case::larger_than_area_bleeds_both((-50.0, 1050.0), 0.0)]
+fn a_bleeding_span_between_aim_and_area_still_moves_into_area(
+    #[case] own: (f64, f64),
+    #[case] expected: f64,
+) {
+    assert_eq!(
+        axis_shift(&[span(own)], true, AXIS_AREA, AXIS_AIM),
+        expected
+    );
+}
+
+#[test]
+fn a_bleeding_frame_between_aim_and_area_intersects_with_frames_that_fit_aim() {
+    // Both frames fit: -60 keeps the 960 px frame in area (40..1000) and the
+    // 100 px frame in aim (140..240).
+    let spans = [span((100.0, 1060.0)), span((200.0, 300.0))];
+    assert_eq!(axis_shift(&spans, true, AXIS_AREA, AXIS_AIM), -60.0);
+    // Frame 2 cannot reach aim (50..950) without pushing frame 1 past area's
+    // high edge (1000), so the shift falls back to area alone (-60).
+    let spans = [span((100.0, 1060.0)), span((100.0, 120.0))];
+    assert_eq!(axis_shift(&spans, true, AXIS_AREA, AXIS_AIM), -60.0);
+}
+
+#[rstest]
 #[case::the_first_is_steady(
     Frame::Unseen,
     Affine::translate((5.0, 5.0)),

@@ -1,5 +1,5 @@
-//! Reading an `.aep` project, or the project inside a `.mogrt` template
-//! (steps `read` and `decode`), finding its
+//! Reading a project file in whichever format it is (steps `read` and
+//! `decode`, [D350]), finding its
 //! footage files (step `footage`), importing it as a scene (step `map`),
 //! setting the text of fonts the import was not given in the closest faces
 //! it has (step `substitute`, [D40]), and measuring the content of the
@@ -7,55 +7,47 @@
 //! points for tools that import one.
 //!
 //! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D040-missing-fonts-are-substituted-at-import.md
+//! [D350]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D350-every-format-reads-into-its-own-model-and-maps-through-one.md
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 use nakkash_format::{Diagnostic, Result};
-use nakkash_import::map::{self, Import, Options, Unmeasured};
-use nakkash_import::{Project, template};
+use nakkash_import::Project;
+use nakkash_import::format::{self, Layered, Opened};
+use nakkash_import::map::{Import, Options, Unmeasured};
 use nakkash_text::{FontSet, Typesetter};
 
 use crate::fonts::has_face;
 use crate::footage;
 use crate::stage::{stage, stage_ok};
 
-/// Reads the `.aep` project at `path`, or the project inside the `.mogrt`
-/// template at `path`, into its typed model (steps `read` and `decode`).
+/// Reads the project file at `path` into the model of its format, which it
+/// is in by what it holds, whatever its name (steps `read` and `decode`).
 ///
 /// # Errors
 /// A [`Kind::Io`](nakkash_format::Kind::Io) diagnostic when the file cannot be
-/// read, the template's diagnostic when it holds no project to read, or the
-/// decoder's diagnostic, with its chunk path, when the file is not a project
-/// it can follow.
-pub fn import(path: impl AsRef<Path>) -> Result<Project> {
-    read(path.as_ref()).map(|(project, _)| project)
-}
-
-/// Whether `path` names a `.mogrt` template.
-#[must_use]
-pub fn is_template(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("mogrt"))
-}
-
-/// The project at `path`, with the panel of the template it came from: none
-/// for an `.aep` project.
-fn read(path: &Path) -> Result<(Project, Vec<template::Control>)> {
+/// read, an invalid one when no format recognises it, or its format's
+/// diagnostic when it is not a file the reader can follow.
+pub fn open(path: impl AsRef<Path>) -> Result<Box<dyn Opened>> {
+    let path = path.as_ref();
     let bytes = stage("read", || {
         fs::read(path).map_err(|e| Diagnostic::io("read", path, &e))
     })?;
-    stage("decode", || match is_template(path) {
-        true => {
-            let template = template::open(&bytes)?;
-            Ok((nakkash_import::decode(&template.project)?, template.panel))
-        }
-        false => Ok((nakkash_import::decode(&bytes)?, Vec::new())),
-    })
+    stage("decode", || format::open(&bytes))
 }
 
-/// Reads the `.aep` project, or `.mogrt` template, at `path` and imports
+/// Reads the project file at `path` as the layered project its format maps
+/// into a scene through (steps `read` and `decode`).
+///
+/// # Errors
+/// As [`open`].
+pub fn import(path: impl AsRef<Path>) -> Result<Project> {
+    Ok(open(path)?.layered().project.into_owned())
+}
+
+/// Reads the project file at `path` and imports
 /// it as a scene (steps `read`, `decode`, `footage` and `map`), with what
 /// the import mapped, defaulted, ignored or could not support. A
 /// template's panel becomes the scene's slots, unless `options` gives one.
@@ -77,21 +69,21 @@ pub fn import_scene(
     scene: Option<&Path>,
 ) -> Result<Import> {
     let path = path.as_ref();
-    let (project, panel) = read(path)?;
-    let options = prepared(&project, panel, path, options, scene);
-    stage("map", || map::import(&project, &options))
+    let opened = open(path)?;
+    let layered = opened.layered();
+    let options = prepared(&layered, path, options, scene);
+    stage("map", || layered.import(&options))
 }
 
-/// `options` with the footage found for `project`, read from `path`, and
-/// the panel of the template it came from, as [`import_scene`] imports it.
+/// `options` with the footage found for `layered`, read from `path`, as
+/// [`import_scene`] imports it.
 fn prepared(
-    project: &Project,
-    panel: Vec<template::Control>,
+    layered: &Layered<'_>,
     path: &Path,
     options: &Options,
     scene: Option<&Path>,
 ) -> Options {
-    let found = stage_ok("footage", || footage::find(project, path, scene));
+    let found = stage_ok("footage", || footage::find(&layered.project, path, scene));
     Options {
         footage: found
             .files
@@ -113,11 +105,6 @@ fn prepared(
             .into_iter()
             .chain(options.vectors.clone())
             .collect(),
-        // A template's panel becomes the scene's slots (D53).
-        panel: match options.panel.is_empty() {
-            true => panel,
-            false => options.panel.clone(),
-        },
         ..options.clone()
     }
 }
@@ -166,8 +153,9 @@ pub fn measure_layouts(
         return measure_fits(import, fonts);
     }
     let path = path.as_ref();
-    let (project, panel) = read(path)?;
-    let mut options = prepared(&project, panel, path, options, scene);
+    let opened = open(path)?;
+    let layered = opened.layered();
+    let mut options = prepared(&layered, path, options, scene);
     for _ in 0..MAX_LAYOUT_PASSES {
         let asks = to_measure(&import.unmeasured);
         if asks.is_empty() {
@@ -176,7 +164,7 @@ pub fn measure_layouts(
         stage_ok("layout", || {
             measure(import, &asks, fonts, &mut options.layouts)
         });
-        *import = stage("map", || map::import(&project, &options))?;
+        *import = stage("map", || layered.import(&options))?;
         substitute_fonts(import, fonts)?;
         if import.unmeasured.is_empty() {
             break;

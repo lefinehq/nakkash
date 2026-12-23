@@ -445,16 +445,27 @@ impl<'p> Build<'p> {
                     Some(p) => {
                         let name = p.name.clone().unwrap_or_else(|| parameter.name.clone());
                         let id = self.property(up, p, name, index, at);
-                        // A point parameter is stored in fractions of the
-                        // layer's size, as its default is.
-                        if let Control::Point { .. } = parameter.control {
-                            self.host.entries[id as usize].unit = [at.size[0], at.size[1], 1.0];
+                        match &parameter.control {
+                            // A point parameter is stored in fractions of the
+                            // layer's size, as its default is.
+                            Control::Point { .. } => {
+                                self.host.entries[id as usize].unit = [at.size[0], at.size[1], 1.0];
+                            }
+                            Control::Slider { .. } => {
+                                if let Some(scale) = slider_unit(&parameter.control) {
+                                    self.host.entries[id as usize].unit = [scale; 3];
+                                }
+                            }
+                            _ => {}
                         }
                     }
                     None => {
                         let node = Node::Default(Box::new(parameter.clone()), at.size);
                         let name = parameter.name.clone();
-                        self.host.add(up, node, &parameter.match_name, name, index);
+                        let id = self.host.add(up, node, &parameter.match_name, name, index);
+                        if let Some(scale) = slider_unit(&parameter.control) {
+                            self.host.entries[id as usize].unit = [scale; 3];
+                        }
                     }
                 }
             }
@@ -799,16 +810,42 @@ impl ProjectHost {
 }
 
 /// The properties whose units differ between an expression and the file:
-/// how many of an expression's units make one of the project's. A layer's
-/// scale and opacity and a mask's opacity are percent to an expression and
-/// fractions in the file; Glow Threshold is percent to an expression, as
-/// the original shows it, and 0 to 255 in the file (D157).
+/// how many of an expression's units make one of the project's. Effect slider
+/// parameters with a definition derive their percent scale via
+/// [`slider_unit`]; this table covers built-in layer and mask properties
+/// (percent to an expression, fractions in the file) and serves as fallback
+/// when no effect definition is present (such as Glow Threshold: percent to an
+/// expression, 0 to 255 in the file, D157).
 const EXPRESSION_UNITS: &[(&str, f64)] = &[
     ("ADBE Scale", 100.0),
     ("ADBE Opacity", 100.0),
     ("ADBE Mask Opacity", 100.0),
     ("ADBE Glo2-0002", 100.0 / 255.0),
 ];
+
+/// How many of an expression's units make one of the project's for a slider
+/// control marked to show in percent (`display & 0x01 != 0`): sliders stored
+/// as 0..1 fractions (`max <= 1`) scale by 100 and those stored as 0..255
+/// levels (`min == 0, max == 255`) scale by 100/255; sliders already stored
+/// in percent (`max >= 100`) keep 1.
+fn slider_unit(control: &Control) -> Option<f64> {
+    let Control::Slider {
+        min,
+        max: Some(max),
+        percent: true,
+        ..
+    } = *control
+    else {
+        return None;
+    };
+    if max > 0.0 && max <= 1.0 && min.is_none_or(|m| m >= -1.0) {
+        Some(100.0)
+    } else if min == Some(0.0) && (max - 255.0).abs() < 1e-6 {
+        Some(100.0 / 255.0)
+    } else {
+        None
+    }
+}
 
 /// How many of an expression's units make one of the project's
 /// ([`EXPRESSION_UNITS`]); 1 for every other property.
@@ -855,7 +892,12 @@ fn to_val(value: &Value, unit: Unit) -> Result<Val, Missing> {
 /// A parameter's default, as an expression reads it, on a layer of `size`.
 fn default_val(parameter: &Parameter, size: [f64; 2]) -> Result<Val, Missing> {
     match &parameter.control {
-        Control::Slider { default, .. } | Control::Angle { default } => Ok(Val::Number(*default)),
+        Control::Slider { default, .. } => {
+            let scale =
+                slider_unit(&parameter.control).unwrap_or_else(|| unit(&parameter.match_name));
+            Ok(Val::Number(*default * scale))
+        }
+        Control::Angle { default } => Ok(Val::Number(*default)),
         Control::Checkbox { default } => Ok(Val::Number(f64::from(u8::from(*default)))),
         Control::Popup { default, .. } => Ok(Val::Number(f64::from(*default))),
         Control::Color { default } => Ok(Val::Vector(vec![

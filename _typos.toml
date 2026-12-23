@@ -15,6 +15,7 @@ extend-exclude = [
 [default.extend-words]
 # Four-character chunk and box tags and short codes, not words.
 als = "als"
+blak = "blak"
 fo = "fo"
 jod = "jod"
 pard = "pard"
@@ -34,5 +35,5 @@ seeked = "seeked"
 
 [default]
 # The curve fitting library `curve_fit_nd` (N-dimensional), and literal
-# sample banner text quoted in D233.
-extend-ignore-re = ["curve[-_]fit[-_]nd", "SUSCRIBE HERE"]
+# sample banner text quoted in D233, and the hexadecimal names of fuzz cases.
+extend-ignore-re = ["curve[-_]fit[-_]nd", "SUSCRIBE HERE", "\\b[0-9a-f]{12}\\b"]

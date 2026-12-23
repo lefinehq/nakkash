@@ -381,7 +381,7 @@ fn spread(@builtin(global_invocation_id) gid: vec3<u32>) {
         r = mapped_radius(x, u32(y));
     }
     // Below a 20th of a px the iris is the pixel itself.
-    if r < 0.05 {
+    if !(r >= 0.05) {
         written[i] = bitcast<vec4<u32>>(own);
         return;
     }
@@ -436,7 +436,7 @@ fn spread(@builtin(global_invocation_id) gid: vec3<u32>) {
         weight += weight_part;
     }
     sum += part;
-    if weight <= 1e-9 {
+    if !(weight > 1e-9) {
         written[i] = bitcast<vec4<u32>>(own);
         return;
     }

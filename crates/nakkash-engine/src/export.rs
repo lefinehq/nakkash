@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_import::export::{self, Plan};
+use nakkash_import::format;
 use nakkash_import::map::Options;
 use serde_json::Value as Json;
 
@@ -36,13 +37,7 @@ pub fn export_project(
     out: &Path,
     comp: Option<String>,
 ) -> Result<Plan> {
-    if crate::import::is_template(project) {
-        return Err(Diagnostic::new(
-            Kind::Invalid,
-            "a scene cannot be written back into a `.mogrt` template yet",
-        )
-        .expected("an `.aep` project (D53 leaves writing a template back for later)"));
-    }
+    writable(project)?;
     let text = fs::read_to_string(scene).map_err(|e| Diagnostic::io("read", scene, &e))?;
     let edited: Json = serde_json::from_str(&text).map_err(|e| {
         Diagnostic::new(Kind::Syntax, format!("the scene is not JSON: {e}"))
@@ -91,6 +86,31 @@ pub fn export_project(
     fs::rename(&part, out).map_err(|e| Diagnostic::io("write", out, &e))?;
     Ok(plan)
 }
+
+/// Checks that the project file at `path` is in the one format a scene goes
+/// back into.
+fn writable(path: &Path) -> Result<()> {
+    let bytes = fs::read(path).map_err(|e| Diagnostic::io("read", path, &e))?;
+    match format::recognise(&bytes).map(|format| format.extension()) {
+        // What no format recognises, the reader explains.
+        None | Some(WRITABLE) => Ok(()),
+        Some(other) => {
+            let what = if other == ".mogrt" {
+                "template"
+            } else {
+                "project"
+            };
+            Err(Diagnostic::new(
+                Kind::Invalid,
+                format!("a scene cannot be written back into a `{other}` {what} yet"),
+            )
+            .expected("an `.aep` project"))
+        }
+    }
+}
+
+/// The format a scene goes back into.
+const WRITABLE: &str = ".aep";
 
 /// Where the export writes before the check passes: beside `out`.
 fn partial(out: &Path) -> PathBuf {

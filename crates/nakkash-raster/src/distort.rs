@@ -33,7 +33,7 @@ pub(crate) fn layer_box(pixels: &Pixels, space: &Space) -> Rect {
 /// own box, or, for a layer without one, the canvas it sits on, else the
 /// grid's box seen from the layer.
 pub fn distortion_box(space: &Space, width: u16, height: u16) -> Rect {
-    space.bounds.or(space.frame).unwrap_or_else(|| {
+    space.layer_box().unwrap_or_else(|| {
         let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
         (space.transform.inverse() * frame.to_path(0.1)).bounding_box()
     })
@@ -1573,22 +1573,25 @@ const MAP_CHANNELS: [[MapLevel; 11]; 2] = {
 };
 
 impl MapLevel {
-    /// The level of the map's premultiplied `pixel`.
+    /// The level of the map's premultiplied `pixel`. Colour channels fade
+    /// towards the neutral midpoint (0.5, zero displacement) as alpha drops;
+    /// alpha and constants are read directly.
     fn level(self, pixel: [f32; 4]) -> f32 {
         let of = |level: Level| level.of(pixel, Reading::Straight);
-        match self {
+        let raw = match self {
             MapLevel::Red => of(Level::Red),
             MapLevel::Green => of(Level::Green),
             MapLevel::Blue => of(Level::Blue),
-            MapLevel::Alpha => of(Level::Alpha),
+            MapLevel::Alpha => return of(Level::Alpha),
             MapLevel::Luminance => of(Level::Luminance),
             MapLevel::Hue => of(Level::Hue),
             MapLevel::Lightness => of(Level::Lightness),
             MapLevel::Saturation => of(Level::Saturation),
-            MapLevel::Full => 1.0,
-            MapLevel::Half => 0.75,
-            MapLevel::Off => 0.5,
-        }
+            MapLevel::Full => return 1.0,
+            MapLevel::Half => return 0.75,
+            MapLevel::Off => return 0.5,
+        };
+        0.5 + (raw - 0.5) * pixel[3].clamp(0.0, 1.0)
     }
 }
 
@@ -2131,6 +2134,7 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let balance = number(values, 2).clamp(0.0, 1.0);
     let view = choice(values, 3);
     let swap = choice(values, 4) == 1;
+    let units_percent = choice(values, 5) == 0;
     let Some(bounds) = space.bounds else {
         return;
     };
@@ -2144,9 +2148,11 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     if !back.as_coeffs().iter().all(|c| c.is_finite()) {
         return;
     }
-    let sign = if swap { -1.0 } else { 1.0 };
-    let dx = sign * convergence * w;
-    let dy = sign * vertical * h;
+    let scale_x = if units_percent { w } else { 1.0 };
+    let scale_y = if units_percent { h } else { 1.0 };
+    let sign = if swap { 1.0 } else { -1.0 };
+    let dx = sign * 2.0 * convergence * scale_x;
+    let dy = -sign * vertical * scale_y;
     if dx.abs() <= 1e-4 && dy.abs() <= 1e-4 && view == 8 {
         return;
     }
@@ -2166,7 +2172,8 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         let (x, y) = (at.x as f32, at.y as f32);
         let l = sample_at(x - dx * 0.5, y);
         let r = sample_at(x + dx * 0.5, y + dy);
-        let a = l[3].max(r[3]);
+        let diff_a = l[3].max(r[3]);
+        let a = 0.5 * (l[3] + r[3]);
         match view {
             // stereo-pair (side by side)
             0 => {
@@ -2199,21 +2206,21 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 (l[0] - r[0]).abs(),
                 (l[1] - r[1]).abs(),
                 (l[2] - r[2]).abs(),
-                a,
+                diff_a,
             ],
             // red-green / balanced-red-green
             4 | 6 => {
                 let lr = luma(l);
                 let rg = luma(r);
                 let damp = if view == 6 { 1.0 - 0.35 * balance } else { 1.0 };
-                [lr * damp, rg * damp, 0.0, a]
+                [(lr * damp).clamp(0.0, a), (rg * damp).clamp(0.0, a), 0.0, a]
             }
             // red-blue / balanced-red-blue
             5 | 7 => {
                 let lr = luma(l);
                 let rb = luma(r);
                 let damp = if view == 7 { 1.0 - 0.35 * balance } else { 1.0 };
-                [lr * damp, 0.0, rb * damp, a]
+                [(lr * damp).clamp(0.0, a), 0.0, (rb * damp).clamp(0.0, a), a]
             }
             // balanced-colored-red-blue (code 12)
             _ => {

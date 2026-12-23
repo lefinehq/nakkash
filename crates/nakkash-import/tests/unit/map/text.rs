@@ -12,7 +12,7 @@ use crate::test_support::sample_document;
 fn written(change: impl FnOnce(&mut CharacterStyle)) -> Vec<(&'static str, Json)> {
     let mut style = sample_document().characters[0].style.clone();
     change(&mut style);
-    character(&style)
+    character(&style, Platform::Mac)
         .into_iter()
         .filter(|(name, value)| !is_default(name, value))
         .collect()
@@ -23,6 +23,27 @@ fn value_of(keys: &[(&'static str, Json)], name: &str) -> Option<Json> {
     keys.iter()
         .find(|(n, _)| *n == name)
         .map(|(_, v)| v.clone())
+}
+
+#[rstest]
+#[case(Platform::Windows, Some(Outlines::TrueType), json!(10))]
+#[case(Platform::Windows, Some(Outlines::Cff), json!(10.35))]
+#[case(Platform::Mac, Some(Outlines::TrueType), json!(11))]
+#[case(Platform::Mac, Some(Outlines::Cff), json!(11.15))]
+#[case(Platform::Other(0), Some(Outlines::Cff), json!(true))]
+#[case(Platform::Mac, None, json!(true))]
+fn a_faux_italic_leans_as_its_platform_and_outlines_do(
+    #[case] platform: Platform,
+    #[case] outlines: Option<Outlines>,
+    #[case] leans: Json,
+) {
+    let mut style = sample_document().characters[0].style.clone();
+    style.outlines = outlines;
+    let upright = character(&style, platform);
+    assert_eq!(value_of(&upright, "faux-italic"), Some(json!(false)));
+    style.faux_italic = true;
+    let leaning = character(&style, platform);
+    assert_eq!(value_of(&leaning, "faux-italic"), Some(leans));
 }
 
 #[test]
@@ -84,7 +105,12 @@ fn split_document(ranges: &[std::ops::Range<usize>]) -> TextDocument {
 /// The `runs` written for `document` and the fonts they use.
 fn runs_of(document: &TextDocument) -> (Vec<Json>, Vec<String>) {
     let base = &document.characters[0].style;
-    let (runs, uses) = runs(document, base, &character(base));
+    let (runs, uses) = runs(
+        document,
+        base,
+        &character(base, Platform::Mac),
+        Platform::Mac,
+    );
     (runs, uses.into_iter().cloned().collect())
 }
 

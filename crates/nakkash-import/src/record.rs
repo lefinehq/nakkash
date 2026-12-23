@@ -112,6 +112,9 @@ pub(crate) struct Head {
     pub major: u16,
     /// The minor file version.
     pub minor: u16,
+    /// The build that wrote the file, in bit fields; nakkash reads the
+    /// platform ([`Head::platform`]).
+    pub build: u32,
 }
 
 impl Record for Head {
@@ -123,6 +126,13 @@ impl Head {
     /// whose expressions are `Utf8`, not `expr`
     /// ([spec](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md#expr)).
     pub const WRAPPED_TEXT: u16 = 92;
+
+    /// The code of the platform that wrote the file, in bits 22 to 25 of
+    /// its build
+    /// ([spec](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md#head)).
+    pub fn platform(&self) -> u32 {
+        (self.build >> 22) & 0xF
+    }
 }
 
 /// `nhed`: project settings; nakkash reads the colour depth
@@ -917,6 +927,9 @@ pub(crate) enum PardBody {
         /// The default.
         #[br(seek_before = at(0x8C), map = signed_fixed)]
         default: f64,
+        /// Display flags: bit 0 shows the value in percent.
+        #[br(seek_before = at(0x92))]
+        display: u16,
     },
     /// An angle, in degrees.
     #[br(pre_assert(control == 3))]

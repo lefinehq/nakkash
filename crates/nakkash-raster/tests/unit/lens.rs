@@ -158,6 +158,37 @@ fn a_blur_map_sets_the_radius_pixel_by_pixel() {
     assert!(pixels.get(45, 10)[3] < 0.1 && pixels.get(48, 10)[3] > 1e-3);
 }
 
+/// D320: a boxless layer laid 30 px right reads a frame-sized map drawn on
+/// a canvas starting 30 px right (`origin`): the map's px `x` lies under
+/// the grid's px `x`. Its left half, at level 0, stays sharp and its right
+/// half spreads, as when the layer is not moved; read without `origin`,
+/// the left half read the map's right half and spread, and the right half
+/// read past the map and stayed sharp.
+#[test]
+fn a_blur_map_drawn_on_a_shifted_canvas_is_read_where_it_lies() {
+    let mut map = Pixels::transparent(60, 20);
+    for (i, p) in map.data_mut().iter_mut().enumerate() {
+        let level = if i % 60 < 30 { 0.0 } else { 1.0 };
+        *p = [level, level, level, 1.0];
+    }
+    let mut pixels = Pixels::transparent(60, 20);
+    pixels.data_mut()[10 * 60 + 10] = [1.0; 4];
+    pixels.data_mut()[10 * 60 + 45] = [1.0; 4];
+    let space = Space {
+        transform: Affine::translate((30.0, 0.0)),
+        input: Some(Input {
+            origin: [30.0, 0.0],
+            ..Input::new(map, Some(Rect::new(0.0, 0.0, 60.0, 20.0)))
+        }),
+        bounds: None,
+        ..ONE
+    };
+    lens_blur(&mut pixels, &values(5.0, 6, 1.0, 1.0, 0), &space);
+    assert!((pixels.get(10, 10)[3] - 1.0).abs() < 1e-4);
+    assert!(pixels.get(11, 10)[3] < 1e-6);
+    assert!(pixels.get(45, 10)[3] < 0.1 && pixels.get(48, 10)[3] > 1e-3);
+}
+
 /// The values of `compound-blur`, in the order of its parameters.
 fn compound(blurriness: f32, placement: u8, inverted: u8) -> [ParamValue; 3] {
     [
@@ -241,4 +272,55 @@ fn a_compound_blur_plans_as_a_square_lens_spread() {
     assert!((first.share - 0.5).abs() < 1e-6);
     assert!((middle.left + 10.0).abs() < 0.05 && (middle.right - 10.0).abs() < 0.05);
     assert!((first.left - middle.left).abs() < 0.05 && (first.right - middle.right).abs() < 0.05);
+}
+
+#[test]
+fn lens_blur_with_a_singular_transform_or_non_finite_radius_stays_finite() {
+    let iris = Iris::new(6, 0.0, 1.0, 0.0);
+    let mut rows = vec![Row {
+        dy: 0,
+        share: 1.0,
+        left: -1.0,
+        right: 1.0,
+    }];
+    for radius in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, -2.0] {
+        iris.rows(radius, &mut rows);
+        assert!(rows.is_empty(), "radius {radius}");
+    }
+
+    let mut map = Pixels::transparent(16, 16);
+    map.data_mut().fill([1.0; 4]);
+    let cases = [
+        ("collapsed", Affine::scale_non_uniform(0.0, 1.0), false),
+        (
+            "non_finite_translation",
+            Affine::new([1.0, 0.0, 0.0, 1.0, f64::INFINITY, 0.0]),
+            true,
+        ),
+    ];
+    for (name, transform, blurs_inverted) in cases {
+        for radius in [0.0, 8.0] {
+            for inverted in [0, 1] {
+                let mut pixels = impulse(16, 16, 8, 8);
+                let mut params = values(radius, 6, 0.0, 1.0, 0);
+                params[6] = ParamValue::Choice(4); // alpha
+                params[8] = ParamValue::Choice(inverted);
+                let space = Space {
+                    transform,
+                    input: Some(Input::new(map.clone(), None)),
+                    ..ONE
+                };
+                lens_blur(&mut pixels, &params, &space);
+                assert!(
+                    pixels.data().iter().flatten().all(|c| c.is_finite()),
+                    "{name} radius {radius}, inverted {inverted}"
+                );
+                if blurs_inverted && radius > 0.0 && inverted == 1 {
+                    assert!(pixels.get(8, 8)[3] < 0.5 && pixels.get(9, 8)[3] > 0.0);
+                } else {
+                    assert_eq!(pixels.get(8, 8), [1.0; 4]);
+                }
+            }
+        }
+    }
 }

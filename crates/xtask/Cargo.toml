@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "The repository's own chores, run as `cargo xtask`: decision records, D18 naming and path hygiene, changelog fragments, and release packaging. Standard library only, so CI builds it in seconds."
+description = "The repository's own chores, run as `cargo xtask`: decision records, D18 naming and path hygiene, changelog fragments, release packaging, and target directory pruning. Standard library only, so CI builds it in seconds."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

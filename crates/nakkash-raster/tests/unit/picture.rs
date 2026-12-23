@@ -149,6 +149,101 @@ fn a_fine_pattern_drawn_small_averages_instead_of_aliasing() {
     }
 }
 
+/// `grid`'s premultiplied pixels, row by row.
+fn grid_pixels(grid: &OnGrid) -> Vec<[u8; 4]> {
+    let ImageSource::Pixmap(pixels) = &grid.paint.image else {
+        panic!("a pixmap");
+    };
+    pixels.data().iter().map(|p| [p.r, p.g, p.b, p.a]).collect()
+}
+
+#[rstest]
+#[case::turned(Affine::rotate(0.3).then_scale(0.5))]
+#[case::full_size(Affine::translate((2.0, 3.0)))]
+#[case::drawn_larger(Affine::scale(2.0))]
+#[case::flat(Affine::scale_non_uniform(0.5, 0.0))]
+fn only_a_picture_drawn_small_without_a_turn_goes_on_the_grid(#[case] placed: Affine) {
+    assert!(checker(8).on_grid(placed, (64, 64)).is_none());
+}
+
+#[test]
+fn a_picture_halved_on_the_grid_is_the_tent_mean_of_its_pixels() {
+    // A 4x1 row, white, black, white, black, halved onto target x 2..4:
+    // each target pixel's tent reaches two picture pixels either side of
+    // its centre, weighing the four nearest 1/8, 3/8, 3/8, 1/8. Past the
+    // picture's sides is transparent, so its edges fade over one pixel.
+    let row = Image::new(
+        4,
+        1,
+        [[255, 255, 255, 255], [0, 0, 0, 255]].repeat(2).concat(),
+    );
+    let picture = Picture::from_image(&row.unwrap()).unwrap();
+    let placed = Affine::translate((2.0, 0.0)) * Affine::scale_non_uniform(0.5, 1.0);
+    let grid = picture.on_grid(placed, (8, 1)).unwrap();
+    assert_eq!((grid.x, grid.y, grid.width, grid.height), (1, 0, 4, 1));
+    assert_eq!(
+        grid_pixels(&grid),
+        [
+            // Centre at picture -1: 1/8 of the first white.
+            [32, 32, 32, 32],
+            // Centre at 1: 3/8 + 1/8 white of 7/8 on the picture.
+            [128, 128, 128, 223],
+            // Centre at 3: 3/8 white of 7/8.
+            [96, 96, 96, 223],
+            // Centre at 5: 1/8 of the last black.
+            [0, 0, 0, 32],
+        ]
+    );
+}
+
+#[test]
+fn a_fine_pattern_on_the_grid_averages_and_keeps_an_edge_sharp() {
+    // A 64x64 checker drawn at 8x8 is mid grey inside its edge pixels.
+    let grid = checker(64).on_grid(Affine::scale(0.125), (8, 8)).unwrap();
+    assert_eq!((grid.x, grid.y, grid.width, grid.height), (0, 0, 8, 8));
+    let pixels = grid_pixels(&grid);
+    for y in 1..7 {
+        for x in 1..7 {
+            let pixel = pixels[y * 8 + x];
+            assert!(pixel[0].abs_diff(128) <= 1 && pixel[3] == 255, "{pixel:?}");
+        }
+    }
+    // A hard black-to-white edge on a target pixel boundary, quartered:
+    // the pixels either side read only an eighth across it.
+    let pixels = (0..256u32)
+        .flat_map(|i| {
+            if i % 16 < 8 {
+                [0, 0, 0, 255]
+            } else {
+                [255, 255, 255, 255]
+            }
+        })
+        .collect();
+    let edge = Picture::from_image(&Image::new(16, 16, pixels).unwrap()).unwrap();
+    let grid = edge.on_grid(Affine::scale(0.25), (4, 4)).unwrap();
+    let row: Vec<[u8; 4]> = grid_pixels(&grid)[4..8].to_vec();
+    assert_eq!(
+        row,
+        [
+            [0, 0, 0, 223],
+            [32, 32, 32, 255],
+            [223, 223, 223, 255],
+            [223, 223, 223, 223]
+        ]
+    );
+}
+
+#[test]
+fn only_the_target_pixels_are_made() {
+    // Half of a 64x64 picture drawn small hangs past the target's left side.
+    let grid = checker(64)
+        .on_grid(Affine::translate((-16.0, 0.0)) * Affine::scale(0.5), (8, 8))
+        .unwrap();
+    assert_eq!((grid.x, grid.y, grid.width, grid.height), (0, 0, 8, 8));
+    let none = checker(64).on_grid(Affine::translate((100.0, 0.0)) * Affine::scale(0.5), (8, 8));
+    assert!(none.is_none());
+}
+
 #[test]
 fn pictures_are_equal_by_their_pixels_and_debug_by_their_size() {
     let a = Picture::from_image(&pair()).unwrap();

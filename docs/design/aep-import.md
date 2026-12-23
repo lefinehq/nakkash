@@ -138,7 +138,8 @@ Chunks outside the property tree that the reader does not need yet (views, rende
 
 `nakkash import template.mogrt --out scene.json` opens the archive ([D53](decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md), [plan](../plans/2026-11-19-mogrt.md)), reads the project inside it as above, and imports the composition the template was made from. `nakkash inspect` prints that project.
 
-- **The archive.** The reader reads only `definition.json`, the panel, and the project in the nested `.aegraphic` archive. Each entry is capped at 1 GiB inflated. A template with no project inside, such as one made in an editing app, is refused with why.
+- **The archive.** The reader reads only `definition.json`, the panel, and the project in the nested `.aegraphic` archive. Each entry is capped at 1 GiB inflated. A template with no project inside is refused with why.
+- **Templates made in an editing app** hold a `.prgraphic` instead: a [`.prproj`](prproj-import.md) project, by itself or in an archive of its own ([D352](decisions/D352-a-control-the-project-does-not-keep-is-bound-by-its-value.md)). It imports as that format does, and its texts and colours are slots either way. Its project does not say what a control drives, so a text or colour control is bound to the one part that has its value, and takes that part's slot; a control whose value does not tell is left out, and the report says so.
 - **Controls become slots.** Each control of the panel becomes a slot of the scene, in the panel's order:
   - a text control becomes `text`;
   - a colour control becomes `color`;

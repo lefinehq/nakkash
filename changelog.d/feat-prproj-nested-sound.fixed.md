@@ -1,0 +1,1 @@
+- Importing a `.prproj` keeps the sound of a nested sequence that is cut apart from its picture, where it was left out or cut to the picture's length, and no longer takes a sequence shown only as one camera of several for a second scene ([D353](docs/design/decisions/D353-the-sound-of-a-nested-sequence-may-play-by-itself.md)).

@@ -1,0 +1,1 @@
+- An effect that reads anywhere in a layer's box, such as a warp after `repeat-tile` or `motion-tile`, now reads the tiles past the canvas's edge too. Before, it read them only as far as the canvas went whenever the layer's own box sat on the canvas ([D306](docs/design/decisions/D306-a-box-an-effect-grows-is-drawn-whole-when-another-reads-it.md)).

@@ -1,0 +1,6 @@
+{"nakkash":1,"dur":"5f",
+"layers":[
+{"id":"l0","shapes":[{"star":21},{"gradient-fill":[{"stop":"#000000"}]}],"3d":true},
+{"id":"l2","pivot":true},
+{"id":"l3","sphere":121.67,"matte":"l0 luma-inverted"}
+]}

@@ -1,0 +1,1 @@
+- `nakkash import` and `nakkash inspect` choose how to read a project file by what it holds, not by its name, so a renamed `.aep` or `.mogrt` still imports, and a file in no known format is refused with the list of those there are ([D350](docs/design/decisions/D350-every-format-reads-into-its-own-model-and-maps-through-one.md)).

@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"1f","bg":"#EAEF43",
+"layers":[
+{"id":"l2","shapes":[{"group":[{"group":[{"path":"M186.59,130.53 L221.46,125.05 L106.28,40.32 L85.51,10.65 L171.92,94.08 L53.24,114.97 Z"}]},{"gradient-fill":[{"stop":"#FFFFFF"}]},{"gradient-stroke":[{"stop":"#000000","opacity":0.5}],"anim":{"opacity":[[3,0.21]]}},{"repeater":0.13}]},{"fill":"#7E9F31"}],"blend":"saturation"}
+]}

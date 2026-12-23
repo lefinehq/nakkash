@@ -12,11 +12,11 @@ nakkash works on the scene itself:
 - **Edits are small.** `nakkash edit scene.json 'title fill=#FF0000'` changes one value and keeps the rest of the file as it was.
 - **Checks speak in numbers, not pictures.** `nakkash check` reports layers leaving the frame, text too faint or too brief to read, and flashing, each with the fix, so an agent never has to look at frames to find out.
 - **Rendering is native.** Layers are composited at float precision in the blending space the project uses (linear-light blending is planned), with true motion blur, and encoded straight to H.264, HEVC, ProRes or AV1.
-- **Existing projects come in.** nakkash imports `.aep` projects and `.mogrt` templates, so work that already exists can become a programmable workflow (see [compatibility](../compatibility.md)).
+- **Existing projects come in.** nakkash imports `.aep` and `.prproj` projects and `.mogrt` templates, so work that already exists can become a programmable workflow (see [compatibility](../compatibility.md)).
 
 ## What you can build with it
 
-- **Existing projects → programmable workflows.** Import a designer's `.aep` project, find its text, colours and timings as named slots, and drive them from data.
+- **Existing projects → programmable workflows.** Import a designer's `.aep` or `.prproj` project, find its text, colours and timings as named slots, and drive them from data.
 - **One project → many formats and variations.** New copy, other languages, 9:16 and 1:1 cuts, shorter versions, all from one master.
 - **AI agents → inspect, edit and render.** An agent reads what a scene holds (`roles`, `slots`, `at`), changes it with one-line edits, checks the result in text and renders it, without writing web code.
 - **Motion design → automated production.** Batch a master into every variant it needs: `nakkash batch` applies each variant's edits through the master's locks, checks it, and renders those that pass. `nakkash vary` generates them instead: new palettes, faces and copy, lengths and sizes, each checked against the master.
@@ -71,6 +71,6 @@ When `--out` is a video file (`.mp4` or `.mov`), the frames are encoded in order
 
 `skill install` puts the agent skills the binary carries into an agent's skills folder: `--to project` for `.agents/skills` in the current folder, `--to home` for the one in your home folder, or `--dir <folder>`. It never writes over a file that differs unless given `--force`, and `--dry-run` writes nothing ([For agents](for-agents.md)).
 
-`import` turns an `.aep` project or a `.mogrt` template into a scene and prints what it mapped, defaulted, ignored or could not support yet; `export` writes an edited scene back into the project it came from.
+`import` turns an `.aep` or `.prproj` project or a `.mogrt` template into a scene and prints what it mapped, defaulted, ignored or could not support yet; it tells the format by what the file holds. `export` writes an edited scene back into the `.aep` project it came from.
 
 `trace picture.png -o scene.json` turns a flat-colour picture into shape layers, one a colour, their boundaries shared, with the ink on top as tapered strokes; `--report` draws the result again and measures it against the picture ([Tracing a picture](trace.md)).
