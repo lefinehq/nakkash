@@ -575,9 +575,13 @@ impl<'p> Lowering<'p> {
             if let Some(Stored::Point(_)) = param.value.first() {
                 timeline::point(&mut self.effects, match_name, &name);
             }
+            let value = match &param.kept {
+                Some(bytes) => Stream::Static(Value::Data(bytes.clone())),
+                None => stream::effect(&param.value, space, clock),
+            };
             children.push(Child::Property(Property {
                 name: param.name.clone(),
-                ..Property::new(name, stream::effect(&param.value, space, clock))
+                ..Property::new(name, value)
             }));
         }
         Group {

@@ -24,6 +24,7 @@ mod cycle;
 mod expressions;
 mod fonts;
 mod footage;
+mod grade;
 mod gradient;
 mod hue;
 mod ids;

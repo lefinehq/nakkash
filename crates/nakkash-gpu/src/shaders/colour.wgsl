@@ -18,7 +18,7 @@ struct Params {
     channels: u32,
     // A choice: how the colour key measures, rgb 0, hue 1 and chroma 2;
     // colorize for the hue and saturation, linear for the
-    // exposure, inverted for the fill; for the brightness and contrast,
+    // exposure, inverted for the fill, on light for the grade; for the brightness and contrast,
     // curves with no brightness 0, brightening 1, darkening 2, a legacy
     // line 3 and a legacy threshold 4.
     choice: u32,
@@ -30,6 +30,7 @@ struct Params {
     // - tritone: blend;
     // - hue_saturation: the turn or hue, saturation, lightness;
     // - exposure: scale, offset, 1/gamma, 1/2.4;
+    // - grade: contrast, exposure, shoulder, highlights;
     // - brightness_contrast: contrast, power, shape; legacy: offset, slope;
     // - levels: input black, input white, output black, output white;
     // - invert: blend;
@@ -38,12 +39,15 @@ struct Params {
     // - color_key: tolerance, reach, then 1 to keep the keyed colours.
     numbers: vec4<f32>,
     // levels: gamma and 1/gamma; brightness_contrast: 1/power, 1/shape;
-    // tritone: midtones.
+    // tritone: midtones; grade: shadows, vibrance, 1/gamma, 1/the
+    // shoulder's sum.
     more: vec4<f32>,
     // tint: black; tritone: shadows; black_white: the first four shares;
-    // fill: the colour; color_key: the key colour.
+    // fill: the colour; color_key: the key colour; grade: the balance and
+    // the saturation.
     first: vec4<f32>,
-    // tint: white; tritone: highlights; black_white: the last two shares.
+    // tint: white; tritone: highlights; black_white: the last two shares;
+    // grade: whites, blacks, gamma, the shoulder's fall.
     second: vec4<f32>,
 }
 
@@ -311,6 +315,102 @@ fn exposure(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let s = straight_of(dst[i]);
     dst[i] = premultiplied(vec4(exposed(s.r), exposed(s.g), exposed(s.b), s.a));
+}
+
+// `powf` of a level held to 0 to 1, whose logarithm at 0 is not a number
+// everywhere.
+fn powers(c: vec3<f32>, power: f32) -> vec3<f32> {
+    return select(vec3(0.0), pow(max(c, vec3(1e-30)), vec3(power)), c > vec3(0.0));
+}
+
+// The luminance of light or levels, by Rec. 709's shares.
+fn luminance(c: vec3<f32>) -> f32 {
+    return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+}
+
+// The level of the grey as bright as the levels `c`.
+fn brightness(c: vec3<f32>) -> f32 {
+    let y = luminance(powers(c, params.second.z));
+    return clamp(powers(vec3(y), params.more.z).x, 0.0, 1.0);
+}
+
+fn most(c: vec3<f32>) -> f32 {
+    return max(max(c.r, c.g), c.b);
+}
+
+fn least(c: vec3<f32>) -> f32 {
+    return min(min(c.r, c.g), c.b);
+}
+
+fn held(c: vec3<f32>) -> vec3<f32> {
+    return clamp(c, vec3(0.0), vec3(1.0));
+}
+
+// `Grade::level`: what one straight colour becomes.
+fn graded(level: vec3<f32>) -> vec3<f32> {
+    let n = params.numbers;
+    let m = params.more;
+    var c = held(level);
+    if params.choice != 0u {
+        var light = held(powers(c, params.second.z) * params.first.rgb);
+        var from_grey = params.first.w;
+        if from_grey != 1.0 {
+            if from_grey > 1.0 {
+                let top = most(light);
+                var plain = 1.0;
+                if top > 0.0 {
+                    plain = powers(vec3(least(light) / top), m.z).x;
+                }
+                from_grey = 1.0 + (from_grey - 1.0) * plain;
+            }
+            let y = luminance(light);
+            light = held(vec3(y) + (light - vec3(y)) * from_grey);
+        }
+        light = held(light * params.second.x);
+        light = held(light + params.second.y * (vec3(1.0) - light));
+        c = powers(light, m.z);
+    }
+    if n.x != 0.0 {
+        let tau = 6.2831855;
+        c = held(c - n.x * sin(tau * c) / tau);
+    }
+    if n.y != 1.0 {
+        var gain = n.y;
+        if n.z != 0.0 {
+            let fall = powers(vec3(brightness(c)), params.second.w).x;
+            gain = n.y / pow(1.0 + n.z * fall, m.w);
+            gain = max(min(gain, 1.0 / max(most(c), 1e-6)), 1.0);
+        }
+        c = held(c * gain);
+    }
+    if n.w != 0.0 {
+        let y = brightness(c);
+        c = held(c * exp2(n.w * (1.0 - y * y * y * y)));
+    }
+    if m.x != 0.0 {
+        let left = vec3(1.0) - c;
+        c = held(c + m.x * c * left * left * left);
+    }
+    if m.y != 0.0 {
+        let y = luminance(c);
+        var from_grey = 1.0 + m.y;
+        if m.y > 0.0 {
+            from_grey = 1.0 + m.y * (1.0 - (most(c) - least(c)));
+        }
+        c = held(vec3(y) + (c - vec3(y)) * from_grey);
+    }
+    return c;
+}
+
+// `grade`: every colour's balance, tones and saturation.
+@compute @workgroup_size(256)
+fn grade(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = index(gid);
+    if i >= params.count || dst[i].a <= 0.0 {
+        return;
+    }
+    let s = straight_of(dst[i]);
+    dst[i] = premultiplied(vec4(graded(s.rgb), s.a));
 }
 
 // `BrightnessContrast::level`: what one straight level becomes.

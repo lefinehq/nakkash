@@ -11,7 +11,7 @@ use super::report::{ControlReport, Fate};
 use super::rows::{self, Kind, Missing, Part, Policy, Row, To};
 use super::slots::{Held, address};
 use super::sources::{Marks, Writable};
-use super::{Walk, curves, cycle, hue, levels};
+use super::{Walk, curves, cycle, grade, hue, levels};
 use crate::bake::{Bake, Sampled};
 use crate::model::{
     Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, LayerKind, Property, Stream,
@@ -986,6 +986,9 @@ impl Walk<'_> {
             self.mapping.ignore(&group.match_name, NOT_APPLYING);
             return Vec::new();
         }
+        if group.match_name == grade::EFFECT {
+            return self.colour_panel(group, &here);
+        }
         match rows::kind(&group.match_name) {
             Some(kind) => self.item(kind, group, &here),
             None => match rows::policy(&group.match_name) {
@@ -1200,7 +1203,7 @@ impl Walk<'_> {
     /// maps its effect opacity (`ADBE Effect Mask Opacity`) to the universal `mix`
     /// property, ignores empty groups, and reports any non-empty masks or unknown
     /// compositing options inside it.
-    fn effect_built_in(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
+    pub(super) fn effect_built_in(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
         if group.hidden {
             return self.mapping.ignore(&group.match_name, NOT_APPLYING);
         }
@@ -1684,7 +1687,7 @@ fn held_number(bake: &Bake) -> Option<f64> {
 }
 
 /// The one value every key of `keys` holds, if they all hold the same.
-fn one_value(keys: &[Keyframe]) -> Option<&Value> {
+pub(super) fn one_value(keys: &[Keyframe]) -> Option<&Value> {
     let first = &keys.first()?.value;
     keys.iter().all(|key| key.value == *first).then_some(first)
 }

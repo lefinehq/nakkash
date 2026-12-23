@@ -42,6 +42,7 @@ There is no published description of the format. What follows was worked out fro
 | Motion | `position`, `scale`, `rotate`, `anchor`, keys and eases; a clip fitted to the frame is scaled to it |
 | Opacity, blend mode, masks on opacity | `opacity`, `blend`, `mask`. The masks cut what the effects made, so a clip with both is a layer in a composition of its own |
 | Effects | Those of the [`.aep` mapping](aep-import.md#importing-as-a-scene), by match name and parameter number, the last of the chain first; a crop is a wipe from each cropped side |
+| Colour panel (`ADBE Lumetri`) | Basic correction and vibrance as `grade`, vignette as `vignette` ([D377](decisions/D377-one-grading-effect-imports-as-the-items-it-draws.md)) |
 | Track matte | A matte layer showing the other track; that track's clips are not drawn themselves |
 | Cross, film and additive dissolve | Fades of the clips. The clip going out stays whole under one that covers the frame. The film and additive ones are drawn as plain ones, which is reported |
 | Dip to black or white | A layer of the colour over both clips |
@@ -54,7 +55,7 @@ There is no published description of the format. What follows was worked out fro
 
 ## What is reported and left out
 
-- **Colour and light.** Colour correction effects, a dissolve in linear light, and sequences set to blend in linear light, which are blended as stored values.
+- **Colour and light.** Of the colour panel: colour tables and looks, curves, wheels, faded film, sharpening, a tint of shadows and highlights, the correction of one range of colour, and high dynamic range, each by name; other colour effects without a row in the mapping; a dissolve in linear light, and sequences set to blend in linear light, which are blended as stored values.
 - **Effects.** Those without a row in the mapping; the blend mode of an adjustment clip that has none; a mask on an effect, which applies everywhere; how sound effects and uneven channels change a sound, and transitions of sound other than those above.
 - **Time.** Blended or interpolated frames where a speed changes, and transitions other than those above, which are cuts. A dissolve between two adjustment clips lets some of what is below show at half way.
 - **Graphics.** The box of colour behind a text, strokes past a text's first, a stroke inside or outside a shape, the size of a shadow, sides pinned to another layer, underlines, kerning between two characters.

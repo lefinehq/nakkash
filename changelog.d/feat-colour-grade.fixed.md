@@ -1,0 +1,1 @@
+- `.prproj` import reads parameters that no panel shows whatever they hold, instead of reporting them as values it cannot read.
