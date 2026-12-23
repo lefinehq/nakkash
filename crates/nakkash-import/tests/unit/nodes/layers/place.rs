@@ -1,0 +1,260 @@
+//! Unit tests for `src/nodes/layers/place.rs`: where merges, transforms and
+//! paths put a layer, and how it fades and blends.
+
+use pretty_assertions::assert_eq;
+use rstest::rstest;
+
+use super::*;
+use crate::nodes::layers::Lowered;
+use crate::nodes::layers::tests::{lowered, notes, stacks, top, value};
+
+/// Two colours, `inputs` on the merge of the second over the first, and
+/// `more` tools.
+fn merged(inputs: &str, more: &str) -> Lowered {
+    lowered(&format!(
+        "Below = Background {{ }}, Above = Background {{ }}, {more}
+         Over = Merge {{ Inputs = {{
+             Background = Input {{ SourceOp = \"Below\" }},
+             Foreground = Input {{ SourceOp = \"Above\" }}, {inputs} }} }},
+         Out = Saver {{ Inputs = {{ Input = Input {{ SourceOp = \"Over\" }} }} }},"
+    ))
+}
+
+/// The numbers the property `match_name` of the first layer has at `time`.
+fn first(made: &Lowered, match_name: &str, time: f64) -> Vec<f64> {
+    value(&top(made)[0], match_name, time)
+        .unwrap_or_else(|| panic!("no {match_name}"))
+        .numbers()
+        .expect("numbers")
+}
+
+#[test]
+fn a_merge_places_its_foreground_about_its_middle() {
+    let made = merged(
+        "Center = Input { Value = { 0.25, 0.75 } }, Size = Input { Value = 0.5 },
+         Angle = Input { Value = 30 }",
+        "",
+    );
+    // Fractions with y up, of 200x100; turning the other way.
+    assert_eq!(first(&made, "ADBE Position", 0.0), [50.0, 25.0, 0.0]);
+    assert_eq!(first(&made, "ADBE Anchor Point", 0.0), [0.5, 0.5, 0.0]);
+    assert_eq!(first(&made, "ADBE Scale", 0.0), [0.5, 0.5, 1.0]);
+    assert_eq!(first(&made, "ADBE Rotate Z", 0.0), [-30.0]);
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_foreground_of_another_size_keeps_it() {
+    let made = lowered(
+        "Below = Background { },
+         Above = Background { Inputs = { Width = Input { Value = 40 }, Height = Input { Value = 20 } } },
+         Over = Merge { Inputs = { Background = Input { SourceOp = \"Below\" },
+             Foreground = Input { SourceOp = \"Above\" } } },",
+    );
+    assert_eq!(first(&made, "ADBE Position", 0.0), [100.0, 50.0, 0.0]);
+    let (_, stack) = stacks(&made)[0];
+    assert_eq!((stack.width, stack.height), (200, 100));
+}
+
+#[test]
+fn a_merge_without_a_background_shows_its_foreground() {
+    let made = lowered(
+        "Above = Background { },
+         Over = Merge { Inputs = { Foreground = Input { SourceOp = \"Above\" } } },",
+    );
+    assert_eq!(top(&made).len(), 1);
+}
+
+#[rstest]
+#[case::screen("Screen", BlendMode::Screen, &[])]
+#[case::dodge("Color Dodge", BlendMode::ColorDodge, &[])]
+#[case::unknown("Hypotenuse", BlendMode::Normal, &["Over: the apply mode `Hypotenuse` (put over as Normal)"])]
+fn an_apply_mode_is_a_blend_mode(
+    #[case] mode: &str,
+    #[case] expected: BlendMode,
+    #[case] named: &[&str],
+) {
+    let made = merged(
+        &format!("ApplyMode = Input {{ Value = FuID {{ \"{mode}\" }} }}"),
+        "",
+    );
+    assert_eq!(top(&made)[0].blend_mode, expected);
+    assert_eq!(notes(&made), named);
+}
+
+#[test]
+fn an_operator_other_than_over_is_named() {
+    let made = merged("Operator = Input { Value = FuID { \"In\" } }", "");
+    assert_eq!(
+        notes(&made),
+        ["Over: the operator `In` (put over its background)"]
+    );
+}
+
+#[test]
+fn a_blend_keyed_fades_the_layer() {
+    let made = merged(
+        "Blend = Input { SourceOp = \"Fade\", Source = \"Value\" }",
+        "Fade = BezierSpline { KeyFrames = { [0] = { 0, Flags = { Linear = true } }, [10] = { 1 } } },",
+    );
+    assert_eq!(first(&made, "ADBE Opacity", 0.5), [0.5]);
+    assert_eq!(top(&made).len(), 2);
+}
+
+/// A colour moved by the transforms `moves`, the first applied first.
+fn moved(moves: &[&str]) -> Lowered {
+    let mut tools = String::from("M0 = Background { }, ");
+    for (i, inputs) in moves.iter().enumerate() {
+        tools += &format!(
+            "M{} = Transform {{ Inputs = {{ Input = Input {{ SourceOp = \"M{i}\" }}, {inputs} }} }}, ",
+            i + 1
+        );
+    }
+    lowered(&tools)
+}
+
+#[test]
+fn a_transform_turns_about_its_pivot_and_then_moves() {
+    let made = moved(&[
+        "Pivot = Input { Value = { 0.25, 0.5 } }, Center = Input { Value = { 0.6, 0.5 } },
+         Angle = Input { Value = 90 }",
+    ]);
+    assert_eq!(first(&made, "ADBE Anchor Point", 0.0), [0.25, 0.5, 0.0]);
+    let at = first(&made, "ADBE Position", 0.0);
+    assert!((at[0] - 70.0).abs() < 1e-9 && at[1] == 50.0, "{at:?}");
+}
+
+#[test]
+fn transforms_after_one_another_are_nulls_it_hangs_from() {
+    let made = moved(&[
+        "Size = Input { Value = 0.5 }",
+        "Angle = Input { Value = 45 }",
+        "Center = Input { Value = { 0, 0 } }",
+    ]);
+    let layers = top(&made);
+    assert_eq!(layers.len(), 3);
+    assert!(layers[1].switches.null && layers[2].switches.null);
+    assert_eq!(layers[0].parent, Some(layers[1].id));
+    assert_eq!(layers[1].parent, Some(layers[2].id));
+    assert_eq!(
+        value(&layers[1], "ADBE Rotate Z", 0.0),
+        Some(Kept::Number(-45.0))
+    );
+    assert_eq!(
+        value(&layers[1], "ADBE Anchor Point", 0.0),
+        Some(Kept::Vector3([100.0, 50.0, 0.0]))
+    );
+}
+
+#[test]
+fn a_transform_at_rest_or_off_leaves_its_input() {
+    let made = moved(&["Size = Input { Value = 1 }"]);
+    assert_eq!(top(&made).len(), 1);
+    assert_eq!(value(&top(&made)[0], "ADBE Scale", 0.0), None);
+}
+
+#[test]
+fn each_axis_may_have_a_size_and_be_flipped() {
+    let made = moved(&[
+        "UseSizeAndAspect = Input { Value = 0 }, XSize = Input { Value = 2 },
+         YSize = Input { Value = 0.5 }, FlipVert = Input { Value = 1 }",
+    ]);
+    assert_eq!(first(&made, "ADBE Scale", 0.0), [2.0, -0.5, 1.0]);
+}
+
+#[test]
+fn a_point_with_keys_for_each_side_keeps_them() {
+    let made = merged(
+        "Center = Input { SourceOp = \"XY\", Source = \"Value\" }",
+        "XY = XYPath { Inputs = { X = Input { SourceOp = \"Across\", Source = \"Value\" },
+             Y = Input { Value = 0.25 } } },
+         Across = BezierSpline { KeyFrames = { [0] = { 0, RH = { 5, 0 } }, [10] = { 1, LH = { 5, 1 } } } },",
+    );
+    let x = value(&top(&made)[0], "ADBE Position_0", 0.5).expect("across");
+    let y = value(&top(&made)[0], "ADBE Position_1", 0.5).expect("up");
+    assert!((x.numbers().expect("one")[0] - 100.0).abs() < 1e-6);
+    assert_eq!(y, Kept::Number(75.0));
+}
+
+/// A merge whose centre goes along a path of two straight sides, 60 and 60
+/// px, keyed by `keys`.
+fn along(keys: &str) -> Lowered {
+    merged(
+        "Center = Input { SourceOp = \"Path1\", Source = \"Position\" }",
+        &format!(
+            "Path1 = PolyPath {{ Inputs = {{
+                 Displacement = Input {{ SourceOp = \"Far\", Source = \"Value\" }},
+                 PolyLine = Input {{ Value = Polyline {{ Points = {{
+                     {{ X = -0.3, Y = 0 }}, {{ X = 0, Y = 0 }}, {{ X = 0, Y = 0.6 }} }} }} }} }} }},
+             Far = BezierSpline {{ KeyFrames = {{ {keys} }} }},"
+        ),
+    )
+}
+
+#[rstest]
+#[case::a_key_at_each_point(
+    "[0] = { 0, Flags = { Linear = true } }, [10] = { 0.5, Flags = { Linear = true } }, [20] = { 1 }",
+    3
+)]
+#[case::from_end_to_end("[0] = { 0, Flags = { Linear = true } }, [20] = { 1 }", 21)]
+fn a_path_is_followed_by_length(#[case] keys: &str, #[case] count: usize) {
+    let made = along(keys);
+    let layer = &top(&made)[0];
+    let positions = layer
+        .properties
+        .properties()
+        .find(|property| property.match_name == "ADBE Position")
+        .expect("a position");
+    assert!(matches!(&positions.value, Stream::Animated(keys) if keys.len() == count));
+    for (time, expected) in [
+        (0.0, [40.0, 50.0]),
+        (0.5, [70.0, 50.0]),
+        (1.5, [100.0, 20.0]),
+    ] {
+        let at = first(&made, "ADBE Position", time);
+        let off = (at[0] - expected[0]).hypot(at[1] - expected[1]);
+        assert!(off < 1e-3, "at {time}: {at:?}");
+    }
+}
+
+#[test]
+fn a_dissolve_fades_its_foreground_in() {
+    let made = lowered(
+        "A = Background { }, B = Background { },
+         Mix = Dissolve { Inputs = { Mix = Input { Value = 0.25 },
+             Background = Input { SourceOp = \"A\" }, Foreground = Input { SourceOp = \"B\" } } },",
+    );
+    assert_eq!(first(&made, "ADBE Opacity", 0.0), [0.25]);
+    assert_eq!(top(&made)[1].name, "A");
+}
+
+#[rstest]
+#[case::by_a_factor("Scale", "XSize = Input { Value = 0.5 }", (100, 50))]
+#[case::each_side("Scale", "LockXY = Input { Value = 0 }, YSize = Input { Value = 2 }", (200, 200))]
+#[case::to_a_size("BetterResize", "Width = Input { Value = 50 }", (50, 100))]
+fn a_new_size_stretches_the_picture(
+    #[case] kind: &str,
+    #[case] inputs: &str,
+    #[case] expected: (u16, u16),
+) {
+    let made = lowered(&format!(
+        "A = Background {{ }},
+         Sized = {kind} {{ Inputs = {{ Input = Input {{ SourceOp = \"A\" }}, {inputs} }} }},"
+    ));
+    let (_, stack) = stacks(&made)[0];
+    assert_eq!((stack.width, stack.height), expected);
+    let scale = first(&made, "ADBE Scale", 0.0);
+    assert_eq!(scale[0], f64::from(expected.0) / 200.0);
+    assert_eq!(scale[1], f64::from(expected.1) / 100.0);
+}
+
+#[test]
+fn a_layer_fades_once_and_then_as_a_composition() {
+    let made = lowered(
+        "A = Background { Inputs = { TopLeftAlpha = Input { Value = 0.5 } } }, B = Background { },
+         Over = Merge { Inputs = { Blend = Input { Value = 0.5 },
+             Background = Input { SourceOp = \"B\" }, Foreground = Input { SourceOp = \"A\" } } },",
+    );
+    assert_eq!(first(&made, "ADBE Opacity", 0.0), [0.5]);
+    assert_eq!(stacks(&made).len(), 2);
+}

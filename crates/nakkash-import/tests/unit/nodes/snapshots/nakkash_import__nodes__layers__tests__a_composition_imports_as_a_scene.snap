@@ -1,0 +1,71 @@
+---
+source: crates/nakkash-import/src/nodes/../../tests/unit/nodes/layers.rs
+expression: "format!(\"{}{scene}\", import.mapping)"
+---
+imported `Out`
+  1 mapped, 5 defaulted, 0 ignored, 1 unsupported, over 7 match names
+  slots to vary: 0 text, 1 colour, 1 media, 0 placeholder, 1 timing
+  template: 2 controls, 0 slots
+    left out: StyledText (the project does not keep it)
+    left out: Place (the project does not keep it)
+  unsupported:
+    `TextPlus` (drawn as nothing) (1): Title/Words
+    image footage it cannot find (drawn as nothing) (1): Out/Photo
+    the size of its files, which it does not state (taken as its picture's) (1): composition
+{
+  "nakkash": 1,
+  "size": "640x1080",
+  "fps": 25,
+  "dur": "$duration",
+  "bg": "$background",
+  "layers": [
+    {
+      "id": "photo",
+      "image": "$image",
+      "box": [
+        640,
+        1080
+      ],
+      "position": [
+        320,
+        540
+      ],
+      "anchor": [
+        320,
+        540
+      ],
+      "fit": "contain"
+    }
+  ],
+  "slots": {
+    "image": {
+      "image": null,
+      "label": "photo.png in Out, image footage it cannot find",
+      "role": "image",
+      "uid": "footage:1",
+      "kind": "image",
+      "aspect": "16:27",
+      "min-px": [
+        640.0,
+        1080.0
+      ]
+    },
+    "background": {
+      "color": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "label": "black #000000",
+      "role": "background",
+      "uid": "color:#000000FF"
+    },
+    "duration": {
+      "number": 2.4,
+      "label": "Duration in seconds",
+      "role": "duration",
+      "uid": "duration"
+    }
+  }
+}
