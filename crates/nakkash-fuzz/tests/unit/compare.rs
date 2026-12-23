@@ -1,7 +1,7 @@
 use nakkash_engine::Image;
 use pretty_assertions::assert_eq;
 
-use super::{Distance, View, distance};
+use super::{Distance, View, distance, distance_premultiplied};
 
 /// An image of `w` × `h` whose pixel at (x, y) is `f(x, y)`, the same in
 /// every channel.
@@ -108,4 +108,39 @@ fn the_worst_of_frames_weighs_means_by_channels_and_keeps_the_largest() {
     );
     let f = a.worst_of(b);
     assert_eq!((f.largest, f.mean, f.past), (9, 4.0, 0.5));
+}
+
+#[test]
+fn premultiplied_distance_matches_opaque_and_bounds_faint_alpha_unpremultiply() {
+    // Opaque pixels compare identically to straight `distance`.
+    let opaque_a = Image::new(1, 1, vec![120, 80, 40, 255]).unwrap();
+    let opaque_b = Image::new(1, 1, vec![123, 80, 38, 255]).unwrap();
+    assert_eq!(
+        distance_premultiplied(&opaque_a, &opaque_b, View::Same, 2),
+        distance(&opaque_a, &opaque_b, View::Same, 2),
+    );
+
+    // At alpha 3/255, premultiplied red 2 vs 3 unpremultiplies to 170 vs 255 (85
+    // straight levels) yet differs by only 1 premultiplied level (D364).
+    let faint_a = Image::new(1, 1, vec![170, 170, 85, 3]).unwrap();
+    let faint_b = Image::new(1, 1, vec![255, 170, 85, 3]).unwrap();
+    assert_eq!(distance(&faint_a, &faint_b, View::Same, 2).largest, 85);
+    assert_eq!(
+        distance_premultiplied(&faint_a, &faint_b, View::Same, 2).largest,
+        1
+    );
+
+    // Visible colour or alpha bugs on translucent pixels still report full error.
+    let bad_color_a = Image::new(1, 1, vec![255, 0, 0, 200]).unwrap();
+    let bad_color_b = Image::new(1, 1, vec![0, 0, 0, 200]).unwrap();
+    assert_eq!(
+        distance_premultiplied(&bad_color_a, &bad_color_b, View::Same, 2).largest,
+        200
+    );
+    let bad_alpha_a = Image::new(1, 1, vec![100, 100, 100, 10]).unwrap();
+    let bad_alpha_b = Image::new(1, 1, vec![100, 100, 100, 100]).unwrap();
+    assert_eq!(
+        distance_premultiplied(&bad_alpha_a, &bad_alpha_b, View::Same, 2).largest,
+        90
+    );
 }

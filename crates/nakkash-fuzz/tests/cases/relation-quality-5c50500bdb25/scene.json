@@ -1,0 +1,5 @@
+{"nakkash":1,"dur":"1f",
+"layers":[
+{"id":"l0","shapes":[{"ellipse":[0,0]},{"gradient-fill":[{"stop":"#FFFFFF"}]}],"finish":[{"shadow":0,"mode":"stencil-luma"}]},
+{"id":"l1","rect":"114x96","fill":"#F4A26B","opacity":0.01}
+]}

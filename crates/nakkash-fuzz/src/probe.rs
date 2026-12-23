@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::compare::{Distance, View, distance as how_far};
+use crate::compare::{Distance, View, distance as how_far, distance_premultiplied};
 use crate::tree::layer_pointer;
 
 /// The schema a request names.
@@ -353,7 +353,10 @@ fn answer(request: &Request, session: &Session, ask: &Ask) -> Result<Answer> {
             for frame in frames {
                 let ours = session.render(f64::from(*frame))?;
                 let drawn = theirs.render_with(f64::from(*frame), options)?;
-                let d = how_far(&ours, &drawn, *view, *level);
+                let d = match fast {
+                    true => distance_premultiplied(&ours, &drawn, *view, *level),
+                    false => how_far(&ours, &drawn, *view, *level),
+                };
                 farthest = Some(farthest.map_or(d, |f| f.worst(d)));
             }
             Ok(Answer::Compare {

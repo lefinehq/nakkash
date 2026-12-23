@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "extrude thresholds alpha at 0.5 for its signed distance field, so half a level of 8-bit rounding moves the wall by 16 levels; quality leaves out extrude via transform::CUTS (D364)",
+  "reduction": {
+    "tests": 50,
+    "cached": 26,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 5,
+    "before": {
+      "nodes": 74,
+      "fields": 43,
+      "bytes": 2078
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 0,
+      "bytes": 84
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 20.185434456
+  }
+}
