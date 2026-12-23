@@ -7,9 +7,9 @@ use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
 
 use super::computed::{Computed, Wants};
 use super::{Lowering, Picture, Single, transform_of};
+use crate::channel::{Channel, Kind, frames, straight};
 use crate::layered::groups;
 use crate::model::{BlendMode, Child, Layer, LayerKind, Property, Spatial, Stream, Value as Kept};
-use crate::nodes::channel::{Channel, Kind, frames, straight};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Polyline, Value};
 

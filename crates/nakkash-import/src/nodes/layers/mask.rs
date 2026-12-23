@@ -5,12 +5,13 @@
 
 use super::computed::Wants;
 use super::place::{Spot, number};
-use super::shape::{Lines, ellipse, rounded};
+use super::shape::Lines;
 use super::{Lowering, Picture, Single, group_of};
+use crate::channel::{Channel, Kind};
 use crate::layered::groups;
 use crate::model::{Child, Group, MaskSettings, Path, Property, TrackMatte, Value as Kept, Vertex};
-use crate::nodes::channel::{Channel, Kind};
 use crate::nodes::graph::{Id, Source};
+use crate::outline::{ellipse, rounded};
 
 /// The most masks wired behind one another that are followed.
 const MAX_MASKS: usize = 64;

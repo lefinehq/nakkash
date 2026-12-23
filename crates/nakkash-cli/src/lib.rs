@@ -604,13 +604,14 @@ enum Command {
         hashes: Option<PathBuf>,
     },
     /// Import a project file as a scene, and print what the import mapped,
-    /// defaulted, ignored or could not support yet: an `.aep`, `.prproj` or
-    /// `.fcpxml` project, a `.comp` composition of nodes, or a `.mogrt`
-    /// template or `.setting` file, whose controls become the scene's slots.
-    /// What a file holds says which it is, not its name.
+    /// defaulted, ignored or could not support yet: an `.aep`, `.prproj`,
+    /// `.fcpxml` or `.motn` project, a `.moti`, `.moef` or `.motr` template,
+    /// a `.comp` composition of nodes, or a `.mogrt` template or `.setting`
+    /// file, whose controls become the scene's slots. What a file holds says
+    /// which it is, not its name.
     Import {
-        /// Path to the `.aep`, `.prproj`, `.fcpxml`, `.mogrt`, `.comp` or
-        /// `.setting` file.
+        /// Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`,
+        /// `.moef`, `.motr`, `.mogrt`, `.comp` or `.setting` file.
         project: PathBuf,
         /// The scene file to write.
         #[arg(long, short, value_name = "FILE")]

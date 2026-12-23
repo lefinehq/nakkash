@@ -16,7 +16,7 @@ use super::model::{
     Style, Template, Text, TimePoint, Transform, Transition,
 };
 use super::value;
-use crate::xml::Reach;
+use crate::xml::{self, Reach};
 
 /// The most clips connected to one another, or inside one another.
 const DEEPEST: usize = 64;
@@ -259,7 +259,7 @@ impl Reader {
         let (picture, sound) = (has("hasVideo"), has("hasAudio"));
         Asset {
             name: node.attribute("name").unwrap_or_default().to_owned(),
-            path: address.map(value::path),
+            path: address.map(xml::path),
             start: time("start"),
             duration: time("duration").max(0.0),
             // One that states neither has the picture its format is of.

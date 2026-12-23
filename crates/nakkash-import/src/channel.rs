@@ -1,14 +1,14 @@
-//! One number over time, from an input's value or a spline's keys, and the
-//! layered model's streams from several of them. A segment between two keys
-//! is a cubic through their handles, which is what the model's eases state,
-//! so keys carry over exactly wherever the numbers of a value are keyed
-//! together; elsewhere the value is keyed at every frame.
+//! One number over time, from a value or from keys joined by curves, and the
+//! layered model's streams from several of them, for the formats that key
+//! each number by itself. A segment between two keys is a cubic through their
+//! handles, which is what the model's eases state, so keys carry over exactly
+//! wherever the numbers of a value are keyed together; elsewhere the value is
+//! keyed at every frame.
 
 use nakkash_expr::fit::{Key as Fitted, fit};
 
 use crate::model::{Ease, Interpolation, Keyframe, Stream, Value};
-
-use super::model::Key;
+use crate::nodes::Key;
 
 /// The most keys the repeats of a spline may make.
 const MAX_REPEATED: usize = 100_000;
@@ -21,17 +21,17 @@ const SHORTEST: f64 = 1e-6;
 
 /// Where the composition's frames fall in the model's seconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Clock {
+pub(crate) struct Clock {
     /// The frame at time 0.
-    pub(super) start: f64,
+    pub(crate) start: f64,
     /// Frames a second.
-    pub(super) rate: f64,
+    pub(crate) rate: f64,
     /// The frame after the last.
-    pub(super) end: f64,
+    pub(crate) end: f64,
 }
 
 impl Clock {
-    pub(super) fn seconds(self, frame: f64) -> f64 {
+    pub(crate) fn seconds(self, frame: f64) -> f64 {
         (frame - self.start) / self.rate
     }
 }
@@ -58,7 +58,7 @@ struct Knot {
 
 /// One number over time.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Channel {
+pub(crate) enum Channel {
     /// The same at all times.
     Still(f64),
     /// Keys, in order.
@@ -67,7 +67,7 @@ pub(super) enum Channel {
 
 /// The keys of a channel; never none.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Knots(Vec<Knot>);
+pub(crate) struct Knots(Vec<Knot>);
 
 /// What the repeat flags of a spline ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +81,7 @@ struct Repeats {
 impl Channel {
     /// The channel `keys` make over the frames of `clock`, and what of
     /// their flags it does not follow. `None` without a key.
-    pub(super) fn of(keys: &[Key], clock: Clock) -> Option<(Channel, Vec<&str>)> {
+    pub(crate) fn of(keys: &[Key], clock: Clock) -> Option<(Channel, Vec<&str>)> {
         let mut knots: Vec<Knot> = Vec::with_capacity(keys.len());
         for (i, key) in keys.iter().enumerate() {
             let next = keys.get(i + 1);
@@ -146,7 +146,7 @@ impl Channel {
     /// few keys as come as close to them as `close`, a share of how far
     /// they go, or of 1 where they go less far; and how far it is from any
     /// of them at most.
-    pub(super) fn sampled(start: f64, values: &[f64], close: f64) -> (Channel, f64) {
+    pub(crate) fn sampled(start: f64, values: &[f64], close: f64) -> (Channel, f64) {
         let Some(first) = values.first().copied() else {
             return (Channel::Still(0.0), 0.0);
         };
@@ -203,7 +203,7 @@ impl Channel {
     }
 
     /// Its value when it has one at all times.
-    pub(super) fn still(&self) -> Option<f64> {
+    pub(crate) fn still(&self) -> Option<f64> {
         match self {
             Channel::Still(value) => Some(*value),
             Channel::Keyed(_) => None,
@@ -211,7 +211,7 @@ impl Channel {
     }
 
     /// The channel times `factor`, plus `more`.
-    pub(super) fn scaled(&self, factor: f64, more: f64) -> Channel {
+    pub(crate) fn scaled(&self, factor: f64, more: f64) -> Channel {
         match self {
             Channel::Still(value) => Channel::Still(value * factor + more),
             Channel::Keyed(Knots(knots)) => Channel::Keyed(Knots(
@@ -229,7 +229,7 @@ impl Channel {
     }
 
     /// Its value at `frame`.
-    pub(super) fn at(&self, frame: f64) -> f64 {
+    pub(crate) fn at(&self, frame: f64) -> f64 {
         let knots = match self {
             Channel::Still(value) => return *value,
             Channel::Keyed(Knots(knots)) => knots,
@@ -244,7 +244,7 @@ impl Channel {
     }
 
     /// Whether it is 0 or 1 at all times, as a switch is.
-    pub(super) fn is_switch(&self) -> bool {
+    pub(crate) fn is_switch(&self) -> bool {
         let known = |value: f64| value == 0.0 || value == 1.0;
         if let Channel::Still(value) = self {
             return known(*value);
@@ -266,7 +266,7 @@ impl Channel {
     }
 
     /// The frames of its keys and its values there.
-    pub(super) fn keys(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+    pub(crate) fn keys(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
         self.knots().iter().map(|knot| (knot.frame, knot.value))
     }
 }
@@ -359,11 +359,11 @@ fn repeated(knots: Vec<Knot>, repeats: Repeats, clock: Clock) -> Vec<Knot> {
 
 /// How many more frames may be keyed one by one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Budget(pub(super) usize);
+pub(crate) struct Budget(pub(crate) usize);
 
 /// What the numbers of a value are to its keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     /// The value is the channels' numbers, one a dimension, each easing by
     /// itself.
     Numbers,
@@ -442,7 +442,7 @@ fn is_even([x1, y1, x2, y2]: [f64; 4]) -> bool {
 }
 
 /// The stream of what `make` makes of `channels`' values at a time.
-pub(super) fn stream(
+pub(crate) fn stream(
     channels: &[&Channel],
     kind: Kind,
     clock: Clock,
@@ -640,7 +640,7 @@ fn keyframe(
 }
 
 /// A key of `value` at `time`, straight on both sides.
-pub(super) fn straight(time: f64, value: Value) -> Keyframe {
+pub(crate) fn straight(time: f64, value: Value) -> Keyframe {
     Keyframe {
         time,
         value,
@@ -657,7 +657,7 @@ pub(super) fn straight(time: f64, value: Value) -> Keyframe {
 
 /// `first`, every whole frame after it and `last`, as many as `budget`
 /// still allows, further apart where that is too few.
-pub(super) fn frames(first: f64, last: f64, budget: &mut Budget) -> Vec<f64> {
+pub(crate) fn frames(first: f64, last: f64, budget: &mut Budget) -> Vec<f64> {
     let whole = (last - first).ceil().clamp(1.0, 1e9);
     let allowed = whole.min(budget.0.max(1) as f64);
     budget.0 = budget.0.saturating_sub(allowed as usize);
@@ -673,5 +673,5 @@ pub(super) fn frames(first: f64, last: f64, budget: &mut Budget) -> Vec<f64> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/nodes/channel.rs"]
+#[path = "../tests/unit/channel.rs"]
 mod tests;

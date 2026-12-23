@@ -10,36 +10,6 @@ use crate::model::{
 };
 use crate::timeline::{self, Curve, Faded, Fades, centred, grouped, property, shown_at, straight};
 
-/// The blend modes by the number the file gives each, and by its English
-/// name.
-const BLENDS: [(u32, &str, BlendMode); 25] = [
-    (0, "normal", BlendMode::Normal),
-    (2, "subtract", BlendMode::Subtract),
-    (3, "darken", BlendMode::Darken),
-    (4, "multiply", BlendMode::Multiply),
-    (5, "color burn", BlendMode::ColorBurn),
-    (6, "linear burn", BlendMode::LinearBurn),
-    (8, "add", BlendMode::Add),
-    (9, "lighten", BlendMode::Lighten),
-    (10, "screen", BlendMode::Screen),
-    (11, "color dodge", BlendMode::ColorDodge),
-    (12, "linear dodge", BlendMode::LinearDodge),
-    (14, "overlay", BlendMode::Overlay),
-    (15, "soft light", BlendMode::SoftLight),
-    (16, "hard light", BlendMode::HardLight),
-    (17, "vivid light", BlendMode::VividLight),
-    (18, "linear light", BlendMode::LinearLight),
-    (19, "pin light", BlendMode::PinLight),
-    (20, "hard mix", BlendMode::HardMix),
-    (22, "difference", BlendMode::Difference),
-    (23, "exclusion", BlendMode::Exclusion),
-    (25, "stencil alpha", BlendMode::StencilAlpha),
-    (26, "stencil luma", BlendMode::StencilLuma),
-    (27, "silhouette alpha", BlendMode::SilhouetteAlpha),
-    (28, "silhouette luma", BlendMode::SilhouetteLuma),
-    (31, "alpha add", BlendMode::AlphaAdd),
-];
-
 /// The effect that pulls corners, and which parameter each is.
 const CORNERS: &str = "ADBE Corner Pin";
 
@@ -344,13 +314,10 @@ impl<'p> Lowering<'p> {
     pub(super) fn blend(&mut self, place: &Place<'_>, mode: &str) -> BlendMode {
         let number: Option<u32> = mode.split_whitespace().next().and_then(|n| n.parse().ok());
         let name = mode.trim().to_lowercase();
-        let found = BLENDS
-            .iter()
-            .find(|(own, english, _)| match number {
-                Some(number) => *own == number,
-                None => *english == name,
-            })
-            .map(|(.., blend)| *blend);
+        let found = timeline::blend(|own, english| match number {
+            Some(number) => own == number,
+            None => english == name,
+        });
         found.unwrap_or_else(|| {
             self.note(
                 &place.at,

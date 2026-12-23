@@ -5,14 +5,12 @@
 use super::computed::Wants;
 use super::place::{Spot, number};
 use super::{Lowering, Picture};
-use crate::model::{Child, Color, Group, Path, Property, Stream, Value as Kept, Vertex};
-use crate::nodes::channel::{Channel, Kind};
+use crate::channel::{Channel, Kind};
+use crate::model::{Child, Color, Group, Property, Stream, Value as Kept, Vertex};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Polyline, Value};
+use crate::outline::{Outline, corner, ellipse, in_px, rounded};
 
-/// The handle of a quarter circle drawn as one cubic, as a share of its
-/// radius.
-const ROUND: f64 = 0.552_284_749_8;
 /// The most corners an outline may have.
 const MAX_CORNERS: f64 = 1000.0;
 /// The most inputs of a merge of shapes that are followed.
@@ -20,9 +18,6 @@ const MAX_INPUTS: usize = 256;
 /// How much of an outline is drawn, in percent, where a file draws none of
 /// it but its caps: the dot they make has no counterpart at no length.
 const SLIVER: f64 = 0.01;
-
-/// The points of an outline, in widths of the picture with y up.
-type Outline = Vec<Vertex>;
 
 impl Lowering<'_> {
     /// The picture `id` draws of the shapes wired to it.
@@ -478,73 +473,6 @@ impl<'c> Lowering<'c> {
 /// Whether neither side moves.
 fn both_still(w: &Channel, h: &Channel) -> bool {
     w.still().is_some() && h.still().is_some()
-}
-
-/// `vertices`, from the middle with y up, in px with y down.
-fn in_px(mut vertices: Outline, closed: bool, [across, up]: [f64; 2]) -> Path {
-    let px = |[x, y]: [f64; 2]| [x * across, -y * up];
-    for vertex in &mut vertices {
-        *vertex = Vertex {
-            point: px(vertex.point),
-            in_tangent: px(vertex.in_tangent),
-            out_tangent: px(vertex.out_tangent),
-        };
-    }
-    Path { closed, vertices }
-}
-
-/// A corner without handles.
-fn corner(point: [f64; 2]) -> Vertex {
-    Vertex {
-        point,
-        in_tangent: [0.0; 2],
-        out_tangent: [0.0; 2],
-    }
-}
-
-/// An ellipse from its right end, counter-clockwise.
-pub(super) fn ellipse(width: f64, height: f64) -> Outline {
-    let (x, y) = (width / 2.0, height / 2.0);
-    [
-        ([x, 0.0], [0.0, y]),
-        ([0.0, y], [-x, 0.0]),
-        ([-x, 0.0], [0.0, -y]),
-        ([0.0, -y], [x, 0.0]),
-    ]
-    .map(|(point, along)| Vertex {
-        point,
-        in_tangent: along.map(|side| -side * ROUND),
-        out_tangent: along.map(|side| side * ROUND),
-    })
-    .into()
-}
-
-/// A rectangle from the right end of its top, counter-clockwise, its
-/// corners round by `radius`.
-pub(super) fn rounded(width: f64, height: f64, radius: f64) -> Outline {
-    let (x, y) = (width / 2.0, height / 2.0);
-    if radius <= 0.0 {
-        return [[x, y], [-x, y], [-x, -y], [x, -y]].map(corner).into();
-    }
-    let (r, k) = (radius, radius * ROUND);
-    let starts = |point: [f64; 2], in_tangent: [f64; 2]| Vertex {
-        in_tangent,
-        ..corner(point)
-    };
-    let ends = |point: [f64; 2], out_tangent: [f64; 2]| Vertex {
-        out_tangent,
-        ..corner(point)
-    };
-    vec![
-        starts([x - r, y], [k, 0.0]),
-        ends([r - x, y], [-k, 0.0]),
-        starts([-x, y - r], [0.0, k]),
-        ends([-x, r - y], [0.0, -k]),
-        starts([r - x, -y], [-k, 0.0]),
-        ends([x - r, -y], [k, 0.0]),
-        starts([x, r - y], [0.0, -k]),
-        ends([x, y - r], [0.0, k]),
-    ]
 }
 
 /// `count` corners around an ellipse from its right end, counter-clockwise,
