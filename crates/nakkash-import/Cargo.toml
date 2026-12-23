@@ -1,6 +1,6 @@
 [package]
 name = "nakkash-import"
-description = "Reads project files (`.aep`, `.mogrt`, `.prproj`) into typed models, maps them into scenes, and reports what it could not carry over."
+description = "Reads project files (`.aep`, `.mogrt`, `.prproj`, `.fcpxml`) into typed models, maps them into scenes, and reports what it could not carry over."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

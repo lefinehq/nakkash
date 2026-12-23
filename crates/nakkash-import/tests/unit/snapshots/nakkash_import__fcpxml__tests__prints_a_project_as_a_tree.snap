@@ -1,0 +1,39 @@
+---
+source: crates/nakkash-import/src/../tests/unit/fcpxml.rs
+expression: "format!(\"{}{}\", full().read(), full().read().report())"
+---
+project 1.13
+sequence "Main" 200x100, 25 fps
+  file "/shoot/a b.mov" "Opening", 0s-2s from 1s, heard 3s from 0s
+    transform position [10, -5] scale 2 keys 1s-2s, [0.5, 0.5] to [1, 1] rotation 90
+    opacity 0.8, mode "4 (Multiply)"
+    volume -6, in over 1s linear dB
+    marker "Look here" at 1.5s
+    effect "Gaussian"
+    title "Basic Title" "Hello", 1s-2s from 3600s, lane 2
+      text "Hello there", Helvetica 24
+    file "/shoot/s.wav" "s", 1s-6s, lane -1
+  joined "Joined", 2s-5s from 5s
+    retimed by 2 points, 0s-10s showing 0s-5s
+    trimmed [10, 0, 0, 5]
+    file "/shoot/b.mov" "b", 0s-10s from 3600s, no sound
+      file "/shoot/s.wav" "s", 3600s-3610s, lane -1, no picture
+    storyline "spine", 6s-8s, lane 1
+      gap "gap", 0s-1s
+      file "still.png" "still", 1s-2s, no sound
+  compound clip "Inner", 5s-7s
+  multicam clip, angle one heard two "Cameras", 7s-8s
+  transition "Cross Dissolve", 1.5s-2.5s
+compound clip "Inner" 200x100, 25 fps, 4s
+  generator "Custom" "Colour", 0s-4s from 3600s, no sound
+multicam clip "Cameras" 200x100, 25 fps
+  angle "Left"
+    file "/shoot/a b.mov" "a", 0s-4s
+  angle "Right"
+    file "/shoot/b.mov" "b", 0s-4s from 3601s
+report
+  items: compound 1, file 4, multicam 1, project 1
+  layers: compound 1, file 7, gap 1, generator 1, joined 1, multicam 1, storyline 1, title 1
+  effects: Cross Dissolve 1, Gaussian 1
+  opaque: none
+  skipped: keyword 1, note 1

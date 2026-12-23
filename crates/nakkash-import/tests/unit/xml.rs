@@ -25,7 +25,22 @@ fn a_document_type_is_refused_so_no_entity_expands() {
     assert_eq!(error.kind, Kind::Invalid);
     assert_eq!(
         error.expected.as_deref(),
-        Some("well-formed XML without a document type")
+        Some("well-formed XML without a document type that declares anything")
+    );
+}
+
+#[rstest]
+#[case::bare("<!DOCTYPE a><a/>", true)]
+#[case::after_a_prologue("<?xml version=\"1.0\"?>\n<!-- > -->\n<!DOCTYPE a>\n<a/>", true)]
+#[case::naming_a_file("<!DOCTYPE a SYSTEM \"a[1]>.dtd\"><a/>", true)]
+#[case::declaring_after_a_name("<!DOCTYPE a SYSTEM \"x>\" [<!ENTITY y \"z\">]><a>&y;</a>", false)]
+#[case::reading_a_file("<!DOCTYPE a [<!ENTITY y SYSTEM \"/etc/hosts\">]><a>&y;</a>", false)]
+#[case::using_what_none_declares("<!DOCTYPE a><a>&y;</a>", false)]
+fn a_document_type_may_only_name_itself(#[case] file: &str, #[case] reads: bool) {
+    assert_eq!(parse(file).is_ok(), reads);
+    assert!(
+        starts(file.as_bytes(), "a"),
+        "it is told by its root all the same"
     );
 }
 
@@ -53,6 +68,8 @@ fn text_that_is_not_utf_8_says_where() {
     "\u{FEFF}<?xml version=\"1.0\"?>\n<!-- saved by hand -->\n<Root>",
     true
 )]
+#[case::after_a_document_type("<!DOCTYPE Root>\n<!-- of its kind --><Root>", true)]
+#[case::a_document_type_alone("<!DOCTYPE Root>", false)]
 #[case::a_longer_name("<Rooted>", false)]
 #[case::cut_short("<Roo", false)]
 #[case::another("{}", false)]
