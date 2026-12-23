@@ -1,0 +1,9 @@
+{
+  "name": "nakkash-compare-tokens",
+  "private": true,
+  "description": "Counts the tokens of each reference implementation with a fixed tokenizer.",
+  "type": "module",
+  "dependencies": {
+    "js-tiktoken": "1.0.21"
+  }
+}

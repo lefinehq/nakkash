@@ -1,0 +1,8 @@
+{"nakkash":1,"size":"1920x1080","fps":30,"dur":"5s","bg":"#F4F1EA",
+"presets":{"grow":{"opacity":0,"scale":0.9}},
+"layers":[
+{"id":"card","rect":"1240x600 r40","fill":"#1D3557","at":"center center","in":"grow 0.6s out-cubic","out":"fade 0.4s in-cubic"},
+{"id":"title","text":"The Quiet Season","font":"Inter Variable 120 800","fill":"#FFFFFF","at":"center 500","in":"fade-up 60px 0.7s out-cubic @0.3s","out":"fade 0.4s in-cubic"},
+{"id":"rule","rect":"240x8 r4","fill":"#E9C46A","at":"center 600","anim":{"scale-x":"0 -> 1 @0.5s-0.9s out-cubic"},"out":"fade 0.4s in-cubic"},
+{"id":"subtitle","text":"A film in four chapters","font":"Inter Variable 48 500","fill":"#D8E2EC","at":"center 680","in":"fade 0.5s out-cubic @0.7s","out":"fade 0.4s in-cubic"}
+]}

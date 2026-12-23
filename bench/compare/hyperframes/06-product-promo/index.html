@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Inter"; src: url("assets/InterVariable.ttf") format("truetype"); font-weight: 100 900; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #F1F5F9; }
+      #root { position: relative; width: 1920px; height: 1080px; font-family: "Inter"; line-height: 1; }
+      .abs { position: absolute; }
+      .row { position: absolute; left: 0; width: 1920px; text-align: center; white-space: nowrap; }
+      #night { left: 0; top: 0; width: 1920px; height: 1080px; background: #1E1B4B; }
+      #product { left: 900px; top: 100px; width: 880px; height: 880px; }
+      .text { left: 140px; white-space: nowrap; }
+      #headline { top: 400px; font-size: 140px; font-weight: 800; color: #0F172A; }
+      #tagline { top: 554px; font-size: 52px; font-weight: 500; color: #334155; }
+      .feature { font-size: 56px; font-weight: 600; color: #0F172A; }
+      #price { top: 380px; font-size: 120px; font-weight: 800; color: #FFFFFF; }
+      #button { left: 140px; top: 565px; width: 420px; height: 110px; border-radius: 55px; background: #F59E0B;
+                display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 700; color: #1E1B4B; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="10" data-width="1920" data-height="1080">
+      <div id="night" class="abs clip" data-start="6.6" data-duration="3.4"></div>
+      <img id="product" class="abs" src="assets/product.png" alt="" />
+      <div id="beat1" class="clip" data-start="0" data-duration="3.3">
+        <div id="headline" class="abs text">Meet Aero</div>
+        <div id="tagline" class="abs text">Quiet, everywhere.</div>
+      </div>
+      <div id="beat2" class="clip" data-start="3.3" data-duration="3.3">
+        <div class="abs text feature" style="top: 372px">40-hour battery</div>
+        <div class="abs text feature" style="top: 492px">Adaptive noise control</div>
+        <div class="abs text feature" style="top: 612px">Folds flat</div>
+      </div>
+      <div id="beat3" class="clip" data-start="6.6" data-duration="3.4">
+        <div id="price" class="abs text">From $129</div>
+        <div id="button" class="abs">Order today</div>
+      </div>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#night", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "none" }, 6.6);
+      tl.fromTo("#product", { opacity: 0, x: 200 }, { opacity: 1, x: 0, duration: 0.8, ease: "power2.out" }, 0);
+      tl.fromTo("#product", { scale: 1 }, { scale: 1.08, duration: 10, ease: "none", immediateRender: false }, 0);
+      tl.fromTo(["#headline", "#tagline"], { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.6, ease: "power2.out", stagger: 0.2 }, 0.3);
+      tl.to("#beat1", { opacity: 0, duration: 0.3, ease: "none" }, 3.0);
+      tl.fromTo(".feature", { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.4, ease: "power2.out", stagger: 0.25 }, 3.4);
+      tl.to("#beat2", { opacity: 0, duration: 0.3, ease: "none" }, 6.3);
+      tl.fromTo("#price", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 6.9);
+      tl.fromTo("#button", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.70158)" }, 7.5);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
