@@ -220,3 +220,31 @@ fn what_is_not_read_is_counted_by_name() {
         ]
     );
 }
+
+#[test]
+fn controls_added_to_a_tool_keep_their_defaults() {
+    let made = read(
+        b"{ Tools = { A = Custom { UserControls = ordered() {
+            Speed = { INP_Default = 2, INP_MaxScale = 5 },
+            Place = { INP_DefaultX = 0.5, INP_DefaultY = 0.25 },
+            Word = { INPS_DefaultText = \"hi\" },
+            Button = { BTNCS_Execute = \"print(1)\" },
+        } } } }",
+    )
+    .expect("reads");
+    let controls: Vec<(&str, Option<Value>)> = made.tools[0]
+        .controls
+        .iter()
+        .map(|control| (control.name.as_str(), control.default.clone()))
+        .collect();
+    assert_eq!(
+        controls,
+        [
+            ("Speed", Some(Value::Number(2.0))),
+            ("Place", Some(Value::Point(vec![0.5, 0.25]))),
+            ("Word", Some(Value::Text("hi".into()))),
+            ("Button", None),
+        ]
+    );
+    assert_eq!(made.skipped, std::collections::BTreeMap::new());
+}

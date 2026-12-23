@@ -181,14 +181,14 @@ fn an_input_nothing_reads_is_named() {
 }
 
 #[test]
-fn an_expression_is_named_once_and_its_stored_value_used() {
+fn an_expression_not_evaluated_is_named_once_and_its_stored_value_used() {
     let made = lowered(
         &[
             tool(
                 "A",
                 "Background",
-                "TopLeftRed = Input { Value = 0.25, Expression = \"time/20\" }, \
-             TopLeftBlue = Input { Expression = \"B.TopLeftRed\" }",
+                "TopLeftRed = Input { Value = 0.25, Expression = \"noise(time)\" }, \
+             TopLeftBlue = Input { Expression = \":return 1\" }",
             ),
             merge("Over", "A", "A"),
         ]
@@ -205,8 +205,8 @@ fn an_expression_is_named_once_and_its_stored_value_used() {
     assert_eq!(
         notes(&made),
         [
-            "A: an expression on `TopLeftRed` (the value stored with it is used)",
-            "A: an expression on `TopLeftBlue` (it stays as by default)",
+            "A: an expression on `TopLeftRed` with the function `noise` (the value stored with it is used)",
+            "A: an expression on `TopLeftBlue` that is a script (it stays as by default)",
         ]
     );
 }

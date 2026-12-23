@@ -2115,6 +2115,7 @@ dependencies = [
  "flate2",
  "insta",
  "kurbo",
+ "libm",
  "nakkash-expr",
  "nakkash-format",
  "nakkash-import",

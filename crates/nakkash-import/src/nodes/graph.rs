@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::layers::computed::Computed;
 use super::model::{Body, Composition, Group, Input, Key, Link, Tool, Value};
 
 /// How many groups or instances a link is followed through.
@@ -32,6 +33,9 @@ pub(super) enum Source<'c> {
     Tool(Port),
     /// A tool the file does not hold.
     Missing(&'c Link),
+    /// What an expression gives, which the graph does not know: only the
+    /// lowering evaluates one.
+    Computed(Computed),
 }
 
 /// The tools of a composition, by name.
@@ -93,6 +97,11 @@ impl<'c> Graph<'c> {
                 None => return self.anywhere.get(name).copied(),
             }
         }
+    }
+
+    /// The tool `name` means to `id`.
+    pub(super) fn beside(&self, id: Id, name: &str) -> Option<Id> {
+        self.named(name, self.tools[id.0].1)
     }
 
     /// The group `id` is.

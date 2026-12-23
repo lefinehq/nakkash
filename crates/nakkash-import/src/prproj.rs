@@ -114,6 +114,7 @@ impl Opened for Project {
             project: Cow::Owned(project),
             panel: Cow::Borrowed(&[]),
             notes,
+            expressions: Vec::new(),
             stores_lines: false,
         }
     }

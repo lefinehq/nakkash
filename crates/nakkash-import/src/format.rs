@@ -21,7 +21,7 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use serde::Serialize;
 use serde_json::Value as Json;
 
-use crate::map::{Import, Options, import_layered};
+use crate::map::{ExpressionReport, Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
 use crate::template::Control;
@@ -76,6 +76,9 @@ pub struct Layered<'a> {
     /// project cannot. The report of an import opens with those of what it
     /// draws.
     pub notes: Vec<Note>,
+    /// What the expressions the format evaluates itself became. Those the
+    /// project keeps are evaluated, and reported, by the import.
+    pub expressions: Vec<Evaluated>,
     /// Its texts store the lines they were laid out in, which an import
     /// compares its own with.
     pub stores_lines: bool,
@@ -93,6 +96,15 @@ pub struct Note {
     pub what: String,
 }
 
+/// What an expression of a file became before the project was made.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Evaluated {
+    /// The composition it is in, by its item id, as a [`Note`]'s.
+    pub item: u32,
+    /// What it became.
+    pub report: ExpressionReport,
+}
+
 impl<'a> Layered<'a> {
     /// `project`, with no panel and nothing to report yet.
     pub fn of(project: &'a Project) -> Layered<'a> {
@@ -100,6 +112,7 @@ impl<'a> Layered<'a> {
             project: Cow::Borrowed(project),
             panel: Cow::Borrowed(&[]),
             notes: Vec::new(),
+            expressions: Vec::new(),
             stores_lines: true,
         }
     }

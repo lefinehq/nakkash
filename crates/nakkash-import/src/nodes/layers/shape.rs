@@ -2,6 +2,7 @@
 //! as the contents of a shape layer. A shape measures both axes in widths
 //! of the picture, from its middle, with y up.
 
+use super::computed::Wants;
 use super::place::{Spot, number};
 use super::{Lowering, Picture};
 use crate::model::{Child, Color, Group, Path, Property, Stream, Value as Kept, Vertex};
@@ -35,7 +36,7 @@ impl Lowering<'_> {
 
     /// The shape on the input `name` of `id`, in a picture `width` wide.
     fn shape_on(&mut self, id: Id, name: &str, width: f64) -> Option<Child> {
-        match self.read(id, name) {
+        match self.read(id, name, Wants::Other) {
             Source::Tool(port) => self.shape(port.tool, width),
             Source::Missing(link) => {
                 let what = format!("the shape `{}`, which the file does not hold", link.tool);
@@ -320,7 +321,7 @@ impl Lowering<'_> {
             return Group::new(
                 "ADBE Vector Graphic - Fill",
                 vec![
-                    self.driven(id, "Red", "ADBE Vector Fill Color", color),
+                    self.colored(id, "Red", "ADBE Vector Fill Color", color),
                     self.driven(id, "Alpha", "ADBE Vector Fill Opacity", alpha),
                     still("ADBE Vector Fill Rule", rule),
                 ],
@@ -338,7 +339,7 @@ impl Lowering<'_> {
         Group::new(
             "ADBE Vector Graphic - Stroke",
             vec![
-                self.driven(id, "Red", "ADBE Vector Stroke Color", color),
+                self.colored(id, "Red", "ADBE Vector Stroke Color", color),
                 self.driven(id, "Alpha", "ADBE Vector Stroke Opacity", alpha),
                 self.driven(id, "BorderWidth", "ADBE Vector Stroke Width", line),
                 still("ADBE Vector Stroke Line Cap", caps.clamp(0.0, 2.0) + 1.0),
@@ -429,7 +430,7 @@ impl Lines<'_> {
 impl<'c> Lowering<'c> {
     /// The outline on the input `name` of `id`, still or keyed.
     pub(super) fn lines(&mut self, id: Id, name: &str) -> Option<Lines<'c>> {
-        let keys = match self.read(id, name) {
+        let keys = match self.read(id, name, Wants::Other) {
             Source::Value(Value::Polyline(line)) if !line.points.is_empty() => {
                 return Some(Lines {
                     at: Channel::Still(0.0),

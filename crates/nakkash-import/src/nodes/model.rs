@@ -1,7 +1,7 @@
 //! What a node composition holds, as its file has it: tools with their
 //! inputs, what each input is wired to, the splines and paths that animate
 //! them, and the groups and macros with the inputs they publish. Nothing is
-//! computed: an input the file leaves out is left out here, and an
+//! computed here: an input the file leaves out is left out, and an
 //! expression is its text.
 //!
 //! Units are the file's: times in frames, positions in fractions of the
@@ -56,8 +56,20 @@ pub struct Tool {
     pub instance_of: Option<String>,
     /// The inputs the file states, in its order.
     pub inputs: Vec<Input>,
+    /// The controls someone added to it, mostly for expressions to read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<Declared>,
     /// What it holds besides.
     pub body: Body,
+}
+
+/// A control added to a tool: an input the application does not know.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Declared {
+    /// Its name, as an input's.
+    pub name: String,
+    /// The value it has where the tool states none.
+    pub default: Option<Value>,
 }
 
 /// What a tool holds beside its inputs.
@@ -126,8 +138,7 @@ pub struct Input {
     pub value: Option<Value>,
     /// What it is wired to, which wins over its value.
     pub link: Option<Link>,
-    /// The expression that computes it, as typed. It wins over both, and is
-    /// never evaluated.
+    /// The expression that computes it, as typed. It wins over both.
     pub expression: Option<String>,
     /// It is switched off.
     pub off: bool,

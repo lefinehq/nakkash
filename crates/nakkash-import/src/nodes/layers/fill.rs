@@ -1,5 +1,6 @@
 //! Pictures that come from nothing else: colours, gradients and files.
 
+use super::computed::Wants;
 use super::{Lowering, Picture, Single, transform_of};
 use crate::layered::groups;
 use crate::model::{
@@ -26,17 +27,17 @@ impl Lowering<'_> {
     pub(super) fn background(&mut self, id: Id) -> Picture {
         let size = self.size(id);
         let span = self.drawn_span(id);
-        let kind = self.choice(id, "Type").unwrap_or("Solid").to_owned();
-        let picture = match kind.as_str() {
+        let kind = self.choice(id, "Type").unwrap_or("Solid".into());
+        let picture = match kind.as_ref() {
             "Gradient" => self.gradient(id, size, span),
             "Horizontal" | "Vertical" => {
-                let far = match kind.as_str() {
+                let far = match kind.as_ref() {
                     "Horizontal" => "TopRight",
                     _ => "BottomLeft",
                 };
                 let near = self.corner(id, TOP_LEFT.0);
                 let far = self.corner(id, far);
-                let ends = match kind.as_str() {
+                let ends = match kind.as_ref() {
                     "Horizontal" => [[0.0, 0.5], [1.0, 0.5]],
                     _ => [[0.5, 1.0], [0.5, 0.0]],
                 };
@@ -98,7 +99,7 @@ impl Lowering<'_> {
                 let color = lowering.stream(&[&red, &green, &blue], Kind::Straight, color);
                 Group::new(
                     "ADBE Vector Graphic - Fill",
-                    vec![lowering.driven(id, &red_name, "ADBE Vector Fill Color", color)],
+                    vec![lowering.colored(id, &red_name, "ADBE Vector Fill Color", color)],
                 )
             }),
         };
@@ -107,8 +108,8 @@ impl Lowering<'_> {
 
     /// The gradient `id` states, from its start to its end.
     fn gradient(&mut self, id: Id, size: [f64; 2], span: Span) -> Picture {
-        let kind = self.choice(id, "GradientType").unwrap_or("Linear");
-        let code = match kind {
+        let kind = self.choice(id, "GradientType").unwrap_or("Linear".into());
+        let code = match kind.as_ref() {
             "Linear" => 1.0,
             "Radial" => 2.0,
             other => {
@@ -125,7 +126,7 @@ impl Lowering<'_> {
                 format!("a gradient that repeats, `{repeat}` (drawn once)"),
             );
         }
-        let stops: Vec<Stop> = match self.read(id, "Gradient") {
+        let stops: Vec<Stop> = match self.read(id, "Gradient", Wants::Other) {
             Source::Value(Value::Gradient(stops)) if !stops.is_empty() => stops.clone(),
             Source::Nothing => ends(),
             _ => {
