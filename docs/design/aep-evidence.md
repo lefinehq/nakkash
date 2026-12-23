@@ -1011,3 +1011,12 @@ The legacy Noise effect stores `-0000` (layer input), `-0001` (`Amount of Noise`
 |---|---|---|
 | LN1. Mapping legacy Noise `-0001` (`Amount of Noise`, `/ 100`), `-0002` (`color`), and `-0003` (`clipping`) onto `add-noise` clears all `15` corpus occurrences using the same spread and per-channel settings as newer Noise ([D210](decisions/D210-legacy-noise-maps-to-add-noise.md)). | Clears all `15` occurrences across `m563` (`1 → 0`), `m564` (`1 → 0`), `m591` (`1 → 0`, `color: "off"`), `m595` (`11 → 0`), and `m787` (`1 → 0`) with zero regressions on all `9` other canaries; H.264 CRF 23 reference smoothing leaves expected L1 white-noise deltas (`m563` settled `0.0026 → 0.0037`; `m564` `0.0074 → 0.0096`; `m595` `0.0965 → 0.0975`; `m787` `0.2251 → 0.1892` vs baseline). | measured |
 
+## Trim
+
+A trim with `start > end` reverses its emitted outline so later trims, dashes, and tapers read it starting from `start`, and a full-length trim on a single closed outline rotates its starting seam to `offset` while staying closed ([D390](decisions/D390-trim-runs-backwards-when-start-is-after-end.md)).
+
+| Belief | Evidence | Held, 2026-12-23 |
+|---|---|---|
+| T1. When `start > end`, `trim` emits segments backwards from `start` toward `end` (and reverses wrapped open subpath order). | In `m574 f0002` and `m779 f0002`/`f0011`, `shape-layer-25` chains `trim 1` (`start: 0 -> 1`, `end: 0`, `offset: 65° -> 181°`) into `trim 2` (`0..0.44`) on a 45°-rotated `832x832` square. Swapping `start` and `end` forward draws the top corner, whereas reversing places the chevron at the bottom corner matching the reference. | measured |
+| T2. A whole trim (`\|end - start\| >= 1`) on a single closed outline still rotates its seam to `offset` and reverses when `start > end` while staying closed. | At `m574 f0003` and `m779 f0003` (`start = 1`, `end = 0`, `offset = 181°` followed by `trim 0.44`), leaving `width == 1` unrotated keeps `0.00..0.44` while rotating and reversing keeps `0.0628..0.5028`. On the exclusive tip pixels in `m574 f0003`, the unrotated tip `(x:2040..2111, y:615..818)` errs `0.6070` vs `0.0901` hidden (`+0.5169`), while the rotated reversed tip `(x:1067..1266, y:1166..1240)` errs `0.2563` vs `0.4414` hidden (`-0.1852`). In `m779 f0003`, the unrotated tip `(x:1200..1271, y:1455..1658)` errs `0.2050` vs `0.0900` hidden (`+0.1150`), while the rotated reversed tip `(x:227..426, y:2006..2080)` errs `0.1972` vs `0.2460` hidden (`-0.0488`). | measured |
+
