@@ -13,6 +13,8 @@ extend-exclude = [
 ]
 
 [default.extend-words]
+# The condition function of `.comp` expressions (D362).
+iif = "iif"
 # Four-character chunk and box tags and short codes, not words.
 als = "als"
 blak = "blak"

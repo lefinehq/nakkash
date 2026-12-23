@@ -23,7 +23,7 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 ## How a file is laid out
 
 - The file is text: one table, whose entries are values or further tables. It is read as data and never run. It often ends with a zero byte.
-- A tool is `Name = Kind { Inputs = { … } }`. An input holds a value, or the tool and output it is wired to (`SourceOp`, `Source`), or an expression, which stays text.
+- A tool is `Name = Kind { Inputs = { … } }`. An input holds a value, or the tool and output it is wired to (`SourceOp`, `Source`), or an expression, one line that computes it. `inspect` shows its text.
 - Only what differs from the application's defaults is stated.
 - Times are frames, which may be fractions or negative. Positions are fractions of the picture with y up.
 - A spline's handles are absolute points, a frame and a value, so a segment is a cubic from a key through its right handle and the next key's left one.
@@ -48,16 +48,33 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `TimeStretcher` | `remap` |
 | `BezierSpline`, `PolyPath`, `XYPath` | Keys with their eases; a position along a path, or with keys for each side |
 | `PipeRouter`, `ChangeDepth`, a tool that is switched off | Its input as it is |
-| Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input |
+| Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input, itself or through expressions that only name it |
+| An expression | Its value, or keys that hold it at every frame ([D362](decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md)) |
 
 ## What is reported and left out
 
-- **Expressions.** Each is named with its input; the value stored beside it is used.
+- **Expressions that are not evaluated**, each with its input and why; the value stored beside it is used. The report counts those that are.
 - **Tools without a counterpart.** Their input goes through as it is; one that draws from nothing draws nothing.
 - **Inputs a drawn tool states that the import does not read**, by name.
 - **Masks, texts and picture effects**, which are not mapped yet.
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
+
+## Expressions
+
+An expression is one line that computes an input from the frame, numbers and other inputs. It is run by a small evaluator, never as a script:
+
+| Form | Examples |
+|---|---|
+| Arithmetic, on points too | `0.5 + 0.1*2^3`, `7 % 3`, `Point(0.5, 0.5) + Shift * 2` |
+| Conditions | `iif(time > 12, 1, 0)`, `Mode == 0 and 1 or 0`, `not (A.Size < 1)` |
+| The frame and the composition | `time`, `comp.RenderStart`, `comp:GetPrefs().Comp.FrameFormat.Rate` |
+| Other inputs | `Title.Center.Y`, `self.Size`, `Width`, `Title.Size[time - 5]`, `Title:GetValue("Size", time - 5)` |
+| The size of a picture | `Title.Output.Width`, `Over.Background.OriginalHeight` |
+| Functions, with or without `math.` | `sin cos tan asin acos atan atan2 deg rad exp log log10 pow sqrt abs floor ceil min max fmod`, and `pi` |
+| Texts | `Text("Take " .. Take.Value)`, `tonumber("3")` |
+
+Angles are in radians. What the form does not have, such as `random`, a method of a text, or a script that starts with a colon, is not evaluated.
 
 ## Where it is
 
@@ -68,5 +85,6 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | The model, and the tree `inspect` prints | `nodes/model.rs`, `nodes/tree.rs` |
 | Names, wires, groups and instances | `nodes/graph.rs` |
 | Splines into streams with eases | `nodes/channel.rs` |
+| One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
 | Outputs into compositions, and the report | `nodes/layers.rs` |
 | Merges and transforms, colours and files, shapes, time, slots | `nodes/layers/` |

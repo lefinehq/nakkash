@@ -21,6 +21,7 @@ nakkash-format = { path = "../nakkash-format" }
 nakkash-scene = { path = "../nakkash-scene" }
 nakkash-expr = { path = "../nakkash-expr", default-features = false }
 kurbo.workspace = true
+libm.workspace = true
 binrw.workspace = true
 serde.workspace = true
 serde_json.workspace = true

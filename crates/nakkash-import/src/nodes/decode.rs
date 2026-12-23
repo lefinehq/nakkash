@@ -5,8 +5,8 @@
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use super::model::{
-    Body, Clip, Composition, Frame, Group, Input, Key as SplineKey, Link, Output, PathPoint,
-    Polyline, Published, Stop, Styled, Tool, Value,
+    Body, Clip, Composition, Declared, Frame, Group, Input, Key as SplineKey, Link, Output,
+    PathPoint, Polyline, Published, Stop, Styled, Tool, Value,
 };
 use super::table::{Datum, Key, Table};
 
@@ -89,6 +89,23 @@ pub(super) fn composition(file: &Table) -> Result<Composition> {
     Ok(made)
 }
 
+/// The control `datum` adds to a tool, called `name`.
+fn declared((name, datum): (&str, &Datum)) -> Declared {
+    let table = datum.table();
+    let number = |entry: &str| table.and_then(|table| table.number(entry));
+    let default = match (number("INP_DefaultX"), number("INP_DefaultY")) {
+        (Some(x), Some(y)) => Some(Value::Point(vec![x, y])),
+        _ => number("INP_Default").map(Value::Number).or_else(|| {
+            let text = table?.text("INPS_DefaultText")?;
+            Some(Value::Text(text.to_owned()))
+        }),
+    };
+    Declared {
+        name: name.to_owned(),
+        default,
+    }
+}
+
 /// The first and last frame a range states.
 fn range(table: Option<&Table>) -> Option<[f64; 2]> {
     match table?.numbers().as_slice() {
@@ -141,6 +158,7 @@ impl Composition {
             off: table.is_on("PassThrough"),
             instance_of: table.text("SourceOp").map(str::to_owned),
             inputs: Vec::new(),
+            controls: Vec::new(),
             body: Body::Plain,
         };
         let mut group = Group::default();
@@ -188,6 +206,9 @@ impl Composition {
                 }
                 (other, _) => self.skip(other),
             }
+        }
+        if let Some(controls) = table.table("UserControls") {
+            tool.controls = controls.named().map(declared).collect();
         }
         let grouped = matches!(tool.kind.as_str(), "GroupOperator" | "MacroOperator");
         if grouped || !group.tools.is_empty() {

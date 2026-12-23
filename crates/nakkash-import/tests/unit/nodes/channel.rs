@@ -254,3 +254,32 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_sampled_channel_takes_as_few_keys_as_come_close() {
+    let still = Channel::sampled(5.0, &[2.0; 30], 1e-5);
+    assert_eq!(still, (Channel::Still(2.0), 0.0));
+    let curve: Vec<f64> = (0..60).map(|i| (f64::from(i) / 20.0).sin()).collect();
+    let (channel, error) = Channel::sampled(5.0, &curve, 1e-4);
+    assert!(error <= 1e-4, "{error}");
+    assert!(channel.keys().count() < 12, "{}", channel.keys().count());
+    for (i, value) in curve.iter().enumerate() {
+        let got = channel.at(5.0 + i as f64);
+        assert!((got - value).abs() <= 1.01e-4, "{i}: {got} for {value}");
+    }
+    // A long one is fitted a stretch at a time, without a seam.
+    let long: Vec<f64> = (0..4500).map(|i| (f64::from(i) / 200.0).sin()).collect();
+    let (channel, error) = Channel::sampled(0.0, &long, 1e-4);
+    assert!(error <= 3e-4, "{error}");
+    assert!(channel.keys().count() < 100, "{}", channel.keys().count());
+    for (i, value) in long.iter().enumerate() {
+        assert!((channel.at(i as f64) - value).abs() <= error + 1e-9, "{i}");
+    }
+    // What is far away may be as much further off.
+    let (_, error) = Channel::sampled(
+        0.0,
+        &curve.iter().map(|v| v * 1000.0).collect::<Vec<_>>(),
+        1e-4,
+    );
+    assert!(error <= 0.2);
+}

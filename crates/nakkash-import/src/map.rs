@@ -223,7 +223,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
         vectors: &options.vectors,
     };
     let mut walk = Walk::new(project, files, &bakes);
-    let drawn = match layered.notes.is_empty() {
+    let drawn = match layered.notes.is_empty() && layered.expressions.is_empty() {
         true => HashSet::new(),
         false => drawn(project, root.0.id),
     };
@@ -232,6 +232,12 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             walk.mapping.unsupported(&note.at, note.what.clone());
         }
     }
+    let evaluated = layered.expressions.iter();
+    walk.mapping.expressions.extend(
+        evaluated
+            .filter(|evaluated| drawn.contains(&evaluated.item))
+            .map(|evaluated| evaluated.report.clone()),
+    );
     let mut json = walk.scene(root, options, panel);
     let sources = Sources(
         sources::extract(&mut json)

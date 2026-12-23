@@ -11,10 +11,12 @@
 //!
 //! [D361]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use crate::format::Note;
+use crate::format::{Evaluated, Note};
 use crate::layered::{Numbers, groups};
+use crate::map::ExpressionReport;
 use crate::model::{
     Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, Project, Property, Span,
     Stream, Value as Kept,
@@ -22,10 +24,13 @@ use crate::model::{
 use crate::template::Control;
 
 use super::channel::{Budget, Channel, Clock, Kind, stream};
+use super::formula::Refusal;
 use super::graph::{Graph, Id, Port, Source};
 use super::model::{Composition, Value};
+use computed::{Computed, Formulas, Wants};
 use slots::Slots;
 
+pub(super) mod computed;
 mod fill;
 mod place;
 mod shape;
@@ -104,6 +109,8 @@ const UNSEEN: [&str; 22] = [
     "ResetSize",
     "RightAudio",
 ];
+/// What the names of the inputs of a colour's parts have in them.
+const PARTS: [&str; 3] = ["Red", "Green", "Blue"];
 /// What starts the settings of the file format a loader reads.
 const FILE_SETTINGS: &str = "Clip1.";
 /// The endings of more of them.
@@ -141,6 +148,8 @@ pub(super) struct Lowered {
     pub(super) project: Project,
     pub(super) panel: Vec<Control>,
     pub(super) notes: Vec<Note>,
+    /// What the expressions became.
+    pub(super) expressions: Vec<Evaluated>,
 }
 
 /// `composition` as compositions of layers, one for each of its outputs.
@@ -165,11 +174,26 @@ pub(super) fn lower(composition: &Composition) -> Lowered {
         })
         .collect();
     let findings = std::mem::take(&mut lowering.findings);
+    let mut evaluated: Vec<Option<(Id, ExpressionReport)>> =
+        lowering.evaluated.drain(..).map(Some).collect();
+    let mut expressions = Vec::new();
     for (item, root) in &made {
         let drawn = match made.len() {
             1 => None,
             _ => Some(lowering.reached(*root)),
         };
+        for kept in &mut evaluated {
+            // One that several outputs use is reported once.
+            let here = |(id, _): &mut (Id, ExpressionReport)| {
+                drawn.as_ref().is_none_or(|drawn| drawn.contains(id))
+            };
+            if let Some((_, report)) = kept.take_if(here) {
+                expressions.push(Evaluated {
+                    item: *item,
+                    report,
+                });
+            }
+        }
         for finding in &findings {
             let here = match (&drawn, finding.tool) {
                 (Some(drawn), Some(tool)) => drawn.contains(&tool),
@@ -193,6 +217,7 @@ pub(super) fn lower(composition: &Composition) -> Lowered {
         project: Project::of(items),
         panel,
         notes,
+        expressions,
     }
 }
 
@@ -202,6 +227,11 @@ struct Lowering<'c> {
     clock: Clock,
     /// The composition's own picture.
     frame: [f64; 2],
+    /// The first and last frame it renders.
+    range: [f64; 2],
+    formulas: Formulas,
+    /// What each expression met became.
+    evaluated: Vec<(Id, ExpressionReport)>,
     numbers: Numbers,
     items: Vec<Item>,
     /// What the file leaves open for all of it.
@@ -276,6 +306,12 @@ impl<'c> Lowering<'c> {
                 end: start + (last - start + 1.0).min(LONGEST),
             },
             frame,
+            range: composition
+                .render_range
+                .filter(|[first, last]| first.is_finite() && last.is_finite())
+                .unwrap_or([start, last]),
+            formulas: Formulas::default(),
+            evaluated: Vec::new(),
             numbers: Numbers::default(),
             items: Vec::new(),
             stated,
@@ -407,24 +443,31 @@ impl<'c> Lowering<'c> {
 
     // --- values ----------------------------------------------------------
 
-    /// What the input `name` of `id` takes its value from.
+    /// What the input `name` of `id` takes its value from, which is asked
+    /// for as `wants` says.
     ///
     /// Every value of the file is read here, and here alone is it known
-    /// that an expression computes it. None is evaluated: it is noted, and
-    /// the value or the wire stored beside it stands in.
-    fn read(&mut self, id: Id, name: &str) -> Source<'c> {
+    /// that an expression computes it. Where that is not evaluated it is
+    /// noted, and the value or the wire stored beside it stands in.
+    fn read(&mut self, id: Id, name: &str, wants: Wants) -> Source<'c> {
         let asked = self.asked.entry(id).or_default();
         if !asked.contains(name) {
             asked.insert(name.to_owned());
         }
-        if let Some(input) = self.graph.input(id, name)
-            && input.expression.is_some()
-        {
-            let stays = match input.value.is_some() || input.link.is_some() {
-                true => "the value stored with it is used",
-                false => "it stays as by default",
-            };
-            self.note(id, format!("an expression on `{name}` ({stays})"));
+        match self.computed(id, name, wants) {
+            Some(Ok(computed)) => return Source::Computed(computed),
+            Some(Err(Refusal(why))) => {
+                let stored = self
+                    .graph
+                    .input(id, name)
+                    .is_some_and(|input| input.value.is_some() || input.link.is_some());
+                let stays = match stored {
+                    true => "the value stored with it is used",
+                    false => "it stays as by default",
+                };
+                self.note(id, format!("an expression on `{name}` {why} ({stays})"));
+            }
+            None => {}
         }
         self.graph.source(id, name)
     }
@@ -440,10 +483,29 @@ impl<'c> Lowering<'c> {
     }
 
     /// The property `match_name` of `value`, which is what the input `name`
-    /// of `id` gives: where that is published, a slot sets it.
-    fn driven(&self, id: Id, name: &str, match_name: &str, value: Stream) -> Child {
+    /// of `id` gives: where that, or the input its expression names, is
+    /// published, a slot sets it.
+    fn driven(&mut self, id: Id, name: &str, match_name: &str, value: Stream) -> Child {
         let mut property = Property::new(match_name, value);
-        property.name = self.slots.mark(id, name);
+        property.name = self
+            .set_by(id, name)
+            .and_then(|(id, name)| self.slots.mark(id, &name));
+        property.into()
+    }
+
+    /// The property `match_name` of the colour `value`, which the inputs of
+    /// `id` give that are called `red` and as that for the other two parts:
+    /// one control sets all three, so they have to come from one.
+    fn colored(&mut self, id: Id, red: &str, match_name: &str, value: Stream) -> Child {
+        let mut property = Property::new(match_name, value);
+        let [first, green, blue] =
+            PARTS.map(|part| self.set_by(id, &red.replacen(PARTS[0], part, 1)));
+        if let Some((from, name)) = first {
+            let part = |part: &str| Some((from, name.replacen(PARTS[0], part, 1)));
+            if green == part(PARTS[1]) && blue == part(PARTS[2]) {
+                property.name = self.slots.mark(from, &name);
+            }
+        }
         property.into()
     }
 
@@ -452,7 +514,8 @@ impl<'c> Lowering<'c> {
         let mut at = (id, name.to_owned());
         // A published number stands for the input it is wired to.
         for _ in 0..DEEPEST {
-            match self.read(at.0, &at.1) {
+            match self.read(at.0, &at.1, Wants::Number) {
+                Source::Computed(Computed::Number(channel)) => return channel,
                 Source::Value(Value::Number(n)) if n.is_finite() => return Channel::Still(*n),
                 Source::Keys(keys) => {
                     let Some((channel, passed)) = Channel::of(keys, self.clock) else {
@@ -495,9 +558,10 @@ impl<'c> Lowering<'c> {
     }
 
     /// The choice the input `name` of `id` holds.
-    fn choice(&mut self, id: Id, name: &str) -> Option<&'c str> {
-        match self.read(id, name) {
-            Source::Value(Value::Choice(choice) | Value::Text(choice)) => Some(choice),
+    fn choice(&mut self, id: Id, name: &str) -> Option<Cow<'c, str>> {
+        match self.read(id, name, Wants::Text) {
+            Source::Value(Value::Choice(choice) | Value::Text(choice)) => Some(choice.into()),
+            Source::Computed(Computed::Text(choice)) => Some(choice.to_string().into()),
             _ => None,
         }
     }
@@ -549,7 +613,7 @@ impl<'c> Lowering<'c> {
 
     /// The picture on the input `name` of `id`; `None` when nothing is.
     fn wired(&mut self, id: Id, name: &str) -> Option<Picture> {
-        match self.read(id, name) {
+        match self.read(id, name, Wants::Other) {
             Source::Tool(port) => self.picture(port.tool),
             Source::Missing(link) => {
                 let name = link.tool.clone();
@@ -675,9 +739,13 @@ impl<'c> Lowering<'c> {
     fn drawn_span(&mut self, id: Id) -> Span {
         let mut span = self.span();
         for (name, more) in [("GlobalIn", 0.0), ("GlobalOut", 1.0)] {
-            let Source::Value(Value::Number(frame)) = self.read(id, name) else {
+            if self.graph.input(id, name).is_none() {
                 continue;
-            };
+            }
+            let frame = self.fixed(id, name, f64::NAN);
+            if frame.is_nan() {
+                continue;
+            }
             let time = self.clock.seconds(frame + more);
             match more == 0.0 {
                 true => span.start = time.clamp(0.0, span.end),

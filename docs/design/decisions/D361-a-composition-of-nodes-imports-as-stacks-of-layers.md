@@ -6,7 +6,7 @@
   - Shape tools become the contents of one shape layer: rectangles and ellipses stay what they are, the others are paths.
   - A segment of a spline is a cubic in time and value, as the model's eases are, so keys carry over. Where one ease cannot state how a value moves (two sides of an outline that ease apart, a point that goes along a path past its points) it is keyed at every frame.
   - The inputs a macro publishes become slots, where one property follows them.
-  - An expression is never evaluated. One function reads every input (`Lowering::read`); it names the expression in the report, and the value stored beside it is used.
+  - One function reads every input (`Lowering::read`), and there alone is it known that an expression computes one. It names the expression in the report and uses the value stored beside it; since [D362](D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md), only for those that are not evaluated.
   - Whatever is not carried over is named in the report with its tool: a tool without a counterpart, whose input goes through as it is, and every input that a tool states and nothing read.
 - **Why:** layers are what a scene edits and what every other format maps through. A graph kept as a graph would need a second engine; a graph drawn to pixels would not be editable.
 - **Evidence:** nothing about the format's defaults and units is published in a form we could take, so each was derived:

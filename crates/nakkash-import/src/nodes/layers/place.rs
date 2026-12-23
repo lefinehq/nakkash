@@ -5,6 +5,7 @@
 
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
 
+use super::computed::{Computed, Wants};
 use super::{Lowering, Picture, Single, transform_of};
 use crate::layered::groups;
 use crate::model::{BlendMode, Child, LayerKind, Property, Spatial, Stream, Value as Kept};
@@ -90,13 +91,13 @@ impl<'c> Lowering<'c> {
             return below;
         };
         let to = below.as_ref().map_or(above.size, |below| below.size);
-        let mode = self.choice(id, "ApplyMode").unwrap_or("Normal");
+        let mode = self.choice(id, "ApplyMode").unwrap_or("Normal".into());
         let opacity = self.number(id, "Blend", 1.0);
         self.unless(
             id,
             &[("Gain", 1.0), ("BurnIn", 0.0), ("SubtractiveAdditive", 1.0)],
         );
-        match self.choice(id, "Operator") {
+        match self.choice(id, "Operator").as_deref() {
             None | Some("Over") => {}
             Some(operator) => self.note(
                 id,
@@ -107,7 +108,7 @@ impl<'c> Lowering<'c> {
         let mut above = self.whole(id, above, false);
         above = self.moved(id, above, &moved, to);
         above = self.faded(id, above, &opacity, "Blend");
-        match blend(mode) {
+        match blend(&mode) {
             Some(BlendMode::Normal) => {}
             Some(mode) => above.layers[0].blend_mode = mode,
             None => self.note(id, format!("the apply mode `{mode}` (put over as Normal)")),
@@ -252,7 +253,8 @@ impl<'c> Lowering<'c> {
     /// The point the input `name` of `id` gives over time.
     pub(super) fn spot(&mut self, id: Id, name: &str, usual: [f64; 2]) -> Spot<'c> {
         let still = |[x, y]: [f64; 2]| Spot::Sides(Channel::Still(x), Channel::Still(y));
-        let port = match self.read(id, name) {
+        let port = match self.read(id, name, Wants::Point) {
+            Source::Computed(Computed::Point([x, y])) => return Spot::Sides(x, y),
             Source::Value(Value::Point(point)) => {
                 return match point.as_slice() {
                     [x, y, ..] if x.is_finite() && y.is_finite() => still([*x, *y]),
@@ -270,7 +272,7 @@ impl<'c> Lowering<'c> {
                 self.unless(port.tool, &[("Angle", 0.0), ("Size", 1.0)]);
                 Spot::Sides(x, y)
             }
-            "PolyPath" | "Path" => match self.read(port.tool, "PolyLine") {
+            "PolyPath" | "Path" => match self.read(port.tool, "PolyLine", Wants::Other) {
                 Source::Value(Value::Polyline(line)) if !line.points.is_empty() => {
                     Spot::Path(line, self.number(port.tool, "Displacement", 0.0))
                 }
@@ -511,7 +513,7 @@ impl<'c> Lowering<'c> {
 
     /// `picture` cut to the mask on `id`.
     pub(super) fn masked_by(&mut self, id: Id, picture: Picture) -> Picture {
-        if let Source::Tool(port) = self.read(id, "EffectMask") {
+        if let Source::Tool(port) = self.read(id, "EffectMask", Wants::Other) {
             let kind = &self.graph.tool(port.tool).kind;
             self.note(id, format!("a `{kind}` as its mask (drawn whole)"));
         }

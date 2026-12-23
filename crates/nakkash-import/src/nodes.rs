@@ -18,6 +18,7 @@ use crate::report::Report;
 
 mod channel;
 mod decode;
+mod formula;
 mod graph;
 mod layers;
 mod model;
@@ -105,11 +106,13 @@ impl Opened for Composition {
             project,
             panel,
             notes,
+            expressions,
         } = layers::lower(self);
         Layered {
             project: Cow::Owned(project),
             panel: Cow::Owned(panel),
             notes,
+            expressions,
             stores_lines: false,
         }
     }

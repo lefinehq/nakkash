@@ -4,6 +4,8 @@
 //! so keys carry over exactly wherever the numbers of a value are keyed
 //! together; elsewhere the value is keyed at every frame.
 
+use nakkash_expr::fit::{Key as Fitted, fit};
+
 use crate::model::{Ease, Interpolation, Keyframe, Stream, Value};
 
 use super::model::Key;
@@ -12,6 +14,8 @@ use super::model::Key;
 const MAX_REPEATED: usize = 100_000;
 /// How long before a repeat starts over its last key is, in frames.
 const SEAM: f64 = 1e-3;
+/// The most frames fitted at once: the work grows with their square.
+const STRETCH: usize = 1000;
 /// Handles shorter than this share of their segment count as none.
 const SHORTEST: f64 = 1e-6;
 
@@ -136,6 +140,66 @@ impl Channel {
             },
             passed,
         ))
+    }
+
+    /// The channel that has `values` at the frames from `start` on, in as
+    /// few keys as come as close to them as `close`, a share of how far
+    /// they go, or of 1 where they go less far; and how far it is from any
+    /// of them at most.
+    pub(super) fn sampled(start: f64, values: &[f64], close: f64) -> (Channel, f64) {
+        let Some(first) = values.first().copied() else {
+            return (Channel::Still(0.0), 0.0);
+        };
+        if values.iter().all(|value| *value == first) {
+            return (Channel::Still(first), 0.0);
+        }
+        let (low, high) = values.iter().fold((first, first), |(low, high), value| {
+            (low.min(*value), high.max(*value))
+        });
+        let close = close * (high - low).max(1.0);
+        let frames: Vec<f64> = (0..values.len()).map(|i| start + i as f64).collect();
+        let mut keys: Vec<Fitted> = Vec::new();
+        let (mut error, mut shift) = (0.0_f64, 0.0_f64);
+        // Each stretch starts at the frame the one before it ends at.
+        for from in (0..values.len().saturating_sub(1)).step_by(STRETCH) {
+            let to = (from + STRETCH).min(values.len() - 1);
+            let part = fit(&frames[from..=to], &values[from..=to], close);
+            error = error.max(part.max_error);
+            let mut part = part.keys.into_iter();
+            if let Some(end) = keys.last_mut()
+                && let Some(first) = part.next()
+            {
+                // Both ends are near the value there, and now at it.
+                let value = values[from];
+                shift = shift.max((end.value - value).abs());
+                shift = shift.max((first.value - value).abs());
+                *end = Fitted {
+                    value,
+                    slope_in: end.slope_in,
+                    ..first
+                };
+            }
+            keys.extend(part);
+        }
+        let knots = (0..keys.len())
+            .map(|i| {
+                let (key, next) = (&keys[i], keys.get(i + 1));
+                let third = |other: Option<f64>| other.map_or(0.0, |at| (at - key.time) / 3.0);
+                let before = third(i.checked_sub(1).map(|i| keys[i].time));
+                let after = third(next.map(|next| next.time));
+                Knot {
+                    frame: key.time,
+                    value: key.value,
+                    left: [before, key.slope_in * before],
+                    right: [after, key.slope_out * after],
+                    leaves: match key.hold {
+                        true => Side::Hold,
+                        false => Side::Curve,
+                    },
+                }
+            })
+            .collect();
+        (Channel::Keyed(Knots(knots)), error + shift)
     }
 
     /// Its value when it has one at all times.
