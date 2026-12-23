@@ -25,12 +25,18 @@ use crate::map::{ExpressionReport, Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
 use crate::template::Control;
-use crate::{decode, fcpxml, nodes, prproj, template};
+use crate::{decode, fcpxml, motn, nodes, prproj, template};
 
 /// One file format the import reads.
 pub trait Format: fmt::Debug + Sync {
     /// What messages call it: its extension, such as `.aep`.
     fn extension(&self) -> &'static str;
+
+    /// The extensions of other files that hold the same, such as those of
+    /// templates.
+    fn siblings(&self) -> &'static [&'static str] {
+        &[]
+    }
 
     /// Whether `file` is one of its files, by what it holds. It looks at as
     /// little as tells its files from every other format's.
@@ -135,11 +141,12 @@ impl<'a> Layered<'a> {
 
 /// Every format, in the order they are asked. One whose files are another's
 /// container with something particular inside comes before that other.
-pub static FORMATS: [&dyn Format; 6] = [
+pub static FORMATS: [&dyn Format; 7] = [
     &decode::Aep,
     &template::Mogrt,
     &prproj::Prproj,
     &fcpxml::Fcpxml,
+    &motn::Motn,
     &nodes::Comp,
     &nodes::Setting,
 ];
@@ -157,7 +164,10 @@ pub fn open(file: &[u8]) -> Result<Box<dyn Opened>> {
     let format = recognise(file).ok_or_else(|| {
         let known: Vec<String> = FORMATS
             .iter()
-            .map(|format| format!("`{}`", format.extension()))
+            .flat_map(|format| {
+                std::iter::once(format.extension()).chain(format.siblings().iter().copied())
+            })
+            .map(|extension| format!("`{extension}`"))
             .collect();
         Diagnostic::new(Kind::Invalid, "the file is in no format nakkash imports")
             .expected(format!("one of these: {}", known.join(", ")))
