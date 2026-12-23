@@ -78,7 +78,7 @@ impl Lowering<'_> {
         let alpha = self.number(id, &format!("{}Alpha", TOP_LEFT.0), TOP_LEFT.1);
         let red_name = format!("{}Red", TOP_LEFT.0);
         // A colour someone else sets is a paint, which a slot can hold.
-        let set = self.slots.sets(id, &red_name);
+        let set = self.slots.sets(&(id, red_name.clone()));
         let picture = match (red.still(), green.still(), blue.still()) {
             (Some(r), Some(g), Some(b)) if !set => {
                 self.plain(id, size, Color { r, g, b, a: 1.0 }, span)

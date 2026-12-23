@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use crate::format::{Evaluated, Note};
 use crate::layered::{Numbers, groups};
 use crate::map::ExpressionReport;
+use crate::marks::Marks;
 use crate::model::{
     Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, Project, Property, Span,
     Stream, Value as Kept,
@@ -28,7 +29,6 @@ use super::graph::{Graph, Id, Port, Source};
 use super::model::{Composition, Value};
 use crate::channel::{Budget, Channel, Clock, Kind, stream};
 use computed::{Computed, Formulas, Wants};
-use slots::Slots;
 
 pub(super) mod computed;
 mod crop;
@@ -265,7 +265,7 @@ struct Lowering<'c> {
     /// The inputs asked for of each tool that was drawn.
     asked: HashMap<Id, HashSet<String>>,
     /// The inputs published for others to set.
-    slots: Slots,
+    slots: Marks<(Id, String)>,
 }
 
 impl<'c> Lowering<'c> {
@@ -311,7 +311,7 @@ impl<'c> Lowering<'c> {
             }
         }
         Lowering {
-            slots: Slots::new(&graph),
+            slots: slots::published(&graph),
             asked: HashMap::new(),
             graph,
             clock: Clock {
@@ -513,7 +513,7 @@ impl<'c> Lowering<'c> {
         let mut property = Property::new(match_name, value);
         property.name = self
             .set_by(id, name)
-            .and_then(|(id, name)| self.slots.mark(id, &name));
+            .and_then(|(id, name)| self.slots.mark(&(id, name)));
         property.into()
     }
 
@@ -527,7 +527,7 @@ impl<'c> Lowering<'c> {
         if let Some((from, name)) = first {
             let part = |part: &str| Some((from, name.replacen(PARTS[0], part, 1)));
             if green == part(PARTS[1]) && blue == part(PARTS[2]) {
-                property.name = self.slots.mark(from, &name);
+                property.name = self.slots.mark(&(from, name.clone()));
             }
         }
         property.into()

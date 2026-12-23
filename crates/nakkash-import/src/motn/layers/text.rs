@@ -7,6 +7,7 @@
 
 use super::place::Own;
 use super::{Lowering, Stage, group_of};
+use crate::channel::Channel;
 use crate::layered::groups;
 use crate::model::{
     Caps, CharacterStyle, Child, Color, Expression, Justification, Layer, LayerKind,
@@ -14,6 +15,8 @@ use crate::model::{
 };
 use crate::motn::model::{Extra, Node, Param, Style, find};
 
+/// The words.
+const WORDS: [u64; 2] = [2, 369];
 /// How the lines are laid out: 1 in a box, and the sides of that from the
 /// text's own place, y up.
 const LAYOUT: [u64; 2] = [2, 314];
@@ -133,7 +136,7 @@ impl<'p> Lowering<'p> {
         let mut layer = self.finished(node, layer, &stage, Own::Origin);
         let document = Stream::Static(Value::Text(Box::new(document)));
         group_of(&mut layer, groups::TEXT).children =
-            vec![Property::new("ADBE Text Document", document).into()];
+            vec![self.marked(node, &WORDS, Property::new("ADBE Text Document", document))];
         if let Some(shadow) = shadow {
             group_of(&mut layer, groups::EFFECTS)
                 .children
@@ -196,6 +199,29 @@ impl<'p> Lowering<'p> {
             );
         }
         (made, first)
+    }
+
+    /// How high the lines of `node` are together, where they are as the file
+    /// has them.
+    pub(super) fn lines_high(&mut self, node: &'p Node) -> Option<Channel> {
+        let Extra::Text(text) = &node.extra else {
+            return None;
+        };
+        if self.fixed(node, &LAYOUT, 0.0) == 1.0 {
+            return None;
+        }
+        let letters = Letters {
+            node,
+            style: text.styles.first(),
+        };
+        let size = self.of_style(letters, &SIZE, USUAL_SIZE);
+        let paragraph = Letters {
+            node,
+            style: text.paragraphs.first(),
+        };
+        let more = self.of_style(paragraph, &LINES, 0.0);
+        let lines = text.words.split('\n').count() as f64;
+        Some(Channel::Still(lines * (size * LEADING + more)))
     }
 
     /// What the lines of `node` flow into, in the px of its layer.
@@ -278,6 +304,8 @@ impl<'p> Lowering<'p> {
             return usual;
         };
         let channel = self.number_in(node, &style.params, path, style.offset, usual);
+        let whole: Vec<u64> = [5, style.id].iter().chain(path).copied().collect();
+        let channel = self.driven(node, &whole, channel);
         let name = find(&style.params, path).map_or("", |param| param.name.as_str());
         self.settled(node, name, &channel)
     }
@@ -300,8 +328,12 @@ impl<'p> Lowering<'p> {
                 self.note(node, what);
             }
         }
-        let font = self
-            .style_param(letters, &FONT)
+        let chosen = letters
+            .style
+            .and_then(|style| self.chosen(node, &[5, style.id, FONT[0]]));
+        let own = self.style_param(letters, &FONT);
+        let font = chosen
+            .or(own)
             .and_then(|param| param.text.clone())
             .unwrap_or_else(|| USUAL_FONT.to_owned());
         let size = self.of_style(letters, &SIZE, USUAL_SIZE).max(0.0);

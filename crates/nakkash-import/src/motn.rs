@@ -111,7 +111,7 @@ impl Opened for Project {
         let lowered = layers::lower(self);
         Layered {
             project: Cow::Owned(lowered.project),
-            panel: Cow::Borrowed(&[]),
+            panel: Cow::Owned(lowered.panel),
             notes: lowered.notes,
             expressions: Vec::new(),
             stores_lines: false,
