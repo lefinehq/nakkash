@@ -16,7 +16,6 @@ use serde_json::Value as Json;
 use crate::format::{Format, Layered, Opened};
 use crate::report::Report;
 
-mod channel;
 mod decode;
 mod formula;
 mod graph;

@@ -1,4 +1,4 @@
-//! Unit tests for `src/nodes/channel.rs`: the streams the keys of a spline
+//! Unit tests for `src/channel.rs`: the streams the keys of a spline
 //! become move as the spline does.
 
 use pretty_assertions::assert_eq;

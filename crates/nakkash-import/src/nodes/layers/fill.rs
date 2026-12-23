@@ -2,12 +2,12 @@
 
 use super::computed::Wants;
 use super::{Lowering, Picture, Single, transform_of};
+use crate::channel::{Channel, Kind};
 use crate::layered::groups;
 use crate::model::{
     AlphaStop, Child, Color, ColorStop, Footage, GradientStops, Group, ItemKind, LayerKind,
     Property, Source as Media, Span, Stream, Value as Kept,
 };
-use crate::nodes::channel::{Channel, Kind};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Body, Clip, Stop, Value};
 

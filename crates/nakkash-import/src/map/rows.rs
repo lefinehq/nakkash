@@ -3825,6 +3825,16 @@ pub(super) static KINDS: &[Kind] = &[
             off_rows: &TRANSFORM_EFFECT_APART,
         }),
     },
+    // An editing tool's picture in greys, which has no parameters: a tint
+    // from black to white, as the scene's rests.
+    Kind {
+        match_name: "ADBE Black & White",
+        item: "tint",
+        table: &EFFECTS,
+        rows: &[],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Tint",
         item: "tint",

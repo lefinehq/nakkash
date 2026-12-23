@@ -9,12 +9,12 @@
 use super::computed::{Computed, Wants};
 use super::place::{Move, vector};
 use super::{Lowering, Picture, Single, transform_of};
+use crate::channel::{Channel, Kind, straight};
 use crate::layered::groups;
 use crate::model::{
     CharacterStyle, Color, Group, Interpolation, Justification, LayerKind, ParagraphStyle,
     Property, Run, Stream, TextDocument, TextFrame, Value as Kept,
 };
-use crate::nodes::channel::{Channel, Kind, straight};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::Value;
 

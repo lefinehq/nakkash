@@ -22,6 +22,7 @@
 //! [`file_format.md`](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md).
 
 pub mod bake;
+mod channel;
 mod cos;
 mod decode;
 mod eval;
@@ -33,6 +34,7 @@ pub mod map;
 mod model;
 pub mod motn;
 pub mod nodes;
+mod outline;
 mod parts;
 pub mod prproj;
 mod record;

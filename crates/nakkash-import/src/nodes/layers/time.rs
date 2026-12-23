@@ -1,8 +1,8 @@
 //! Pictures shown at another time than the composition's.
 
 use super::{Lowering, Picture};
+use crate::channel::{Channel, Kind};
 use crate::model::{Property, Stream};
-use crate::nodes::channel::{Channel, Kind};
 use crate::nodes::graph::Id;
 
 use super::place::number;

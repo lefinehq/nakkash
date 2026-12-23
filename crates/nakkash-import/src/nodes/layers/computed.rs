@@ -16,8 +16,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::{CREATORS, DEEPEST, LARGEST, Lowering, pictures};
+use crate::channel::{Channel, Clock};
 use crate::map::{ExpressionReport, Outcome};
-use crate::nodes::channel::{Channel, Clock};
 use crate::nodes::formula::{Formula, Name, Refusal, Scope, Val};
 use crate::nodes::graph::{Graph, Id, Source};
 use crate::nodes::model::Value;

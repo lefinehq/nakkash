@@ -1,0 +1,14 @@
+### D381. A `.motn` imports as layers hung from its groups
+
+- **Decision:** the layered project of [D350](D350-every-format-reads-into-its-own-model-and-maps-through-one.md) is made from the objects of a `.motn` file or one of its templates ([D380](D380-a-motn-is-read-as-objects-inside-one-another.md)) by walking them from the top (`crates/nakkash-import/src/motn/layers.rs`):
+  - A group is a null its objects hang from, and nothing where it is not moved. What is done to a group as a whole (opacity, a blend mode, a shadow, a mask, a size it is cut to) makes it a composition of its own, whose content is not cut unless the group is.
+  - A shape is a shape layer: rectangles and circles stay what they are, outlines are paths, and all their numbers may move. A text stays text. A field of one colour is a rectangle, so that its colour can be a slot. A picture is footage; a place for media, or a file whose path is only a name, is a placeholder, which becomes a slot as missing footage does.
+  - A mask drawn on an object is a mask of its layer, in that layer's space. The picture of another object that cuts it is a hidden layer that is its matte.
+  - The picture of another object is a composition of that object without its own place, opacity and blend mode.
+  - Every number has its own keys in the file. They carry over where the numbers of a value ease as one, and are keyed at every frame elsewhere. `nodes/channel.rs` did this for compositions of nodes; it is now shared (`channel.rs`), and so are the outlines both draw (`outline.rs`).
+  - Where a text stands in its box depends on how high its lines are once laid out, so its anchor point has an expression that measures them, which the import works out as those of any project.
+- **What is named:** behaviours, filters, sounds, cameras, copies and particles, each by its kind; and every parameter of an object that differs from its default and that nothing asked for. A list says which parameters show nothing in a picture (`motn/layers/unseen.rs`).
+- **Key codes:** all codes are drawn as straight lines, and all but 1 are in the report by number and by the parameter they are on. [D380](D380-a-motn-is-read-as-objects-inside-one-another.md) says why.
+- **Not confirmed:** no file at hand came with a render, so whether a picture is right is not known. The choices this rests on are listed in [the page on the import](../motn-import.md#what-the-file-does-not-say), and the report names those a file made us take. The 15 files we wrote draw as their recipes say, which is our own reading twice.
+- **Bounds:** a file becomes at most 100,000 layers and a million keys made frame by frame; an object that shows itself is left out.
+- **Rejected:** every group as a composition. Most groups only move things, and the slots, texts and shapes of a file 47 groups deep would be as many compositions away.

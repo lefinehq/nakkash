@@ -273,6 +273,49 @@ fn a_clip_played_backwards_counts_from_the_end_of_its_source() {
 }
 
 #[test]
+fn keys_over_a_clip_played_backwards_in_its_own_composition_run_forwards() {
+    let mut file = File::default();
+    let keys = [
+        format!("{},0,0,0,0,0,0,0", ticks(1.0)),
+        format!("{},90,0,0,0,0,0,0", ticks(2.0)),
+    ];
+    let turned = file.keyed(5, 3, &keys);
+    let motion = file.component("EX.ADBE Motion", &[turned]);
+    let mut blob = b"kcin\x01\0\0\0\x01\0\0\0".to_vec();
+    blob.resize(blob.len() + 28, 0);
+    let outline = file.blob(6, &blob);
+    let mask = file.component("EX.ADBE AEMask", &[outline]);
+    let opacity = file.component_with("EX.ADBE Opacity", &[], "", &[mask]);
+    let invert = file.component("EX.ADBE Invert", &[]);
+    let (layer, _) = one(
+        &mut file,
+        Settings {
+            clip: element("PlayBackwards", "true"),
+            components: vec![opacity, motion, invert],
+            ..Settings::default()
+        },
+    );
+    let transform = layer
+        .properties
+        .children
+        .iter()
+        .find_map(|child| match child {
+            Child::Group(group) if group.match_name == groups::TRANSFORM => Some(group),
+            _ => None,
+        });
+    let keyed = transform
+        .into_iter()
+        .flat_map(Group::properties)
+        .find_map(|property| match &property.value {
+            Stream::Animated(keys) => Some(keys),
+            Stream::Static(_) => None,
+        })
+        .expect("a turn with keys");
+    assert_eq!(layer.stretch, 1.0);
+    assert!(keyed[0].time < keyed[1].time, "{keyed:?}");
+}
+
+#[test]
 fn a_frame_held_or_a_varying_speed_remaps_the_time() {
     let (held, _) = one(
         &mut File::default(),

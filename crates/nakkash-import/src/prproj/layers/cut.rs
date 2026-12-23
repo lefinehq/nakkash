@@ -1,11 +1,15 @@
-//! What cuts a clip: the masks of its opacity, as its layer's masks, and a
-//! crop, as a wipe from each side it takes something off.
+//! What cuts a clip: the masks of its opacity, as its layer's masks, those
+//! of an effect, as the masks of a layer that adjusts what is below it, and
+//! a crop, as a wipe from each side it takes something off.
 
-use super::Lowering;
 use super::stream::{self, Clock};
-use crate::model::{Child, Group, MaskSettings, Property, Stream, Value};
+use super::{Lowering, Reach};
+use crate::model::{
+    Child, Color, Footage, Group, ItemKind, Layer, LayerKind, MaskSettings, Property, Source, Span,
+    Stream, Value,
+};
 use crate::prproj::model::{Component, Stream as Param, Value as Stored};
-use crate::timeline::{doubled, property};
+use crate::timeline::{doubled, grouped, property};
 
 /// The effect that crops.
 pub(super) const CROP: &str = "ADBE AECrop";
@@ -58,7 +62,86 @@ const MASKS: [Masked; 2] = [
     },
 ];
 
+/// Whether a mask on `component` applies.
+pub(super) fn is_masked(component: &Component) -> bool {
+    component.masks.iter().any(|mask| mask.enabled)
+}
+
 impl Lowering<'_> {
+    /// The masks of the effect `component`, within which alone it applies:
+    /// none where it has none, and where it applies everywhere all the same,
+    /// which is noted.
+    pub(super) fn own_masks(
+        &mut self,
+        component: &Component,
+        reach: Reach,
+        clock: Clock,
+        at: &str,
+    ) -> Vec<Child> {
+        if !component.enabled || !is_masked(component) {
+            return Vec::new();
+        }
+        let what = match component.match_name.as_str() {
+            CROP => "a mask on a crop (it crops everywhere)",
+            _ if reach == Reach::Everywhere => {
+                "a mask on one of several effects of an adjustment clip that fades, blends or is \
+                 cut (the effect applies everywhere)"
+            }
+            // The keys of an adjusting layer run forwards.
+            _ => {
+                let clock = Clock {
+                    backwards: false,
+                    ..clock
+                };
+                return self.masks(component, clock, at);
+            }
+        };
+        self.note(&format!("{at}/{}", component.match_name), what);
+        Vec::new()
+    }
+
+    /// A layer of `size` px for the effect `component` that changes what is
+    /// below it: its transform, its effects and the masks they apply within.
+    pub(super) fn adjusting(
+        &mut self,
+        component: &Component,
+        (transform, effects, masks): (Vec<Child>, Vec<Child>, Vec<Child>),
+        size: [f64; 2],
+        span: Span,
+    ) -> Layer {
+        let name = component.name.as_deref().unwrap_or(&component.match_name);
+        let [width, height] = size.map(|side| side.round() as u32);
+        let frame = Footage {
+            width,
+            height,
+            pixel_aspect: 1.0,
+            frame_rate: 0.0,
+            duration: 0.0,
+            source: Source::Solid {
+                color: Color {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                },
+            },
+        };
+        let source = self.item(name, ItemKind::Footage(frame));
+        let mut layer = Layer::new(self.numbers.next(), name, LayerKind::Av, span);
+        layer.source = Some(source);
+        layer.switches.adjustment = true;
+        layer.properties.children = grouped(transform, effects, masks);
+        layer
+    }
+
+    /// Puts `layer` over the others of the composition `item`.
+    pub(super) fn put_over(&mut self, layer: Layer, item: Option<u32>) {
+        let found = self.items.iter_mut().find(|made| Some(made.id) == item);
+        if let Some(ItemKind::Composition(composition)) = found.map(|made| &mut made.kind) {
+            composition.layers.insert(0, layer);
+        }
+    }
+
     /// The masks of `component` as a layer's, in fractions of it.
     pub(super) fn masks(&mut self, component: &Component, clock: Clock, at: &str) -> Vec<Child> {
         let masks: Vec<&Component> = component.masks.iter().filter(|mask| mask.enabled).collect();

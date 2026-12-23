@@ -1,0 +1,166 @@
+---
+source: crates/nakkash-import/src/motn/../../tests/unit/motn/layers.rs
+expression: "format!(\"{}{scene}\", import.mapping)"
+---
+imported `Project`
+  19 mapped, 13 defaulted, 1 ignored, 1 unsupported, over 22 match names
+  ignored, drawing nothing:
+    it does not apply to the layer as it is (3D-only, or the unused half of a position) (1)
+  slots to vary: 1 text, 3 colour, 1 media, 0 placeholder, 1 timing
+  roles, to confirm: headline title (from its name)
+  unsupported:
+    keys of `X` with the code 15, which nobody has explained (straight lines) (1): Boxes/Box
+    missing footage (drawn as nothing) (1): Project/Drop Zone
+    the behaviour `Fade In/Fade Out` (left out) (1): Boxes/Box
+    the size of a text and the space between its lines, which have no stated unit (its font's em, and 1.2 of it) (1): project
+{
+  "nakkash": 1,
+  "size": "200x100",
+  "fps": 25,
+  "dur": "$duration",
+  "bg": "$background",
+  "layers": [
+    {
+      "id": "drop-zone",
+      "image": "$image",
+      "box": [
+        120,
+        80
+      ],
+      "position": [
+        100,
+        50
+      ],
+      "anchor": [
+        60,
+        40
+      ],
+      "fit": "contain"
+    },
+    {
+      "id": "box",
+      "shapes": [
+        {
+          "group": [
+            {
+              "rect": [
+                40,
+                20
+              ]
+            },
+            {
+              "fill": "$accent",
+              "opacity": 1
+            }
+          ]
+        }
+      ],
+      "anchor": [
+        0,
+        0
+      ],
+      "position": [
+        50,
+        50
+      ],
+      "anim": {
+        "x": [
+          {
+            "t": "0s",
+            "v": 50,
+            "curve": "speed(0,0.255102,0,0.255102)"
+          },
+          {
+            "t": "1.96s",
+            "v": 150
+          }
+        ]
+      }
+    },
+    {
+      "id": "title",
+      "text": "$title",
+      "anchor": [
+        0,
+        0
+      ],
+      "position": [
+        100,
+        50
+      ],
+      "font": "OpenSans-Bold 24",
+      "fill": "$text",
+      "style": {
+        "align": "center"
+      },
+      "fit": "shrink 1x28.8"
+    }
+  ],
+  "slots": {
+    "title": {
+      "text": "Hello there",
+      "label": "Title in Project",
+      "role": "title",
+      "uid": "text:5/1",
+      "overflow": "shrink",
+      "min-size": 18,
+      "max-lines": 1
+    },
+    "image": {
+      "image": null,
+      "label": "Drop Zone in Project, missing footage",
+      "role": "image",
+      "uid": "footage:3",
+      "kind": "image",
+      "aspect": "3:2",
+      "min-px": [
+        120.0,
+        80.0
+      ]
+    },
+    "background": {
+      "color": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "label": "black #000000",
+      "role": "background",
+      "uid": "color:#000000FF"
+    },
+    "accent": {
+      "color": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "label": "red #FF0000",
+      "role": "accent",
+      "uid": "color:#FF0000FF"
+    },
+    "text": {
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "label": "white #FFFFFF",
+      "role": "text",
+      "uid": "color:#FFFFFFFF",
+      "pair": "background",
+      "contrast": 4.5
+    },
+    "duration": {
+      "number": 2,
+      "label": "Duration in seconds",
+      "role": "duration",
+      "uid": "duration"
+    }
+  },
+  "roles": {
+    "headline": "title"
+  }
+}
