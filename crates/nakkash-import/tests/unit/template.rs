@@ -8,6 +8,8 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use super::*;
+use crate::map::Options;
+use crate::prproj::test_support::{File, Settings, TEXT, spelled};
 
 /// A zip archive of `entries`, each deflated.
 fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
@@ -65,18 +67,59 @@ fn reads_the_panel_and_the_project_inside() {
     );
 }
 
+/// A `.prproj` whose one graphic says `Your Name`.
+fn edited() -> Vec<u8> {
+    let mut file = File::default();
+    let words = file.blob(1, &spelled(&TEXT.replace("Big small", "Your Name")));
+    let text = file.component("EX.ADBE Text", &[words]);
+    let source = file.graphic([200, 100]);
+    let clip = file.clip(
+        "Lower third",
+        source,
+        [0.0, 2.0],
+        Settings {
+            components: vec![text],
+            ..Settings::default()
+        },
+    );
+    file.main(&[clip]);
+    file.bytes()
+}
+
 #[test]
-fn refuses_a_template_made_in_an_editing_app() {
+fn a_template_made_in_an_editing_app_has_its_controls_as_slots() {
+    // Its project stands in the template by itself, or in an archive.
+    for project in [
+        edited(),
+        archive(&[("read me.txt", b"hello"), ("inner", &edited())]),
+    ] {
+        let file = archive(&[
+            ("definition.json", &definition()),
+            ("project.prgraphic", &project),
+        ]);
+        let opened = crate::format::open(&file).expect("a template");
+        assert!(opened.to_string().contains("graphic \"Lower third\""));
+        let import = opened
+            .layered()
+            .import(&Options::default())
+            .expect("a scene");
+        assert_eq!(import.json["slots"]["name"]["text"], json!("Your Name"));
+        let panel = import.mapping.panel.expect("its panel");
+        assert_eq!((panel.controls, panel.slots), (2, 1));
+        // Nothing in the project tells what the size sets.
+        assert_eq!(panel.left_out.len(), 1);
+        assert_eq!(panel.left_out[0].at, "Size");
+    }
+}
+
+#[test]
+fn refuses_an_editing_apps_archive_without_a_project() {
     let error = open(&archive(&[
         ("definition.json", &definition()),
-        ("project.prgraphic", b"other"),
+        ("project.prgraphic", &archive(&[("notes.txt", b"")])),
     ]))
     .expect_err("no project");
     assert_eq!(error.kind, Kind::Missing);
-    assert_eq!(
-        error.message,
-        "the template holds no project to read: it was made in an editing app"
-    );
 }
 
 #[test]
