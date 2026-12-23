@@ -195,7 +195,7 @@ impl Mapping {
     }
 
     /// Records that `what`, at `at`, is not supported.
-    pub(super) fn unsupported(&mut self, at: &str, what: impl Into<String>) {
+    pub(crate) fn unsupported(&mut self, at: &str, what: impl Into<String>) {
         self.unsupported.push(Finding {
             at: at.to_owned(),
             what: what.into(),
