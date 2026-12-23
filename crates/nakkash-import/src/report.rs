@@ -26,6 +26,30 @@ pub struct Report {
     pub skipped: BTreeMap<String, usize>,
 }
 
+impl Report {
+    /// Adds what `other` counted.
+    pub(crate) fn add(&mut self, other: Report) {
+        let Report {
+            items,
+            layers,
+            effects,
+            opaque,
+            skipped,
+        } = other;
+        for (all, more) in [
+            (&mut self.items, items),
+            (&mut self.layers, layers),
+            (&mut self.effects, effects),
+            (&mut self.opaque, opaque),
+            (&mut self.skipped, skipped),
+        ] {
+            for (name, count) in more {
+                *all.entry(name).or_default() += count;
+            }
+        }
+    }
+}
+
 impl Project {
     /// What the project holds, counted.
     pub fn report(&self) -> Report {

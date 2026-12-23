@@ -12,7 +12,7 @@ use crate::nodes::read;
 /// What the file with `tools` in it becomes: a composition of 200x100 at 10
 /// frames a second, from frame 0 to 19.
 pub(super) fn lowered(tools: &str) -> Lowered {
-    lower(&composition(tools))
+    lower(&composition(tools), &mut Allowance::default())
 }
 
 /// The composition [`lowered`] lowers.
@@ -299,7 +299,7 @@ fn a_setting_says_what_it_leaves_open() {
         TopLeftRed = Input { SourceOp = "Keys", Source = "Value" }, } },
         Keys = BezierSpline { KeyFrames = { [0] = { 0 }, [89] = { 1 } } },
     } }"#;
-    let made = lower(&read(file).expect("reads"));
+    let made = lower(&read(file).expect("reads"), &mut Allowance::default());
     let (_, stack) = stacks(&made)[0];
     assert_eq!((stack.width, stack.height), (1920, 1080));
     assert_eq!((stack.frame_rate, stack.duration), (30.0, 3.0));

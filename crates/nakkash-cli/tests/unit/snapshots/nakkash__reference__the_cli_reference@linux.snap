@@ -2228,7 +2228,7 @@ expression: text
       "name": "import",
       "path": "nakkash import",
       "usage": "Usage: nakkash import [OPTIONS] --out <FILE> <PROJECT>",
-      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep`, `.prproj`, `.fcpxml` or `.motn` project, a `.moti`, `.moef` or `.motr` template, a `.comp` composition of nodes, or a `.mogrt` template or `.setting` file, whose controls become the scene's slots. What a file holds says which it is, not its name",
+      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep`, `.prproj`, `.fcpxml` or `.motn` project, a `.moti`, `.moef` or `.motr` template, a `.comp` composition of nodes or one on a clip of a `.drp` project, or a `.mogrt` template or `.setting` file, whose controls become the scene's slots. What a file holds says which it is, not its name",
       "long_about": null,
       "args": [
         {
@@ -2246,7 +2246,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, `.moef`, `.motr`, `.mogrt`, `.comp` or `.setting` file",
+          "help": "Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting` or `.drp` file",
           "long_help": null
         },
         {
@@ -4308,7 +4308,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, `.moef`, `.motr`, `.mogrt`, `.comp` or `.setting` file",
+          "help": "Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting` or `.drp` file",
           "long_help": null
         },
         {

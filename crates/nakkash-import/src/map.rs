@@ -208,17 +208,22 @@ pub fn import(project: &Project, options: &Options) -> Result<Import> {
 /// from what its format already reported.
 pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result<Import> {
     let project = layered.project.as_ref();
-    let panel = match options.panel.is_empty() {
+    let given = match options.panel.is_empty() {
         true => layered.panel.as_ref(),
         false => options.panel.as_slice(),
     };
-    let made_from = match (&options.comp, panel.is_empty()) {
+    let made_from = match (&options.comp, given.is_empty()) {
         (None, false) => panel_composition(project),
         _ => None,
     };
     let root = match made_from {
         Some(root) => root,
         None => root(project, options.comp.as_deref())?,
+    };
+    let own = layered.panels.iter().find(|(item, _)| *item == root.0.id);
+    let panel = match own {
+        Some((_, own)) if given.is_empty() => own.as_slice(),
+        _ => given,
     };
     let bakes = crate::bake::bake_with(project, Some(root.0.id), &options.layouts);
     let files = footage::Files {

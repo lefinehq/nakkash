@@ -24,6 +24,7 @@ mod model;
 mod table;
 mod tree;
 
+pub(crate) use layers::{Allowance, lower};
 pub use model::{
     Body, Clip, Composition, Frame, Group, Input, Key, Link, Output, PathPoint, Polyline,
     Published, Stop, Styled, Tool, Value,
@@ -91,6 +92,29 @@ pub fn read(file: &[u8]) -> Result<Composition> {
     decode::composition(&table::parse(file)?)
 }
 
+/// Reads a composition whose tools are kept apart from it: `text` is the
+/// composition without them and `tools` their table, or `None` where `text`
+/// has them after all. It takes at most `left` values, which are counted off.
+///
+/// # Errors
+/// As [`read`].
+pub(crate) fn read_split(
+    text: &[u8],
+    tools: Option<&[u8]>,
+    left: &mut usize,
+) -> Result<Composition> {
+    let mut file = table::parse_within(text, left)?;
+    let named = |key: &table::Key, name: &str| matches!(key, table::Key::Name(n) if n == name);
+    file.entries
+        .retain(|(key, _)| !named(key, decode::COMPRESSED));
+    if let Some(tools) = tools {
+        let tools = table::Datum::Table(table::parse_within(tools, left)?);
+        file.entries
+            .push((table::Key::Name(decode::TOOLS.to_owned()), tools));
+    }
+    decode::composition(&file)
+}
+
 impl Opened for Composition {
     fn model(&self) -> Result<Json> {
         crate::format::json(self)
@@ -106,10 +130,12 @@ impl Opened for Composition {
             panel,
             notes,
             expressions,
-        } = layers::lower(self);
+            shown: _,
+        } = lower(self, &mut Allowance::default());
         Layered {
             project: Cow::Owned(project),
             panel: Cow::Owned(panel),
+            panels: Vec::new(),
             notes,
             expressions,
             stores_lines: false,

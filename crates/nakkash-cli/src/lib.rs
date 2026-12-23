@@ -606,12 +606,13 @@ enum Command {
     /// Import a project file as a scene, and print what the import mapped,
     /// defaulted, ignored or could not support yet: an `.aep`, `.prproj`,
     /// `.fcpxml` or `.motn` project, a `.moti`, `.moef` or `.motr` template,
-    /// a `.comp` composition of nodes, or a `.mogrt` template or `.setting`
-    /// file, whose controls become the scene's slots. What a file holds says
+    /// a `.comp` composition of nodes or one on a clip of a `.drp` project, or
+    /// a `.mogrt` template or `.setting` file, whose controls become the
+    /// scene's slots. What a file holds says
     /// which it is, not its name.
     Import {
         /// Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`,
-        /// `.moef`, `.motr`, `.mogrt`, `.comp` or `.setting` file.
+        /// `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting` or `.drp` file.
         project: PathBuf,
         /// The scene file to write.
         #[arg(long, short, value_name = "FILE")]
@@ -731,7 +732,7 @@ enum Command {
     /// yet.
     Inspect {
         /// Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`,
-        /// `.moef`, `.motr`, `.mogrt`, `.comp` or `.setting` file.
+        /// `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting` or `.drp` file.
         project: PathBuf,
         /// Print the model and the report as JSON.
         #[arg(long)]

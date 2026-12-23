@@ -157,19 +157,46 @@ struct Single {
     free: bool,
 }
 
-/// What a file becomes.
-pub(super) struct Lowered {
-    pub(super) project: Project,
-    pub(super) panel: Vec<Control>,
-    pub(super) notes: Vec<Note>,
+/// What a composition becomes.
+pub(crate) struct Lowered {
+    pub(crate) project: Project,
+    pub(crate) panel: Vec<Control>,
+    pub(crate) notes: Vec<Note>,
     /// What the expressions became.
-    pub(super) expressions: Vec<Evaluated>,
+    pub(crate) expressions: Vec<Evaluated>,
+    /// The items its outputs became.
+    pub(crate) shown: Vec<u32>,
 }
 
-/// `composition` as compositions of layers, one for each of its outputs.
-pub(super) fn lower(composition: &Composition) -> Lowered {
+/// What the compositions of one file share: the ids given out, and how much
+/// they may still become together.
+#[derive(Debug)]
+pub(crate) struct Allowance {
+    numbers: Numbers,
+    /// How many more frames may be keyed one by one.
+    budget: Budget,
+    /// How many more layers may be made.
+    layers: usize,
+    /// How much more expressions may compute.
+    work: computed::Work,
+}
+
+impl Default for Allowance {
+    fn default() -> Allowance {
+        Allowance {
+            numbers: Numbers::default(),
+            budget: Budget(MAX_FRAMES),
+            layers: MAX_LAYERS,
+            work: computed::Work::default(),
+        }
+    }
+}
+
+/// `composition` as compositions of layers, one for each of its outputs,
+/// within what is left of `allowance`.
+pub(crate) fn lower(composition: &Composition, allowance: &mut Allowance) -> Lowered {
     let graph = Graph::new(composition);
-    let mut lowering = Lowering::new(composition, graph);
+    let mut lowering = Lowering::new(composition, graph, std::mem::take(allowance));
     let roots = lowering.roots();
     let mut made: Vec<(u32, Id)> = Vec::new();
     for root in roots {
@@ -224,6 +251,12 @@ pub(super) fn lower(composition: &Composition) -> Lowered {
             }
         }
     }
+    *allowance = Allowance {
+        numbers: std::mem::take(&mut lowering.numbers),
+        budget: lowering.budget,
+        layers: lowering.layers,
+        work: lowering.formulas.left(),
+    };
     let shown: Vec<u32> = made.iter().map(|(item, _)| *item).collect();
     let mut items = lowering.items;
     let panel = lowering.slots.panel(&mut items, &shown);
@@ -232,6 +265,7 @@ pub(super) fn lower(composition: &Composition) -> Lowered {
         panel,
         notes,
         expressions,
+        shown,
     }
 }
 
@@ -269,7 +303,7 @@ struct Lowering<'c> {
 }
 
 impl<'c> Lowering<'c> {
-    fn new(composition: &'c Composition, graph: Graph<'c>) -> Lowering<'c> {
+    fn new(composition: &'c Composition, graph: Graph<'c>, allowed: Allowance) -> Lowering<'c> {
         let side = |stated: Option<f64>, usual: f64| {
             stated
                 .filter(|side| side.is_finite() && *side >= 1.0)
@@ -324,9 +358,9 @@ impl<'c> Lowering<'c> {
                 .render_range
                 .filter(|[first, last]| first.is_finite() && last.is_finite())
                 .unwrap_or([start, last]),
-            formulas: Formulas::default(),
+            formulas: Formulas::within(allowed.work),
             evaluated: Vec::new(),
-            numbers: Numbers::default(),
+            numbers: allowed.numbers,
             items: Vec::new(),
             stated,
             findings: Vec::new(),
@@ -334,8 +368,8 @@ impl<'c> Lowering<'c> {
             uses,
             shared: HashMap::new(),
             open: HashSet::new(),
-            budget: Budget(MAX_FRAMES),
-            layers: MAX_LAYERS,
+            budget: allowed.budget,
+            layers: allowed.layers,
         }
     }
 

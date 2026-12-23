@@ -10,7 +10,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
-use std::io::{Cursor, Read, Seek};
+use std::io::{Cursor, Read};
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use serde::Deserialize;
@@ -22,6 +22,7 @@ use crate::format::{Format, Layered, Opened};
 use crate::model::{Composition, ControlKind, ItemKind, PanelControl, Project};
 use crate::prproj::Prproj;
 use crate::report::Report;
+use crate::unpack::{self, ZIP};
 
 mod bind;
 
@@ -30,8 +31,6 @@ mod bind;
 /// fill memory.
 pub const MAX_ENTRY: u64 = 1 << 30;
 
-/// The first bytes of a zip archive.
-const ZIP: &[u8] = b"PK\x03\x04";
 /// The panel's file.
 const DEFINITION: &str = "definition.json";
 /// The ending of the nested archive that holds a project.
@@ -41,6 +40,9 @@ const PROJECT: &str = ".aep";
 /// The ending of the project of a template made in an editing app: a
 /// `.prproj`, or an archive that holds one.
 const EDITOR_PROJECT: &str = ".prgraphic";
+
+/// What the archive is of, for its errors.
+const WITHIN: &str = "template";
 
 /// How many bytes of a file tell its format.
 const START: u64 = 64 << 10;
@@ -182,17 +184,24 @@ impl Opened for Filled {
 pub fn open(archive: &[u8]) -> Result<Template> {
     let mut outer =
         ZipArchive::new(Cursor::new(archive)).map_err(|e| not_an_archive("the file", &e))?;
-    let definition = entry(&mut outer, DEFINITION, MAX_ENTRY)?.ok_or_else(|| {
-        Diagnostic::new(Kind::Missing, "the template has no `definition.json`")
-            .expected("a `.mogrt` archive with its panel in `definition.json`")
-    })?;
+    let definition =
+        unpack::entry(&mut outer, DEFINITION, MAX_ENTRY, WITHIN)?.ok_or_else(|| {
+            Diagnostic::new(Kind::Missing, "the template has no `definition.json`")
+                .expected("a `.mogrt` archive with its panel in `definition.json`")
+        })?;
     let panel = panel(&definition)?;
-    let entries = names(&outer)?;
-    let Some(nested) = entries.iter().find(|n| ends_with(n, PROJECT_ARCHIVE)) else {
-        let Some(name) = entries.iter().find(|n| ends_with(n, EDITOR_PROJECT)) else {
+    let entries = unpack::names(&outer, WITHIN)?;
+    let Some(nested) = entries
+        .iter()
+        .find(|n| unpack::ends_with(n, PROJECT_ARCHIVE))
+    else {
+        let Some(name) = entries
+            .iter()
+            .find(|n| unpack::ends_with(n, EDITOR_PROJECT))
+        else {
             return Err(no_project("the template holds no project to read"));
         };
-        let project = entry(&mut outer, name, MAX_ENTRY)?.unwrap_or_default();
+        let project = unpack::entry(&mut outer, name, MAX_ENTRY, WITHIN)?.unwrap_or_default();
         return Ok(Template {
             panel,
             project: edited(project)?,
@@ -200,15 +209,18 @@ pub fn open(archive: &[u8]) -> Result<Template> {
             keeps: false,
         });
     };
-    let nested = entry(&mut outer, nested, MAX_ENTRY)?.unwrap_or_default();
+    let nested = unpack::entry(&mut outer, nested, MAX_ENTRY, WITHIN)?.unwrap_or_default();
     let mut inner = ZipArchive::new(Cursor::new(nested))
         .map_err(|e| not_an_archive("its project archive", &e))?;
-    let Some(name) = names(&inner)?.into_iter().find(|n| ends_with(n, PROJECT)) else {
+    let Some(name) = unpack::names(&inner, WITHIN)?
+        .into_iter()
+        .find(|n| unpack::ends_with(n, PROJECT))
+    else {
         return Err(no_project(
             "the template's project archive holds no project",
         ));
     };
-    let project = entry(&mut inner, &name, MAX_ENTRY)?.unwrap_or_default();
+    let project = unpack::entry(&mut inner, &name, MAX_ENTRY, WITHIN)?.unwrap_or_default();
     Ok(Template {
         panel,
         project,
@@ -225,18 +237,18 @@ fn edited(bytes: Vec<u8>) -> Result<Vec<u8>> {
     }
     let mut inner = ZipArchive::new(Cursor::new(bytes))
         .map_err(|e| not_an_archive("its project archive", &e))?;
-    for name in names(&inner)? {
+    for name in unpack::names(&inner, WITHIN)? {
         // Its start tells, so an archive of many large files is not read
         // whole.
         let mut start = Vec::new();
         inner
             .by_name(&name)
-            .map_err(|e| unreadable(&name, &e))?
+            .map_err(|e| unpack::unreadable(&name, &e, WITHIN))?
             .take(START)
             .read_to_end(&mut start)
-            .map_err(|e| unreadable(&name, &e))?;
+            .map_err(|e| unpack::unreadable(&name, &e, WITHIN))?;
         if Prproj.recognises(&start) {
-            return Ok(entry(&mut inner, &name, MAX_ENTRY)?.unwrap_or_default());
+            return Ok(unpack::entry(&mut inner, &name, MAX_ENTRY, WITHIN)?.unwrap_or_default());
         }
     }
     Err(no_project(
@@ -308,71 +320,12 @@ fn panel(definition: &[u8]) -> Result<Vec<Control>> {
         .collect())
 }
 
-/// The bytes of the entry called `name`, at most `limit` of them, or
-/// `None` when there is none.
-fn entry<R: Read + Seek>(
-    archive: &mut ZipArchive<R>,
-    name: &str,
-    limit: u64,
-) -> Result<Option<Vec<u8>>> {
-    let mut file = match archive.by_name(name) {
-        Ok(file) => file,
-        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
-        Err(e) => return Err(unreadable(name, &e)),
-    };
-    let too_large = || {
-        Diagnostic::new(
-            Kind::Invalid,
-            format!("`{name}` in the template inflates past {limit} bytes"),
-        )
-        .expected("a smaller template")
-    };
-    if file.size() > limit {
-        return Err(too_large());
-    }
-    let mut bytes = Vec::new();
-    file.by_ref()
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(|e| unreadable(name, &e))?;
-    match u64::try_from(bytes.len()) {
-        Ok(len) if len <= limit => Ok(Some(bytes)),
-        _ => Err(too_large()),
-    }
-}
-
-/// The names of an archive's entries.
-fn names<R: Read + Seek>(archive: &ZipArchive<R>) -> Result<Vec<String>> {
-    archive
-        .file_names()
-        .map(|name| {
-            name.map(|n| n.into_owned())
-                .map_err(|e| unreadable("an entry's name", &e))
-        })
-        .collect()
-}
-
-/// Whether `name` ends with `ending`, in any case.
-fn ends_with(name: &str, ending: &str) -> bool {
-    name.len() >= ending.len()
-        && name
-            .get(name.len() - ending.len()..)
-            .is_some_and(|end| end.eq_ignore_ascii_case(ending))
-}
-
 fn not_an_archive(what: &str, error: &zip::result::ZipError) -> Diagnostic {
     Diagnostic::new(
         Kind::Invalid,
         format!("{what} is not a zip archive: {error}"),
     )
     .expected("a `.mogrt` template")
-}
-
-fn unreadable(name: &str, error: &dyn std::fmt::Display) -> Diagnostic {
-    Diagnostic::new(
-        Kind::Invalid,
-        format!("`{name}` in the template does not read: {error}"),
-    )
 }
 
 fn no_project(message: &str) -> Diagnostic {
