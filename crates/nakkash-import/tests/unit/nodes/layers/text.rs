@@ -8,8 +8,9 @@ use super::*;
 use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{lowered, notes, top, value};
 
-/// What every text is named for.
-const READING: &str = "T: the size and place of a text (as its font's em)";
+/// What a text is named for that does not hang from its bottom.
+const READING: &str =
+    "T: how high a text stands that hangs from its top or middle (by its capitals)";
 
 /// A text with `inputs`, and `more` tools.
 fn text(inputs: &str, more: &str) -> Lowered {
@@ -38,7 +39,7 @@ fn a_text_stays_text() {
     let style = &made_of.characters[0].style;
     assert_eq!(
         (style.font.as_str(), style.size),
-        ("OpenSans-ExtraBold", 20.0)
+        ("OpenSans-ExtraBold", 16.0)
     );
     let fill = style.fill.expect("a colour");
     assert_eq!([fill.r, fill.g, fill.b], [0.5, 1.0, 1.0]);
@@ -54,15 +55,16 @@ fn a_text_stays_text() {
     // Half a capital above the foot of its one line.
     assert_eq!(
         value(layer, "ADBE Anchor Point", 0.0),
-        Some(Kept::Vector3([0.0, -7.0, 0.0]))
+        Some(Kept::Vector3([0.0, -8.0 * CAPITAL, 0.0]))
     );
     assert_eq!(notes(&made), [READING]);
 }
 
 #[rstest]
-#[case::its_left(-1, 0, Justification::Left, 5.0)]
-#[case::its_right_bottom(1, 1, Justification::Right, 24.0)]
-#[case::its_top(0, -1, Justification::Center, -14.0)]
+#[case::its_left(-1, 0, Justification::Left, (16.0 - 16.0 * CAPITAL) / 2.0)]
+// The foot of its last line, whatever the font.
+#[case::its_right_bottom(1, 1, Justification::Right, 16.0)]
+#[case::its_top(0, -1, Justification::Center, -16.0 * CAPITAL)]
 fn a_text_hangs_from_the_side_it_says(
     #[case] across: i8,
     #[case] up: i8,
@@ -88,12 +90,29 @@ fn a_text_hangs_from_the_side_it_says(
 }
 
 #[test]
+fn a_line_is_four_fifths_of_the_size_and_letters_spread_by_a_share_of_it() {
+    let made = text(
+        "StyledText = Input { Value = \"One\\nTwo\" }, Size = Input { Value = 0.1 },
+         LineSpacing = Input { Value = 1.5 }, LineSpacingClone = Input { Value = 1.5 },
+         CharacterSpacing = Input { Value = 1.2 }, CharacterSpacingClone = Input { Value = 1.2 },
+         VerticalTopCenterBottom = Input { Value = 1 }",
+        "",
+    );
+    let style = &document(&made, 0.0).characters[0].style;
+    // In a picture 200 px wide a line is 0.8 * 0.1 * 200 px high, the next
+    // stands 1.5 of them lower, and 0.2 * 0.1 * 200 px part two letters.
+    assert_eq!((style.size, style.leading), (16.0, 24.0));
+    assert!((style.tracking * style.size / 1000.0 - 4.0).abs() < 1e-9);
+    assert_eq!(notes(&made), [""; 0]);
+}
+
+#[test]
 fn a_keyed_size_scales_the_letters() {
     let made = text(
         "StyledText = Input { Value = \"Hello\" }, Size = Input { SourceOp = \"Grow\", Source = \"Value\" }",
         "Grow = BezierSpline { KeyFrames = { [0] = { 0.1, Flags = { Linear = true } }, [10] = { 0.2 } } },",
     );
-    assert_eq!(document(&made, 0.0).characters[0].style.size, 20.0);
+    assert_eq!(document(&made, 0.0).characters[0].style.size, 16.0);
     let scale = value(&top(&made)[0], "ADBE Scale", 1.0).and_then(|scale| scale.numbers());
     assert_eq!(scale, Some(vec![2.0, 2.0, 1.0]));
 }
@@ -131,7 +150,7 @@ fn shading_elements_after_the_first_are_named_whole() {
     let made = text(
         "StyledText = Input { Value = \"Hello\" }, Enabled2 = Input { Value = 1 },
          Thickness2 = Input { Value = 0.08 }, Red2 = Input { Value = 1 },
-         CharacterSpacing = Input { Value = 1.2 }",
+         LayoutWidth = Input { Value = 1.2 }",
         "",
     );
     assert_eq!(
@@ -139,7 +158,7 @@ fn shading_elements_after_the_first_are_named_whole() {
         [
             "T: shading element 2, such as an outline or a shadow (left out)",
             READING,
-            "T: `CharacterSpacing` of a `TextPlus`",
+            "T: `LayoutWidth` of a `TextPlus`",
         ]
     );
 }

@@ -729,6 +729,7 @@ impl<'c> Lowering<'c> {
             "TextPlus" => self.words(id),
             "BrightnessContrast" => self.levelled(id, ["Gain", "Brightness"]),
             "ColorCorrector" => self.levelled(id, ["MasterRGBGain", "MasterRGBBrightness"]),
+            "Blur" => self.blurred(id),
             "ChannelBoolean" => self.recombined(id),
             "MatteControl" => self.controlled(id),
             "AlphaMultiply" => self.multiplied(id),

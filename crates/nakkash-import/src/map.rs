@@ -15,7 +15,7 @@ use serde_json::{Map, Value as Json, json};
 use serde::Serialize;
 
 use crate::bake::{Ask, Layouts};
-use crate::format::Layered;
+use crate::format::{Layered, TextSize};
 use crate::model::{ComposedLine, Composition, Item, ItemKind, Layer, LayerKind, Project};
 use crate::template::Control;
 
@@ -154,6 +154,10 @@ pub struct Import {
     /// Every font the scene's text is set in, by PostScript name, with where
     /// each is used: what [`Import::substitute_fonts`] may replace.
     pub fonts: BTreeMap<String, Vec<String>>,
+    /// What the sizes of the scene's text measure. A scene's are ems, so
+    /// those of a [`TextSize::Line`] are first made ems, by
+    /// [`Import::size_by_line`].
+    pub text_size: TextSize,
     /// Where the scene holds values the project stores, and how each goes
     /// back: what an export writes ([D45]).
     ///
@@ -304,6 +308,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             false => Vec::new(),
         },
         fonts: walk.fonts,
+        text_size: layered.text_size,
         sources,
         unmeasured,
     })

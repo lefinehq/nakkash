@@ -4,6 +4,7 @@
 //! behind the other cut one after the other, as their paint modes say.
 
 use super::computed::Wants;
+use super::effect::{affect, is_blurred, softened};
 use super::place::{Spot, number};
 use super::shape::Lines;
 use super::{Lowering, Picture, Single, group_of};
@@ -155,7 +156,6 @@ impl<'c> Lowering<'c> {
                     "ClippingMode",
                 ],
             );
-            self.softness(id);
             masks.push(Cut {
                 id,
                 mode,
@@ -170,13 +170,17 @@ impl<'c> Lowering<'c> {
         Some(masks)
     }
 
-    /// Notes the soft edge of the mask `id`: no file says how far one unit
-    /// of it reaches.
-    fn softness(&mut self, id: Id) {
-        if self.number(id, "SoftEdge", 0.0) != Channel::Still(0.0) {
-            self.note(id, "a soft edge (cut hard)");
+    /// How far the edge of the mask `id` fades in a picture `width` px wide,
+    /// as the model's feather and blurriness; `None` where it is hard. The
+    /// file blurs the mask by a size in widths of the picture.
+    fn softness(&mut self, id: Id, width: f64) -> Option<Channel> {
+        let soft = self.number(id, "SoftEdge", 0.0);
+        if soft.still().is_some_and(|soft| soft <= 0.0) {
+            self.seen(id, &["Filter", "Passes"]);
+            return None;
         }
-        self.seen(id, &["Filter", "Passes"]);
+        self.filtered(id);
+        Some(softened(&soft, width))
     }
 
     /// `picture` with `masks` on its layer.
@@ -207,6 +211,14 @@ impl<'c> Lowering<'c> {
                 let mut atom = atom(at, mask.mode, mask.inverted, outline);
                 atom.children
                     .push(lowering.driven(mask.id, "Level", "ADBE Mask Opacity", level));
+                if let Some(feather) = lowering.softness(mask.id, size[0]) {
+                    let feather = lowering.stream(&[&feather], Kind::Numbers, |v| {
+                        let fade = v.first().copied().unwrap_or_default().max(0.0);
+                        Kept::Vector2([fade, fade])
+                    });
+                    atom.children
+                        .push(Property::new("ADBE Mask Feather", feather).into());
+                }
                 atom.name = Some(lowering.graph.tool(mask.id).name.clone());
                 atoms.push(atom.into());
             }
@@ -229,7 +241,8 @@ impl<'c> Lowering<'c> {
                 .iter()
                 .any(|child| matches!(child, Child::Group(g) if g.match_name == groups::MASKS))
         });
-        let picture = match masked {
+        let blurred = picture.layers.first().is_some_and(is_blurred);
+        let picture = match masked || blurred {
             true => Picture {
                 single: None,
                 ..picture
@@ -416,7 +429,11 @@ impl<'c> Lowering<'c> {
         };
         let drawn = self.painted(line.id, outline, trimmed, [&x, &y], turn, width);
         let span = self.span();
-        let matte = self.drawn(line.id, size, span, vec![drawn]);
+        let mut matte = self.drawn(line.id, size, span, vec![drawn]);
+        if let Some(soft) = self.softness(line.id, width) {
+            let blur = self.blur(&soft, 1.0);
+            affect(&mut matte, blur);
+        }
         self.unless(line.id, &[("Level", 1.0)]);
         self.matted_with(id, picture, matte, line.inverted)
     }

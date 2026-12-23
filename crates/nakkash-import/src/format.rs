@@ -94,6 +94,22 @@ pub struct Layered<'a> {
     /// Its texts store the lines they were laid out in, which an import
     /// compares its own with.
     pub stores_lines: bool,
+    /// What the sizes of its texts measure.
+    pub text_size: TextSize,
+}
+
+/// What the size a format gives a text measures ([D388]).
+///
+/// [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextSize {
+    /// The font's em, as a scene's does.
+    #[default]
+    Em,
+    /// A line of the font: its ascent and descent together. How large the
+    /// letters are then depends on the font, so the import sets them once
+    /// it knows the fonts ([`Import::size_by_line`]).
+    Line,
 }
 
 /// Something of a file its [`Layered`] project does not carry over.
@@ -126,6 +142,7 @@ impl<'a> Layered<'a> {
             notes: Vec::new(),
             expressions: Vec::new(),
             stores_lines: true,
+            text_size: TextSize::Em,
         }
     }
 

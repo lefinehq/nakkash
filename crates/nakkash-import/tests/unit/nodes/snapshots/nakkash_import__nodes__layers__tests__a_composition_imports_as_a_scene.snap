@@ -8,8 +8,8 @@ imported `Out`
   slots to vary: 0 text, 2 colour, 1 media, 0 placeholder, 1 timing
   template: 2 controls, 2 slots
   unsupported:
+    how high a text stands that hangs from its top or middle (by its capitals) (1): Title/Words
     image footage it cannot find (drawn as nothing) (1): Out/Photo
-    the size and place of a text (as its font's em) (1): Title/Words
     the size of its files, which it does not state (taken as its picture's) (1): composition
 {
   "nakkash": 1,
@@ -95,13 +95,13 @@ imported `Out`
       "text": "$styledtext",
       "anchor": [
         0,
-        -22.4
+        -14.933333
       ],
       "position": "$place",
-      "font": "OpenSans-Bold 64",
+      "font": "OpenSans-Bold 51.2",
       "fill": "$text",
       "style": {
-        "leading": 76.8,
+        "leading": 51.2,
         "align": "center"
       },
       "blend": "screen",

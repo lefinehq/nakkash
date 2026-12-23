@@ -566,7 +566,7 @@ impl super::Import {
 
 /// The layer lists of a scene's `json`, each with the id of the
 /// composition holding it, none for the scene's own.
-fn layer_lists(json: &mut Json) -> Vec<(Option<String>, &mut Json)> {
+pub(super) fn layer_lists(json: &mut Json) -> Vec<(Option<String>, &mut Json)> {
     let mut lists = Vec::new();
     for (name, value) in json.as_object_mut().into_iter().flatten() {
         match name.as_str() {

@@ -36,6 +36,7 @@ const TOOLS: &str = "
         [\"Sub.Deep.Z\"] = Input { Value = 7 },
         Spot = Input { Value = { 0.25, 0.75 } },
         Word = Input { Value = \"3\" },
+        Lines = Input { Value = \"one\\ntwo\\nthree\" },
         Moving = Input { SourceOp = \"Keys\", Source = \"Value\" },
         Shown = Input { SourceOp = \"Shared\", Source = \"Value\" },
         Along = Input { SourceOp = \"Pair\", Source = \"Value\" },
@@ -52,6 +53,7 @@ const TOOLS: &str = "
     Shared = PublishNumber { Inputs = { Value = Input { Value = 6 } } },
     Pair = XYPath { Inputs = { X = Input { Value = 0.75 } } },
     Wobble = Shake { },
+    Heading = TextPlus { },
     Big = Background { Inputs = { Width = Input { Value = 640 }, UseFrameFormatSettings = Input { Value = 0 } } },
     Page = Background { Inputs = { Width = Input { Value = 640 }, UseFrameFormatSettings = Input { Value = 1 } } },
     Soft = Blur { Inputs = { Input = Input { SourceOp = \"Big\" } } },
@@ -98,6 +100,8 @@ fn turn(layer: &Layer, time: f64) -> Option<Kept> {
 #[case("Ctrl.Sub.Deep.Z", 7.0)]
 #[case("Ctrl.Spot.Y", 0.75)]
 #[case("tonumber(Ctrl.Word.Value)", 3.0)]
+#[case(r#"#Ctrl.Lines.Value - #(Ctrl.Lines.Value:gsub(\"\\n\", \"\"))"#, 2.0)]
+#[case("Heading.LineSpacing + Heading.CharacterSpacing", 2.0)]
 #[case("Ctrl.Moving", 10.0)]
 #[case("Ctrl.Moving[time - 2]", 6.0)]
 #[case("Ctrl:GetValue('Moving', 1)", 2.0)]
