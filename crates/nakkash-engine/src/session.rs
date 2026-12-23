@@ -76,6 +76,8 @@ pub struct Session {
     ///
     /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     accelerator: Option<Arc<dyn Accelerator>>,
+    /// Optional content-addressed on-disk frame cache ([D369]).
+    frame_cache: Option<Arc<crate::frame_cache::FrameCache>>,
 }
 
 impl Session {
@@ -157,6 +159,7 @@ impl Session {
             clips: Clips::default(),
             sounds: Sounds::default(),
             accelerator: None,
+            frame_cache: None,
         })
     }
 
@@ -494,6 +497,20 @@ impl Session {
         self.accelerator.as_ref().map(|a| a.tally())
     }
 
+    /// Attaches an optional content-addressed on-disk frame cache ([D369]):
+    /// frames whose display-list identity matches an entry on disk are loaded
+    /// directly without re-rasterizing.
+    ///
+    /// [D369]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D369-content-addressed-disk-frame-cache-for-iterative-renders.md
+    pub fn set_frame_cache(&mut self, cache: Option<Arc<crate::frame_cache::FrameCache>>) {
+        self.frame_cache = cache;
+    }
+
+    /// Hit/miss counters for the attached frame cache, if any.
+    pub fn cache_stats(&self) -> Option<crate::frame_cache::CacheStats> {
+        self.frame_cache.as_ref().map(|c| c.stats())
+    }
+
     /// Whether any layer at any depth plays sound.
     ///
     /// # Errors
@@ -728,6 +745,10 @@ impl Session {
         };
         let bytes = u64::from(width) * u64::from(height) * 4;
         let held = crate::held::Held::new(bytes, workers(frames.len()) as usize);
+        let backend = match self.accelerator.is_some() {
+            true => "gpu",
+            false => "cpu",
+        };
         crate::admission::frames_admitted(frames.len(), self.accelerator.as_deref(), |i| {
             let _unwinding = OnUnwind(&abandoned);
             let frame = frames[i];
@@ -738,7 +759,12 @@ impl Session {
                 };
                 let id = nakkash_raster::frame_identity(&list, width, height, options);
                 held.image(id, || {
-                    stage("render", || {
+                    if let Some(cache) = &self.frame_cache
+                        && let Some(cached) = cache.get(backend, id, width, height)
+                    {
+                        return Ok(cached);
+                    }
+                    let image = stage("render", || {
                         on_pool(|| {
                             nakkash_raster::render_on(
                                 &list,
@@ -748,7 +774,11 @@ impl Session {
                                 self.accelerator.as_deref(),
                             )
                         })
-                    })
+                    })?;
+                    if let Some(cache) = &self.frame_cache {
+                        cache.put(backend, id, &image);
+                    }
+                    Ok(image)
                 })
             });
             each(i as u32, frame, drawn).map_err(|(f, d)| (f as usize, d))
@@ -791,11 +821,26 @@ impl Session {
         let (width, height) = self.canvas()?;
         let bytes = u64::from(width) * u64::from(height) * 4;
         let held = crate::held::Held::new(bytes, workers(frames.len()) as usize);
+        let backend = match self.accelerator.is_some() {
+            true => "gpu",
+            false => "cpu",
+        };
         self.on_threads(frames, |frame| {
             let _unwinding = OnUnwind(&abandoned);
             let drawn = self.display_list(f64::from(frame)).and_then(|list| {
                 let id = nakkash_raster::frame_identity(&list, width, height, options);
-                held.image(id, || self.draw(&list, options))
+                held.image(id, || {
+                    if let Some(cache) = &self.frame_cache
+                        && let Some(cached) = cache.get(backend, id, width, height)
+                    {
+                        return Ok(cached);
+                    }
+                    let image = self.draw(&list, options)?;
+                    if let Some(cache) = &self.frame_cache {
+                        cache.put(backend, id, &image);
+                    }
+                    Ok(image)
+                })
             });
             each(frame, drawn)
         })
@@ -1021,6 +1066,7 @@ impl Session {
             clips: Clips::default(),
             sounds: Sounds::default(),
             accelerator: self.accelerator.clone(),
+            frame_cache: self.frame_cache.clone(),
         }
     }
 
@@ -1048,6 +1094,7 @@ impl Session {
             clips: Clips::default(),
             sounds: Sounds::default(),
             accelerator: self.accelerator.clone(),
+            frame_cache: self.frame_cache.clone(),
         })
     }
 
@@ -1166,6 +1213,7 @@ impl FromStr for Session {
             clips: Clips::default(),
             sounds: Sounds::default(),
             accelerator: None,
+            frame_cache: None,
         })
     }
 }

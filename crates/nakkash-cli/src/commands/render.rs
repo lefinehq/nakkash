@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use nakkash_encode::{
     Bitrate, Codec, CodecLibraries, Container, FileSize, Soundtrack, VideoQuality, VideoSettings,
@@ -19,7 +20,7 @@ use nakkash_engine::sheet::{
     sample_tiles,
 };
 use nakkash_engine::telemetry::timing::timed;
-use nakkash_engine::{Diagnostic, Kind, Quality, RenderOptions, Result, Session};
+use nakkash_engine::{Diagnostic, FrameCache, Kind, Quality, RenderOptions, Result, Session};
 
 /// One inclusive frame span, `first..=last`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,6 +244,33 @@ pub struct Request<'a> {
     pub encoding: Encoding,
     /// CPU or opt-in GPU backend.
     pub backend: Backend,
+    /// Optional content-addressed disk frame cache directory (`--cache`).
+    pub cache: Option<&'a Path>,
+}
+
+/// Attaches the disk frame cache at `dir` to `session` when requested.
+fn use_cache(session: &mut Session, dir: Option<&Path>) -> Result<()> {
+    if let Some(dir) = dir {
+        session.set_frame_cache(Some(Arc::new(FrameCache::open(dir)?)));
+    }
+    Ok(())
+}
+
+/// Prints cache hit/miss stats to stderr when a disk frame cache was attached.
+fn report_cache(session: &Session) {
+    let Some(stats) = session.cache_stats() else {
+        return;
+    };
+    let total = stats.total();
+    let pct = if total > 0 {
+        (stats.hits as f64 / total as f64) * 100.0
+    } else {
+        0.0
+    };
+    eprintln!(
+        "cache: {} hits, {} misses ({:.0}% reused)",
+        stats.hits, stats.misses, pct
+    );
 }
 
 /// Hands `session`'s renders to the GPU, saying on stderr that its frames
@@ -333,6 +361,7 @@ pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
         if req.backend == Backend::Gpu {
             use_gpu(&mut session);
         }
+        use_cache(&mut session, req.cache)?;
         let tiles = match (&req.frames, req.beat) {
             (Some(spec), _) => {
                 let all = session.frames()?;
@@ -390,6 +419,7 @@ pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
             frame_list.join(", ")
         );
         report_gpu(&session);
+        report_cache(&session);
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -405,11 +435,13 @@ pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
         if req.backend == Backend::Gpu {
             use_gpu(&mut session);
         }
+        use_cache(&mut session, req.cache)?;
         let (_, list) = resolve_frames(&session, req.frames.as_ref(), req.beat)?;
         for line in digests_list(&session, &list, req.scale, options)? {
             println!("{line}");
         }
         report_gpu(&session);
+        report_cache(&session);
         return Ok(ExitCode::SUCCESS);
     };
 
@@ -453,6 +485,7 @@ pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
     if req.backend == Backend::Gpu {
         use_gpu(&mut session);
     }
+    use_cache(&mut session, req.cache)?;
     let (contiguous, list) = resolve_frames(&session, req.frames.as_ref(), req.beat)?;
 
     let done = match is_video {
@@ -472,6 +505,7 @@ pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
         false => pictures_list(&session, &list, req.scale, options, out),
     };
     report_gpu(&session);
+    report_cache(&session);
     done
 }
 

@@ -1627,6 +1627,24 @@ expression: text
           "conflicts_with": [],
           "help": "Hand compositing and the heaviest effects to the GPU, for a faster preview that approximates the CPU's frames (D74). A machine without a hardware GPU says so and draws on the CPU",
           "long_help": null
+        },
+        {
+          "id": "cache",
+          "long": "cache",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Content-addressed disk cache folder for rendered frames (D369): frames whose display-list identity matches a cached entry are reused bit-for-bit without re-rasterizing",
+          "long_help": null
         }
       ],
       "commands": []
