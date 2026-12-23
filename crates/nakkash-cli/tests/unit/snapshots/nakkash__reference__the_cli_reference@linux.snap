@@ -2068,7 +2068,7 @@ expression: text
       "name": "import",
       "path": "nakkash import",
       "usage": "Usage: nakkash import [OPTIONS] --out <FILE> <PROJECT>",
-      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep` project, or a `.mogrt` template, whose controls become the scene's slots. What a file holds says which it is, not its name",
+      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep` or `.prproj` project, or a `.mogrt` template, whose controls become the scene's slots. What a file holds says which it is, not its name",
       "long_about": null,
       "args": [
         {
@@ -2086,7 +2086,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the `.aep` or `.mogrt` file",
+          "help": "Path to the `.aep`, `.prproj` or `.mogrt` file",
           "long_help": null
         },
         {
@@ -2122,7 +2122,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "The composition that becomes the scene, by name, or by item id (as `nakkash inspect` prints it) where names repeat; by default the one composition no other draws",
+          "help": "The composition or sequence that becomes the scene, by name, or by item id (which the error on a repeated name lists) where names repeat; by default the one no other draws",
           "long_help": null
         },
         {
@@ -4148,7 +4148,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the `.aep` or `.mogrt` file",
+          "help": "Path to the `.aep`, `.prproj` or `.mogrt` file",
           "long_help": null
         },
         {

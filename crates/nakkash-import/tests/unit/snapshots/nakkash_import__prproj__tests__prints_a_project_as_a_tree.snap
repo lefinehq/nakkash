@@ -1,0 +1,48 @@
+---
+source: crates/nakkash-import/src/../tests/unit/prproj.rs
+expression: "format!(\"{}{}\", full().read(), full().read().report())"
+---
+project 40
+sequence "Inner" 200x100, 25 fps, 5s
+  video 1
+    file "/shoot/a.mov" "a.mov", 0s-3s from 0s
+      ADBE Opacity
+        1: 2 keys 0s-1s, 0 to 100
+        3 = choice 10
+        ADBE AEMask
+          6 = path, 3 vertices
+          7 = 10
+      ADBE Motion
+        1: 2 keys 1s-2s, [0.25, 0.5] to [0.75, 0.5]
+        2 = 50
+      ADBE Gaussian Blur 2
+        1 = 12
+    file "/shoot/a.mov" "b.mov", 3s-5s from 0s, remapped by 2 keys
+    transition ADBE Cross Dissolve New, 2.5s-3.5s
+  video 2
+    graphic "Graphic", 1s-4s from 0s
+      ADBE Text "Title"
+        1 = text "Big small" (0 lines), Inter-Bold 40, fill [1, 0, 0, 1], left
+        3 = [0.1, 0.5]
+      ADBE Shape
+        1 = path, 4 vertices
+        2 = paints, a fill and 0 strokes
+  video 3
+    matte "Look", 0s-5s from 0s, adjustment
+      ADBE Black & White
+  audio 1
+    file "/shoot/music.wav" "music.wav", 0s-5s from 2s
+      Internal Volume Stereo
+        0 Mute = 0
+        1 = 0.09
+sequence "Main" 400x200, 25 fps, 6s
+  video 1
+    matte "Pink", 0s-6s from 0s
+  video 2
+    sequence "Inner", 1s-6s from 0s
+report
+  items: file 2, graphic 1, matte 1, sequence 2
+  layers: adjustment 1, file 2, graphic 1, matte 1, sequence 1, sound 1
+  effects: ADBE Black & White 1, ADBE Gaussian Blur 2 1, ADBE Motion 1, ADBE Opacity 1, ADBE Shape 1, ADBE Text 1, Internal Volume Stereo 1
+  opaque: none
+  skipped: Project 1

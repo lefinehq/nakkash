@@ -15,6 +15,7 @@ extend-exclude = [
 [default.extend-words]
 # Four-character chunk and box tags and short codes, not words.
 als = "als"
+blak = "blak"
 fo = "fo"
 jod = "jod"
 pard = "pard"
