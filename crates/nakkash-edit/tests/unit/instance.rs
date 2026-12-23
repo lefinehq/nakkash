@@ -260,3 +260,27 @@ fn a_problem_is_one_object() {
     assert_eq!(p["stage"], json!(3));
     assert_eq!(p["level"], json!("error"));
 }
+
+#[test]
+fn section_roles_accept_any_valid_identifier_and_reject_malformed() {
+    for role in [
+        "opening",
+        "body",
+        "transition",
+        "closing",
+        "chapter",
+        "credits",
+        "hook",
+    ] {
+        let m = merged(json!({"sections": {"section": {"role": role}}}));
+        assert!(
+            m.problems.is_empty(),
+            "role `{role}` failed: {:?}",
+            m.problems
+        );
+    }
+    for bad in ["", "bad role", "not!valid"] {
+        let m = merged(json!({"sections": {"section": {"role": bad}}}));
+        assert_eq!(codes(&m), ["choice.unknown"], "bad role `{bad}`");
+    }
+}
