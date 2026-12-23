@@ -155,7 +155,7 @@ pub(crate) fn shrunk_by(
 }
 
 /// The size in px of `session`'s canvas drawn at `scale` of its size.
-fn small_size(session: &Session, scale: f64) -> Result<(u32, u32)> {
+pub(crate) fn small_size(session: &Session, scale: f64) -> Result<(u32, u32)> {
     let (width, height) = session.canvas()?;
     let side = |px: u32| ((f64::from(px) * scale).ceil() as u32).max(1);
     Ok((side(width), side(height)))
@@ -163,7 +163,7 @@ fn small_size(session: &Session, scale: f64) -> Result<(u32, u32)> {
 
 /// `list` drawn at `scale` of its size: its nodes in one layer that scales
 /// them.
-fn shrunk_list(list: Frame, scale: f64) -> Frame {
+pub(crate) fn shrunk_list(list: Frame, scale: f64) -> Frame {
     Frame {
         background: list.background,
         blending: list.blending,

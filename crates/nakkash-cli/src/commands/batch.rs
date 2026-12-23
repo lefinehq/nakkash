@@ -182,7 +182,14 @@ fn make(
         Some(frames) => frames
             .parse::<Frames>()
             .map_err(|why| Diagnostic::new(Kind::Invalid, why))?
-            .range(),
+            .contiguous()
+            .ok_or_else(|| {
+                Diagnostic::new(
+                    Kind::Invalid,
+                    format!("`{frames}` is a sparse list; batch video renders require one range"),
+                )
+                .expected("`N` or `A-B`")
+            })?,
         None => session.frames()?,
     };
     // A codec that keeps alpha goes in a QuickTime file.
