@@ -650,16 +650,21 @@ impl<'a, 'd> Decoder<'_, 'a, 'd> {
         let at = format!("{at}/{match_name}");
         let mut params = Vec::new();
         if let Some(base) = base {
-            for (index, param) in self
-                .list(base, &["Params"], "Param")?
-                .into_iter()
-                .enumerate()
-            {
+            let listed = self.list(base, &["Params"], "Param")?;
+            // The effects the editing tool draws by itself number none of
+            // their parameters, so those go by their place.
+            let placed = listed
+                .iter()
+                .flatten()
+                .all(|param| param.text_of("ParameterID") == Some("-1"));
+            for (index, param) in listed.into_iter().enumerate() {
                 match param {
                     Some(param) if param.has_tag_name("AudioComponentParam") => {
                         params.extend(level(param, index));
                     }
-                    Some(param) => params.extend(self.param(param, &match_name, &at)),
+                    Some(param) => {
+                        params.extend(self.param(param, placed.then_some(index), &match_name, &at))
+                    }
                     None => self.problem(&at, "a parameter the file does not hold (left out)"),
                 }
             }
@@ -681,14 +686,24 @@ impl<'a, 'd> Decoder<'_, 'a, 'd> {
     }
 
     /// One parameter; `None` for one that only heads a group of others, and
-    /// one without a number, which no table can name.
+    /// one without a number, which no table can name. One of a component
+    /// that numbers none goes by its place `index`, counted from 1.
     /// `component` is the match name of what it is a parameter of.
-    fn param(&mut self, node: Node<'a, 'd>, component: &str, at: &str) -> Option<Param> {
+    fn param(
+        &mut self,
+        node: Node<'a, 'd>,
+        index: Option<usize>,
+        component: &str,
+        at: &str,
+    ) -> Option<Param> {
         let control = Control::of(node);
         if control == Control::Heading {
             return None;
         }
-        let id = node.text_of("ParameterID").and_then(|id| id.parse().ok())?;
+        let id = match index {
+            Some(index) => u32::try_from(index).ok()?.checked_add(1)?,
+            None => node.text_of("ParameterID")?.parse().ok()?,
+        };
         let name = node.text_of("Name").map(str::to_owned);
         let packed = Packed::of(component, id);
         // A parameter that does not vary may still hold the keys it had.

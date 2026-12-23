@@ -1,19 +1,21 @@
 //! A colour panel's effect (`ADBE Lumetri`), which holds a whole room of
 //! controls in one: its basic correction and its vibrance become the
-//! scene's `grade`, its vignette the scene's `vignette` that follows the
-//! layer's box ([D377]).
+//! scene's `grade`, its curves of red, green and blue the scene's `curves`
+//! ([D386]), its vignette the scene's `vignette` that follows the layer's
+//! box ([D377]).
 //!
-//! What the scene does not draw, such as curves, colour wheels and looks,
-//! is a part of its own here ([`PARTS`]), reported by what it is and only
+//! What the scene does not draw, such as colour wheels and looks, is a part of its own here ([`PARTS`]), reported by what it is and only
 //! where the project moves it off the value it rests at. So a project that
 //! grades by the basic controls has nothing left to report.
 //!
 //! [D377]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D377-one-grading-effect-imports-as-the-items-it-draws.md
+//! [D386]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D386-effects-within-masks-levels-and-curves-of-an-editing-project.md
 
 use nakkash_format::item::EFFECTS;
 use serde_json::{Map, Value as Json, json};
 
 use super::Walk;
+use super::curves::{self, Points};
 use super::items::{Out, Place, Sink, insert, one_value};
 use super::keys::{Convert, written};
 use super::report::Fate;
@@ -35,6 +37,7 @@ mod section {
 
 const CREATIVE_SATURATION: u32 = 31;
 const AMOUNT: u32 = 51;
+const LEVEL_CURVES: u32 = 39;
 
 /// What a control holds where it changes nothing.
 #[derive(Debug, Clone, Copy)]
@@ -119,7 +122,7 @@ const fn part(section: u32, controls: &'static [(u32, Rest)], what: &'static str
 }
 
 /// Every part the scene does not draw, in the effect's order.
-const PARTS: [Part; 16] = [
+const PARTS: [Part; 17] = [
     part(
         section::BASIC,
         &[
@@ -164,8 +167,13 @@ const PARTS: [Part; 16] = [
     ),
     part(
         section::CURVES,
-        &[(39, Rest::Data(are_straight))],
-        "curves of luma, red, green and blue",
+        &[(LEVEL_CURVES, Rest::Data(is_luma_straight))],
+        "a curve of luma",
+    ),
+    part(
+        section::CURVES,
+        &[(LEVEL_CURVES, Rest::Data(are_read))],
+        "curves of red, green or blue the import does not read",
     ),
     part(
         section::CURVES,
@@ -282,6 +290,14 @@ fn corners(stream: &Stream) -> Option<Stream> {
     })
 }
 
+/// The value `property` holds all the time by its keys, if it does.
+fn resting(property: &Property) -> Option<&Value> {
+    match &property.value {
+        Stream::Static(value) => Some(value),
+        Stream::Animated(keys) => one_value(keys),
+    }
+}
+
 /// The number `match_name`, one of the effect's parameters, ends in.
 fn number(match_name: &str) -> Option<u32> {
     match_name
@@ -343,13 +359,70 @@ fn every_point(data: &[u8], holds: impl Fn([f64; 2]) -> bool) -> bool {
         })
 }
 
-/// Whether every curve of levels in `data` is the straight one.
+/// The curves of levels in `data`, of luma, red, green and blue in this
+/// order, each by its points; `None` for data laid out otherwise.
+fn levels(data: &[u8]) -> Option<[Points; 4]> {
+    let (curves, rest) = data.as_chunks::<CURVE>();
+    let curves: &[[u8; CURVE]; 4] = curves.try_into().ok().filter(|_| rest.is_empty())?;
+    let points = |curve: &[u8; CURVE]| -> Option<Points> {
+        let count = u32::from_le_bytes([curve[4], curve[5], curve[6], curve[7]]) as usize;
+        let (points, _) = curve[8..].as_chunks::<16>();
+        points
+            .get(..count)?
+            .iter()
+            .map(|point| doubles(point, 2).map(|xy| [xy[0], xy[1]]))
+            .collect()
+    };
+    let [luma, red, green, blue] = curves.each_ref().map(points);
+    Some([luma?, red?, green?, blue?])
+}
+
+/// Whether every one of `points` is on the straight line.
 #[expect(
     clippy::float_cmp,
     reason = "a point off the line by any amount bends it"
 )]
-fn are_straight(data: &[u8]) -> bool {
-    every_point(data, |[x, y]| x == y)
+fn is_straight(points: &[[f64; 2]]) -> bool {
+    points.iter().all(|[x, y]| x == y)
+}
+
+/// Whether the curve of luma in `data` is straight. A bent one moves greys
+/// as a curve of every channel would and leaves strong colours as they are,
+/// which no curve of the scene does.
+fn is_luma_straight(data: &[u8]) -> bool {
+    levels(data).is_some_and(|[luma, ..]| is_straight(&luma))
+}
+
+/// Whether the scene draws the curves of red, green and blue in `data`.
+fn are_read(data: &[u8]) -> bool {
+    channels(data).is_some()
+}
+
+/// The curves of red, green and blue in `data`, no points for a straight
+/// one; `None` where the scene does not draw one.
+///
+/// What a curve does past its first and its last point is not known. It is
+/// one and the same where a curve ends at an edge of the levels: rising out
+/// of black or into white it is cut there however it goes on.
+fn channels(data: &[u8]) -> Option<[Points; 3]> {
+    let [_, channels @ ..] = levels(data)?;
+    let read = |points: Points| {
+        if is_straight(&points) {
+            return Some(Vec::new());
+        }
+        let within = points.iter().flatten().all(|c| (0.0..=1.0).contains(c));
+        let in_order = points.windows(2).all(|pair| pair[0][0] < pair[1][0]);
+        let [first, second, ..] = points[..] else {
+            return None;
+        };
+        let [before, last] = [points[points.len() - 2], points[points.len() - 1]];
+        let starts = first[0] <= 0.0 || first[1] <= 0.0 && second[1] > first[1];
+        let ends = last[0] >= 1.0 || last[1] >= 1.0 && before[1] < last[1];
+        (within && in_order && starts && ends && points.len() <= curves::MOST_POINTS)
+            .then_some(points)
+    };
+    let [red, green, blue] = channels.map(read);
+    Some([red?, green?, blue?])
 }
 
 /// Whether every curve of changes in `data` changes nothing.
@@ -362,6 +435,16 @@ fn are_flat(data: &[u8]) -> bool {
 static GRADE: Kind = Kind {
     match_name: EFFECT,
     item: "grade",
+    table: &EFFECTS,
+    rows: &[],
+    parts: &[],
+    switch: None,
+};
+
+/// As [`GRADE`], its curves.
+static CURVED: Kind = Kind {
+    match_name: EFFECT,
+    item: "curves",
     table: &EFFECTS,
     rows: &[],
     parts: &[],
@@ -381,8 +464,8 @@ static FRAMED: Kind = Kind {
 impl Walk<'_> {
     /// The items `group`, an [`EFFECT`], draws: its basic correction and
     /// its creative section as one `grade`, or two where the creative
-    /// section changes saturation too, then its vignette. A part that rests
-    /// becomes no item.
+    /// section changes saturation too, then its curves, then its vignette. A
+    /// part that rests becomes no item.
     pub(super) fn colour_panel(&mut self, group: &Group, place: &Place<'_>) -> Vec<Json> {
         self.mapping.count(EFFECT, Fate::Mapped);
         let of = |id: u32| {
@@ -419,6 +502,27 @@ impl Walk<'_> {
             let mut out = Out::default();
             self.controls(&controls, &GRADE, &mut out, place);
             items.push((&GRADE, out));
+        }
+        let bent = of(LEVEL_CURVES)
+            .filter(|_| on(self, section::CURVES))
+            .and_then(resting)
+            .and_then(|value| match value {
+                Value::Data(data) => channels(data),
+                _ => None,
+            })
+            .filter(|channels| channels.iter().any(|points| !points.is_empty()));
+        if let Some(channels) = bent {
+            let mut out = Out::default();
+            let every: Points = Vec::new();
+            for (name, points) in curves::NAMES
+                .iter()
+                .zip([&every].into_iter().chain(&channels))
+            {
+                if *name == curves::NAMES[0] || !points.is_empty() {
+                    out.keys.insert((*name).into(), json!(curves::path(points)));
+                }
+            }
+            items.push((&CURVED, out));
         }
         let amount =
             of(AMOUNT).filter(|p| on(self, section::VIGNETTE) && self.is_off(p, Rest::At(0.0)));
@@ -461,11 +565,7 @@ impl Walk<'_> {
                 _ => true,
             };
         }
-        let value = match &property.value {
-            Stream::Static(value) => Some(value),
-            Stream::Animated(keys) => one_value(keys),
-        };
-        !match (rest, value) {
+        !match (rest, resting(property)) {
             (Rest::At(at), Some(Value::Number(n))) => (n - at).abs() < 1e-6,
             (Rest::First, Some(Value::Number(n))) => *n <= 1.0,
             (Rest::Data(rests), Some(Value::Data(data))) => rests(data),

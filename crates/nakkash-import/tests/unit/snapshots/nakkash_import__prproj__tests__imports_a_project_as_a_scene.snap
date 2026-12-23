@@ -23,7 +23,7 @@ expression: "format!(\"{scene}\\n{}\", import.mapping)"
 {"id":"a-mov","comp":"a-mov","anchor":[100,50],"position":[100,50],"blend":"screen","span":"0s-3.5s","anim":{"opacity":[{"t":"2.5s","v":1,"curve":"linear"},{"t":"3.5s","v":0}]}},
 {"id":"b-mov","video":"$video","box":[100,50],"anim":{"opacity":[{"t":"0s","v":0,"curve":"linear"},{"t":"1s","v":1}],"remap":[{"t":"0.5s","v":0,"curve":"linear"},{"t":"2.5s","v":4}]},"anchor":[50,25],"position":[100,50],"span":"2.5s-5s","offset":"2.5s","fit":"contain"},
 {"id":"graphic","comp":"graphic","anchor":[100,50],"position":[100,50],"span":"1s-4s","offset":"1s"},
-{"id":"look","pivot":true,"anchor":[100,50],"position":[100,50]}
+{"id":"look","rect":"200x100","fill":[1,0,0.501961,1],"anchor":[100,50],"position":[100,50],"fx":[{"tint":1}],"adjust":true}
 ]}},
 "layers":[
 {"id":"pink","rect":"400x200","fill":"$background","anchor":[200,100],"position":[200,100]},
@@ -31,12 +31,11 @@ expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ]}
 
 imported `Main`
-  49 mapped, 42 defaulted, 1 ignored, 4 unsupported, over 34 match names
+  52 mapped, 42 defaulted, 1 ignored, 3 unsupported, over 35 match names
   ignored, drawing nothing:
     audio (1)
   slots to vary: 1 text, 4 colour, 1 media, 0 placeholder, 1 timing
   roles, to confirm: headline inner/graphic/title (from its name)
   unsupported:
-    `ADBE Black & White` (1): Inner/Look/ADBE Effect Parade/ADBE Black & White
     audio footage it cannot find (drawn as nothing) (1): Inner/music.wav
     video footage it cannot find (drawn as nothing) (2): Inner/b.mov; a.mov/a.mov

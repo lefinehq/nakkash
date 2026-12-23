@@ -42,7 +42,9 @@ There is no published description of the format. What follows was worked out fro
 | Motion | `position`, `scale`, `rotate`, `anchor`, keys and eases; a clip fitted to the frame is scaled to it |
 | Opacity, blend mode, masks on opacity | `opacity`, `blend`, `mask`. The masks cut what the effects made, so a clip with both is a layer in a composition of its own |
 | Effects | Those of the [`.aep` mapping](aep-import.md#importing-as-a-scene), by match name and parameter number, the last of the chain first; a crop is a wipe from each cropped side |
-| Colour panel (`ADBE Lumetri`) | Basic correction and vibrance as `grade`, vignette as `vignette` ([D377](decisions/D377-one-grading-effect-imports-as-the-items-it-draws.md)) |
+| Masks on an effect | The effect is an adjusting layer with those masks, over the clip as it is so far, in a composition of the clip's own; of an adjustment clip, one adjusting layer over the other ([D386](decisions/D386-effects-within-masks-levels-and-curves-of-an-editing-project.md)) |
+| Levels (`ADBE Levels`), Black & White | `levels`, one item for each channel that changes anything, then one for all; `tint` from black to white |
+| Colour panel (`ADBE Lumetri`) | Basic correction and vibrance as `grade`, curves of red, green and blue as `curves`, vignette as `vignette` ([D377](decisions/D377-one-grading-effect-imports-as-the-items-it-draws.md), [D386](decisions/D386-effects-within-masks-levels-and-curves-of-an-editing-project.md)) |
 | Track matte | A matte layer showing the other track; that track's clips are not drawn themselves |
 | Cross, film and additive dissolve | Fades of the clips. The clip going out stays whole under one that covers the frame. The film and additive ones are drawn as plain ones, which is reported |
 | Dip to black or white | A layer of the colour over both clips |
@@ -55,12 +57,21 @@ There is no published description of the format. What follows was worked out fro
 
 ## What is reported and left out
 
-- **Colour and light.** Of the colour panel: colour tables and looks, curves, wheels, faded film, sharpening, a tint of shadows and highlights, the correction of one range of colour, and high dynamic range, each by name; other colour effects without a row in the mapping; a dissolve in linear light, and sequences set to blend in linear light, which are blended as stored values.
-- **Effects.** Those without a row in the mapping; the blend mode of an adjustment clip that has none; a mask on an effect, which applies everywhere; how sound effects and uneven channels change a sound, and transitions of sound other than those above.
+- **Colour and light.** Of the colour panel: colour tables and looks, a curve of luma, curves by hue, luma or saturation, wheels, faded film, sharpening, a tint of shadows and highlights, the correction of one range of colour, and high dynamic range, each by name; other colour effects without a row in the mapping; a dissolve in linear light, and sequences set to blend in linear light, which are blended as stored values.
+- **Effects.** Those without a row in the mapping; the blend mode of an adjustment clip that has none; a mask on a crop, or on one of several effects of an adjustment clip that fades, blends or is cut, which apply everywhere; how sound effects and uneven channels change a sound, and transitions of sound other than those above.
 - **Time.** Blended or interpolated frames where a speed changes, and transitions other than those above, which are cuts. A dissolve between two adjustment clips lets some of what is below show at half way.
 - **Graphics.** The box of colour behind a text, strokes past a text's first, a stroke inside or outside a shape, the size of a shadow, sides pinned to another layer, underlines, kerning between two characters.
 - **Other tracks.** Captions and data. Pictures the editing tool makes other than mattes and black, such as bars.
 - **Clip settings the reader has not met**, by name.
+
+## What no render confirms
+
+No project at hand with these parts came with an original render, so they rest on published measurements, or on our reading where it says so.
+
+- **Masks on an effect** show the filtered picture inside and the unfiltered one outside: the effect reads the whole clip, not only what is in the mask.
+- **Curves** of red, green and blue act on their channel alone, as a natural cubic spline through their points. A curve of luma equals one of every channel on greys and leaves strong colours as they are, which no effect here does, so it is reported. A curve that ends before the edge of the levels is drawn only where it has already reached black or white, since what it does past its end is not known.
+- **Levels** count from 0 to 255 and their gamma in hundredths. Where a clip changes all channels and single ones at once, the single ones apply first: our choice, which the report names. A black point at or above the white one is drawn as the scene's `levels` draw it, also unconfirmed.
+- **Black & White** weighs its greys by Rec. 601.
 
 ## Where it is
 
@@ -72,5 +83,6 @@ There is no published description of the format. What follows was worked out fro
 | Texts, paints and outlines; the tables of newer files | `prproj/graphic.rs`, `prproj/graphic/tables.rs`, `prproj/flat.rs` |
 | The model, and the tree `inspect` prints | `prproj/model.rs`, `prproj/tree.rs` |
 | Layers from clips; their sound | `prproj/layers.rs`, `prproj/layers/`; `prproj/layers/sound.rs` |
+| Masks and crops; levels | `prproj/layers/cut.rs`; `prproj/layers/colour.rs` |
 
 To support an element the report names, read it in `decode.rs` into the model, then say in `layers.rs` what it does. An effect needs only a row in `map/rows.rs`, which `.aep` projects then have too.
