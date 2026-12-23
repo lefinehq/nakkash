@@ -21,6 +21,7 @@ use crate::xml;
 
 mod decode;
 mod kinds;
+mod layers;
 mod model;
 mod tree;
 mod value;
@@ -107,10 +108,11 @@ impl Opened for Project {
     }
 
     fn layered(&self) -> Layered<'_> {
+        let lowered = layers::lower(self);
         Layered {
-            project: Cow::Owned(crate::model::Project::of(Vec::new())),
+            project: Cow::Owned(lowered.project),
             panel: Cow::Borrowed(&[]),
-            notes: Vec::new(),
+            notes: lowered.notes,
             expressions: Vec::new(),
             stores_lines: false,
         }

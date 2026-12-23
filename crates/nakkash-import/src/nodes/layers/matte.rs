@@ -10,8 +10,8 @@ use super::computed::Wants;
 use super::effect::affect;
 use super::place::{Move, Spot};
 use super::{Lowering, Picture};
+use crate::channel::Channel;
 use crate::model::{BlendMode, Color, Group, Property, Stream, Value as Kept};
-use crate::nodes::channel::Channel;
 use crate::nodes::graph::{Id, Source};
 
 /// The effect that takes each channel from another, with how it counts

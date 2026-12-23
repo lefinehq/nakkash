@@ -71,32 +71,6 @@ pub(super) fn is_on(text: Option<&str>) -> bool {
     !matches!(text.map(str::trim), Some("0" | "false"))
 }
 
-/// The path of a file from its address: a `file:` address without what is
-/// before its path, its escapes undone; any other as it is.
-pub(super) fn path(address: &str) -> String {
-    let Some(rest) = address.strip_prefix("file:") else {
-        return address.to_owned();
-    };
-    let path = match rest.strip_prefix("//") {
-        // What comes before the path is the machine's name.
-        Some(rest) => rest.find('/').map_or(rest, |at| &rest[at..]),
-        None => rest,
-    };
-    let bytes = path.as_bytes();
-    let mut plain = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        let escaped = bytes
-            .get(at + 1..at + 3)
-            .filter(|_| byte == b'%')
-            .and_then(|digits| std::str::from_utf8(digits).ok())
-            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
-        plain.push(escaped.unwrap_or(byte));
-        at += if escaped.is_some() { 3 } else { 1 };
-    }
-    String::from_utf8_lossy(&plain).into_owned()
-}
-
 /// The frame and the rate the name of a format states, such as
 /// `FFVideoFormat1080p2997` or `FFVideoFormat3840x2160p24`.
 pub(super) fn named_format(name: &str) -> Option<([u32; 2], f64)> {

@@ -12,8 +12,8 @@ use kurbo::{CubicBez, ParamCurveArclen, Point};
 
 use crate::layered::groups;
 use crate::model::{
-    Child, Color, Control, Ease, EffectDefinition, Footage, Group, Interpolation, Keyframe, Layer,
-    LayerKind, Parameter, Property, Source, Span, Stream, Value,
+    BlendMode, Child, Color, Control, Ease, EffectDefinition, Footage, Group, Interpolation,
+    Keyframe, Layer, LayerKind, Parameter, Property, Source, Span, Stream, Value,
 };
 
 /// The size of a sequence whose own does not read.
@@ -22,6 +22,42 @@ pub(crate) const FALLBACK_SIZE: [u16; 2] = [1920, 1080];
 /// The most frames keyed one by one in one project, so rates and lengths no
 /// film has cannot fill memory: eleven hours at 25 a second.
 pub(crate) const MOST_FRAMES: usize = 1_000_000;
+
+/// The blend modes of the applications whose files number them alike, by that
+/// number and by their English names.
+const BLENDS: [(u32, &str, BlendMode); 25] = [
+    (0, "normal", BlendMode::Normal),
+    (2, "subtract", BlendMode::Subtract),
+    (3, "darken", BlendMode::Darken),
+    (4, "multiply", BlendMode::Multiply),
+    (5, "color burn", BlendMode::ColorBurn),
+    (6, "linear burn", BlendMode::LinearBurn),
+    (8, "add", BlendMode::Add),
+    (9, "lighten", BlendMode::Lighten),
+    (10, "screen", BlendMode::Screen),
+    (11, "color dodge", BlendMode::ColorDodge),
+    (12, "linear dodge", BlendMode::LinearDodge),
+    (14, "overlay", BlendMode::Overlay),
+    (15, "soft light", BlendMode::SoftLight),
+    (16, "hard light", BlendMode::HardLight),
+    (17, "vivid light", BlendMode::VividLight),
+    (18, "linear light", BlendMode::LinearLight),
+    (19, "pin light", BlendMode::PinLight),
+    (20, "hard mix", BlendMode::HardMix),
+    (22, "difference", BlendMode::Difference),
+    (23, "exclusion", BlendMode::Exclusion),
+    (25, "stencil alpha", BlendMode::StencilAlpha),
+    (26, "stencil luma", BlendMode::StencilLuma),
+    (27, "silhouette alpha", BlendMode::SilhouetteAlpha),
+    (28, "silhouette luma", BlendMode::SilhouetteLuma),
+    (31, "alpha add", BlendMode::AlphaAdd),
+];
+
+/// The blend mode whose number and name `is` says it is.
+pub(crate) fn blend(is: impl Fn(u32, &str) -> bool) -> Option<BlendMode> {
+    let found = BLENDS.iter().find(|(number, name, _)| is(*number, name));
+    found.map(|(.., blend)| *blend)
+}
 
 /// How a clip comes in and goes out: the share of it shown at the start and
 /// at the end of each.

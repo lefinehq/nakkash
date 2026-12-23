@@ -106,7 +106,7 @@ Angles are in radians. What the form does not have, such as `random`, a method o
 | Which entry holds what | `nodes/decode.rs` |
 | The model, and the tree `inspect` prints | `nodes/model.rs`, `nodes/tree.rs` |
 | Names, wires, groups and instances | `nodes/graph.rs` |
-| Splines into streams with eases | `nodes/channel.rs` |
+| Splines into streams with eases | `channel.rs` |
 | One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
 | Outputs into compositions, and the report | `nodes/layers.rs` |
 | Merges and transforms, windows, colours and files, shapes, texts, masks, mattes and channels, effects, time, slots | `nodes/layers/` |

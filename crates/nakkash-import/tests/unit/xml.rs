@@ -77,3 +77,14 @@ fn text_that_is_not_utf_8_says_where() {
 fn a_file_is_told_by_its_root(#[case] head: &str, #[case] ours: bool) {
     assert_eq!(starts(head.as_bytes(), "Root"), ours);
 }
+
+#[rstest]
+#[case::escaped("file:///shoot/a%20b%C3%A9.mov", "/shoot/a bé.mov")]
+#[case::on_a_machine("file://localhost/shoot/a.mov", "/shoot/a.mov")]
+#[case::without_slashes("file:/a.mov", "/a.mov")]
+#[case::beside_the_project("./media/a%20b.mov", "./media/a%20b.mov")]
+#[case::an_escape_cut_short("file:///100%", "/100%")]
+#[case::no_escape("file:///50%zz", "/50%zz")]
+fn a_file_is_where_its_address_says(#[case] address: &str, #[case] stored: &str) {
+    assert_eq!(path(address), stored);
+}

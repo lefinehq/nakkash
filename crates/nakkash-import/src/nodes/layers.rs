@@ -23,10 +23,10 @@ use crate::model::{
 };
 use crate::template::Control;
 
-use super::channel::{Budget, Channel, Clock, Kind, stream};
 use super::formula::Refusal;
 use super::graph::{Graph, Id, Port, Source};
 use super::model::{Composition, Value};
+use crate::channel::{Budget, Channel, Clock, Kind, stream};
 use computed::{Computed, Formulas, Wants};
 use slots::Slots;
 

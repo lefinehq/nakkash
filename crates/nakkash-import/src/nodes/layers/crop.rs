@@ -4,8 +4,8 @@
 use super::mask::{ADD, atom};
 use super::place::{Move, Spot};
 use super::{LARGEST, Lowering, Picture};
+use crate::channel::{Channel, Kind};
 use crate::model::{Path, Property, Value as Kept, Vertex};
-use crate::nodes::channel::{Channel, Kind};
 use crate::nodes::graph::{Id, Source};
 
 impl Lowering<'_> {

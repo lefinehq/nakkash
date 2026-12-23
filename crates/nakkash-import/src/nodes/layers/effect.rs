@@ -1,9 +1,9 @@
 //! What is done to a whole picture's colours.
 
 use super::{Lowering, Picture, group_of};
+use crate::channel::{Channel, Kind};
 use crate::layered::groups;
 use crate::model::{Group, Property};
-use crate::nodes::channel::{Channel, Kind};
 use crate::nodes::graph::Id;
 
 use super::place::number;
