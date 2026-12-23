@@ -1,12 +1,12 @@
 //! Masks: the outline a tool's picture is cut to. A filled one is a mask of
 //! the layer, so it stays an outline; one that is only a line is a shape the
-//! layer is matted by. Masks wired one behind the other cut one after the
-//! other, as their paint modes say.
+//! layer is matted by, and so is the alpha of a picture. Masks wired one
+//! behind the other cut one after the other, as their paint modes say.
 
 use super::computed::Wants;
 use super::place::{Spot, number};
 use super::shape::{Lines, ellipse, rounded};
-use super::{Lowering, Picture, group_of};
+use super::{Lowering, Picture, Single, group_of};
 use crate::layered::groups;
 use crate::model::{Child, Group, MaskSettings, Path, Property, TrackMatte, Value as Kept, Vertex};
 use crate::nodes::channel::{Channel, Kind};
@@ -15,7 +15,7 @@ use crate::nodes::graph::{Id, Source};
 /// The most masks wired behind one another that are followed.
 const MAX_MASKS: usize = 64;
 /// How the model counts the ways a mask combines with those before it.
-const ADD: u32 = 1;
+pub(super) const ADD: u32 = 1;
 const SUBTRACT: u32 = 2;
 const INTERSECT: u32 = 3;
 
@@ -51,10 +51,23 @@ impl<'c> Lowering<'c> {
             self.note(id, "a mask on what it does (done everywhere)");
             return picture;
         }
-        let Some(mut masks) = self.masks(port.tool) else {
+        let inverted = self.fixed(id, "ApplyMaskInverted", 0.0) != 0.0;
+        self.cut_to(id, picture, port.tool, inverted)
+    }
+
+    /// `picture` of `id` cut to what the tool `mask` gives, a mask or the
+    /// alpha of a picture; or to all but that, where `inverted`.
+    pub(super) fn cut_to(&mut self, id: Id, picture: Picture, mask: Id, inverted: bool) -> Picture {
+        let mask = self.past_routers(mask);
+        if !self.graph.tool(mask).off
+            && let Some((matte, inside_out)) = self.picture_mask(mask, picture.size)
+        {
+            return self.matted_with(id, picture, matte, inverted != inside_out);
+        }
+        let Some(mut masks) = self.masks(mask) else {
             return picture;
         };
-        if self.fixed(id, "ApplyMaskInverted", 0.0) != 0.0 {
+        if inverted {
             match masks.as_mut_slice() {
                 [only] => only.inverted = !only.inverted,
                 _ => self.note(id, "a mask of several turned inside out (used as it is)"),
@@ -65,6 +78,21 @@ impl<'c> Lowering<'c> {
             [line] if line.is_line => self.matted(id, picture, line),
             _ => self.cut(id, picture, &masks),
         }
+    }
+
+    /// The tool a wire to `id` comes from, past those that only pass it on.
+    pub(super) fn past_routers(&mut self, id: Id) -> Id {
+        let mut at = id;
+        for _ in 0..MAX_MASKS {
+            if self.graph.tool(at).kind != "PipeRouter" {
+                break;
+            }
+            match self.read(at, "Input", Wants::Other) {
+                Source::Tool(port) => at = port.tool,
+                _ => break,
+            }
+        }
+        at
     }
 
     /// The masks `id` is made of, the first applied first; `None` when one
@@ -79,7 +107,7 @@ impl<'c> Lowering<'c> {
             }
             chain.push(at);
             match self.read(at, "EffectMask", Wants::Other) {
-                Source::Tool(port) => at = port.tool,
+                Source::Tool(port) => at = self.past_routers(port.tool),
                 _ => break,
             }
         }
@@ -87,7 +115,7 @@ impl<'c> Lowering<'c> {
         for id in chain.into_iter().rev() {
             let tool = self.graph.tool(id);
             let kind = tool.kind.as_str();
-            if tool.off || kind == "PipeRouter" {
+            if tool.off {
                 self.asked.remove(&id);
                 continue;
             }
@@ -152,6 +180,47 @@ impl<'c> Lowering<'c> {
 
     /// `picture` with `masks` on its layer.
     fn cut(&mut self, id: Id, picture: Picture, masks: &[Cut]) -> Picture {
+        let size = picture.size;
+        self.outlined(id, picture, |lowering, single| {
+            let unit = single.unit.unwrap_or([1.0; 2]);
+            let mut atoms = Vec::new();
+            for (at, mask) in masks.iter().enumerate() {
+                lowering.unless(
+                    mask.id,
+                    &[
+                        ("BorderWidth", 0.0),
+                        ("WritePosition", 0.0),
+                        ("WriteLength", 1.0),
+                    ],
+                );
+                let Some(outline) = lowering.mask_outline(mask.id, size, |[x, y]| {
+                    [
+                        (x - single.origin[0]) / unit[0],
+                        (y - single.origin[1]) / unit[1],
+                    ]
+                }) else {
+                    continue;
+                };
+                let level = lowering.number(mask.id, "Level", 1.0);
+                let level = lowering.stream(&[&level], Kind::Numbers, number);
+                let mut atom = atom(at, mask.mode, mask.inverted, outline);
+                atom.children
+                    .push(lowering.driven(mask.id, "Level", "ADBE Mask Opacity", level));
+                atom.name = Some(lowering.graph.tool(mask.id).name.clone());
+                atoms.push(atom.into());
+            }
+            atoms
+        })
+    }
+
+    /// `picture` as one layer that has not moved, with the masks `make`
+    /// gives for it.
+    pub(super) fn outlined(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        make: impl FnOnce(&mut Self, Single) -> Vec<Child>,
+    ) -> Picture {
         let masked = picture.layers.first().is_some_and(|layer| {
             layer
                 .properties
@@ -170,45 +239,7 @@ impl<'c> Lowering<'c> {
         let Some(single) = picture.single else {
             return picture;
         };
-        let unit = single.unit.unwrap_or([1.0; 2]);
-        let size = picture.size;
-        let mut atoms = Vec::new();
-        for (at, mask) in masks.iter().enumerate() {
-            self.unless(
-                mask.id,
-                &[
-                    ("BorderWidth", 0.0),
-                    ("WritePosition", 0.0),
-                    ("WriteLength", 1.0),
-                ],
-            );
-            let Some(outline) = self.mask_outline(mask.id, size, |[x, y]| {
-                [
-                    (x - single.origin[0]) / unit[0],
-                    (y - single.origin[1]) / unit[1],
-                ]
-            }) else {
-                continue;
-            };
-            let level = self.number(mask.id, "Level", 1.0);
-            let level = self.stream(&[&level], Kind::Numbers, number);
-            let mut atom = Group::new(
-                "ADBE Mask Atom",
-                vec![
-                    outline.into(),
-                    self.driven(mask.id, "Level", "ADBE Mask Opacity", level),
-                ],
-            );
-            atom.name = Some(self.graph.tool(mask.id).name.clone());
-            atom.mask = Some(MaskSettings {
-                inverted: mask.inverted,
-                motion_blur: 0,
-                linear_falloff: false,
-                mode: mask.mode,
-                id: at as u32 + 1,
-            });
-            atoms.push(atom.into());
-        }
+        let atoms = make(self, single);
         if let Some(layer) = picture.layers.first_mut()
             && !atoms.is_empty()
         {
@@ -384,14 +415,26 @@ impl<'c> Lowering<'c> {
         };
         let drawn = self.painted(line.id, outline, trimmed, [&x, &y], turn, width);
         let span = self.span();
-        let mut matte = self.drawn(line.id, size, span, vec![drawn]);
+        let matte = self.drawn(line.id, size, span, vec![drawn]);
         self.unless(line.id, &[("Level", 1.0)]);
+        self.matted_with(id, picture, matte, line.inverted)
+    }
+
+    /// `picture` where `matte`, one layer, is opaque; or where it is not,
+    /// where `inverted`.
+    pub(super) fn matted_with(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        mut matte: Picture,
+        inverted: bool,
+    ) -> Picture {
         let mut picture = self.whole(id, picture, false);
         if let (Some(layer), Some(mut matte)) = (picture.layers.first_mut(), matte.layers.pop()) {
             // A matte is no picture of its own.
             matte.switches.enabled = false;
             layer.matte_layer = Some(matte.id);
-            layer.track_matte = match line.inverted {
+            layer.track_matte = match inverted {
                 true => TrackMatte::AlphaInverted,
                 false => TrackMatte::Alpha,
             };
@@ -401,6 +444,20 @@ impl<'c> Lowering<'c> {
         picture.single = None;
         picture
     }
+}
+
+/// The `at`th mask of a layer, along `outline`, combined by `mode` with
+/// those before it.
+pub(super) fn atom(at: usize, mode: u32, inverted: bool, outline: Property) -> Group {
+    let mut atom = Group::new("ADBE Mask Atom", vec![outline.into()]);
+    atom.mask = Some(MaskSettings {
+        inverted,
+        motion_blur: 0,
+        linear_falloff: false,
+        mode,
+        id: at as u32 + 1,
+    });
+    atom
 }
 
 /// One mask of several.

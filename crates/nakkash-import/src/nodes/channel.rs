@@ -243,6 +243,21 @@ impl Channel {
         }
     }
 
+    /// Whether it is 0 or 1 at all times, as a switch is.
+    pub(super) fn is_switch(&self) -> bool {
+        let known = |value: f64| value == 0.0 || value == 1.0;
+        if let Channel::Still(value) = self {
+            return known(*value);
+        }
+        let knots = self.knots();
+        let stays = |pair: &[Knot]| {
+            let flat =
+                pair[0].value == pair[1].value && pair[0].right[1] == 0.0 && pair[1].left[1] == 0.0;
+            pair[0].leaves == Side::Hold || flat
+        };
+        knots.iter().all(|knot| known(knot.value)) && knots.windows(2).all(stays)
+    }
+
     fn knots(&self) -> &[Knot] {
         match self {
             Channel::Still(_) => &[],

@@ -258,3 +258,51 @@ fn a_layer_fades_once_and_then_as_a_composition() {
     assert_eq!(first(&made, "ADBE Opacity", 0.0), [0.5]);
     assert_eq!(stacks(&made).len(), 2);
 }
+
+/// Three colours stacked by one tool with `inputs`.
+fn stacked(inputs: &str) -> Lowered {
+    lowered(&format!(
+        "A = Background {{ }}, B = Background {{ }}, C = Background {{ }},
+         Blink = BezierSpline {{ KeyFrames = {{ [0] = {{ 1 }}, [10] = {{ 0, Flags = {{ StepIn = true }} }} }} }},
+         Rise = BezierSpline {{ KeyFrames = {{ [0] = {{ 1, Flags = {{ Linear = true }} }}, [10] = {{ 0 }} }} }},
+         All = MultiMerge {{ Inputs = {{ Background = Input {{ SourceOp = \"A\" }},
+             [\"Layer1.Foreground\"] = Input {{ SourceOp = \"B\" }},
+             [\"Layer2.Foreground\"] = Input {{ SourceOp = \"C\" }},
+             LayerName1 = Input {{ Value = \"first\" }}, {inputs} }} }},"
+    ))
+}
+
+#[rstest]
+#[case::as_they_count("", &["C", "B", "A"])]
+#[case::as_stated("LayerOrder = Input { Value = ScriptVal { { [0] = 1, 2 } } },", &["C", "B", "A"])]
+#[case::turned_round("LayerOrder = Input { Value = ScriptVal { { [0] = 2, 1 } } },", &["B", "C", "A"])]
+#[case::one_switched_off("LayerEnabled2 = Input { Value = 0 },", &["B", "A"])]
+fn many_layers_over_one_background(#[case] inputs: &str, #[case] expected: &[&str]) {
+    let made = stacked(inputs);
+    let names: Vec<&str> = top(&made).iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, expected);
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_layer_shows_while_its_switch_is_on() {
+    let made = stacked("LayerEnabled2 = Input { SourceOp = \"Blink\", Source = \"Value\" },");
+    assert_eq!(first(&made, "ADBE Opacity", 0.9), [1.0]);
+    assert_eq!(first(&made, "ADBE Opacity", 1.0), [0.0]);
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn what_a_layer_of_many_states_besides_is_named() {
+    let made = stacked(
+        "LayerEnabled2 = Input { SourceOp = \"Rise\", Source = \"Value\" },
+         [\"Layer1.Size\"] = Input { Value = 0.5 },",
+    );
+    assert_eq!(
+        notes(&made),
+        [
+            "All: `LayerEnabled2` between on and off (faded)",
+            "All: `Layer1.Size` of a `MultiMerge`"
+        ]
+    );
+}

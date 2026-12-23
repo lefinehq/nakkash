@@ -276,6 +276,11 @@ impl Composition {
             Some("StyledText") => Value::Styled(styled(table)),
             Some("Polyline") => Value::Polyline(polyline(table)),
             Some("Gradient") => Value::Gradient(gradient(table)),
+            // A value of the scripting language; only a list of numbers,
+            // such as `{ [0] = 1, 2, 3 }`, says something here.
+            Some("ScriptVal") if first.and_then(Datum::table).is_some_and(Table::counts) => {
+                Value::Point(first.and_then(Datum::table)?.counted())
+            }
             None if first.is_none_or(|first| first.number().is_some()) => {
                 Value::Point(table.numbers())
             }
