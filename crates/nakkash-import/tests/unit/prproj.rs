@@ -109,6 +109,35 @@ fn a_sequence_that_shows_itself_is_drawn_as_nothing_there() {
 }
 
 #[test]
+fn a_sequence_shown_in_part_is_not_a_scene_of_its_own() {
+    let mut file = File::default();
+    let still = file.media("a.png", [20, 10], 0.0);
+    let cameras: Vec<u32> = (1..=2)
+        .map(|id| {
+            let clip = file.clip("a", still, [0.0, 1.0], Settings::default());
+            file.track(id, &[clip], &[], "")
+        })
+        .collect();
+    file.sequence("cameras", "Cameras", [20, 10], &cameras, &[]);
+    file.sequence("talk", "Talk", [20, 10], &[], &[]);
+    let (cameras, talk) = (file.nested("cameras"), file.nested("talk"));
+    let cut = Settings {
+        clip: element("IsMulticam", "true"),
+        ..Settings::default()
+    };
+    let cut = file.clip("cut", cameras, [0.0, 1.0], cut);
+    let heard = file.heard("Talk", talk, [0.0, 1.0], Settings::default());
+    let video = file.track(1, &[cut], &[], "");
+    let audio = file.track(2, &[heard], &[], "");
+    file.sequence("main", "Main", [20, 10], &[video], &[audio]);
+    // `imported` names no sequence: it takes the only one no other shows.
+    let scene = imported(&file).json.to_string();
+    for part in ["cameras-camera-1", "talk-sound"] {
+        assert!(scene.contains(part), "{scene}");
+    }
+}
+
+#[test]
 fn objects_shared_without_end_are_an_error() {
     // Each clip of 3,000 has a chain of the same 3,000 effects.
     let mut file = File::default();

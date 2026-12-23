@@ -25,7 +25,7 @@ use crate::map::{Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
 use crate::template::Control;
-use crate::{decode, prproj, template};
+use crate::{decode, nodes, prproj, template};
 
 /// One file format the import reads.
 pub trait Format: fmt::Debug + Sync {
@@ -116,7 +116,13 @@ impl<'a> Layered<'a> {
 
 /// Every format, in the order they are asked. One whose files are another's
 /// container with something particular inside comes before that other.
-pub static FORMATS: [&dyn Format; 3] = [&decode::Aep, &template::Mogrt, &prproj::Prproj];
+pub static FORMATS: [&dyn Format; 5] = [
+    &decode::Aep,
+    &template::Mogrt,
+    &prproj::Prproj,
+    &nodes::Comp,
+    &nodes::Setting,
+];
 
 /// The format of `file`, by what it holds, or `None` when none recognises it.
 pub fn recognise(file: &[u8]) -> Option<&'static dyn Format> {

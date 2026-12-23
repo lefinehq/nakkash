@@ -1,4 +1,4 @@
-Status: In progress · 2026-12-23
+Status: Built, steps 1 to 3 · 2026-12-23
 
 # Importing more project formats
 
@@ -26,7 +26,7 @@ flowchart LR
 
 1. **Shared ground.** The two traits, the choice by content, and the `.aep` and `.mogrt` readers behind them. Gate: every committed fixture and the corpus import byte for byte as before.
 2. **`.prproj`.** Bounded unpacking and XML, the graph of objects, then sequences, tracks, clips, nested sequences, speed, motion and opacity with their keys, effects by match name, transitions, track mattes, sound levels, texts, shapes and masks. Gate: own fixtures for each feature, malformed files refused with a reason, and a comparison with original renders where an openly licensed project comes with one.
-3. **Templates made in an editing app.** A `.mogrt` whose project is a `.prgraphic`, with its controls as slots.
+3. **Templates made in an editing app.** A `.mogrt` whose project is a `.prgraphic`, with the controls whose value tells what they drive as slots ([D352](../design/decisions/D352-a-control-the-project-does-not-keep-is-bound-by-its-value.md)).
 
 ## Rules for a reader
 

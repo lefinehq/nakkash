@@ -5,8 +5,9 @@ nakkash reads files from desktop compositing and editing tools by their file for
 | Format | State |
 |---|---|
 | `.aep` projects | **In development.** Layers, shape modifiers, text animators, masks and mattes, many effects, expressions (baked to keys), 2.5D cameras, footage, audio. Measured on the 198-sample corpus (`v1.0.0`, macOS Apple Silicon): 135 scored (63 excluded for missing stock footage or mismatched references), 9 match their reference render on every frame over the codec floor, 7 more once settled, and 511 of 2092 frames pass (strict: 1 + 2, 283 of 2092 frames). |
-| `.mogrt` templates | **In development.** Imported like `.aep`; the template's controls become the scene's slots. |
+| `.mogrt` templates | **In development.** Imported like `.aep`; the template's controls become the scene's slots. Templates made in an editing app import like `.prproj`, their text and colour controls bound by value ([D352](design/decisions/D352-a-control-the-project-does-not-keep-is-bound-by-its-value.md)); no original template was at hand to check that against. |
 | `.prproj` projects | **In development.** Sequences with their tracks, clips, nested sequences, speed, motion, opacity, blend modes, effects shared with `.aep`, dissolves, track mattes, sound levels, texts, shapes and masks ([what is read](design/prproj-import.md)). Of 41 small open projects with an original render, 40 differ from it by less than 0.6% over the whole frame, codec loss included; the last shows an H.265 clip, which has no decoder on Linux. |
+| `.comp` and `.setting` compositions of nodes | **In development.** `nakkash inspect` reads and prints them ([what is read](design/comp-import.md)); they do not import as scenes yet. |
 | Edits back into `.aep` | **In development.** `nakkash export` patches changed values into the original project and lists what cannot go back. |
 | Vector footage (`.ai`, `.pdf`, `.eps`) | **Supported**, drawn by nakkash's own renderer, including a built-in PostScript interpreter. |
 | `.drp` timelines | **Planned.** Not started. |
