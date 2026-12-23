@@ -8,6 +8,7 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [features]
 # Evaluating expressions at import, with the JavaScript engine. Only the CLI
 # turns it on, through nakkash-engine: nothing that renders links the script
@@ -17,9 +18,9 @@ bake = ["nakkash-expr/engine"]
 [dependencies]
 strum.workspace = true
 derive_more.workspace = true
-nakkash-format = { path = "../nakkash-format" }
-nakkash-scene = { path = "../nakkash-scene" }
-nakkash-expr = { path = "../nakkash-expr", default-features = false }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-scene = { version = "1.0.0", path = "../nakkash-scene" }
+nakkash-expr = { version = "1.0.0", path = "../nakkash-expr", default-features = false }
 kurbo.workspace = true
 binrw.workspace = true
 serde.workspace = true

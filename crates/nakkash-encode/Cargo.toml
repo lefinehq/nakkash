@@ -8,10 +8,11 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [dependencies]
-nakkash-format = { path = "../nakkash-format" }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
 # The threads the process works on (`--threads`).
-nakkash-machine = { path = "../nakkash-machine" }
+nakkash-machine = { version = "1.0.0", path = "../nakkash-machine" }
 # AV1, in pure Rust under BSD-2-Clause, without its assembly (D13, D46),
 # with its tiles encoded in parallel.
 rav1e = { version = "0.8", default-features = false, features = ["threading"] }
@@ -19,7 +20,7 @@ rav1e = { version = "0.8", default-features = false, features = ["threading"] }
 mp4-atom = "0.17"
 strum.workspace = true
 # The codec store the H.264 library is kept in (D184).
-nakkash-baked = { path = "../nakkash-baked" }
+nakkash-baked = { version = "1.0.0", path = "../nakkash-baked" }
 # H.264 on Cisco's library, loaded at run time from the store: only the
 # binding's run-time loading, none of the library's source (D13, D184).
 openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
@@ -33,7 +34,7 @@ fetch = ["dep:sha2", "dep:ureq", "dep:bzip2"]
 
 # H.264 and HEVC from the system's encoder (D13, D48).
 [target.'cfg(target_os = "macos")'.dependencies]
-nakkash-videotoolbox = { path = "../nakkash-videotoolbox" }
+nakkash-videotoolbox = { version = "1.0.0", path = "../nakkash-videotoolbox" }
 
 [dev-dependencies]
 pretty_assertions.workspace = true

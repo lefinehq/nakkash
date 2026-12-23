@@ -11,7 +11,7 @@ Describe a video as a small scene file. nakkash checks it, edits it and renders 
 - **Native rendering.** Float-precision compositing, true motion blur, H.264/HEVC/ProRes/AV1 straight out.
 - **Existing work comes in.** `.aep` projects and `.mogrt` templates import as scenes ([compatibility](docs/compatibility.md)).
 
-**Status:** `v1.0.0` — prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions/D073-the-project-is-named-nakkash.md)).
+**Status:** `v1.0.0` — prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), [crates.io](https://crates.io/crates/nakkash) (`cargo install --locked nakkash`), zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions/D073-the-project-is-named-nakkash.md)).
 
 ## Showcase
 
@@ -40,9 +40,16 @@ Every frame below is rendered natively by nakkash.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb)
 
-Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), download a `v1.0.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases) (`nakkash-v1.0.0-<target>.tar.gz` verified with `SHA256SUMS.txt`; run `nakkash codecs fetch` on Linux to enable H.264), or build from source locally:
+Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), install from [crates.io](https://crates.io/crates/nakkash), download a `v1.0.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases) (`nakkash-v1.0.0-<target>.tar.gz` verified with `SHA256SUMS.txt`; run `nakkash codecs fetch` on Linux to enable H.264), or run from source locally:
 
+```sh
+cargo install --locked nakkash
+nakkash render examples/launch.json --out /tmp/launch.mp4
 ```
+
+Or run directly from a checkout without installing:
+
+```sh
 cargo run -q -p nakkash-cli -- render examples/launch.json --out /tmp/launch.mp4
 ```
 

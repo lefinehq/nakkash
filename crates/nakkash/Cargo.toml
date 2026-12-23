@@ -1,0 +1,29 @@
+[package]
+name = "nakkash"
+description = "AI-native engine for programmable motion graphics and video. Scenes as data, one-line edits, checks in numbers, native rendering with no browser."
+readme = "../../README.md"
+keywords = ["video", "motion-graphics", "animation", "rendering", "cli"]
+categories = ["multimedia::video", "command-line-utilities", "graphics"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+autobins = false
+
+[[bin]]
+name = "nakkash"
+path = "src/main.rs"
+
+[features]
+# Learned models (D80): `nakkash ml`, which fetches models, previews and
+# bakes. Off by default, so the default build links no inference runtime.
+ml = ["nakkash-cli/ml"]
+
+[dependencies]
+nakkash-cli = { version = "1.0.0", path = "../nakkash-cli" }
+nakkash-machine = { version = "1.0.0", path = "../nakkash-machine" }
+
+[lints]
+workspace = true

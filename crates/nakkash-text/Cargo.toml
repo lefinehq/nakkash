@@ -8,9 +8,10 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [dependencies]
 kurbo.workspace = true
-nakkash-format = { path = "../nakkash-format" }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
 linebender_resource_handle.workspace = true
 parlance.workspace = true
 parley.workspace = true
