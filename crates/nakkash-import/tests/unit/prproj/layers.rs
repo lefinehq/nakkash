@@ -492,6 +492,183 @@ fn the_sound_of_a_nested_sequence_plays_with_its_picture() {
     assert!(notes.is_empty(), "{notes:?}");
 }
 
+/// The layers of `Main`, which shows the sequence `Inner` as `pictures` and
+/// plays it as `sounds`, each a span and its settings: the name of the item
+/// each shows, and whether its picture and its sound are on.
+fn shown_and_heard(
+    pictures: Vec<([f64; 2], Settings)>,
+    sounds: Vec<([f64; 2], Settings)>,
+    transition: Option<[f64; 2]>,
+) -> (Vec<(String, bool, bool)>, crate::model::Project) {
+    let mut file = File::default();
+    let voice = file.sound("voice.wav", 30.0);
+    let spoken = file.heard("voice", voice, [0.0, 9.0], Settings::default());
+    let speech = file.track(9, &[spoken], &[], "");
+    let still = file.media("a.png", [200, 100], 0.0);
+    let seen = file.clip("a", still, [0.0, 9.0], Settings::default());
+    let picture = file.track(8, &[seen], &[], "");
+    file.sequence("inner", "Inner", [200, 100], &[picture], &[speech]);
+    let nested = file.nested("inner");
+    let transitions: Vec<u32> = transition
+        .map(|span| file.transition("EX.ADBE Cross Dissolve New", span, ""))
+        .into_iter()
+        .collect();
+    let pictures: Vec<u32> = pictures
+        .into_iter()
+        .map(|(span, with)| file.clip("nest", nested, span, with))
+        .collect();
+    let sounds: Vec<u32> = sounds
+        .into_iter()
+        .enumerate()
+        .map(|(i, (span, with))| {
+            let heard = file.heard("nest", nested, span, with);
+            file.track(20 + i as u32, &[heard], &[], "")
+        })
+        .collect();
+    let video = file.track(1, &pictures, &transitions, "");
+    file.sequence("main", "Main", [200, 100], &[video], &sounds);
+    let (project, notes) = made(&file);
+    assert!(notes.is_empty(), "{notes:?}");
+    let layers = composition(&project, "Main")
+        .layers
+        .iter()
+        .map(|layer| {
+            let shown = project
+                .items
+                .iter()
+                .find(|item| Some(item.id) == layer.source);
+            (
+                shown.expect("an item").name.clone(),
+                layer.switches.enabled,
+                layer.switches.audio,
+            )
+        })
+        .collect();
+    (layers, project)
+}
+
+fn plain(span: [f64; 2]) -> ([f64; 2], Settings) {
+    (span, Settings::default())
+}
+
+#[test]
+fn a_nested_sequence_heard_past_its_picture_has_a_layer_of_its_sound() {
+    let (layers, project) = shown_and_heard(vec![plain([0.0, 1.0])], vec![plain([0.0, 2.0])], None);
+    assert_eq!(
+        layers,
+        [
+            ("Inner".to_owned(), true, false),
+            ("Inner sound".to_owned(), true, true)
+        ]
+    );
+    let heard = &composition(&project, "Inner sound").layers;
+    let names: Vec<_> = heard.iter().map(|layer| layer.name.as_str()).collect();
+    assert_eq!(names, ["voice"]);
+}
+
+#[test]
+fn a_nested_sequence_may_be_heard_without_a_picture_and_more_than_once() {
+    let (layers, _) = shown_and_heard(Vec::new(), vec![plain([0.0, 2.0]), plain([0.0, 2.0])], None);
+    let sound = ("Inner sound".to_owned(), true, true);
+    assert_eq!(layers, [sound.clone(), sound]);
+}
+
+#[test]
+fn a_picture_plays_only_one_of_the_sounds_beside_it() {
+    let (layers, _) = shown_and_heard(
+        vec![plain([0.0, 2.0])],
+        vec![plain([0.0, 2.0]), plain([0.0, 2.0])],
+        None,
+    );
+    assert_eq!(
+        layers,
+        [
+            ("Inner".to_owned(), true, true),
+            ("Inner sound".to_owned(), true, true)
+        ]
+    );
+}
+
+#[test]
+fn the_sound_of_a_picture_that_is_off_still_plays() {
+    let off = Settings {
+        item: element("IsMuted", "true"),
+        ..Settings::default()
+    };
+    let (layers, _) = shown_and_heard(vec![([0.0, 2.0], off)], vec![plain([0.0, 2.0])], None);
+    assert_eq!(
+        layers,
+        [
+            ("Inner".to_owned(), false, false),
+            ("Inner sound".to_owned(), true, true)
+        ]
+    );
+}
+
+#[test]
+fn a_transition_does_not_lengthen_the_sound() {
+    let (layers, project) = shown_and_heard(
+        vec![plain([0.0, 2.0]), plain([2.0, 4.0])],
+        vec![plain([0.0, 2.0])],
+        Some([1.5, 2.5]),
+    );
+    assert_eq!(
+        layers,
+        [
+            ("Inner".to_owned(), true, false),
+            ("Inner".to_owned(), true, false),
+            ("Inner sound".to_owned(), true, true)
+        ]
+    );
+    let sound = &composition(&project, "Main").layers[2];
+    assert_eq!([sound.in_point, sound.out_point], [0.0, 2.0]);
+}
+
+#[test]
+fn a_nested_sequence_fading_twice_keeps_the_level_of_its_sound() {
+    let mut file = File::default();
+    file.sequence("inner", "Inner", [200, 100], &[], &[]);
+    let nested = file.nested("inner");
+    let keyed = file.keyed(
+        1,
+        2,
+        &[0.0, 2.0].map(|at| format!("{},{},0,0,0,0,0,0", ticks(at), at * 50.0)),
+    );
+    let opacity = file.component("EX.ADBE Opacity", &[keyed]);
+    let picture = file.clip(
+        "nest",
+        nested,
+        [0.0, 2.0],
+        Settings {
+            components: vec![opacity],
+            ..Settings::default()
+        },
+    );
+    // Wholly within its clip, the fade leaves the sound with its picture.
+    let fade = file.transition("EX.ADBE Cross Dissolve New", [1.0, 2.0], "");
+    let quiet = file.volume("Bypass", "0.25");
+    let heard = file.heard(
+        "nest",
+        nested,
+        [0.0, 2.0],
+        Settings {
+            components: vec![quiet],
+            ..Settings::default()
+        },
+    );
+    let video = file.track(1, &[picture], &[fade], "");
+    let audio = file.track(2, &[heard], &[], "");
+    file.sequence("main", "Main", [200, 100], &[video], &[audio]);
+    let (project, _) = made(&file);
+    let layers = &composition(&project, "Main").layers;
+    assert_eq!(layers.len(), 1);
+    let level = still(&layers[0], &["ADBE Audio Group", "ADBE Audio Levels"]);
+    assert!(
+        matches!(level, Some(Value::Vector2([left, _])) if (left + 6.0206).abs() < 1e-4),
+        "{level:?}"
+    );
+}
+
 #[test]
 fn an_adjustment_clip_shows_nothing_of_its_own() {
     let (layer, _) = one(

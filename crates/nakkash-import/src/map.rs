@@ -370,10 +370,12 @@ fn root<'p>(project: &'p Project, name: Option<&str>) -> Result<(&'p Item, &'p C
     if let Some(name) = name {
         return named(&compositions, name);
     }
-    let drawn: Vec<u32> = compositions
+    let drawn: HashSet<u32> = compositions
         .iter()
-        .flat_map(|(_, composition)| &composition.layers)
-        .filter_map(|layer| layer.source)
+        .flat_map(|(_, composition)| {
+            let layers = composition.layers.iter().filter_map(|layer| layer.source);
+            layers.chain(composition.part_of)
+        })
         .collect();
     let roots: Vec<(&Item, &Composition)> = compositions
         .iter()

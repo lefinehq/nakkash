@@ -122,6 +122,7 @@ impl Composition {
             layers: Vec::new(),
             markers: Vec::new(),
             panel: Vec::new(),
+            part_of: None,
         }
     }
 }
