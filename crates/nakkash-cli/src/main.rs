@@ -554,18 +554,18 @@ enum Command {
         hashes: Option<PathBuf>,
     },
     /// Import a project file as a scene, and print what the import mapped,
-    /// defaulted, ignored or could not support yet: an `.aep` project, or a
-    /// `.mogrt` template, whose controls become the scene's slots. What a
-    /// file holds says which it is, not its name.
+    /// defaulted, ignored or could not support yet: an `.aep` or `.prproj`
+    /// project, or a `.mogrt` template, whose controls become the scene's
+    /// slots. What a file holds says which it is, not its name.
     Import {
-        /// Path to the `.aep` or `.mogrt` file.
+        /// Path to the `.aep`, `.prproj` or `.mogrt` file.
         project: PathBuf,
         /// The scene file to write.
         #[arg(long, short, value_name = "FILE")]
         out: PathBuf,
-        /// The composition that becomes the scene, by name, or by item id
-        /// (as `nakkash inspect` prints it) where names repeat; by default
-        /// the one composition no other draws.
+        /// The composition or sequence that becomes the scene, by name, or
+        /// by item id (which the error on a repeated name lists) where names
+        /// repeat; by default the one no other draws.
         #[arg(long, value_name = "NAME|ID")]
         comp: Option<String>,
         /// A font file or folder for the scene's `fonts`, relative to the
@@ -677,7 +677,7 @@ enum Command {
     /// items, layers and properties, then what the reader could not decode
     /// yet.
     Inspect {
-        /// Path to the `.aep` or `.mogrt` file.
+        /// Path to the `.aep`, `.prproj` or `.mogrt` file.
         project: PathBuf,
         /// Print the model and the report as JSON.
         #[arg(long)]

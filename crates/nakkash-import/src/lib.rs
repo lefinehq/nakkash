@@ -8,6 +8,8 @@
 //!   records (`record`); [`decode`] walks it into the typed [`Project`] and
 //!   keeps whatever it cannot decode yet as an opaque value with its reason,
 //!   which [`Project::report`] counts.
+//! - **`.prproj`** projects ([`prproj`]): compressed XML, a flat list of
+//!   objects that refer to one another.
 //!
 //! It reads bytes only: it never touches files, pixels or the scene format.
 //! The layout of `.aep` follows the open format notes in `aep_parser`'s
@@ -19,14 +21,18 @@ mod decode;
 mod eval;
 pub mod export;
 pub mod format;
+mod layered;
 pub mod map;
 mod model;
 mod parts;
+pub mod prproj;
 mod record;
 mod report;
 mod rifx;
 pub mod template;
 mod tree;
+mod unpack;
+mod xml;
 
 #[cfg(test)]
 #[path = "../tests/unit/support.rs"]

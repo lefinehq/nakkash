@@ -39,6 +39,7 @@ Reference:
 - [Tracing a picture](guide/trace.md): `nakkash trace`, a flat-colour picture into layered shapes, and how to read its report.
 - [Glossary](glossary.md): the words we use and what they mean.
 - [`.aep` import](design/aep-import.md): what the project reader decodes, what it keeps opaque, and how to add a decoder.
+- [`.prproj` import](design/prproj-import.md): how a `.prproj` project is laid out, what becomes of each part, and what is left out.
 - [Research: baselines, 2026-11-13](research/2026-11-13-baselines.md): the measurements behind our goals.
 - [Research: quality measurement, 2026-11-13](research/2026-11-13-quality-measurement.md): how quality is measured elsewhere, and what we should adopt.
 - [Research: fidelity of the first sample, 2026-11-14](research/2026-11-14-fidelity-first-sample.md): `nakkash diff` against a reference render, and what the numbers show.
