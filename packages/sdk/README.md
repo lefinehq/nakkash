@@ -14,8 +14,15 @@ bun run examples/two-beat.ts --scale 2
 # Render a full MP4
 bun run examples/two-beat.ts --out /tmp/two-beat.mp4
 
-# Render a tiled milestone contact sheet PNG
+# Single-command verify: structured check + native labeled contact sheet (no ffmpeg)
+bun run examples/two-beat.ts --verify --out /tmp/verify.png --state /tmp/state.json
+
+# Render a native labeled contact sheet (auto-sampled from beats or explicit frames)
+bun run examples/two-beat.ts --sheet auto --out /tmp/sheet.png
 bun run examples/two-beat.ts --sheet 12,48,84,112 --out /tmp/sheet.png
+
+# Preview one named beat at half resolution
+bun run examples/two-beat.ts --beat intro --fast --render-scale 0.5 -o /tmp/intro.mp4
 ```
 
 ## What is included
@@ -23,7 +30,7 @@ bun run examples/two-beat.ts --sheet 12,48,84,112 --out /tmp/sheet.png
 - **Format types (`src/types.ts`):** TypeScript definitions aligned with `crates/nakkash-format` (`SceneDoc`, `CompDoc`, `LayerDoc`, all 23 blend modes, check rule overrides, text styles/animators, shape items, effects, curves, and presets).
 - **Beat & timeline builders (`src/scene.ts`, `src/time.ts`):** `scene.beat(...)` and `scene.timeline()` create one subcomp per beat and mount it with matching `span` and `offset`, keeping each beat's local timeline anchored at frame 0 and computing overlaps and total duration automatically.
 - **Parametric scaling & geometry (`src/geometry.ts`, `src/curves.ts`):** `Scaler` scales design-space pixel coordinates, dimensions, font sizes, focal lengths, pixel tracks, and `px` behaviour distances by a single multiplier (`1` for 1080p, `2` for 4K) while leaving dimensionless values (`opacity`, `rotate`, `tracking`, `scale`) untouched. Includes validated curve builders (`cubic`, `spring`, `steps`, `speed`, `outBack`), a cubic-Bezier solver, and pure cubic rounded-rectangle and circular-arc paths.
-- **CLI runner (`src/runner.ts`):** `checkScene`, `renderScene`, `renderContactSheet`, and drop-in `runCli` invoke `nakkash`, clean up temporary files in `finally` blocks, and parse `nakkash check` findings and `--digest` frame hashes.
+- **CLI runner (`src/runner.ts`):** `checkScene`, `verifyScene`, `renderScene`, `renderContactSheet`, and drop-in `runCli` invoke `nakkash` natively (using `check --json`, `render --sheet`, `--beat`, `--scale`, and digest change tracking with zero external `ffmpeg` dependency) and clean up temporary files in `finally` blocks.
 
 ## Quick start
 

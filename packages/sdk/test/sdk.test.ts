@@ -7,8 +7,11 @@ import {
   f,
   localSpan,
   outBack,
+  parseCheckJson,
   parseCheckOutput,
   parseDigests,
+  parseFrameDigests,
+  parseSheetSummary,
   roundedRectPath,
   roundNum,
   s,
@@ -211,6 +214,48 @@ describe("runner parsers and example", () => {
         "frame 20 1920x1080 sha256:23ccf58f53bbb515f61f3532b576d153b73bfbe9475c34c52a5a84abd7b42b6e\n",
       ),
     ).toEqual(["23ccf58f53bbb515f61f3532b576d153b73bfbe9475c34c52a5a84abd7b42b6e"]);
+    expect(
+      parseFrameDigests(
+        "frame 20 1920x1080 sha256:23ccf58f53bbb515f61f3532b576d153b73bfbe9475c34c52a5a84abd7b42b6e\n",
+      ),
+    ).toEqual({
+      20: "23ccf58f53bbb515f61f3532b576d153b73bfbe9475c34c52a5a84abd7b42b6e",
+    });
+    expect(
+      parseSheetSummary(
+        "sheet written to /tmp/qa.png (4 tiles, 1960x286, frames: 12, 36, 60, 84)\n",
+      ),
+    ).toEqual({ frames: [12, 36, 60, 84], width: 1960, height: 286 });
+
+    const jsonParsed = parseCheckJson(
+      JSON.stringify({
+        ok: false,
+        passed: 18,
+        known: 1,
+        applied_fixes: [],
+        skipped_fixes: [],
+        violations: [
+          {
+            severity: "E",
+            code: "offscreen",
+            layer: "card",
+            first_frame: 0,
+            last_frame: 10,
+            measure: "+20px",
+            value: 20,
+            limit: 0,
+            unit: "px",
+            fix: 'card at="center 540"',
+            line: 'E offscreen card 0-10f +20px; fix: card at="center 540"',
+          },
+        ],
+      }),
+    );
+    expect(jsonParsed?.checkedCount).toBe(18);
+    expect(jsonParsed?.knownCount).toBe(1);
+    expect(jsonParsed?.errors[0]?.code).toBe("offscreen");
+    expect(jsonParsed?.errors[0]?.layer).toBe("card");
+    expect(jsonParsed?.errors[0]?.fix).toBe('card at="center 540"');
   });
 
   test("two-beat example scales cleanly between 1x and 2x", () => {
