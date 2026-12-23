@@ -394,6 +394,11 @@ file = "crates/nakkash-eval/compiled.toml"
 [[ignore]]
 under = "site/"
 
+# Language SDK packages: built by their own toolchains and read by no build
+# of the binary.
+[[ignore]]
+under = "packages/"
+
 # The repository's chores (`cargo xtask`): a binary of their own that no
 # build of nakkash depends on. Its manifest is a manifest of the workspace,
 # like the evaluator's.
