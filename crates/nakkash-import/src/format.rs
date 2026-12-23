@@ -25,7 +25,7 @@ use crate::map::{ExpressionReport, Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
 use crate::template::Control;
-use crate::{decode, fcpxml, motn, nodes, prproj, template};
+use crate::{decode, drfx, drp, fcpxml, motn, nodes, prproj, template};
 
 /// One file format the import reads.
 pub trait Format: fmt::Debug + Sync {
@@ -84,6 +84,10 @@ pub struct Layered<'a> {
     ///
     /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
     pub panel: Cow<'a, [Control]>,
+    /// The panels of compositions, by their item ids, in a file where each
+    /// may have one of its own: that of the composition imported stands for
+    /// [`Layered::panel`].
+    pub panels: Vec<(u32, Vec<Control>)>,
     /// What the format already has to report: what its model holds that the
     /// project cannot. The report of an import opens with those of what it
     /// draws.
@@ -139,6 +143,7 @@ impl<'a> Layered<'a> {
         Layered {
             project: Cow::Borrowed(project),
             panel: Cow::Borrowed(&[]),
+            panels: Vec::new(),
             notes: Vec::new(),
             expressions: Vec::new(),
             stores_lines: true,
@@ -158,8 +163,10 @@ impl<'a> Layered<'a> {
 
 /// Every format, in the order they are asked. One whose files are another's
 /// container with something particular inside comes before that other.
-pub static FORMATS: [&dyn Format; 7] = [
+pub static FORMATS: [&dyn Format; 9] = [
     &decode::Aep,
+    &drp::Drp,
+    &drfx::Drfx,
     &template::Mogrt,
     &prproj::Prproj,
     &fcpxml::Fcpxml,

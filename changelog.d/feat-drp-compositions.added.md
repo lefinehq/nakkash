@@ -1,0 +1,1 @@
+- `nakkash import` and `nakkash inspect` open `.drp` projects: each composition of nodes on a clip imports as a `.comp` does, chosen by the clip's name with `--comp`. The timelines are not read yet ([D401](docs/design/decisions/D401-the-compositions-of-a-project-of-timelines-import.md)).

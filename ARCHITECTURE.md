@@ -76,6 +76,7 @@ Libraries never print: they return a `Diagnostic` or log with `tracing`, and onl
 | The objects of a `.prproj` project, its model, and what each part becomes | `crates/nakkash-import/src/prproj/graph.rs`, `decode.rs`, `model.rs`, `layers.rs` |
 | What an `.fcpxml` project holds, its model, and what each part becomes | `crates/nakkash-import/src/fcpxml/decode.rs`, `model.rs`, `layers.rs` |
 | What a `.motn` project or one of its templates holds, its model, and what each part becomes | `crates/nakkash-import/src/motn/decode.rs`, `kinds.rs`, `model.rs`, `layers.rs` |
+| The clips of a `.drp` project that keep a composition of nodes | `crates/nakkash-import/src/drp.rs`, `drp/kept.rs` |
 | What timelines of every format share: fades, levels, nesting | `crates/nakkash-import/src/timeline.rs` |
 | `.aep` chunks, binary records and the one binrw-to-`Diagnostic` mapping | `crates/nakkash-import/src/rifx.rs`, `record.rs` |
 | The object syntax of `.aep` text documents, and serde records over it | `crates/nakkash-import/src/cos.rs`, `cos/de.rs`, `decode/text.rs` |

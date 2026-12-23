@@ -112,6 +112,7 @@ impl Opened for Project {
         Layered {
             project: Cow::Owned(lowered.project),
             panel: Cow::Owned(lowered.panel),
+            panels: Vec::new(),
             notes: lowered.notes,
             expressions: Vec::new(),
             stores_lines: false,

@@ -1,6 +1,6 @@
 Status: Draft · 2026-12-23
 
-# `.comp` and `.setting` import
+# `.comp`, `.setting`, `.drfx` and `.drp` import
 
 `nakkash inspect title.comp` prints a composition of nodes as its file has it: every tool with the inputs it states, what each is wired to, the keys of its splines, and the inputs a macro publishes ([D360](decisions/D360-node-compositions-are-read-as-data.md)). A `.setting` holds some tools without a composition around them, such as a title made to be reused, and reads the same way. `nakkash import title.comp --out scene.json` turns it into a scene of layers ([D361](decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md)). The mapping from layers to a scene, its report and its slots are those of the [`.aep` import](aep-import.md#importing-as-a-scene), through one shared model ([D350](decisions/D350-every-format-reads-into-its-own-model-and-maps-through-one.md)).
 
@@ -31,6 +31,19 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 
 - Defaults and units, and how each was found, are in [D361](decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md).
 
+## In a `.drfx` bundle
+
+A `.drfx` is a zip archive of `.setting` files. Each is a composition under its file's name, which `--comp` chooses by where there are several ([D402](decisions/D402-an-archive-is-known-by-what-is-in-it.md)).
+
+## In a `.drp` project
+
+A `.drp` is a zip archive of XML: a file for each timeline and for each folder of its media. A title, generator, effect or transition made of nodes keeps its composition there, packed. `nakkash inspect cut.drp` lists the clips that have one, and each imports as a `.comp` with the same content does ([D401](decisions/D401-the-compositions-of-a-project-of-timelines-import.md)):
+
+- **`--comp` names the clip.** Where several clips have a composition the import asks for one and lists them; where two are called the same, their ids tell them apart.
+- **A clip that keeps several versions** imports as the one it shows. The others are counted in the report.
+- **A folder with a `project.drp` and its media** opens as that project.
+- **The timelines are not read**: which clips there are, how they follow, cover and fade into one another. Every report says so, and a project without a composition of nodes is refused with that reason.
+
 ## What becomes of each part
 
 | Part of the composition | In the scene |
@@ -59,6 +72,7 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `MediaIn`, a picture a macro takes from outside | A placeholder |
 | `TimeStretcher` | `remap` |
 | `BezierSpline`, `PolyPath`, `XYPath` | Keys with their eases; a position along a path, or with keys for each side |
+| `KeyStretcher` on a picture | Its input as it is, which the report names |
 | `PipeRouter`, `ChangeDepth`, a tool that is switched off | Its input as it is |
 | Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input, itself or through expressions that only name it |
 | An expression | Its value, or keys that hold it at every frame ([D362](decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md)) |
@@ -126,4 +140,7 @@ Angles are in radians. `gsub` takes plain characters, not patterns that stand fo
 | Splines into streams with eases | `channel.rs` |
 | One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
 | Outputs into compositions, and the report | `nodes/layers.rs` |
+| The archive of a `.drp`, its clips and what they keep packed | `drp.rs`, `drp/kept.rs` |
+| The files of a `.drfx` | `drfx.rs` |
+| Several compositions as one project | `nodes/several.rs` |
 | Merges and transforms, windows, colours and files, shapes, texts, masks, mattes and channels, effects, time, slots | `nodes/layers/` |

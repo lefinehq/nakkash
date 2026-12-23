@@ -208,17 +208,24 @@ pub fn import(project: &Project, options: &Options) -> Result<Import> {
 /// from what its format already reported.
 pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result<Import> {
     let project = layered.project.as_ref();
-    let panel = match options.panel.is_empty() {
+    let given = match options.panel.is_empty() {
         true => layered.panel.as_ref(),
         false => options.panel.as_slice(),
     };
-    let made_from = match (&options.comp, panel.is_empty()) {
+    let made_from = match (&options.comp, given.is_empty()) {
         (None, false) => panel_composition(project),
         _ => None,
     };
     let root = match made_from {
         Some(root) => root,
-        None => root(project, options.comp.as_deref())?,
+        None => {
+            root(project, options.comp.as_deref()).map_err(|error| with_reasons(error, layered))?
+        }
+    };
+    let own = layered.panels.iter().find(|(item, _)| *item == root.0.id);
+    let panel = match own {
+        Some((_, own)) if given.is_empty() => own.as_slice(),
+        _ => given,
     };
     let bakes = crate::bake::bake_with(project, Some(root.0.id), &options.layouts);
     let files = footage::Files {
@@ -313,6 +320,30 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
         unmeasured,
     })
 }
+
+/// `error`, with what `layered` says of the whole file where it holds no
+/// composition at all.
+fn with_reasons(error: Diagnostic, layered: &Layered<'_>) -> Diagnostic {
+    let mut items = layered.project.items.iter();
+    if items.any(|item| matches!(item.kind, ItemKind::Composition(_))) {
+        return error;
+    }
+    let whole = layered.notes.iter().filter(|note| note.item.is_none());
+    let reasons: Vec<String> = whole
+        .take(MAX_REASONS)
+        .map(|note| format!("{}: {}", note.at, note.what))
+        .collect();
+    match reasons.is_empty() {
+        true => error,
+        false => Diagnostic {
+            message: format!("{} ({})", error.message, reasons.join("; ")),
+            ..error
+        },
+    }
+}
+
+/// The most reasons an error gives.
+const MAX_REASONS: usize = 5;
 
 /// The items a scene of the composition `root` draws, at any depth, itself
 /// among them.

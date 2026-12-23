@@ -114,6 +114,7 @@ impl Opened for Project {
         Layered {
             project: Cow::Owned(project),
             panel: Cow::Borrowed(&[]),
+            panels: Vec::new(),
             notes,
             expressions: Vec::new(),
             stores_lines: false,
