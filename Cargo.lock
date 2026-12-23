@@ -1841,6 +1841,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nakkash"
+version = "1.0.1"
+dependencies = [
+ "nakkash-cli",
+ "nakkash-machine",
+]
+
+[[package]]
 name = "nakkash-audio"
 version = "1.0.0"
 dependencies = [
@@ -2188,10 +2196,10 @@ dependencies = [
  "flate2",
  "indexmap",
  "kurbo",
+ "nakkash-vello-cpu",
  "pretty_assertions",
  "proptest",
  "rstest",
- "vello_cpu",
 ]
 
 [[package]]
@@ -2236,6 +2244,7 @@ dependencies = [
  "nakkash-format",
  "nakkash-hash",
  "nakkash-machine",
+ "nakkash-vello-cpu",
  "peniko",
  "png",
  "proptest",
@@ -2244,7 +2253,6 @@ dependencies = [
  "siphasher",
  "skrifa",
  "tracing",
- "vello_cpu",
  "zune-jpeg",
 ]
 
@@ -2273,13 +2281,13 @@ dependencies = [
  "linebender_resource_handle",
  "nakkash-format",
  "nakkash-import",
+ "nakkash-vello-cpu",
  "parlance",
  "parley",
  "proptest",
  "rstest",
  "skrifa",
  "strum",
- "vello_cpu",
 ]
 
 [[package]]
@@ -2306,6 +2314,19 @@ dependencies = [
  "nakkash-postscript",
  "nakkash-raster",
  "rstest",
+]
+
+[[package]]
+name = "nakkash-vello-cpu"
+version = "0.4.0"
+dependencies = [
+ "bytemuck",
+ "fearless_simd",
+ "fearless_simd_macros",
+ "glifo",
+ "hashbrown 0.17.1",
+ "png",
+ "vello_common",
 ]
 
 [[package]]
@@ -4265,19 +4286,6 @@ dependencies = [
  "png",
  "smallvec",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "vello_cpu"
-version = "0.4.0"
-dependencies = [
- "bytemuck",
- "fearless_simd",
- "fearless_simd_macros",
- "glifo",
- "hashbrown 0.17.1",
- "png",
- "vello_common",
 ]
 
 [[package]]

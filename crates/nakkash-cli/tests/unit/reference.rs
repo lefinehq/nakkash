@@ -19,10 +19,8 @@
 //! To accept a change, run `cargo insta review` (or set `INSTA_UPDATE=always`
 //! for this test) and commit the snapshot.
 
-use clap::{Arg, ArgAction, Command, CommandFactory};
+use clap::{Arg, ArgAction, Command};
 use serde_json::{Value, json};
-
-use super::Cli;
 
 /// The arguments clap adds to every command itself.
 const BUILT_IN: [&str; 2] = ["help", "version"];
@@ -102,7 +100,7 @@ fn command(command: &Command, root: bool) -> Value {
 }
 
 fn reference() -> Value {
-    let mut cli = Cli::command();
+    let mut cli = nakkash_cli::cli_command();
     // Building names each subcommand by its full path (`nakkash render`)
     // and carries the global options down.
     cli.build();

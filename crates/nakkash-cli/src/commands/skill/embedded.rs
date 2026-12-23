@@ -33,8 +33,8 @@ macro_rules! skill {
             files: &[$(File {
                 path: $file,
                 text: include_str!(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../../skills/",
+                    env!("NAKKASH_SKILLS_DIR"),
+                    "/",
                     $name,
                     "/",
                     $file
