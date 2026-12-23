@@ -46,7 +46,7 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `Background` | A solid, or a shape with a linear or radial gradient |
 | `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
-| `TextPlus` | A text layer: its words, keyed ones too, font, colour, alignment and line spacing |
+| `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)) |
 | `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say; one that is a line is a matte |
 | A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
 | `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
@@ -66,8 +66,7 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 - **Expressions that are not evaluated**, each with its input and why; the value stored beside it is used. The report counts those that are.
 - **Tools without a counterpart.** Their input goes through as it is; one that draws from nothing draws nothing.
 - **Inputs a drawn tool states that the import does not read**, by name.
-- **How large a text is and where its lines stand.** No sample has an original frame of one, so `Size` is taken as the font's em in widths of the picture, and each text is named in the report ([D366](decisions/D366-texts-masks-and-colours-of-a-composition-of-nodes.md)).
-- **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters, spacing between characters.
+- **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters.
 - **Channels and mattes** in any other form: sums, products and differences of two pictures, an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
 - **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
 - **Of a mask**: its soft edge, and masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
@@ -75,10 +74,21 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
 
+## Sizes, and what confirms them
+
+| What the file states | What it is, `w` being the picture's width in px | Confirmed by |
+|---|---|---|
+| `Size` of a text | A line, the font's ascent and descent, is `0.8 * Size * w` px high | A recording of the original: seven fonts, five sizes |
+| `LineSpacing` | Lines are that many of those apart | Five spacings |
+| `CharacterSpacing` | `(CharacterSpacing - 1) * Size * w` px between letters | Seven settings |
+| A text that hangs from its bottom | The foot of its last line is on its centre | Every frame measured |
+| A text that hangs from its right | Its last letter ends on its centre | Seven trackings |
+
 ## What the file does not say
 
 Each of these is a choice of ours, which no source or original frame confirms:
 
+- **A text that hangs from its middle or top** is placed by its capitals. Each is named in the report.
 - **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
 - **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
 

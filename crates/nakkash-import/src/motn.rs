@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 use nakkash_format::{Diagnostic, Kind as Failure, Result};
 use serde_json::Value as Json;
 
-use crate::format::{Format, Layered, Opened};
+use crate::format::{Format, Layered, Opened, TextSize};
 use crate::report::Report;
 use crate::xml;
 
@@ -115,6 +115,7 @@ impl Opened for Project {
             notes: lowered.notes,
             expressions: Vec::new(),
             stores_lines: false,
+            text_size: TextSize::Em,
         }
     }
 }

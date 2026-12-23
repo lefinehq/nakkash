@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use nakkash_format::Result;
 use serde_json::Value as Json;
 
-use crate::format::{Format, Layered, Opened};
+use crate::format::{Format, Layered, Opened, TextSize};
 use crate::report::Report;
 
 mod decode;
@@ -113,6 +113,7 @@ impl Opened for Composition {
             notes,
             expressions,
             stores_lines: false,
+            text_size: TextSize::Line,
         }
     }
 }

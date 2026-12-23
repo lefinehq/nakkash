@@ -6,8 +6,11 @@
 //! - A font the import was not given ([D40]) is set in the face chosen to
 //!   stand in for it, and every use is reported with the fonts it swaps, so
 //!   the gap stays counted.
+//! - Where a project sizes its text by the height of a line ([D388]), the
+//!   letters are sized once their font is known.
 //!
 //! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D040-missing-fonts-are-substituted-at-import.md
+//! [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
 //! [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
 
 use std::collections::BTreeMap;
@@ -15,7 +18,10 @@ use std::collections::BTreeMap;
 use nakkash_format::{Result, key};
 use serde_json::Value as Json;
 
+use super::keys::num;
+use super::variable::layer_lists;
 use super::{Import, Mapping, read_back};
+use crate::format::TextSize;
 
 impl Import {
     /// Names the faces the project's fonts are by their own names: each
@@ -100,10 +106,76 @@ impl Import {
         self.document = read_back(&self.json)?;
         Ok(())
     }
+
+    /// Makes the sizes of the scene's text ems, where the project gave the
+    /// height of a line ([`TextSize::Line`], [D388]): `line` is the ascent
+    /// and descent of a font, by PostScript name, in ems. Letters are as
+    /// much smaller as their line is higher than an em, and their tracking,
+    /// which a scene states in ems, stays as wide as it was. A font `line`
+    /// gives none for keeps its size. Done once, after the fonts are those
+    /// the scene is set in; doing it again changes nothing.
+    ///
+    /// # Errors
+    /// An invalid diagnostic, as a bug in the import, when the scene with
+    /// the new sizes is not a valid scene.
+    ///
+    /// [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
+    pub fn size_by_line(&mut self, line: impl Fn(&str) -> Option<f64>) -> Result<()> {
+        if std::mem::take(&mut self.text_size) == TextSize::Em {
+            return Ok(());
+        }
+        for (_, layers) in layer_lists(&mut self.json) {
+            for layer in layers.as_array_mut().into_iter().flatten() {
+                size_layer_by_line(layer, &line);
+            }
+        }
+        self.document = read_back(&self.json)?;
+        Ok(())
+    }
+}
+
+/// Makes the sizes of one layer's `font` and those of its `runs` ems, as
+/// [`Import::size_by_line`] does.
+fn size_layer_by_line(layer: &mut Json, line: &impl Fn(&str) -> Option<f64>) {
+    let Some(layer) = layer.as_object_mut() else {
+        return;
+    };
+    // The height of the line of `font`, once it is resized by it.
+    let resize = |font: &mut Json| -> Option<f64> {
+        let (name, size) = font.as_str()?.split_once(' ')?;
+        let height = line(name).filter(|height| height.is_finite() && *height > 0.0)?;
+        let size: f64 = size.parse().ok()?;
+        *font = Json::String(format!("{name} {}", num(size / height)));
+        Some(height)
+    };
+    let track = |style: Option<&mut Json>, height: Option<f64>| {
+        if let (Some(tracking), Some(height)) = (style, height)
+            && let Some(value) = tracking.as_f64()
+        {
+            *tracking = num(value * height);
+        }
+    };
+    let base = layer.get_mut(key::FONT).and_then(resize);
+    track(
+        layer
+            .get_mut(key::STYLE)
+            .and_then(|style| style.get_mut(TRACKING)),
+        base,
+    );
+    let runs = layer.get_mut(key::RUNS).and_then(Json::as_array_mut);
+    for run in runs.into_iter().flatten() {
+        let height = match run.get_mut(key::FONT) {
+            Some(font) => resize(font),
+            None => base,
+        };
+        track(run.get_mut(TRACKING), height);
+    }
 }
 
 /// The style key that names the outline format of the project's font.
 const OUTLINES: &str = "outlines";
+/// The style key of the space between letters, in thousandths of an em.
+const TRACKING: &str = "tracking";
 
 /// Drops the outline format recorded for each font of one layer that another
 /// face stands in for: it describes the missing font, and says nothing of how

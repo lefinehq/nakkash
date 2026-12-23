@@ -327,6 +327,7 @@ fn import_of(json: &str) -> Import {
         mapping: nakkash_import::map::Mapping::default(),
         texts: Vec::new(),
         fonts: std::collections::BTreeMap::new(),
+        text_size: nakkash_import::format::TextSize::Em,
         sources: nakkash_import::map::Sources::default(),
         unmeasured: Vec::new(),
     }
@@ -482,4 +483,34 @@ fn a_folder_that_stands_for_a_project_is_read_as_the_project_in_it() {
         project.contains("sequence \"Main\" 20x10, 25 fps"),
         "{project}"
     );
+}
+
+#[test]
+fn a_text_of_a_composition_of_nodes_is_sized_by_the_font_it_gets() {
+    let comp = std::env::temp_dir().join(format!("nakkash-line-{}.comp", std::process::id()));
+    let text = "Composition { Tools = ordered() {
+        T = TextPlus { Inputs = { StyledText = Input { Value = \"One\" },
+            Font = Input { Value = \"Missing Sans\" }, Style = Input { Value = \"Bold\" },
+            Size = Input { Value = 0.1 }, CharacterSpacing = Input { Value = 1.1 } } },
+        Out = Saver { Inputs = { Input = Input { SourceOp = \"T\", Source = \"Output\" } } } } }";
+    fs::write(&comp, text).expect("a file");
+    let mut import = import_scene(&comp, &Options::default(), None).expect("imports");
+    let _ = fs::remove_file(&comp);
+    assert_eq!(import.json["layers"][0]["font"], "MissingSans-Bold 153.6");
+    let fonts = FontSet::builtin();
+    substitute_fonts(&mut import, &fonts).expect("substituted");
+    // A line of 0.8 * 0.1 * 1920 px, in the face that stands in.
+    let layer = &import.json["layers"][0];
+    let (name, size) = layer["font"]
+        .as_str()
+        .and_then(|font| font.split_once(' '))
+        .expect("a font");
+    let size: f64 = size.parse().expect("a size");
+    let line = fonts
+        .named(name)
+        .and_then(Face::line_height)
+        .expect("a line");
+    assert!((size * line - 153.6).abs() < 1e-3, "{size} by {line}");
+    let tracking = layer["style"]["tracking"].as_f64().expect("a tracking");
+    assert!((tracking * size / 1000.0 - 19.2).abs() < 1e-3, "{tracking}");
 }
