@@ -4308,7 +4308,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the `.aep`, `.prproj`, `.mogrt`, `.comp` or `.setting` file",
+          "help": "Path to the `.aep`, `.prproj`, `.fcpxml`, `.mogrt`, `.comp` or `.setting` file",
           "long_help": null
         },
         {
