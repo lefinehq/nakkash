@@ -810,7 +810,7 @@ fn layer_at(
                                             transform: node_k.transform,
                                             projection: projection(node_k),
                                             opacity: 1.0,
-                                            masks: mask::masks(&node_k.mask),
+                                            masks: mask::masks(node_k),
                                             effects: pre_fx,
                                             adjust: true,
                                             time: node_k.seconds,
@@ -1712,7 +1712,7 @@ fn drawing_up_to(
             // coordinates, where they land, before its effects run; with
             // none, nothing cuts them, the composition's canvas neither
             // (D54, D135).
-            let masks = mask::masks(&node.mask);
+            let masks = mask::masks(node);
             // Its own blend modes reach what is below unless its effects
             // or masks need its drawing on its own. An adjusting layer
             // inside applies to what is below it in the canvas the
@@ -1820,7 +1820,7 @@ fn drawing_up_to(
                     transform: node.transform,
                     projection: projection(node),
                     opacity: opacity.min(1.0),
-                    masks: mask::masks(&node.mask),
+                    masks: mask::masks(node),
                     effects,
                     adjust: true,
                     time: node.seconds,
@@ -1861,7 +1861,7 @@ fn drawing_up_to(
         // effects run over that landing in their space.
         let landed = Layer {
             transform: to,
-            masks: mask::masks(&node.mask),
+            masks: mask::masks(node),
             ..Layer::new(children)
         };
         return Ok((
@@ -1912,7 +1912,7 @@ fn drawing_up_to(
             projection,
             opacity: 1.0,
             clip,
-            masks: mask::masks(&node.mask),
+            masks: mask::masks(node),
             isolate,
             bounds,
             time: node.seconds,
@@ -1943,7 +1943,7 @@ fn drawing_up_to(
             projection,
             opacity: opacity.min(1.0),
             clip,
-            masks: mask::masks(&node.mask),
+            masks: mask::masks(node),
             effects,
             isolate,
             bounds,
