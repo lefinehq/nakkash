@@ -55,10 +55,7 @@ fn reports_a_missing_file_and_a_file_that_is_not_a_project() {
     let error = import(&path).unwrap_err();
     assert_eq!(
         (error.kind, error.expected.as_deref()),
-        (
-            Kind::Invalid,
-            Some("a file that starts with `RIFX` and `Egg!`")
-        )
+        (Kind::Invalid, Some("one of these: `.aep`, `.mogrt`"))
     );
 }
 

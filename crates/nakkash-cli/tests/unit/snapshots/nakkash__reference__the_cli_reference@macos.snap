@@ -2076,7 +2076,7 @@ expression: text
       "name": "import",
       "path": "nakkash import",
       "usage": "Usage: nakkash import [OPTIONS] --out <FILE> <PROJECT>",
-      "about": "Import an `.aep` project or a `.mogrt` template as a scene, and print what the import mapped, defaulted, ignored or could not support yet. A template's controls become the scene's slots",
+      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep` project, or a `.mogrt` template, whose controls become the scene's slots. What a file holds says which it is, not its name",
       "long_about": null,
       "args": [
         {
@@ -4138,7 +4138,7 @@ expression: text
       "name": "inspect",
       "path": "nakkash inspect",
       "usage": "Usage: nakkash inspect [OPTIONS] <PROJECT>",
-      "about": "Print an `.aep` project, or the one inside a `.mogrt` template: its items, layers and properties, then what the reader could not decode yet",
+      "about": "Print a project file, or the project inside a `.mogrt` template: its items, layers and properties, then what the reader could not decode yet",
       "long_about": null,
       "args": [
         {

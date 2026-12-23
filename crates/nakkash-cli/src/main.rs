@@ -10,3 +10,13 @@ static ALLOCATOR: nakkash_machine::GivesBack = nakkash_machine::GivesBack;
 fn main() -> ExitCode {
     nakkash_cli::run()
 }
+
+/// The command reference the documentation site renders, as a snapshot of
+/// the default build's tree on each platform CI tests.
+#[cfg(all(
+    test,
+    not(feature = "ml"),
+    any(target_os = "linux", target_os = "macos")
+))]
+#[path = "../tests/unit/reference.rs"]
+mod reference;

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use nakkash_format::{Diagnostic, Kind, Place, Result};
 
+use crate::format::{Format, Opened};
 use crate::model::{
     Child, Color, CompMarker, Composition, EffectDefinition, ExpressionEngine, Footage, Item,
     ItemKind, Layer, MotionBlur, Project, Renderer, Source, Span, Stream, Switches, Value, Version,
@@ -54,6 +55,24 @@ const ROOT: &str = "RIFX";
 /// How deep lists may nest before the file is refused, so a crafted file
 /// cannot exhaust the stack.
 const MAX_DEPTH: usize = 128;
+
+/// The `.aep` format.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Aep;
+
+impl Format for Aep {
+    fn extension(&self) -> &'static str {
+        ".aep"
+    }
+
+    fn recognises(&self, file: &[u8]) -> bool {
+        file.starts_with(ROOT.as_bytes())
+    }
+
+    fn open(&self, file: &[u8]) -> Result<Box<dyn Opened>> {
+        Ok(Box::new(decode(file)?))
+    }
+}
 
 /// Reads a whole `.aep` file into a [`Project`].
 ///

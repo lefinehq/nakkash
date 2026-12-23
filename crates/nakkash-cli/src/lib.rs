@@ -549,9 +549,10 @@ enum Command {
         )]
         hashes: Option<PathBuf>,
     },
-    /// Import an `.aep` project or a `.mogrt` template as a scene, and print
-    /// what the import mapped, defaulted, ignored or could not support yet.
-    /// A template's controls become the scene's slots.
+    /// Import a project file as a scene, and print what the import mapped,
+    /// defaulted, ignored or could not support yet: an `.aep` project, or a
+    /// `.mogrt` template, whose controls become the scene's slots. What a
+    /// file holds says which it is, not its name.
     Import {
         /// Path to the `.aep` or `.mogrt` file.
         project: PathBuf,
@@ -668,7 +669,7 @@ enum Command {
         #[command(subcommand)]
         command: commands::skill::SkillCommand,
     },
-    /// Print an `.aep` project, or the one inside a `.mogrt` template: its
+    /// Print a project file, or the project inside a `.mogrt` template: its
     /// items, layers and properties, then what the reader could not decode
     /// yet.
     Inspect {
@@ -1076,15 +1077,11 @@ fn log_timings(timings: &Timings) {
     }
 }
 
-/// The command reference the documentation site renders, as a snapshot of
-/// the default build's tree on each platform CI tests.
-#[cfg(all(
-    test,
-    not(feature = "ml"),
-    any(target_os = "linux", target_os = "macos")
-))]
-#[path = "../tests/unit/reference.rs"]
-mod reference;
+/// Returns the parsed CLI command tree, used by the binary's reference snapshot test.
+#[doc(hidden)]
+pub fn cli_command() -> clap::Command {
+    <Cli as clap::CommandFactory>::command()
+}
 
 /// The help of an option that lists the values the code takes names those
 /// values, so the reference cannot drift from what a command accepts.
