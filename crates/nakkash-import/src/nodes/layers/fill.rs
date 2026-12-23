@@ -81,19 +81,7 @@ impl Lowering<'_> {
         let set = self.slots.sets(id, &red_name);
         let picture = match (red.still(), green.still(), blue.still()) {
             (Some(r), Some(g), Some(b)) if !set => {
-                let color = Color { r, g, b, a: 1.0 };
-                let item = self.footage(
-                    id,
-                    size,
-                    Media::Solid {
-                        color: clamped(color),
-                    },
-                    0.0,
-                );
-                let mut picture = self.showing(id, item, size);
-                picture.layers[0].in_point = span.start;
-                picture.layers[0].out_point = span.end;
-                picture
+                self.plain(id, size, Color { r, g, b, a: 1.0 }, span)
             }
             _ => self.filled(id, size, span, |lowering| {
                 let color = lowering.stream(&[&red, &green, &blue], Kind::Straight, color);
@@ -104,6 +92,16 @@ impl Lowering<'_> {
             }),
         };
         self.faded(id, picture, &alpha, &format!("{}Alpha", TOP_LEFT.0))
+    }
+
+    /// A picture of `size` that is `color` all over, for as long as `span`.
+    pub(super) fn plain(&mut self, id: Id, size: [f64; 2], color: Color, span: Span) -> Picture {
+        let color = clamped(color);
+        let item = self.footage(id, size, Media::Solid { color }, 0.0);
+        let mut picture = self.showing(id, item, size);
+        picture.layers[0].in_point = span.start;
+        picture.layers[0].out_point = span.end;
+        picture
     }
 
     /// The gradient `id` states, from its start to its end.

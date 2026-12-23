@@ -33,22 +33,7 @@ impl Lowering<'_> {
         if gain.still() == Some(1.0) && more.still() == Some(0.0) {
             return Some(picture);
         }
-        let picture = self.whole(id, picture, false);
-        let blended = picture
-            .layers
-            .first()
-            .is_some_and(|layer| layer.blend_mode != crate::model::BlendMode::Normal);
-        let mut picture = match blended {
-            true => self.whole(
-                id,
-                Picture {
-                    single: None,
-                    ..picture
-                },
-                false,
-            ),
-            false => picture,
-        };
+        let mut picture = self.settled(id, picture);
         let within = |channel: &Channel| match channel.still() {
             Some(value) => (0.0..=1.0).contains(&value),
             None => channel
@@ -108,12 +93,38 @@ impl Lowering<'_> {
                 })
                 .collect(),
         );
-        if let Some(layer) = picture.layers.first_mut() {
-            group_of(layer, groups::EFFECTS)
-                .children
-                .push(effect.into());
-        }
+        affect(&mut picture, effect);
         Some(self.masked_by(id, picture))
+    }
+
+    /// `picture` as one layer that blends with nothing below it, so that an
+    /// effect on it is one on the whole picture.
+    pub(super) fn settled(&mut self, id: Id, picture: Picture) -> Picture {
+        let picture = self.whole(id, picture, false);
+        let blended = picture
+            .layers
+            .first()
+            .is_some_and(|layer| layer.blend_mode != crate::model::BlendMode::Normal);
+        match blended {
+            true => self.whole(
+                id,
+                Picture {
+                    single: None,
+                    ..picture
+                },
+                false,
+            ),
+            false => picture,
+        }
+    }
+}
+
+/// Puts `effect` after those the first layer of `picture` has.
+pub(super) fn affect(picture: &mut Picture, effect: Group) {
+    if let Some(layer) = picture.layers.first_mut() {
+        group_of(layer, groups::EFFECTS)
+            .children
+            .push(effect.into());
     }
 }
 

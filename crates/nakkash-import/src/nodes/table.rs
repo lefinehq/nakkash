@@ -133,6 +133,20 @@ impl Table {
             .filter_map(|(key, value)| matches!(key, Key::Next).then_some(value))
     }
 
+    /// Whether it is a list of numbers.
+    pub(super) fn counts(&self) -> bool {
+        !self.entries.is_empty() && self.counted().len() == self.entries.len()
+    }
+
+    /// The numbers under no name, in order, those under a number too.
+    pub(super) fn counted(&self) -> Vec<f64> {
+        let unnamed = |(key, value): &(Key, Datum)| match key {
+            Key::Name(_) => None,
+            Key::Next | Key::Number(_) => value.number(),
+        };
+        self.entries.iter().filter_map(unnamed).collect()
+    }
+
     /// The list's numbers, up to the first entry that is none.
     pub(super) fn numbers(&self) -> Vec<f64> {
         self.listed().map_while(Datum::number).collect()

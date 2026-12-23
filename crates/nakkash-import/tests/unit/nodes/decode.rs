@@ -74,6 +74,12 @@ fn an_input_is_a_value_a_link_or_an_expression() {
 #[test]
 fn values_of_every_kind() {
     assert_eq!(value("true"), Some(Value::Number(1.0)));
+    assert_eq!(
+        value("ScriptVal { { [0] = 2, 1, 3 } }"),
+        Some(Value::Point(vec![2.0, 1.0, 3.0]))
+    );
+    let other = Some(Value::Other("ScriptVal".into()));
+    assert_eq!(value("ScriptVal { { [0] = 2, Name = 1 } }"), other);
     assert_eq!(value("\"a\""), Some(Value::Text("a".into())));
     assert_eq!(
         value("FuID { \"Screen\" }"),
