@@ -195,10 +195,42 @@ fn a_setting_that_does_not_read_is_named() {
 #[case::switched_off("<adjust-stabilization enabled=\"0\"/>", &[])]
 #[case::no_conversion("<adjust-colorConform conformType=\"conformNone\"/>", &[])]
 #[case::channels_as_they_are("<audio-channel-source srcCh=\"1, 2\"/>", &[])]
-#[case::channels_off("<audio-channel-source srcCh=\"1\" active=\"0\"/>", &["audio-channel-source"])]
+#[case::one_of_two_channels_off(
+    "<audio-channel-source srcCh=\"1\"/><audio-channel-source srcCh=\"1\" active=\"0\"/>",
+    &["audio-channel-source"]
+)]
+#[case::another_channel("<audio-channel-source srcCh=\"2\"/>", &["audio-channel-source"])]
+#[case::a_change_of_the_only_channel(
+    "<audio-channel-source srcCh=\"1, 2\"><adjust-humReduction frequency=\"60\"/></audio-channel-source>",
+    &["adjust-humReduction"]
+)]
+#[case::two_levels(
+    "<adjust-volume amount=\"3dB\"/><audio-role-source><adjust-volume amount=\"1dB\"/></audio-role-source>",
+    &["adjust-volume"]
+)]
 #[case::centred("<adjust-panner mode=\"1\" amount=\"0\"/>", &[])]
 fn a_setting_that_changes_something_is_kept_by_name(#[case] inside: &str, #[case] kept: &[&str]) {
     assert_eq!(with(inside).0.settings, kept);
+}
+
+#[test]
+fn a_change_of_the_only_sound_is_one_of_the_clip() {
+    let clip = with(
+        "<audio-channel-source srcCh=\"1, 2\"><adjust-volume amount=\"-6dB\"/>\
+         <filter-audio ref=\"blur\"/></audio-channel-source>",
+    )
+    .0;
+    assert_eq!(
+        clip.volume.map(|level| level.value),
+        Some(Stream::Still(-6.0))
+    );
+    assert_eq!(clip.filters[0].name, "blur", "by its id, having no name");
+    assert!(clip.sound);
+    assert!(
+        !with("<audio-role-source role=\"dialogue\" active=\"0\"/>")
+            .0
+            .sound
+    );
 }
 
 #[test]

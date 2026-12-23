@@ -3,10 +3,7 @@
 //! transition needs it; a dip lays its colour over both, all of it at the
 //! cut. Any other is a cut, and noted.
 
-use std::f64::consts::FRAC_PI_2;
-
-use super::stream::{every_frame, product, straight};
-use super::{Lowering, MOTION, OPACITY, applied, centred, grouped, shown_at};
+use super::{Lowering, MOTION, OPACITY, applied};
 use crate::model::{
     BlendMode, Color, Footage, Interpolation, ItemKind, Keyframe, Layer, LayerKind, Source, Span,
     Stream, Value,
@@ -15,6 +12,7 @@ use crate::prproj::model::{
     Clip, Component, MediaKind, Source as Shown, Stream as Param, Track, Transition,
     Value as Stored,
 };
+use crate::timeline::{Curve, Fade, Fades, centred, grouped, shown_at, straight};
 
 /// What a transition does.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,146 +50,6 @@ const BOTH_ADJUST: &str = "a dissolve between two adjustment clips (each fades b
 /// The furthest a transition may be from a clip's edge and still be at it,
 /// in seconds: less than a frame of any rate.
 const NEAR: f64 = 1e-3;
-
-/// How a clip comes in and goes out: the share of it shown at the start and
-/// at the end of each.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub(super) struct Fades {
-    into: Option<Fade>,
-    out: Option<Fade>,
-    /// It lies under the clip before it, not over it.
-    pub(super) under: bool,
-}
-
-/// One change of how much of a clip is shown.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Fade {
-    start: f64,
-    end: f64,
-    shown: [f64; 2],
-    curve: Curve,
-}
-
-/// How a fade gets from one end to the other.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Curve {
-    /// By the same share in the same time.
-    Even,
-    /// As a sine does, so of two sounds that cross the power stays the same.
-    Power,
-}
-
-impl Curve {
-    /// What shows, or sounds, at `share` of a fade.
-    fn at(self, share: f64) -> f64 {
-        match self {
-            Curve::Even => share,
-            Curve::Power => (share * FRAC_PI_2).sin(),
-        }
-    }
-}
-
-/// The opacity of a clip with its fades.
-pub(super) enum Faded {
-    /// One stream says it all, if any is needed.
-    By(Option<Stream>),
-    /// The clip's own, which is keyed, and its fades.
-    Twice(Stream, Stream),
-}
-
-impl Fades {
-    /// Its clip comes in over `transition`, by `curve`.
-    pub(super) fn comes_in(&mut self, transition: &Transition, curve: Curve) {
-        self.into = Some(Fade {
-            start: transition.start,
-            end: transition.end,
-            shown: transition.progress,
-            curve,
-        });
-    }
-
-    /// Its clip goes out over `transition`, by `curve`.
-    pub(super) fn goes_out(&mut self, transition: &Transition, curve: Curve) {
-        self.out = Some(Fade {
-            start: transition.start,
-            end: transition.end,
-            shown: transition.progress.map(|share| 1.0 - share),
-            curve,
-        });
-    }
-
-    /// `own`, how loud a clip that plays over `span` is, with these fades,
-    /// keyed at every frame of them, at `rate` a second, as long as `frames`
-    /// are left.
-    pub(super) fn swell(&self, own: Stream, span: Span, rate: f64, frames: &mut usize) -> Stream {
-        let mut keys: Vec<Keyframe> = Vec::new();
-        for fade in [self.into, self.out].into_iter().flatten() {
-            let [from, to] = fade.shown;
-            // Of a clip shorter than both its fades, the second goes on from
-            // where the first is.
-            let after = keys.last().map_or(f64::NEG_INFINITY, |key| key.time);
-            keys.extend(
-                every_frame(fade.start, fade.end, rate, frames)
-                    .into_iter()
-                    .filter(|time| *time > after)
-                    .map(|time| {
-                        let share = (time - fade.start) / (fade.end - fade.start);
-                        let loud = fade.curve.at(from + (to - from) * share);
-                        straight(time, Value::Number(loud))
-                    }),
-            );
-        }
-        match own {
-            _ if keys.is_empty() => own,
-            Stream::Static(Value::Number(own)) => {
-                for key in &mut keys {
-                    if let Value::Number(loud) = &mut key.value {
-                        *loud *= own;
-                    }
-                }
-                Stream::Animated(keys)
-            }
-            own => product(&own, &Stream::Animated(keys), span, rate, frames),
-        }
-    }
-
-    /// When `clip` shows: longer than its cut where a fade is.
-    pub(super) fn span(&self, clip: &Clip) -> Span {
-        Span {
-            start: self
-                .into
-                .map_or(clip.start, |fade| fade.start.min(clip.start)),
-            end: self.out.map_or(clip.end, |fade| fade.end.max(clip.end)),
-        }
-    }
-
-    /// `own`, the opacity a clip that shows over `span` has, with these
-    /// fades.
-    pub(super) fn over(&self, own: Option<Stream>, span: Span) -> Faded {
-        let mut points: Vec<(f64, f64)> = [self.into, self.out]
-            .into_iter()
-            .flatten()
-            .filter(|fade| fade.shown != [1.0; 2])
-            .flat_map(|fade| [(fade.start, fade.shown[0]), (fade.end, fade.shown[1])])
-            .collect();
-        if points.is_empty() {
-            return Faded::By(own);
-        }
-        // Two fades that meet, of a clip shorter than both, do not cross.
-        points.sort_by(|a, b| a.0.total_cmp(&b.0));
-        points.dedup_by(|b, a| b.0 == a.0);
-        let fade = |factor: f64| {
-            let key = |(time, shown): &(f64, f64)| straight(*time, Value::Number(shown * factor));
-            Stream::Animated(points.iter().map(key).collect::<Vec<Keyframe>>())
-        };
-        debug_assert!(span.end >= span.start, "a clip ends after it starts");
-        match own {
-            None => Faded::By(Some(fade(1.0))),
-            Some(Stream::Static(Value::Number(n))) => Faded::By(Some(fade(n))),
-            Some(own) => Faded::Twice(own, fade(1.0)),
-        }
-    }
-}
 
 /// The smaller scale of a clip's `motion`, as a factor, when it keeps the
 /// clip in the middle of the frame, upright, and none of that changes.

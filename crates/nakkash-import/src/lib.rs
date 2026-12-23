@@ -36,6 +36,7 @@ mod record;
 mod report;
 mod rifx;
 pub mod template;
+mod timeline;
 mod tree;
 mod unpack;
 mod xml;

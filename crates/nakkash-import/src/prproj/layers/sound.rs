@@ -3,13 +3,14 @@
 
 use std::collections::HashMap;
 
-use super::fade::{Curve, Fades};
 use super::stream::Clock;
 use super::{Lowering, Part, Place, stream};
+use crate::layered::groups;
 use crate::model::{Child, Group, Layer, LayerKind, Property, Stream, Value};
 use crate::prproj::model::{
     Clip, Sequence, Source as Shown, Stream as Param, Track, Value as Stored,
 };
+use crate::timeline::{Curve, Fades, decibels};
 
 /// The components of a sound: how loud it is, and each of its channels.
 const VOLUME: &str = "Internal Volume";
@@ -56,10 +57,18 @@ impl<'p> Lowering<'p> {
                 self.note(&format!("{at}/{match_name}"), *lost);
             }
             if let Some(into) = into {
-                fades[into].comes_in(transition, *curve);
+                fades[into].comes_in(
+                    [transition.start, transition.end],
+                    transition.progress,
+                    *curve,
+                );
             }
             if let Some(out) = out {
-                fades[out].goes_out(transition, *curve);
+                fades[out].goes_out(
+                    [transition.start, transition.end],
+                    transition.progress,
+                    *curve,
+                );
             }
         }
         fades
@@ -134,11 +143,11 @@ impl<'p> Lowering<'p> {
         let rate = place.sequence.frame_rate;
         let loud = place.fades.swell(loud, place.span, rate, &mut self.frames);
         if loud != Stream::Static(Value::Number(1.0)) {
-            let levels = Property::new("ADBE Audio Levels", stream::decibels(loud));
-            layer.properties.children.push(Child::Group(Group::new(
-                "ADBE Audio Group",
-                vec![levels.into()],
-            )));
+            let levels = Property::new("ADBE Audio Levels", decibels(loud));
+            layer
+                .properties
+                .children
+                .push(Child::Group(Group::new(groups::AUDIO, vec![levels.into()])));
         }
     }
 

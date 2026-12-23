@@ -2,7 +2,9 @@ Status: Draft · 2026-12-23
 
 # `.fcpxml` import
 
-`nakkash inspect cut.fcpxml` prints a project's sequences, the clips on their spines, what is changed of each clip and what hangs on it, as the file has them ([D356](decisions/D356-a-fcpxml-is-read-as-spines-of-clips.md)). A folder saved as `.fcpxmld` reads the same way. Turning one into a scene is not built yet.
+`nakkash inspect cut.fcpxml` prints a project's sequences, the clips on their spines, what is changed of each clip and what hangs on it, as the file has them ([D356](decisions/D356-a-fcpxml-is-read-as-spines-of-clips.md)). A folder saved as `.fcpxmld` reads the same way. `nakkash import cut.fcpxml --out scene.json` turns one project into a scene ([D357](decisions/D357-a-fcpxml-imports-as-its-timelines.md)); of several, `--comp` picks one. The mapping from layers to a scene, its report and its slots are those of the [`.aep` import](aep-import.md#importing-as-a-scene), through one shared model ([D350](decisions/D350-every-format-reads-into-its-own-model-and-maps-through-one.md)).
+
+**Nothing here was checked against the original application.** The layout was read from openly licensed files, none of which came with a render. Whether a scene looks as the project did is not known.
 
 ```text
 $ nakkash inspect cut.fcpxml
@@ -27,6 +29,43 @@ sequence "Main" 200x100, 25 fps
 - **Titles, generators and most effects are templates** the file names and does not hold. It has the words of a title with their fonts, sizes and colours, and the values given to the template.
 - **Keys** state how they ease by a word (`linear`, `ease`, `easeIn`, `easeOut`, or a `curve` that is `linear` or `smooth`), never by a curve.
 
+## What becomes of each part
+
+| Part of the project | In the scene |
+|---|---|
+| Project: frame, rate, length | A composition |
+| Clip, in a spine, a storyline or a lane | A layer over the time it plays. Lanes lie over one another across the whole timeline, whichever clip each hangs on |
+| Compound clip, multicam clip | A layer showing the composition of that sequence, or of the chosen angle. Its sound plays with it, or from a layer of the sequence's sounds alone where the two are cut apart |
+| Synchronised or joined clip | A layer of the one file in it where nothing in it is changed, else of a composition of what was joined |
+| Audition | The clip that was picked |
+| `timeMap`, `conform-rate` | The layer's speed, or `remap` where the speed changes |
+| Fit, transform | `position`, `scale`, `rotate`, `anchor` and their keys. A picture is fitted to the frame unless its clip says otherwise |
+| Crop | `trim` is a mask; `crop` and `pan` fill the frame with what is left, in a composition of the clip's own |
+| Corners | The corner pin effect |
+| Opacity, blend mode, fades | `opacity`, `blend` |
+| Volume and its fades | `volume`; that of the only channel or role a clip plays is the clip's |
+| Generator of one colour | A solid |
+| Markers and chapters | The scene's `labels` |
+| Files | Footage found as for `.aep`, and slots |
+
+## What the file does not say
+
+Each of these is a choice of ours, which no source or render confirms. The report says where one was made.
+
+- **Eased keys.** The file has a word for an ease and no curve. An eased side leaves its key at rest; a smooth key passes at the slope of its neighbours, never past them; both reach a third into the segment.
+- **Paths.** A position's path bends through the keys between its ends unless they say `linear`: each leaves its key along the line between its neighbours.
+- **Fades.** `linear` is even, `easeIn` a sine that starts fast, `easeOut` one that starts slowly, `easeInOut` slow at both ends.
+- **Changing speed.** Speeds change at once at the points of a `timeMap`; those marked smooth ease into one another there.
+- **A pan** over a picture moves evenly.
+- **Not in the report, since every file has them:** that positions, anchors and crops are per cent of the frame's height, that turns are counter-clockwise, and that of two overlapping clips in one lane the later is on top.
+
+## What is reported and left out
+
+- **Titles**, transitions (a cut in their place), captions (counted).
+- **Templates.** Effects and generators, which the file names and does not hold.
+- **Settings of clips** by the name of their element: stabilisation, colour, noise reduction, panning, loudness, several channels or roles that are changed apart.
+- **Time.** Frames made between those of the source where a speed changes; the nearest is shown.
+
 ## Where it is
 
 | What | File in `crates/nakkash-import/src/` |
@@ -35,3 +74,5 @@ sequence "Main" 200x100, 25 fps
 | Times, colours, addresses and the names of formats | `fcpxml/value.rs` |
 | Which element holds what | `fcpxml/decode.rs` |
 | The model, and the tree `inspect` prints | `fcpxml/model.rs`, `fcpxml/tree.rs` |
+| Layers from clips: when, what, where, how loud | `fcpxml/layers.rs`, `fcpxml/layers/` |
+| What it shares with `.prproj` | `timeline.rs` |

@@ -13,10 +13,7 @@
 use std::collections::HashSet;
 
 use super::stream::{self, Clock};
-use super::{
-    Anchor, Content, Frame, Lowering, PERCENT, PLACED, Place, Placing, centred, grouped,
-    is_placing, shown_at,
-};
+use super::{Anchor, Content, Frame, Lowering, PERCENT, PLACED, Place, Placing, is_placing};
 use crate::layered::groups;
 use crate::model::{
     Child, Color, Composition, Group, ItemKind, Layer, LayerKind, LineJoin, Property, Span, Stream,
@@ -25,6 +22,7 @@ use crate::model::{
 use crate::prproj::graphic::{Masking, Paint, Shadow, ShapeStyle, Stroke, Text};
 use crate::prproj::model::{Clip, Component, Media, Stream as Param, Value as Stored};
 use crate::prproj::{SHAPE, TEXT};
+use crate::timeline::{centred, grouped, shown_at};
 
 /// The components that place everything a graphic draws, and a group in it.
 const WHOLE: &str = "ADBE Graphic Group";

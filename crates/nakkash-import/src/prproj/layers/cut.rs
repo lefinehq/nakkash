@@ -1,10 +1,11 @@
 //! What cuts a clip: the masks of its opacity, as its layer's masks, and a
 //! crop, as a wipe from each side it takes something off.
 
+use super::Lowering;
 use super::stream::{self, Clock};
-use super::{Lowering, property};
 use crate::model::{Child, Group, MaskSettings, Property, Stream, Value};
 use crate::prproj::model::{Component, Stream as Param, Value as Stored};
+use crate::timeline::{doubled, property};
 
 /// The effect that crops.
 pub(super) const CROP: &str = "ADBE AECrop";
@@ -116,7 +117,7 @@ impl Lowering<'_> {
         if let Some(feather) = scalar(ids.feather, 1.0) {
             children.push(Child::Property(Property::new(
                 "ADBE Mask Feather",
-                stream::doubled(feather),
+                doubled(feather),
             )));
         }
         for (name, id, factor) in [
