@@ -1,7 +1,7 @@
 //! Bounded unpacking of compressed files, for the formats that are one: a
 //! crafted file cannot fill memory, and a damaged one says so.
 
-use std::io::{Read, Seek};
+use std::io::{Cursor, Read, Seek};
 
 use flate2::read::{MultiGzDecoder, ZlibDecoder};
 use nakkash_format::{Diagnostic, Kind, Result};
@@ -12,6 +12,13 @@ use zip::result::ZipError;
 pub(crate) const GZIP: &[u8] = &[0x1F, 0x8B];
 /// The first bytes of a zip archive.
 pub(crate) const ZIP: &[u8] = b"PK\x03\x04";
+
+/// The zip archive `file` is, by the list of its files alone; `None` when it
+/// is none, or damaged.
+pub(crate) fn archive(file: &[u8]) -> Option<ZipArchive<Cursor<&[u8]>>> {
+    file.starts_with(ZIP)
+        .then(|| ZipArchive::new(Cursor::new(file)).ok())?
+}
 
 /// What the gzip stream `file` holds, at most `limit` bytes of it.
 ///

@@ -5,7 +5,7 @@
   - A zip archive with a `project.xml`, an XML file for each timeline and one for each folder of media. The reader looks in every XML file, so it needs no list of where clips are.
   - A clip, generator or transition has a `CompositionTable`, whose `CompositionBA` is hexadecimal digits: a size, and a zlib stream of a table of named values. That table's form is the public serialisation format of a widespread open application framework.
   - A version in it is the text of a composition, and its tools as a second zlib stream after it. `ActiveCompositionIdx` says which version the clip shows.
-- **Told apart by content:** a zip with a `project.xml` and no `definition.json`. It is asked before `.mogrt`, which takes any other zip.
+- **Told apart by content:** a zip with a `project.xml` and no `definition.json` ([D402](D402-an-archive-is-known-by-what-is-in-it.md)).
 - **One panel for each composition.** A layered project had one panel for the whole file. It may now have one for each composition, and an import takes that of the composition it makes a scene of; the published inputs of the other clips are neither slots nor left out.
 - **No composition is chosen silently.** Of several the import asks for one, as it does for an `.aep`.
 - **Bounds:** 256 MiB for a file of the archive and 1 GiB for all of them, 256 MiB for all compositions unpacked, 10,000 clips. Every length is checked against the bytes there are, and an unpacked size against the one stated. The bounds of a `.comp` on values, layers, keys and the steps of expressions hold for all compositions of a file together. A document type that declares anything is refused, as in the other XML formats.

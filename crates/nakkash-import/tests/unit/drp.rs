@@ -126,7 +126,7 @@ fn project(clips: &[String]) -> Vec<u8> {
     ])
 }
 
-fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
+pub(crate) fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in entries {
         writer
@@ -159,7 +159,7 @@ const TIMELINES: &str = "project: its timelines: how clips follow, cover and fad
 fn it_is_told_from_a_template_by_what_is_in_the_archive() {
     let taken = |file: &[u8]| crate::format::recognise(file).map(|format| format.extension());
     assert_eq!(taken(&project(&[])), Some(".drp"));
-    assert_eq!(taken(&archive(&[("a.txt", b"")])), Some(".mogrt"));
+    assert_eq!(taken(&archive(&[("a.txt", b"")])), None);
     let template = archive(&[("project.xml", b""), ("definition.json", b"{}")]);
     assert_eq!(taken(&template), Some(".mogrt"));
     assert_eq!(Drp.bundled(), Some("project.drp"));

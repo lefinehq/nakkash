@@ -234,6 +234,30 @@ fn an_expression_not_evaluated_is_named_once_and_its_stored_value_used() {
 }
 
 #[test]
+fn a_picture_goes_through_the_tool_that_stretches_its_keys() {
+    let made = lowered(
+        &[
+            tool("A", "Background", ""),
+            tool(
+                "Keys",
+                "KeyStretcher",
+                &format!(
+                    "Keyframes = {}, SourceEnd = Input {{ Value = 9 }}",
+                    wire("A")
+                ),
+            ),
+            tool("Out", "Saver", &format!("Input = {}", wire("Keys"))),
+        ]
+        .concat(),
+    );
+    assert_eq!(top(&made).len(), 1);
+    assert_eq!(
+        notes(&made),
+        ["Keys: `KeyStretcher` (its input goes through as it is)"]
+    );
+}
+
+#[test]
 fn a_modifier_other_than_keys_is_named() {
     let made = lowered(
         &[

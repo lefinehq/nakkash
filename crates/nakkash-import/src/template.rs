@@ -32,7 +32,7 @@ mod bind;
 pub const MAX_ENTRY: u64 = 1 << 30;
 
 /// The panel's file.
-const DEFINITION: &str = "definition.json";
+pub(crate) const DEFINITION: &str = "definition.json";
 /// The ending of the nested archive that holds a project.
 const PROJECT_ARCHIVE: &str = ".aegraphic";
 /// The ending of the project inside the nested archive.
@@ -125,7 +125,10 @@ impl Format for Mogrt {
     }
 
     fn recognises(&self, file: &[u8]) -> bool {
+        // One whose list of files is damaged could be any of them.
         file.starts_with(ZIP)
+            && unpack::archive(file)
+                .is_none_or(|archive| archive.index_for_name(DEFINITION).is_some())
     }
 
     fn open(&self, file: &[u8]) -> Result<Box<dyn Opened>> {

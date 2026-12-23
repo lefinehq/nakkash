@@ -27,8 +27,20 @@ pub struct Report {
 }
 
 impl Report {
+    /// What `compositions` of nodes hold together, and how many they are.
+    pub(crate) fn of_compositions<'a>(
+        compositions: impl Iterator<Item = &'a crate::nodes::Composition>,
+    ) -> Report {
+        let mut report = Report::default();
+        for composition in compositions {
+            *report.items.entry("composition".to_owned()).or_default() += 1;
+            report.add(composition.report());
+        }
+        report
+    }
+
     /// Adds what `other` counted.
-    pub(crate) fn add(&mut self, other: Report) {
+    fn add(&mut self, other: Report) {
         let Report {
             items,
             layers,

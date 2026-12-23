@@ -66,17 +66,23 @@ const LENGTH: f64 = 5.0;
 
 /// The tools a composition ends in.
 const OUTPUTS: [&str; 2] = ["Saver", "MediaOut"];
+/// The tools that are only remarks on others.
+const REMARKS: [&str; 2] = ["Note", "Underlay"];
+/// The most kinds of tools an error names.
+const MAX_NAMED: usize = 5;
 /// The tools that hand their picture on as it is: wires, outputs, and the
 /// number of bits it is kept in.
 const PASSING: [&str; 4] = ["Saver", "MediaOut", "PipeRouter", "ChangeDepth"];
 /// The inputs a tool takes its picture from, the main one first.
-const PICTURES: [&str; 6] = [
+const PICTURES: [&str; 7] = [
     "Input",
     "Background",
     "Input1",
     "Image1",
     "Foreground",
     "MainInput1",
+    // Of a tool that stretches the keys of what it takes.
+    "Keyframes",
 ];
 /// What starts the kind of a filter that comes with a plugin, and the input
 /// such a one takes its picture from.
@@ -158,20 +164,20 @@ struct Single {
 }
 
 /// What a composition becomes.
-pub(crate) struct Lowered {
-    pub(crate) project: Project,
-    pub(crate) panel: Vec<Control>,
-    pub(crate) notes: Vec<Note>,
+pub(super) struct Lowered {
+    pub(super) project: Project,
+    pub(super) panel: Vec<Control>,
+    pub(super) notes: Vec<Note>,
     /// What the expressions became.
-    pub(crate) expressions: Vec<Evaluated>,
+    pub(super) expressions: Vec<Evaluated>,
     /// The items its outputs became.
-    pub(crate) shown: Vec<u32>,
+    pub(super) shown: Vec<u32>,
 }
 
 /// What the compositions of one file share: the ids given out, and how much
 /// they may still become together.
 #[derive(Debug)]
-pub(crate) struct Allowance {
+pub(super) struct Allowance {
     numbers: Numbers,
     /// How many more frames may be keyed one by one.
     budget: Budget,
@@ -194,7 +200,7 @@ impl Default for Allowance {
 
 /// `composition` as compositions of layers, one for each of its outputs,
 /// within what is left of `allowance`.
-pub(crate) fn lower(composition: &Composition, allowance: &mut Allowance) -> Lowered {
+pub(super) fn lower(composition: &Composition, allowance: &mut Allowance) -> Lowered {
     let graph = Graph::new(composition);
     let mut lowering = Lowering::new(composition, graph, std::mem::take(allowance));
     let roots = lowering.roots();
@@ -399,6 +405,9 @@ impl<'c> Lowering<'c> {
             .filter(|id| self.graph.groups(*id).next().is_none())
             .filter(|id| !used.contains(id) && self.draws(*id))
             .collect();
+        if ends.is_empty() {
+            self.endless(&used);
+        }
         if ends.len() > 1 {
             self.stated.push(format!(
                 "{} other tools wired to no output (left out)",
@@ -406,6 +415,36 @@ impl<'c> Lowering<'c> {
             ));
         }
         ends.last().copied().into_iter().collect()
+    }
+
+    /// Says what the file ends in, as none of it gives a picture.
+    fn endless(&mut self, used: &HashSet<Id>) {
+        let mut kinds: Vec<&str> = Vec::new();
+        for id in self.graph.ids() {
+            let shown = self.graph.shown_by(id).map_or(id, |port| port.tool);
+            let kind = self.graph.tool(shown).kind.as_str();
+            let ends = self.graph.groups(id).next().is_none() && !used.contains(&id);
+            if ends && !REMARKS.contains(&kind) && !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        let what = match kinds.as_slice() {
+            [] => "it holds no tool that gives a picture".to_owned(),
+            kinds => {
+                let named = kinds.iter().take(MAX_NAMED);
+                let named: Vec<String> = named.map(|kind| format!("`{kind}`")).collect();
+                let more = match kinds.len().saturating_sub(MAX_NAMED) {
+                    0 => String::new(),
+                    more => format!(" and {more} more"),
+                };
+                format!(
+                    "it ends in tools that give no picture nakkash draws: {}{more}",
+                    named.join(", ")
+                )
+            }
+        };
+        // What else it leaves open is of no picture either.
+        self.stated = vec![what];
     }
 
     /// Whether `id` gives a picture: a tool that draws one, or takes one.

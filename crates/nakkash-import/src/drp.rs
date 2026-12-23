@@ -18,11 +18,11 @@ use serde::Serialize;
 use serde_json::Value as Json;
 use zip::ZipArchive;
 
-use crate::format::{Format, Layered, Note, Opened, TextSize};
-use crate::model::{ItemKind, Project as Stacks};
-use crate::nodes::{self, Composition};
+use crate::format::{Format, Layered, Note, Opened};
+use crate::nodes::{self, Composition, Part};
 use crate::report::Report;
-use crate::unpack::{self, ZIP};
+use crate::template::DEFINITION;
+use crate::unpack;
 use crate::xml::{self, Reach};
 
 mod kept;
@@ -38,8 +38,6 @@ pub const MAX_CLIPS: usize = 10_000;
 
 /// The file every project has.
 const PROJECT: &str = "project.xml";
-/// The file of a template's archive that no project has.
-const DEFINITION: &str = "definition.json";
 /// The project in a folder that holds one with its media.
 const BUNDLED: &str = "project.drp";
 /// What starts the element that keeps a clip's compositions.
@@ -80,11 +78,10 @@ impl Format for Drp {
     }
 
     fn recognises(&self, file: &[u8]) -> bool {
-        file.starts_with(ZIP)
-            && ZipArchive::new(Cursor::new(file)).is_ok_and(|archive| {
-                archive.index_for_name(PROJECT).is_some()
-                    && archive.index_for_name(DEFINITION).is_none()
-            })
+        unpack::archive(file).is_some_and(|archive| {
+            archive.index_for_name(PROJECT).is_some()
+                && archive.index_for_name(DEFINITION).is_none()
+        })
     }
 
     fn open(&self, file: &[u8]) -> Result<Box<dyn Opened>> {
@@ -272,86 +269,29 @@ impl Opened for Project {
     }
 
     fn report(&self) -> Report {
-        let mut report = Report::default();
-        report
-            .items
-            .insert("composition".to_owned(), self.clips.len());
-        for clip in &self.clips {
-            report.add(clip.composition.report());
-        }
-        report
+        Report::of_compositions(self.clips.iter().map(|clip| &clip.composition))
     }
 
     fn layered(&self) -> Layered<'_> {
-        let mut made = Layered {
-            project: Cow::Owned(Stacks::of(Vec::new())),
-            panel: Cow::Borrowed(&[]),
-            panels: Vec::new(),
-            notes: vec![Note {
-                item: None,
-                at: "project".to_owned(),
-                what: "its timelines: how clips follow, cover and fade into one another (each composition of nodes is imported by itself)".to_owned(),
-            }],
-            expressions: Vec::new(),
-            stores_lines: false,
-            text_size: TextSize::Line,
+        let parts = self.clips.iter().map(|clip| Part {
+            name: &clip.name,
+            composition: &clip.composition,
+            left_out: (!clip.others.is_empty()).then(|| {
+                format!(
+                    "{} other versions of its composition (left out)",
+                    clip.others.len()
+                )
+            }),
+        });
+        let timelines = Note {
+            item: None,
+            at: "project".to_owned(),
+            what: "its timelines: how clips follow, cover and fade into one another (each composition of nodes is imported by itself)".to_owned(),
         };
-        let mut items = Vec::new();
-        let mut allowance = nodes::Allowance::default();
-        for clip in &self.clips {
-            let mut lowered = nodes::lower(&clip.composition, &mut allowance);
-            let several = lowered.shown.len() > 1;
-            for item in &mut lowered.project.items {
-                let ItemKind::Composition(composition) = &mut item.kind else {
-                    continue;
-                };
-                if !lowered.shown.contains(&item.id) {
-                    continue;
-                }
-                item.name = match several {
-                    true => format!("{}, {}", clip.name, item.name),
-                    false => clip.name.clone(),
-                };
-                // Macros of two clips are often called the same.
-                let own = |id: &str| format!("{}.{id}", item.id);
-                for control in &mut composition.panel {
-                    control.id = own(&control.id);
-                }
-                let mut panel = lowered.panel.clone();
-                for control in &mut panel {
-                    control.id = own(&control.id);
-                }
-                made.panels.push((item.id, panel));
-                if !clip.others.is_empty() {
-                    made.notes.push(Note {
-                        item: Some(item.id),
-                        at: clip.name.clone(),
-                        what: format!(
-                            "{} other versions of its composition (left out)",
-                            clip.others.len()
-                        ),
-                    });
-                }
-            }
-            for note in lowered.notes {
-                // What a composition leaves open is its own, not the file's.
-                let of: Vec<Option<u32>> = match note.item {
-                    None => lowered.shown.iter().copied().map(Some).collect(),
-                    item => vec![item],
-                };
-                made.notes.extend(of.into_iter().map(|item| Note {
-                    item,
-                    ..note.clone()
-                }));
-            }
-            made.expressions.extend(lowered.expressions);
-            items.append(&mut lowered.project.items);
-        }
-        made.project = Cow::Owned(Stacks::of(items));
-        made
+        nodes::layered(parts, vec![timelines])
     }
 }
 
 #[cfg(test)]
 #[path = "../tests/unit/drp.rs"]
-mod tests;
+pub(crate) mod tests;

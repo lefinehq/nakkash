@@ -25,7 +25,7 @@ use crate::map::{ExpressionReport, Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
 use crate::template::Control;
-use crate::{decode, drp, fcpxml, motn, nodes, prproj, template};
+use crate::{decode, drfx, drp, fcpxml, motn, nodes, prproj, template};
 
 /// One file format the import reads.
 pub trait Format: fmt::Debug + Sync {
@@ -163,9 +163,10 @@ impl<'a> Layered<'a> {
 
 /// Every format, in the order they are asked. One whose files are another's
 /// container with something particular inside comes before that other.
-pub static FORMATS: [&dyn Format; 8] = [
+pub static FORMATS: [&dyn Format; 9] = [
     &decode::Aep,
     &drp::Drp,
+    &drfx::Drfx,
     &template::Mogrt,
     &prproj::Prproj,
     &fcpxml::Fcpxml,
