@@ -369,9 +369,9 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             // anchor's.
             let text = crate::text::shown(text, keys, local.anchor);
             // Text set along a mask stands where its outline is now
-            // ([D227]); one of no length sets it on straight lines.
+            // ([D302]); one of no length sets it on straight lines.
             //
-            // [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+            // [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
             let along = path.as_ref().and_then(|mask| {
                 let outline = crate::ride::mask_outline(mask, local);
                 crate::along::Along::new(&outline, text.content.whole.path.reverse)

@@ -3,15 +3,15 @@
 //! NihAV does not have a fixed list of supported formats but rather accepts format definitions both for audio and video.
 //! In result exotic formats like YUV410+alpha plane that is used by Indeo 4 are supported without any additional case handing.
 //! Some common format definitions are provided as constants for convenience.
-use std::string::*;
 use std::fmt;
+use std::string::*;
 
 /// Generic format parsing error.
-#[derive(Clone,Copy,Debug,PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FormatParseError {}
 
 /// A list of RGB colour model variants.
-#[derive(Debug,Clone,Copy,PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RGBSubmodel {
     RGB,
     SRGB,
@@ -20,7 +20,7 @@ pub enum RGBSubmodel {
 impl fmt::Display for RGBSubmodel {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let name = match *self {
-            RGBSubmodel::RGB  => "RGB".to_string(),
+            RGBSubmodel::RGB => "RGB".to_string(),
             RGBSubmodel::SRGB => "sRGB".to_string(),
         };
         write!(f, "{}", name)
@@ -28,7 +28,7 @@ impl fmt::Display for RGBSubmodel {
 }
 
 /// A list of YUV colour model variants.
-#[derive(Debug,Clone,Copy,PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum YUVSubmodel {
     YCbCr,
     /// NTSC variant.
@@ -41,15 +41,15 @@ impl fmt::Display for YUVSubmodel {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let name = match *self {
             YUVSubmodel::YCbCr => "YCbCr".to_string(),
-            YUVSubmodel::YIQ   => "YIQ".to_string(),
-            YUVSubmodel::YUVJ  => "YUVJ".to_string(),
+            YUVSubmodel::YIQ => "YIQ".to_string(),
+            YUVSubmodel::YUVJ => "YUVJ".to_string(),
         };
         write!(f, "{}", name)
     }
 }
 
 /// A list of known colour models.
-#[derive(Debug, Clone,Copy,PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ColorModel {
     RGB(RGBSubmodel),
     YUV(YUVSubmodel),
@@ -66,7 +66,7 @@ impl ColorModel {
     pub fn get_default_components(self) -> usize {
         match self {
             ColorModel::CMYK => 4,
-            _                => 3,
+            _ => 3,
         }
     }
     /// Reports whether the current colour model is RGB.
@@ -80,12 +80,12 @@ impl ColorModel {
     /// Returns short name for the current colour mode.
     pub fn get_short_name(self) -> &'static str {
         match self {
-            ColorModel::RGB(_)   => "rgb",
-            ColorModel::YUV(_)   => "yuv",
-            ColorModel::CMYK     => "cmyk",
-            ColorModel::HSV      => "hsv",
-            ColorModel::LAB      => "lab",
-            ColorModel::XYZ      => "xyz",
+            ColorModel::RGB(_) => "rgb",
+            ColorModel::YUV(_) => "yuv",
+            ColorModel::CMYK => "cmyk",
+            ColorModel::HSV => "hsv",
+            ColorModel::LAB => "lab",
+            ColorModel::XYZ => "xyz",
         }
     }
 }
@@ -95,10 +95,10 @@ impl fmt::Display for ColorModel {
         let name = match *self {
             ColorModel::RGB(fmt) => format!("RGB({})", fmt),
             ColorModel::YUV(fmt) => format!("YUV({})", fmt),
-            ColorModel::CMYK     => "CMYK".to_string(),
-            ColorModel::HSV      => "HSV".to_string(),
-            ColorModel::LAB      => "LAB".to_string(),
-            ColorModel::XYZ      => "XYZ".to_string(),
+            ColorModel::CMYK => "CMYK".to_string(),
+            ColorModel::HSV => "HSV".to_string(),
+            ColorModel::LAB => "LAB".to_string(),
+            ColorModel::XYZ => "XYZ".to_string(),
         };
         write!(f, "{}", name)
     }
@@ -107,39 +107,39 @@ impl fmt::Display for ColorModel {
 /// Single colourspace component definition.
 ///
 /// This structure defines how components of a colourspace are subsampled and where and how they are stored.
-#[derive(Clone,Copy,PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct NAPixelChromaton {
     /// Horizontal subsampling in power of two (e.g. `0` = no subsampling, `1` = only every second value is stored).
-    pub h_ss:           u8,
+    pub h_ss: u8,
     /// Vertial subsampling in power of two (e.g. `0` = no subsampling, `1` = only every second value is stored).
-    pub v_ss:           u8,
+    pub v_ss: u8,
     /// A flag to signal that component is packed.
-    pub packed:         bool,
+    pub packed: bool,
     /// Bit depth of current component.
-    pub depth:          u8,
+    pub depth: u8,
     /// Shift for packed components.
-    pub shift:          u8,
+    pub shift: u8,
     /// Component offset for byte-packed components.
-    pub comp_offs:      u8,
+    pub comp_offs: u8,
     /// The distance to the next packed element in bytes.
-    pub next_elem:      u8,
+    pub next_elem: u8,
 }
 
 /// Flag for specifying that image data is stored big-endian in `NAPixelFormaton::`[`new`]`()`. Related to its [`be`] field.
 ///
 /// [`new`]: ./struct.NAPixelFormaton.html#method.new
 /// [`be`]: ./struct.NAPixelFormaton.html#structfield.new
-pub const FORMATON_FLAG_BE      :u32 = 0x01;
+pub const FORMATON_FLAG_BE: u32 = 0x01;
 /// Flag for specifying that image data has alpha plane in `NAPixelFormaton::`[`new`]`()`. Related to its [`alpha`] field.
 ///
 /// [`new`]: ./struct.NAPixelFormaton.html#method.new
 /// [`alpha`]: ./struct.NAPixelFormaton.html#structfield.alpha
-pub const FORMATON_FLAG_ALPHA   :u32 = 0x02;
+pub const FORMATON_FLAG_ALPHA: u32 = 0x02;
 /// Flag for specifying that image data is stored in paletted form for `NAPixelFormaton::`[`new`]`()`. Related to its [`palette`] field.
 ///
 /// [`new`]: ./struct.NAPixelFormaton.html#method.new
 /// [`palette`]: ./struct.NAPixelFormaton.html#structfield.palette
-pub const FORMATON_FLAG_PALETTE :u32 = 0x04;
+pub const FORMATON_FLAG_PALETTE: u32 = 0x04;
 
 /// The current limit on number of components in image colourspace model (including alpha component).
 pub const MAX_CHROMATONS: usize = 5;
@@ -148,116 +148,223 @@ pub const MAX_CHROMATONS: usize = 5;
 ///
 /// This structure includes both definitions for each component and some common definitions.
 /// For example the format can be paletted and then components describe the palette storage format while actual data is 8-bit palette indices.
-#[derive(Clone,Copy,PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct NAPixelFormaton {
     /// Image colour model.
-    pub model:      ColorModel,
+    pub model: ColorModel,
     /// Actual number of components present.
     pub components: u8,
     /// Format definition for each component.
-    pub comp_info:  [Option<NAPixelChromaton>; MAX_CHROMATONS],
+    pub comp_info: [Option<NAPixelChromaton>; MAX_CHROMATONS],
     /// Single pixel size for packed formats.
-    pub elem_size:  u8,
+    pub elem_size: u8,
     /// A flag signalling that data is stored as big-endian.
-    pub be:         bool,
+    pub be: bool,
     /// A flag signalling that image has alpha component.
-    pub alpha:      bool,
+    pub alpha: bool,
     /// A flag signalling that data is paletted.
     ///
     /// This means that image data is stored as 8-bit indices (in the first image component) for the palette stored as second component of the image and actual palette format is described in this structure.
-    pub palette:    bool,
+    pub palette: bool,
 }
 
 macro_rules! chromaton {
-    ($hs: expr, $vs: expr, $pck: expr, $d: expr, $sh: expr, $co: expr, $ne: expr) => ({
-        Some(NAPixelChromaton{ h_ss: $hs, v_ss: $vs, packed: $pck, depth: $d, shift: $sh, comp_offs: $co, next_elem: $ne })
-    });
-    (yuv8; $hs: expr, $vs: expr, $co: expr) => ({
-        Some(NAPixelChromaton{ h_ss: $hs, v_ss: $vs, packed: false, depth: 8, shift: 0, comp_offs: $co, next_elem: 1 })
-    });
-    (packrgb; $d: expr, $s: expr, $co: expr, $ne: expr) => ({
-        Some(NAPixelChromaton{ h_ss: 0, v_ss: 0, packed: true, depth: $d, shift: $s, comp_offs: $co, next_elem: $ne })
-    });
-    (pal8; $co: expr) => ({
-        Some(NAPixelChromaton{ h_ss: 0, v_ss: 0, packed: true, depth: 8, shift: 0, comp_offs: $co, next_elem: 3 })
-    });
+    ($hs: expr, $vs: expr, $pck: expr, $d: expr, $sh: expr, $co: expr, $ne: expr) => {{
+        Some(NAPixelChromaton {
+            h_ss: $hs,
+            v_ss: $vs,
+            packed: $pck,
+            depth: $d,
+            shift: $sh,
+            comp_offs: $co,
+            next_elem: $ne,
+        })
+    }};
+    (yuv8; $hs: expr, $vs: expr, $co: expr) => {{
+        Some(NAPixelChromaton {
+            h_ss: $hs,
+            v_ss: $vs,
+            packed: false,
+            depth: 8,
+            shift: 0,
+            comp_offs: $co,
+            next_elem: 1,
+        })
+    }};
+    (packrgb; $d: expr, $s: expr, $co: expr, $ne: expr) => {{
+        Some(NAPixelChromaton {
+            h_ss: 0,
+            v_ss: 0,
+            packed: true,
+            depth: $d,
+            shift: $s,
+            comp_offs: $co,
+            next_elem: $ne,
+        })
+    }};
+    (pal8; $co: expr) => {{
+        Some(NAPixelChromaton {
+            h_ss: 0,
+            v_ss: 0,
+            packed: true,
+            depth: 8,
+            shift: 0,
+            comp_offs: $co,
+            next_elem: 3,
+        })
+    }};
 }
 
 /// Predefined format for planar 8-bit YUV with 4:2:0 subsampling.
-pub const YUV420_FORMAT: NAPixelFormaton = NAPixelFormaton { model: ColorModel::YUV(YUVSubmodel::YUVJ), components: 3,
-                                        comp_info: [
-                                            chromaton!(0, 0, false, 8, 0, 0, 1),
-                                            chromaton!(yuv8; 1, 1, 1),
-                                            chromaton!(yuv8; 1, 1, 2),
-                                            None, None],
-                                        elem_size: 0, be: false, alpha: false, palette: false };
+pub const YUV420_FORMAT: NAPixelFormaton = NAPixelFormaton {
+    model: ColorModel::YUV(YUVSubmodel::YUVJ),
+    components: 3,
+    comp_info: [
+        chromaton!(0, 0, false, 8, 0, 0, 1),
+        chromaton!(yuv8; 1, 1, 1),
+        chromaton!(yuv8; 1, 1, 2),
+        None,
+        None,
+    ],
+    elem_size: 0,
+    be: false,
+    alpha: false,
+    palette: false,
+};
 
 /// Predefined format for planar 8-bit YUV with 4:1:0 subsampling.
-pub const YUV410_FORMAT: NAPixelFormaton = NAPixelFormaton { model: ColorModel::YUV(YUVSubmodel::YUVJ), components: 3,
-                                        comp_info: [
-                                            chromaton!(0, 0, false, 8, 0, 0, 1),
-                                            chromaton!(yuv8; 2, 2, 1),
-                                            chromaton!(yuv8; 2, 2, 2),
-                                            None, None],
-                                        elem_size: 0, be: false, alpha: false, palette: false };
+pub const YUV410_FORMAT: NAPixelFormaton = NAPixelFormaton {
+    model: ColorModel::YUV(YUVSubmodel::YUVJ),
+    components: 3,
+    comp_info: [
+        chromaton!(0, 0, false, 8, 0, 0, 1),
+        chromaton!(yuv8; 2, 2, 1),
+        chromaton!(yuv8; 2, 2, 2),
+        None,
+        None,
+    ],
+    elem_size: 0,
+    be: false,
+    alpha: false,
+    palette: false,
+};
 /// Predefined format for planar 8-bit YUV with 4:1:0 subsampling and alpha component.
-pub const YUVA410_FORMAT: NAPixelFormaton = NAPixelFormaton { model: ColorModel::YUV(YUVSubmodel::YUVJ), components: 4,
-                                        comp_info: [
-                                            chromaton!(0, 0, false, 8, 0, 0, 1),
-                                            chromaton!(yuv8; 2, 2, 1),
-                                            chromaton!(yuv8; 2, 2, 2),
-                                            chromaton!(0, 0, false, 8, 0, 3, 1),
-                                            None],
-                                        elem_size: 0, be: false, alpha: true, palette: false };
+pub const YUVA410_FORMAT: NAPixelFormaton = NAPixelFormaton {
+    model: ColorModel::YUV(YUVSubmodel::YUVJ),
+    components: 4,
+    comp_info: [
+        chromaton!(0, 0, false, 8, 0, 0, 1),
+        chromaton!(yuv8; 2, 2, 1),
+        chromaton!(yuv8; 2, 2, 2),
+        chromaton!(0, 0, false, 8, 0, 3, 1),
+        None,
+    ],
+    elem_size: 0,
+    be: false,
+    alpha: true,
+    palette: false,
+};
 
 /// Predefined format with RGB24 palette.
-pub const PAL8_FORMAT: NAPixelFormaton = NAPixelFormaton { model: ColorModel::RGB(RGBSubmodel::RGB), components: 3,
-                                        comp_info: [
-                                            chromaton!(pal8; 0),
-                                            chromaton!(pal8; 1),
-                                            chromaton!(pal8; 2),
-                                            None, None],
-                                        elem_size: 3, be: false, alpha: false, palette: true };
+pub const PAL8_FORMAT: NAPixelFormaton = NAPixelFormaton {
+    model: ColorModel::RGB(RGBSubmodel::RGB),
+    components: 3,
+    comp_info: [
+        chromaton!(pal8; 0),
+        chromaton!(pal8; 1),
+        chromaton!(pal8; 2),
+        None,
+        None,
+    ],
+    elem_size: 3,
+    be: false,
+    alpha: false,
+    palette: true,
+};
 
 /// Predefined format for RGB565 packed video.
-pub const RGB565_FORMAT: NAPixelFormaton = NAPixelFormaton { model: ColorModel::RGB(RGBSubmodel::RGB), components: 3,
-                                        comp_info: [
-                                            chromaton!(packrgb; 5, 11, 0, 2),
-                                            chromaton!(packrgb; 6,  5, 0, 2),
-                                            chromaton!(packrgb; 5,  0, 0, 2),
-                                            None, None],
-                                        elem_size: 2, be: false, alpha: false, palette: false };
+pub const RGB565_FORMAT: NAPixelFormaton = NAPixelFormaton {
+    model: ColorModel::RGB(RGBSubmodel::RGB),
+    components: 3,
+    comp_info: [
+        chromaton!(packrgb; 5, 11, 0, 2),
+        chromaton!(packrgb; 6,  5, 0, 2),
+        chromaton!(packrgb; 5,  0, 0, 2),
+        None,
+        None,
+    ],
+    elem_size: 2,
+    be: false,
+    alpha: false,
+    palette: false,
+};
 
 /// Predefined format for RGB24.
-pub const RGB24_FORMAT: NAPixelFormaton = NAPixelFormaton { model: ColorModel::RGB(RGBSubmodel::RGB), components: 3,
-                                        comp_info: [
-                                            chromaton!(packrgb; 8, 0, 0, 3),
-                                            chromaton!(packrgb; 8, 0, 1, 3),
-                                            chromaton!(packrgb; 8, 0, 2, 3),
-                                            None, None],
-                                        elem_size: 3, be: false, alpha: false, palette: false };
+pub const RGB24_FORMAT: NAPixelFormaton = NAPixelFormaton {
+    model: ColorModel::RGB(RGBSubmodel::RGB),
+    components: 3,
+    comp_info: [
+        chromaton!(packrgb; 8, 0, 0, 3),
+        chromaton!(packrgb; 8, 0, 1, 3),
+        chromaton!(packrgb; 8, 0, 2, 3),
+        None,
+        None,
+    ],
+    elem_size: 3,
+    be: false,
+    alpha: false,
+    palette: false,
+};
 
 impl NAPixelChromaton {
     /// Constructs a new `NAPixelChromaton` instance.
-    pub fn new(h_ss: u8, v_ss: u8, packed: bool, depth: u8, shift: u8, comp_offs: u8, next_elem: u8) -> Self {
-        Self { h_ss, v_ss, packed, depth, shift, comp_offs, next_elem }
+    pub fn new(
+        h_ss: u8,
+        v_ss: u8,
+        packed: bool,
+        depth: u8,
+        shift: u8,
+        comp_offs: u8,
+        next_elem: u8,
+    ) -> Self {
+        Self {
+            h_ss,
+            v_ss,
+            packed,
+            depth,
+            shift,
+            comp_offs,
+            next_elem,
+        }
     }
     /// Returns subsampling for the current component.
-    pub fn get_subsampling(self) -> (u8, u8) { (self.h_ss, self.v_ss) }
+    pub fn get_subsampling(self) -> (u8, u8) {
+        (self.h_ss, self.v_ss)
+    }
     /// Reports whether current component is packed.
-    pub fn is_packed(self) -> bool { self.packed }
+    pub fn is_packed(self) -> bool {
+        self.packed
+    }
     /// Returns bit depth of current component.
-    pub fn get_depth(self) -> u8   { self.depth }
+    pub fn get_depth(self) -> u8 {
+        self.depth
+    }
     /// Returns bit shift for packed component.
-    pub fn get_shift(self) -> u8   { self.shift }
+    pub fn get_shift(self) -> u8 {
+        self.shift
+    }
     /// Returns byte offset for packed component.
-    pub fn get_offset(self) -> u8  { self.comp_offs }
+    pub fn get_offset(self) -> u8 {
+        self.comp_offs
+    }
     /// Returns byte offset to the next element of current packed component.
-    pub fn get_step(self)  -> u8   { self.next_elem }
+    pub fn get_step(self) -> u8 {
+        self.next_elem
+    }
 
     /// Calculates the width for current component from general image width.
     pub fn get_width(self, width: usize) -> usize {
-        (width  + ((1 << self.h_ss) - 1)) >> self.h_ss
+        (width + ((1 << self.h_ss) - 1)) >> self.h_ss
     }
     /// Calculates the height for current component from general image height.
     pub fn get_height(self, height: usize) -> usize {
@@ -283,7 +390,10 @@ impl fmt::Display for NAPixelChromaton {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let pfmt = if self.packed {
             let mask = ((1 << self.depth) - 1) << self.shift;
-            format!("packed(+{},{:X}, step {})", self.comp_offs, mask, self.next_elem)
+            format!(
+                "packed(+{},{:X}, step {})",
+                self.comp_offs, mask, self.next_elem
+            )
         } else {
             format!("planar({},{})", self.comp_offs, self.next_elem)
         };
@@ -293,52 +403,92 @@ impl fmt::Display for NAPixelChromaton {
 
 impl NAPixelFormaton {
     /// Constructs a new instance of `NAPixelFormaton`.
-    pub fn new(model: ColorModel,
-               comp1: Option<NAPixelChromaton>,
-               comp2: Option<NAPixelChromaton>,
-               comp3: Option<NAPixelChromaton>,
-               comp4: Option<NAPixelChromaton>,
-               comp5: Option<NAPixelChromaton>,
-               flags: u32, elem_size: u8) -> Self {
+    pub fn new(
+        model: ColorModel,
+        comp1: Option<NAPixelChromaton>,
+        comp2: Option<NAPixelChromaton>,
+        comp3: Option<NAPixelChromaton>,
+        comp4: Option<NAPixelChromaton>,
+        comp5: Option<NAPixelChromaton>,
+        flags: u32,
+        elem_size: u8,
+    ) -> Self {
         let mut chromatons: [Option<NAPixelChromaton>; MAX_CHROMATONS] = [None; MAX_CHROMATONS];
         let mut ncomp = 0;
-        let be      = (flags & FORMATON_FLAG_BE)      != 0;
-        let alpha   = (flags & FORMATON_FLAG_ALPHA)   != 0;
+        let be = (flags & FORMATON_FLAG_BE) != 0;
+        let alpha = (flags & FORMATON_FLAG_ALPHA) != 0;
         let palette = (flags & FORMATON_FLAG_PALETTE) != 0;
-        if let Some(c) = comp1 { chromatons[0] = Some(c); ncomp += 1; }
-        if let Some(c) = comp2 { chromatons[1] = Some(c); ncomp += 1; }
-        if let Some(c) = comp3 { chromatons[2] = Some(c); ncomp += 1; }
-        if let Some(c) = comp4 { chromatons[3] = Some(c); ncomp += 1; }
-        if let Some(c) = comp5 { chromatons[4] = Some(c); ncomp += 1; }
-        NAPixelFormaton { model,
-                          components: ncomp,
-                          comp_info: chromatons,
-                          elem_size,
-                          be, alpha, palette }
+        if let Some(c) = comp1 {
+            chromatons[0] = Some(c);
+            ncomp += 1;
+        }
+        if let Some(c) = comp2 {
+            chromatons[1] = Some(c);
+            ncomp += 1;
+        }
+        if let Some(c) = comp3 {
+            chromatons[2] = Some(c);
+            ncomp += 1;
+        }
+        if let Some(c) = comp4 {
+            chromatons[3] = Some(c);
+            ncomp += 1;
+        }
+        if let Some(c) = comp5 {
+            chromatons[4] = Some(c);
+            ncomp += 1;
+        }
+        NAPixelFormaton {
+            model,
+            components: ncomp,
+            comp_info: chromatons,
+            elem_size,
+            be,
+            alpha,
+            palette,
+        }
     }
 
     /// Returns current colour model.
-    pub fn get_model(&self) -> ColorModel { self.model }
+    pub fn get_model(&self) -> ColorModel {
+        self.model
+    }
     /// Returns the number of components.
-    pub fn get_num_comp(&self) -> usize { self.components as usize }
+    pub fn get_num_comp(&self) -> usize {
+        self.components as usize
+    }
     /// Returns selected component information.
     pub fn get_chromaton(&self, idx: usize) -> Option<NAPixelChromaton> {
-        if idx < self.comp_info.len() { return self.comp_info[idx]; }
+        if idx < self.comp_info.len() {
+            return self.comp_info[idx];
+        }
         None
     }
     /// Reports whether the packing format is big-endian.
-    pub fn is_be(self) -> bool { self.be }
+    pub fn is_be(self) -> bool {
+        self.be
+    }
     /// Reports whether colourspace has alpha component.
-    pub fn has_alpha(self) -> bool { self.alpha }
+    pub fn has_alpha(self) -> bool {
+        self.alpha
+    }
     /// Reports whether this is paletted format.
-    pub fn is_paletted(self) -> bool { self.palette }
+    pub fn is_paletted(self) -> bool {
+        self.palette
+    }
     /// Returns single packed pixel size.
-    pub fn get_elem_size(self) -> u8 { self.elem_size }
+    pub fn get_elem_size(self) -> u8 {
+        self.elem_size
+    }
     /// Reports whether the format is not packed.
     pub fn is_unpacked(&self) -> bool {
-        if self.palette { return false; }
+        if self.palette {
+            return false;
+        }
         for chromaton in self.comp_info.iter().flatten() {
-            if chromaton.is_packed() { return false; }
+            if chromaton.is_packed() {
+                return false;
+            }
         }
         true
     }
@@ -388,7 +538,9 @@ impl NAPixelFormaton {
                 for comp in self.comp_info.iter().flatten() {
                     start_off = start_off.min(comp.comp_offs);
                     start_shift = start_shift.min(comp.shift);
-                    if comp.comp_offs != 0 { use_shift = false; }
+                    if comp.comp_offs != 0 {
+                        use_shift = false;
+                    }
                 }
                 for component in 0..(self.components as usize) {
                     for (comp, cname) in self.comp_info.iter().zip(b"rgba".iter()) {
@@ -417,7 +569,8 @@ impl NAPixelFormaton {
                         break;
                     }
                 }
-                let mut name = String::from_utf8(name[..self.components as usize].to_vec()).unwrap();
+                let mut name =
+                    String::from_utf8(name[..self.components as usize].to_vec()).unwrap();
                 let depth = self.get_total_depth();
                 if depth == 15 || depth == 16 {
                     for c in self.comp_info.iter() {
@@ -440,7 +593,7 @@ impl NAPixelFormaton {
                     name += if self.be { "be" } else { "le" };
                 }
                 Some(name)
-            },
+            }
             ColorModel::YUV(_) => {
                 let max_depth = self.get_max_depth();
                 if self.get_total_depth() != max_depth * self.components {
@@ -476,7 +629,7 @@ impl NAPixelFormaton {
                     name += max_depth.to_string().as_str();
                 }
                 Some(name)
-            },
+            }
             _ => None,
         }
     }
@@ -487,7 +640,10 @@ impl fmt::Display for NAPixelFormaton {
         let end = if self.be { "BE" } else { "LE" };
         let palstr = if self.palette { "palette " } else { "" };
         let astr = if self.alpha { "alpha " } else { "" };
-        let mut string = format!("Formaton for {} ({}{}elem {} size {}): ", self.model, palstr, astr,end, self.elem_size);
+        let mut string = format!(
+            "Formaton for {} ({}{}elem {} size {}): ",
+            self.model, palstr, astr, end, self.elem_size
+        );
         for i in 0..self.comp_info.len() {
             if let Some(chr) = self.comp_info[i] {
                 string = format!("{} {}", string, chr);

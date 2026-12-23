@@ -73,12 +73,34 @@ for (const [file, page] of pages) {
   }
 }
 
-for (const required of ["404.html", "sitemap.xml", "pagefind/pagefind.js", "robots.txt", "llms.txt"]) {
+// A title render (`data-tt`, components/site/title.tsx) names its files by slug; behaviour/titles.js builds the
+// URLs, so they are not in any href or src: every one of the three must be in the build.
+let titleFiles = 0;
+for (const [, page] of pages) {
+  for (const m of page.html.matchAll(/\sdata-tt="([^"]+)"/g)) {
+    for (const ext of ["webm", "mp4", "png"]) {
+      titleFiles++;
+      if (!existsSync(join(DIST, "titles", `${m[1]}.${ext}`))) problems.push(`${page.route}: the title render titles/${m[1]}.${ext} does not exist`);
+    }
+  }
+}
+
+for (const required of ["404.html", "sitemap.xml", "pagefind/pagefind.js", "robots.txt", "llms.txt", "site.webmanifest"]) {
   if (!existsSync(join(DIST, required))) problems.push(`dist/${required} is missing`);
 }
+
+// Search and share: canonical links, descriptions, the share card against its file, one JSON-LD graph per page
+// with what rich results need, and a sitemap of exactly the indexable pages (check-seo.mjs).
+const seo = await import("./check-seo.mjs");
+const seoReport = seo.checkSeo({ DIST, pages, problems });
+
+const design = await import("./check-design.mjs");
+const report = design.checkDesign({ DIST, pages, problems });
 
 if (problems.length) {
   console.error(`The built site has ${problems.length} problem(s):\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`Site check: ${pages.size} pages, ${links} internal links and assets, all present.`);
+console.log(`Site check: ${pages.size} pages, ${links} internal links and assets and ${titleFiles} title render files, all present.`);
+console.log(`SEO check: ${seoReport}`);
+console.log(`Design check: ${report}`);

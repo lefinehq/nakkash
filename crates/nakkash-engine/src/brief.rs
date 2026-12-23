@@ -1,6 +1,6 @@
 //! The brief ([D91]): one page of everything an agent may set in a
 //! template, measured in the template's own fonts, and nothing else. Rules
-//! and locks come first; then each section with its story role and time;
+//! and locks come first; then each section with its structural role and time;
 //! then a table each of texts, colours, files, and choices and numbers.
 //! Also the fourth stage of an instance, *measure*, which holds the values
 //! an instance gives against the same measures.
@@ -17,7 +17,7 @@ use nakkash_text::Typesetter;
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
-use crate::instance::{Level, Problem, STORY_ROLES};
+use crate::instance::{Level, Problem, SECTION_ROLES};
 use crate::{Result, Session};
 
 /// Characters read in a second, as the check's `text_hold` reads them.
@@ -256,43 +256,39 @@ fn words(name: &str) -> Vec<String> {
         .collect()
 }
 
-/// The story role a section's names say, if any.
+/// The structural role a section's names suggest, if any ([D370]).
+///
+/// [D370]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D370-neutral-structural-section-roles-in-brief-and-instances.md
 fn named_role(names: &[&str]) -> Option<&'static str> {
-    const BY_WORD: [(&str, &[&str]); 5] = [
+    const BY_WORD: [(&str, &[&str]); 4] = [
         (
-            "hook",
-            &["hook", "intro", "opening", "open", "start", "teaser"],
-        ),
-        (
-            "problem",
-            &["problem", "pain", "challenge", "before", "issue"],
-        ),
-        (
-            "feature",
+            "opening",
             &[
-                "feature", "features", "demo", "product", "screen", "app", "showcase", "benefit",
-                "benefits", "how",
+                "opening", "open", "intro", "start", "title", "teaser", "prelude", "hook",
             ],
         ),
         (
-            "proof",
+            "transition",
             &[
-                "proof",
-                "testimonial",
-                "testimonials",
-                "review",
-                "reviews",
-                "stats",
-                "trust",
-                "clients",
-                "results",
+                "transition",
+                "bridge",
+                "bumper",
+                "interlude",
+                "divider",
+                "wipe",
+                "break",
             ],
         ),
         (
-            "cta",
+            "closing",
             &[
-                "cta", "outro", "end", "ending", "final", "call", "signup", "download", "contact",
-                "closing", "pack",
+                "closing", "close", "outro", "end", "ending", "final", "credits", "lockup", "cta",
+            ],
+        ),
+        (
+            "body",
+            &[
+                "body", "main", "middle", "content", "scene", "act", "chapter", "beat", "detail",
             ],
         ),
     ];
@@ -615,7 +611,7 @@ pub struct Pinned<'a> {
     pub hash: &'a str,
     /// The look the instance chooses.
     pub look: Option<&'a str>,
-    /// The story role the instance gives each section.
+    /// The role the instance gives each section.
     pub sections: &'a BTreeMap<String, String>,
 }
 
@@ -837,12 +833,8 @@ pub fn brief(session: &Session, file: &str, instance: Option<Pinned<'_>>) -> Res
     fold_texts(&mut texts);
     fold_colors(&mut colors);
 
-    // Story roles: given, else named, else by place and content.
-    let screens: Vec<&String> = media
-        .iter()
-        .filter(|m| matches!(m.kind.as_str(), "screen" | "video" | "image"))
-        .flat_map(|m| &m.sections)
-        .collect();
+    // Structural roles: given by the instance, else inferred neutrally from
+    // section names and timeline position (D370).
     let count = sections.len();
     for (i, section) in sections.iter_mut().enumerate() {
         if let Some(role) = given_roles.get(&section.id) {
@@ -851,17 +843,15 @@ pub fn brief(session: &Session, file: &str, instance: Option<Pinned<'_>>) -> Res
             continue;
         }
         let named = named_role(&[&section.id, &section.comp]);
-        let texted = texts.iter().any(|t| t.sections.contains(&section.id));
         section.role = match named {
             Some(role) => role,
-            None if i == 0 && count > 1 => "hook",
-            None if i + 1 == count && count > 1 => "cta",
-            None if screens.contains(&&section.id) => "feature",
-            None if !texted => "feature",
-            None => "unknown",
+            None if i == 0 && count > 1 => "opening",
+            None if i + 1 == count && count > 1 => "closing",
+            None if count > 1 => "body",
+            None => "section",
         }
         .to_owned();
-        debug_assert!(STORY_ROLES.contains(&section.role.as_str()));
+        debug_assert!(SECTION_ROLES.contains(&section.role.as_str()));
     }
 
     let looks = raw

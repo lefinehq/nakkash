@@ -709,13 +709,13 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         if !(x >= -1.0 && x < w as f32 && y >= -1.0 && y < h as f32) {
             return [0.0; 4];
         }
-        let ix = x.floor() as isize;
-        let iy = y.floor() as isize;
-        if ix < -1 || iy < -1 || ix >= w as isize || iy >= h as isize {
+        let x0 = x.floor() as isize;
+        let y0 = y.floor() as isize;
+        if x0 < -1 || y0 < -1 || x0 >= w as isize || y0 >= h as isize {
             return [0.0; 4];
         }
-        let fx = x - ix as f32;
-        let fy = y - iy as f32;
+        let fx = x - x0 as f32;
+        let fy = y - y0 as f32;
         let get = |px: isize, py: isize| -> [f32; 4] {
             if px >= 0 && py >= 0 && px < w as isize && py < h as isize {
                 data[py as usize * w + px as usize]
@@ -723,10 +723,10 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
                 [0.0; 4]
             }
         };
-        let p00 = get(ix, iy);
-        let p10 = get(ix + 1, iy);
-        let p01 = get(ix, iy + 1);
-        let p11 = get(ix + 1, iy + 1);
+        let p00 = get(x0, y0);
+        let p10 = get(x0 + 1, y0);
+        let p01 = get(x0, y0 + 1);
+        let p11 = get(x0 + 1, y0 + 1);
         std::array::from_fn(|c| {
             let a = p00[c] + (p10[c] - p00[c]) * fx;
             let b = p01[c] + (p11[c] - p01[c]) * fx;

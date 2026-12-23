@@ -8,9 +8,10 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [dependencies]
 # The tree's changes are named by the one content hash.
-nakkash-hash = { path = "../nakkash-hash" }
+nakkash-hash = { version = "1.0.0", path = "../nakkash-hash" }
 
 [dev-dependencies]
 rstest.workspace = true

@@ -51,11 +51,11 @@ struct JustificationRule {
     point_indent: PointIndent,
 }
 
-/// Which of its paragraph's indents moves a point-text line, as After
-/// Effects lays it out: the start indent moves a line that starts on the
+/// Which of its paragraph's indents moves a point-text line:
+/// the start indent moves a line that starts on the
 /// origin to the right, the end indent moves one that ends there to the
-/// left, and a centred line moves with neither. The layouts After Effects
-/// stores in its projects show it: lines with start and end indents of 53 px
+/// left, and a centred line moves with neither. The layouts `.aep` projects
+/// store show it: lines with start and end indents of 53 px
 /// start 53 px right of the origin flush left, end 53 px left of it flush
 /// right, and centre on it, as do centred lines with only an end indent.
 #[derive(Clone, Copy)]
@@ -382,6 +382,7 @@ impl Typesetter {
             base: paragraph.set.start,
         };
         let count = layout.len();
+        let is_rtl = layout.is_rtl();
         for (index, line) in layout.lines().enumerate() {
             let metrics = line.metrics();
             let ascent = f64::from(metrics.baseline - metrics.content_block_min_coord);
@@ -391,10 +392,15 @@ impl Typesetter {
             let baseline = cursor.next_baseline(leading, || {
                 self.below_top(text, faces, paragraph, &line, ascent)
             });
-            // Where Parley starts the line's content, alignment and indent included.
+            // Where Parley starts the line's first visual cluster, alignment
+            // and hanging whitespace included.
             let content = f64::from(metrics.inline_min_coord + metrics.offset);
-            let placed = reader.read(&line, out.lines.len(), baseline)?;
-            let line_start = match text.frame {
+            // Where the line's indent starts before alignment or hanging
+            // whitespace moves `metrics.offset` (for RTL lines Parley sets
+            // `metrics.offset = -hanging_advance`, without `metrics.indent`).
+            let indent_origin = f64::from(metrics.inline_min_coord + metrics.indent);
+            let placed = reader.read(&line, out.lines.len(), baseline, is_rtl)?;
+            let (line_start, shift) = match text.frame {
                 // A point line aligns on all it advances, trailing white
                 // space included, less the tracking after its last
                 // character, which that advance still holds. A line a fit
@@ -404,11 +410,21 @@ impl Typesetter {
                         line.break_reason(),
                         BreakReason::Regular | BreakReason::Emergency
                     );
-                    let span = match wrapped {
-                        true => placed.width - placed.trailing,
-                        false => placed.advance - placed.advance_trailing,
-                    };
-                    rule.point_indent.shift(paragraph.style) + content - rule.point_anchor * span
+                    if wrapped {
+                        let span = placed.width - placed.trailing;
+                        let start = rule.point_indent.shift(paragraph.style) + indent_origin
+                            - rule.point_anchor * span;
+                        // On RTL lines trailing white space sits at the visual
+                        // left (`placed.left_hang`) and hangs past `start`.
+                        (start, start - (content + placed.left_hang))
+                    } else {
+                        let span = placed.advance - placed.advance_trailing;
+                        let origin = rule.point_indent.shift(paragraph.style) + indent_origin
+                            - rule.point_anchor * span;
+                        // Unwrapped lines align on their full advance; `line.x`
+                        // still marks where the visible span starts.
+                        (origin + placed.left_hang, origin - content)
+                    }
                 }
                 // A box line aligns on what it shows: its width, trailing
                 // white space left to hang past the box's edge, less the
@@ -432,13 +448,14 @@ impl Typesetter {
                         true => alignment_anchor(alignment) * free,
                         false => 0.0,
                     };
-                    left + paragraph.style.start_indent
+                    let start = left
+                        + paragraph.style.start_indent
                         + f64::from(metrics.inline_min_coord)
                         + indent
-                        + aligned
+                        + aligned;
+                    (start, start - (content + placed.left_hang))
                 }
             };
-            let shift = line_start - content;
             out.runs.extend(placed.runs.into_iter().map(|mut run| {
                 run.glyphs.iter_mut().for_each(|g| g.x += shift);
                 run
@@ -862,8 +879,11 @@ impl Cursor {
 /// A line's glyph runs and character advances, x still in Parley's coordinates.
 struct Placed {
     range: Range<usize>,
-    /// Its width, to the end of its last character that is not white
-    /// space, the tracking after it included.
+    /// Trailing white space sitting at the visual left of an RTL line: where
+    /// its visible content starts relative to `content` (`0.0` on LTR lines).
+    left_hang: f64,
+    /// Its visible width, trailing white space left out, the tracking after
+    /// its visually last shown character included.
     width: f64,
     /// The tracking after that last character: its run's tracking, not the
     /// extra advance of faux bold, which aligns like an advance.
@@ -879,6 +899,10 @@ struct Placed {
 
 /// One cluster of a line, in visual order.
 struct ClusterInfo {
+    /// Its Parley run's index on the line.
+    run: usize,
+    /// Whether its Parley run is right-to-left.
+    rtl: bool,
     /// Its source bytes.
     source: Range<usize>,
     /// How many glyphs it owns: a ligature's start owns them all, its
@@ -914,17 +938,26 @@ impl Reader<'_> {
         line: &parley::Line<'_, usize>,
         line_index: usize,
         baseline: f64,
+        is_rtl: bool,
     ) -> Result<Placed> {
         let clusters: Vec<ClusterInfo> = line
             .runs()
-            .flat_map(|run| run.visual_clusters().collect::<Vec<_>>())
-            .map(|c| {
+            .flat_map(|run| {
+                let run_index = run.index();
+                let rtl = run.is_rtl();
+                run.visual_clusters()
+                    .map(move |c| (run_index, rtl, c))
+                    .collect::<Vec<_>>()
+            })
+            .map(|(run, rtl, c)| {
                 let set = c.text_range();
                 let source = self
                     .cased
                     .source_of(self.base + set.start..self.base + set.end);
                 let shown = &self.text.text[source.clone()];
                 ClusterInfo {
+                    run,
+                    rtl,
                     glyphs: c.glyphs().count(),
                     advance: c.advance().into(),
                     blank: c.is_space_or_nbsp() || shown.chars().all(char::is_whitespace),
@@ -939,7 +972,8 @@ impl Reader<'_> {
         // advance is shared evenly by its characters.
         let mut by_char: Vec<(usize, f64)> = Vec::new();
         let mut pen = 0.0;
-        let mut width: f64 = 0.0;
+        let mut first_shown: Option<f64> = None;
+        let mut ltr_width: f64 = 0.0;
         let mut trailing = 0.0;
         let mut advance = 0.0;
         let mut advance_trailing = 0.0;
@@ -955,9 +989,12 @@ impl Reader<'_> {
                     None => by_char.push((at, share)),
                 }
             }
+            if !cluster.blank && first_shown.is_none() {
+                first_shown = Some(pen);
+            }
             pen += cluster.advance;
-            if !cluster.blank && pen >= width {
-                width = pen;
+            if !cluster.blank && pen >= ltr_width {
+                ltr_width = pen;
                 trailing = self.tracking_after(&cluster.source);
             }
             if !cluster.control {
@@ -965,6 +1002,16 @@ impl Reader<'_> {
                 advance_trailing = self.tracking_after(&cluster.source);
             }
         }
+        // Logical trailing white space sits at the visual right of an LTR
+        // line and at the visual left of an RTL line (D363).
+        let (left_hang, width, trailing) = if is_rtl {
+            match first_shown {
+                Some(hang) => (hang, (advance - hang).max(0.0), trailing),
+                None => (0.0, 0.0, 0.0),
+            }
+        } else {
+            (0.0, ltr_width, trailing)
+        };
         let line_text = line.text_range();
         let range = self.trim_break(
             self.cased
@@ -984,6 +1031,7 @@ impl Reader<'_> {
             .collect();
         Ok(Placed {
             range,
+            left_hang,
             width,
             trailing,
             advance,
@@ -1019,6 +1067,10 @@ impl Reader<'_> {
             let face_index = self.faces[style_run];
             let face = &self.fonts.faces()[face_index];
             let run = glyph_run.run();
+            let run_index = run.index();
+            while next.peek().is_some_and(|c| c.run < run_index) {
+                next.next();
+            }
             let font = run.font();
             let same_face = self.registered[face_index]
                 .as_ref()
@@ -1028,34 +1080,51 @@ impl Reader<'_> {
             let positioned: Vec<parley::Glyph> = glyph_run.positioned_glyphs().collect();
             let mut glyphs: Vec<Glyph> = Vec::with_capacity(positioned.len());
             let mut taken = 0;
-            // The glyphs of the last cluster that had any; its ligature continuations join them.
+            // The glyphs of the last cluster that had any; LTR ligature continuations join them.
             let mut owner = 0..0;
+            // In an RTL run, visual order visits a ligature's continuation clusters
+            // before its glyph-bearing start cluster (D363); keep their source span
+            // until the start cluster arrives.
+            let mut pending_rtl: Option<Range<usize>> = None;
             while taken < positioned.len()
-                || next
-                    .peek()
-                    .is_some_and(|c| c.glyphs == 0 && !owner.is_empty())
+                || next.peek().is_some_and(|c| {
+                    c.run == run_index && c.glyphs == 0 && !c.rtl && !owner.is_empty()
+                })
             {
                 let Some(cluster) = next.next() else { break };
                 if cluster.glyphs == 0 {
                     // A glyphless cluster that is not part of a ligature (a line break) shows nothing.
-                    let joins = if cluster.continuation {
-                        owner.clone()
-                    } else {
-                        0..0
-                    };
-                    for g in &mut glyphs[joins] {
-                        g.cluster.end = g.cluster.end.max(cluster.source.end);
+                    if cluster.continuation {
+                        if cluster.rtl {
+                            pending_rtl = Some(match pending_rtl {
+                                Some(range) => {
+                                    range.start.min(cluster.source.start)
+                                        ..range.end.max(cluster.source.end)
+                                }
+                                None => cluster.source.clone(),
+                            });
+                        } else {
+                            for g in &mut glyphs[owner.clone()] {
+                                g.cluster.end = g.cluster.end.max(cluster.source.end);
+                            }
+                        }
                     }
                     continue;
                 }
                 let own = &positioned[taken..(taken + cluster.glyphs).min(positioned.len())];
                 taken += cluster.glyphs;
+                let source = match pending_rtl.take() {
+                    Some(pending) => {
+                        cluster.source.start.min(pending.start)..cluster.source.end.max(pending.end)
+                    }
+                    None => cluster.source.clone(),
+                };
                 if cluster.control {
                     owner = glyphs.len()..glyphs.len();
                     continue;
                 }
                 if !same_face || own.iter().any(|g| g.id == 0) {
-                    return Err(self.missing_glyph(&cluster.source, face, style_run));
+                    return Err(self.missing_glyph(&source, face, style_run));
                 }
                 let start = glyphs.len();
                 glyphs.extend(own.iter().map(|g| Glyph {
@@ -1063,7 +1132,7 @@ impl Reader<'_> {
                     x: g.x.into(),
                     y: baseline + f64::from(g.y - glyph_run.baseline()) - shift,
                     advance: g.advance.into(),
-                    cluster: cluster.source.clone(),
+                    cluster: source.clone(),
                 }));
                 owner = start..glyphs.len();
             }

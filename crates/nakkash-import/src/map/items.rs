@@ -11,7 +11,7 @@ use super::report::{ControlReport, Fate};
 use super::rows::{self, Kind, Missing, Part, Policy, Row, To};
 use super::slots::{Held, address};
 use super::sources::{Marks, Writable};
-use super::{Walk, curves, cycle, hue, levels};
+use super::{Walk, curves, cycle, grade, hue, levels};
 use crate::bake::{Bake, Sampled};
 use crate::model::{
     Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, LayerKind, Property, Stream,
@@ -45,7 +45,7 @@ const ANIMATOR: &str = "ADBE Text Animator";
 /// default, "Before & After") tracks each part half before and half after
 /// it ([D119]).
 ///
-/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D119-a-text-animator-tracking-counts-as-after-effects-counts-it.md
+/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D119-a-text-animator-tracks-in-pixels-and-around-each-part.md
 const TRACK_TYPE: &str = "ADBE Text Track Type";
 
 /// Whether the text animator written into `out` tracks: its `tracking`
@@ -986,6 +986,9 @@ impl Walk<'_> {
             self.mapping.ignore(&group.match_name, NOT_APPLYING);
             return Vec::new();
         }
+        if group.match_name == grade::EFFECT {
+            return self.colour_panel(group, &here);
+        }
         match rows::kind(&group.match_name) {
             Some(kind) => self.item(kind, group, &here),
             None => match rows::policy(&group.match_name) {
@@ -1074,7 +1077,7 @@ impl Walk<'_> {
             &place,
         );
         if kind.match_name == ANIMATOR && tracks(&out) {
-            // After Effects tracks in px of the layer, whatever the size.
+            // `.aep` text animators track in px of the layer, whatever the size.
             out.keys.insert("tracking-units".into(), json!("px"));
             if before_and_after(&properties) {
                 out.keys.insert("track".into(), json!("around"));
@@ -1200,7 +1203,7 @@ impl Walk<'_> {
     /// maps its effect opacity (`ADBE Effect Mask Opacity`) to the universal `mix`
     /// property, ignores empty groups, and reports any non-empty masks or unknown
     /// compositing options inside it.
-    fn effect_built_in(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
+    pub(super) fn effect_built_in(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
         if group.hidden {
             return self.mapping.ignore(&group.match_name, NOT_APPLYING);
         }
@@ -1386,13 +1389,15 @@ impl Walk<'_> {
 }
 
 impl Walk<'_> {
-    /// The finish items of a layer's styles group ([D99], [D171]): each colour
-    /// overlay switched on and laid by normal, and each drop shadow switched
-    /// on. Every other style switched on is unsupported, and one switched off,
+    /// The finish items of a layer's styles group ([D99], [D171], [D226]):
+    /// each colour overlay switched on and laid by normal, and each drop
+    /// shadow, inset shadow, outer glow, inner glow and outline switched on,
+    /// in the group's order. Every other style switched on is unsupported, and one switched off,
     /// or the group's own blending options, is ignored.
     ///
     /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     /// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
+    /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
     pub(super) fn styles(&mut self, group: &Group, place: &Place<'_>) -> Vec<Json> {
         self.mapping
             .ignore(&group.match_name, "layer styles, all switched off");
@@ -1415,25 +1420,11 @@ impl Walk<'_> {
                         false => finish.extend(self.child_items(style, place)),
                     }
                 }
-                Child::Group(style) if style.enabled && style.match_name == rows::SHADOW_STYLE => {
-                    finish.extend(self.child_items(style, place));
-                }
-                Child::Group(style)
-                    if style.enabled && style.match_name == rows::OUTER_GLOW_STYLE =>
-                {
-                    for mut item in self.child_items(style, place) {
-                        if let Some(obj) = item.as_object_mut() {
-                            obj.insert("shadow".into(), json!(0.0));
-                            if !obj.contains_key("mode") {
-                                obj.insert("mode".into(), json!("screen"));
-                            }
-                        }
-                        finish.push(item);
-                    }
-                }
                 Child::Group(style)
                     if style.enabled
-                        && (style.match_name == rows::BEVEL_EMBOSS_STYLE
+                        && (style.match_name == rows::SHADOW_STYLE
+                            || rows::STYLE_FINISHES.contains(&style.match_name.as_str())
+                            || style.match_name == rows::BEVEL_EMBOSS_STYLE
                             || style.match_name == rows::GRADIENT_OVERLAY_STYLE) =>
                 {
                     finish.extend(self.child_items(style, place));
@@ -1696,7 +1687,7 @@ fn held_number(bake: &Bake) -> Option<f64> {
 }
 
 /// The one value every key of `keys` holds, if they all hold the same.
-fn one_value(keys: &[Keyframe]) -> Option<&Value> {
+pub(super) fn one_value(keys: &[Keyframe]) -> Option<&Value> {
     let first = &keys.first()?.value;
     keys.iter().all(|key| key.value == *first).then_some(first)
 }

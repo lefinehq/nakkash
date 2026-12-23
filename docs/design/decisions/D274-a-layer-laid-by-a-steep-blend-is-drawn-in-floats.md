@@ -2,7 +2,7 @@
 
 **Status:** accepted, 2026-12-20.
 
-**Context.** `--quality fast` draws layers in 8 bits, premultiplied, where `precise` keeps floats. The fuzz relation `quality` holds the two within 2 levels ([D226](D226-fast-quality-rounds-each-8-bit-product-to-the-nearest-level.md)). Two new repros from the campaign at `93bc2ec1` break it.
+**Context.** `--quality fast` draws layers in 8 bits, premultiplied, where `precise` keeps floats. The fuzz relation `quality` holds the two within 2 levels ([D301](D301-fast-quality-rounds-each-8-bit-product-to-the-nearest-level.md)). Two new repros from the campaign at `93bc2ec1` break it.
 
 - `3516d7d3e703`: a fill at 59 % opacity, laid by `linear-light` over black, is up to 3 levels brighter `fast` at its anti-aliased edges. `linear-light` is laid by the float canvas at either quality, from the layer drawn alone. That layer is drawn in 8 bits `fast`. The canvas divides its colour by its alpha and lays `b + 2s − 1`, which moves twice as far as `s` moves. A premultiplied colour rounded to a level, and an alpha rounded to a level, give `s` an error the blend then doubles. The same scene with the layer at full opacity, or with any blend of slope 1 (`subtract`, normal), is within a level.
 - `afc00c36bd54`: text under `light-burst` at an intensity of 24464 % is 9 levels apart. The effect adds the mean of 32 samples along each ray times `intensity / 100`. The text it reads is drawn in 8 bits `fast`, so the effect multiplies that rounding by 244 as well. Rays of 4000 % stay within 2 levels, 8000 % reach 4.

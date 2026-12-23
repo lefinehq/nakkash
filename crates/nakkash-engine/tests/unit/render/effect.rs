@@ -91,14 +91,14 @@ fn a_layers_effects_keep_their_order_and_values() {
                 ParamValue::Number(0.25),
                 ParamValue::Number(0.5),
                 ParamValue::Choice(0),
-                ParamValue::Choice(0)
+                ParamValue::Choice(0),
             ][..],
             &[
                 ParamValue::Color(nakkash_raster::Color::rgba(0.0, 0.0, 1.0, 128.0 / 255.0)),
                 ParamValue::Number(1.0),
                 ParamValue::Number(1.0),
                 ParamValue::Choice(1),
-                ParamValue::Choice(0)
+                ParamValue::Choice(0),
             ][..],
         ]
     );
@@ -132,14 +132,14 @@ fn a_normal_overlay_is_the_layers_last_effect_a_fill() {
                 ParamValue::Number(1.0),
                 ParamValue::Number(1.0),
                 ParamValue::Choice(0),
-                ParamValue::Choice(0)
+                ParamValue::Choice(0),
             ][..],
             &[
                 ParamValue::Color(nakkash_raster::Color::rgba(1.0, 1.0, 1.0, 1.0)),
                 ParamValue::Number(0.5),
                 ParamValue::Number(1.0),
                 ParamValue::Choice(0),
-                ParamValue::Choice(0)
+                ParamValue::Choice(0),
             ][..],
         ]
     );
@@ -274,7 +274,7 @@ fn shadow_finishes_lower_with_evaluated_properties_and_draw_after_overlay_and_tr
     );
     let f5 = list(scene_json, 5.0);
     let Finish::Shadow(s5) = &only_layer(&f5).finishes[0] else {
-        panic!("expected shadow finish");
+        unreachable!("the card casts a shadow")
     };
     assert!((s5.distance - 18.0).abs() < 1e-4, "{s5:?}");
 
@@ -289,6 +289,79 @@ fn shadow_finishes_lower_with_evaluated_properties_and_draw_after_overlay_and_tr
     let img = session(render_scene).render(0.0).unwrap();
     assert_eq!(img.pixel(40, 40), Some([255, 0, 0, 255]));
     assert_eq!(img.pixel(58, 40), Some([0, 0, 255, 255]));
+}
+
+/// The inset, glow and outline finishes reach the rasteriser in list order
+/// with their evaluated values; an outer glow is a shadow that falls
+/// nowhere and does not knock out ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[test]
+fn inset_glow_and_outline_finishes_lower_in_list_order() {
+    use nakkash_raster::{InsetFinish, InsetSource, OutlineFinish, OutlinePosition};
+    let scene_json = r##"{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+      {"id":"card","shapes":[{"rect":[40,40]},{"fill":"#FFFFFF"}],"position":[40,40],
+       "finish":[
+         {"inset-shadow":25,"color":"#808080","size":25,"direction":90},
+         {"outer-glow":40,"spread":0.25},
+         {"inner-glow":50,"mode":"multiply","source":"center","choke":0.5},
+         {"outline":5,"position":"center","color":"#000000"}]}]}"##;
+    let frame = list(scene_json, 0.0);
+    let grey = nakkash_raster::Color::rgba(128.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0, 1.0);
+    let glow = nakkash_raster::Color::rgba(1.0, 1.0, 190.0 / 255.0, 1.0);
+    assert_eq!(
+        only_layer(&frame).finishes,
+        vec![
+            Finish::Inset(InsetFinish {
+                source: InsetSource::Moved {
+                    direction: 90.0,
+                    distance: 25.0,
+                },
+                color: grey,
+                opacity: 0.75,
+                size: 25.0,
+                choke: 0.0,
+                noise: 0.0,
+                mode: BlendMode::Multiply,
+            }),
+            Finish::Shadow(ShadowFinish {
+                color: glow,
+                opacity: 0.75,
+                direction: 0.0,
+                distance: 0.0,
+                size: 40.0,
+                spread: 0.25,
+                noise: 0.0,
+                mode: BlendMode::Screen,
+                knockout: false,
+                range: 1.0,
+            }),
+            Finish::Inset(InsetFinish {
+                source: InsetSource::Center,
+                color: glow,
+                opacity: 0.75,
+                size: 50.0,
+                choke: 0.5,
+                noise: 0.0,
+                mode: BlendMode::Multiply,
+            }),
+            Finish::Outline(OutlineFinish {
+                color: nakkash_raster::Color::rgba(0.0, 0.0, 0.0, 1.0),
+                opacity: 1.0,
+                size: 5.0,
+                position: OutlinePosition::Center,
+                mode: BlendMode::Normal,
+            }),
+        ]
+    );
+    // Drawn: the band darkens the card's rim, the glow lights the black
+    // backdrop past it.
+    let img = session(scene_json).render(0.0).unwrap();
+    assert_eq!(img.pixel(40, 40).map(|p| p[3]), Some(255));
+    let rim = img.pixel(20, 40).expect("a pixel");
+    assert!(rim[0] < 40, "{rim:?}");
+    let past = img.pixel(10, 40).expect("a pixel");
+    assert!(past[0] > 20, "{past:?}");
 }
 
 #[test]

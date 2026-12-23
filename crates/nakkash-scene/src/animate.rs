@@ -119,9 +119,13 @@ pub struct GlyphState {
     /// its own, parallel to the layer's, this far along the layer's own z.
     /// 0 keeps it in the layer's plane, and a flat layer has no depth.
     pub depth: f64,
-    /// Per-character pitch about the glyph's anchor x axis, in degrees ([D275]).
+    /// Per-character pitch about the glyph's anchor x axis, in degrees ([D276]).
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
     pub rotate_x: f64,
-    /// Per-character yaw about the glyph's anchor y axis, in degrees ([D275]).
+    /// Per-character yaw about the glyph's anchor y axis, in degrees ([D276]).
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
     pub rotate_y: f64,
     /// The glyph's 3D rotation anchor in layer coordinates after 2D placement.
     pub pivot: Point,
@@ -202,7 +206,7 @@ pub fn waits(order: &str, seed: f64, n: usize) -> Vec<f64> {
 /// down, driven by SplitMix64 seeded with the seed's bits, so every
 /// platform and every render agree. `-0` is the seed `0`.
 ///
-/// This is nakkash's own shuffle, not After Effects' Randomize Order,
+/// This is nakkash's own shuffle, not the reference renderer's randomize order,
 /// whose generator could not be recovered ([D163]). It is part of the
 /// format: changing it moves every scene with a random order.
 ///
@@ -696,12 +700,12 @@ fn swap(node: &TextNode, effects: &mut [Effect]) {
 /// share of animators with a `line-anchor`, which each hold still at their
 /// anchor's fraction of it; and each glyph scales, slants and turns about
 /// its anchor ([`anchors`]), in that order. Text set along an outline
-/// ([D227]) then goes onto it: each glyph's middle, as far along its line
+/// ([D302]) then goes onto it: each glyph's middle, as far along its line
 /// as all that moved it, to the point as far along the outline
 /// ([`crate::along`]), so a move across slides it along the outline and a
 /// move down lifts it off it.
 ///
-/// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+/// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
 fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&Along>) {
     // Each line's first and last glyph: tracking around a glyph goes only
     // towards its neighbours on the line.

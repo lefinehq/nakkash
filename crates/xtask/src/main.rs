@@ -9,17 +9,33 @@
 //!   files of their own, then runs `fix`.
 //! - `decisions next`: the number a new decision takes.
 //! - `decisions list`: every record's number, title and file.
+//! - `d18 check`: checks repository paths and text files for D18 naming
+//!   and machine-specific home-path leaks. CI's hygiene job runs it.
 //! - `changelog check [--base REV] [--head REV] [--waived]`: every fragment
 //!   is well formed and, given a base, the change since it adds a fragment
 //!   if it touches `crates/`. CI's hygiene job runs it on pull requests.
 //! - `changelog assemble [--release VERSION --date YYYY-MM-DD]`: moves the
 //!   fragments into `CHANGELOG.md`, the release step.
+//! - `release targets`: lists supported release target triples.
+//! - `release package --version VERSION --target TRIPLE --bin PATH --out DIR`:
+//!   builds a release `.tar.gz` archive and its `.sha256` sidecar.
+//! - `release checksums --dir DIR`: refreshes `.sha256` sidecars and writes
+//!   `SHA256SUMS.txt` for all archives in `DIR`.
+//! - `release verify --dir DIR`: verifies checksums and archive layout.
+//! - `target [status] [--dir DIR] [--keep N]`: reports `target/` disk usage
+//!   and reclaimable stale build artifacts.
+//! - `target prune [--apply] [--keep N] [--dir DIR]`: removes stale
+//!   incremental copies, superseded `.rcgu.o` objects, and old-hash artifacts
+//!   (dry-run by default).
 //!
 //! It uses the standard library only, so the hygiene job builds it in
 //! seconds.
 
 mod changelog;
+mod d18;
 mod decisions;
+mod release;
+mod target;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -39,8 +55,16 @@ fn main() -> ExitCode {
             records().map(|(names, _)| println!("D{}", decisions::next(&names)))
         }
         ["decisions", "list"] => decisions_list(),
+        ["d18", "check"] => d18_check(),
         ["changelog", "check", rest @ ..] => changelog_check(rest),
         ["changelog", "assemble", rest @ ..] => changelog_assemble(rest),
+        ["release", "targets"] => release_targets(),
+        ["release", "package", rest @ ..] => release_package(rest),
+        ["release", "checksums", rest @ ..] => release_checksums(rest),
+        ["release", "verify", rest @ ..] => release_verify(rest),
+        ["target"] => target_status(&[]),
+        ["target", "status", rest @ ..] => target_status(rest),
+        ["target", "prune", rest @ ..] => target_prune(rest),
         _ => Err(USAGE.to_owned()),
     };
     match result {
@@ -53,8 +77,15 @@ fn main() -> ExitCode {
 }
 
 const USAGE: &str = "usage: cargo xtask decisions check|fix|split|next|list
+       cargo xtask d18 check
        cargo xtask changelog check [--base REV] [--head REV] [--waived]
-       cargo xtask changelog assemble [--release VERSION --date YYYY-MM-DD]";
+       cargo xtask changelog assemble [--release VERSION --date YYYY-MM-DD]
+       cargo xtask release targets
+       cargo xtask release package --version VERSION --target TRIPLE --bin PATH --out DIR
+       cargo xtask release checksums --dir DIR
+       cargo xtask release verify --dir DIR
+       cargo xtask target [status] [--dir DIR] [--keep N]
+       cargo xtask target prune [--apply] [--keep N] [--dir DIR]";
 
 /// The repository's root: two folders above this crate.
 fn root() -> PathBuf {
@@ -233,6 +264,41 @@ fn decisions_list() -> Result<(), String> {
     Ok(())
 }
 
+fn d18_check() -> Result<(), String> {
+    let listed = git(&["ls-files", "--cached", "--others", "--exclude-standard"])?;
+    let mut checked = 0usize;
+    let mut lines = Vec::new();
+    for path in listed.lines() {
+        if d18::is_skipped(path) {
+            continue;
+        }
+        let full = root().join(path);
+        if !full.is_file() {
+            continue;
+        }
+        for finding in d18::check_path(path) {
+            lines.push(d18::format_finding(&finding));
+        }
+        // Binary files are not valid UTF-8 and are skipped for text scanning.
+        let Ok(text) = fs::read_to_string(&full) else {
+            continue;
+        };
+        checked += 1;
+        for finding in d18::check_text(path, &text) {
+            lines.push(d18::format_finding(&finding));
+        }
+    }
+    if lines.is_empty() {
+        println!("{checked} text file(s) checked for D18 naming and path hygiene, 0 problem(s)");
+        return Ok(());
+    }
+    Err(format!(
+        "{}\n{} D18 hygiene problem(s)",
+        lines.join("\n"),
+        lines.len()
+    ))
+}
+
 /// The value after `flag` in `args`, if the flag is there.
 fn value<'a>(args: &[&'a str], flag: &str) -> Result<Option<&'a str>, String> {
     match args.iter().position(|a| *a == flag) {
@@ -339,5 +405,116 @@ fn changelog_assemble(args: &[&str]) -> Result<(), String> {
         changelog::CHANGELOG,
         version.map_or(String::new(), |v| format!(", released as {v}"))
     );
+    Ok(())
+}
+
+fn required_value<'a>(args: &[&'a str], flag: &str) -> Result<&'a str, String> {
+    value(args, flag)?.ok_or_else(|| format!("missing required option {flag}\n{USAGE}"))
+}
+
+fn reject_unknown_flags(args: &[&str], known: &[&str]) -> Result<(), String> {
+    if let Some(a) = args
+        .iter()
+        .find(|a| a.starts_with("--") && !known.contains(a))
+    {
+        return Err(format!("unknown option {a}\n{USAGE}"));
+    }
+    Ok(())
+}
+
+fn release_targets() -> Result<(), String> {
+    for spec in release::TARGETS {
+        println!("{}\t{}\t{}", spec.triple, spec.label, spec.bin_name);
+    }
+    Ok(())
+}
+
+fn release_package(args: &[&str]) -> Result<(), String> {
+    reject_unknown_flags(args, &["--version", "--target", "--bin", "--out"])?;
+    let version = required_value(args, "--version")?;
+    let target = required_value(args, "--target")?;
+    let bin = Path::new(required_value(args, "--bin")?);
+    let out = Path::new(required_value(args, "--out")?);
+    let packaged = release::package_archive(&root(), version, target, bin, out)?;
+    println!(
+        "packaged {} ({} bytes, sha256 {})",
+        packaged.archive, packaged.bytes, packaged.sha256
+    );
+    Ok(())
+}
+
+fn release_checksums(args: &[&str]) -> Result<(), String> {
+    reject_unknown_flags(args, &["--dir"])?;
+    let dir = Path::new(required_value(args, "--dir")?);
+    let rows = release::write_checksums(dir)?;
+    println!(
+        "wrote {} checksum(s) to {}/{}",
+        rows.len(),
+        dir.display(),
+        release::CHECKSUMS_FILE
+    );
+    Ok(())
+}
+
+fn release_verify(args: &[&str]) -> Result<(), String> {
+    reject_unknown_flags(args, &["--dir"])?;
+    let dir = Path::new(required_value(args, "--dir")?);
+    let count = release::verify_dir(dir)?;
+    println!("verified {count} release archive(s) in {}", dir.display());
+    Ok(())
+}
+
+fn resolve_target_dir(args: &[&str]) -> Result<PathBuf, String> {
+    let raw = if let Some(dir) = value(args, "--dir")? {
+        PathBuf::from(dir)
+    } else if let Ok(env_dir) = std::env::var("CARGO_TARGET_DIR")
+        && !env_dir.is_empty()
+    {
+        let p = PathBuf::from(env_dir);
+        if p.is_absolute() { p } else { root().join(p) }
+    } else {
+        root().join("target")
+    };
+    Ok(fs::canonicalize(&raw).unwrap_or(raw))
+}
+
+fn parse_keep(args: &[&str]) -> Result<usize, String> {
+    match value(args, "--keep")? {
+        None => Ok(target::DEFAULT_KEEP),
+        Some(raw) => raw
+            .parse::<usize>()
+            .map_err(|_| format!("invalid `--keep` value `{raw}`; expected a positive integer")),
+    }
+}
+
+fn target_status(args: &[&str]) -> Result<(), String> {
+    reject_unknown_flags(args, &["--dir", "--keep"])?;
+    let dir = resolve_target_dir(args)?;
+    let keep = parse_keep(args)?;
+    let report = target::inspect(&dir, keep)?;
+    print!("{}", target::format_status(&report));
+    Ok(())
+}
+
+fn target_prune(args: &[&str]) -> Result<(), String> {
+    reject_unknown_flags(args, &["--apply", "--dir", "--keep"])?;
+    let dir = resolve_target_dir(args)?;
+    let keep = parse_keep(args)?;
+    let apply = args.contains(&"--apply");
+    let plan = target::plan_prune(&dir, keep)?;
+    if apply {
+        let outcome = target::apply_prune(&dir, &plan)?;
+        print!("{}", target::format_prune_summary(&plan, true));
+        if outcome.removed_entries != plan.entries.len() {
+            println!(
+                "removed {} entries ({} files, {})",
+                outcome.removed_entries,
+                outcome.removed_files,
+                target::format_bytes(outcome.freed_bytes)
+            );
+        }
+    } else {
+        print!("{}", target::format_prune_summary(&plan, false));
+    }
     Ok(())
 }

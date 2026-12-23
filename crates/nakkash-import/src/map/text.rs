@@ -146,12 +146,12 @@ impl Walk<'_> {
     }
 
     /// The options in `group`, `ADBE Text Path Options`, as the `path`
-    /// keys of the text level ([D227]): the mask its characters stand
+    /// keys of the text level ([D302]): the mask its characters stand
     /// along, by the id the layer's masks give it, whether they run back
     /// along it, turn square to it or spread across it, and its margins.
     /// Options with no mask chosen set nothing.
     ///
-    /// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+    /// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
     fn text_path(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
         let mask = group.properties().find_map(|p| match (&p.value, p.hidden) {
             (Stream::Static(Value::Mask(id)), false) if p.match_name == "ADBE Text Path" => {

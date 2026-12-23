@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-13
+Status: Draft · 2026-12-20
 
 # Edits and checks
 
@@ -8,16 +8,19 @@ An agent changes a scene with one-line commands, and checks it by asking nakkash
 
 ### Examples
 
+Each line is one edit of [`examples/advanced/variants/master.json`](../../examples/advanced/variants/master.json):
+
 ```
-card3 fill=red delay+=10f
-title.in.dur=18f
-card anim.opacity="0 -> 1 @0-20f"
-card anim={"scale":[[0,1],["1s",1.2,"ease-out"]]}
-cards.* shadow=none
-add after title {"id":"sub","text":"Now in beta","font":"Inter Variable 40 400","in":"fade 8f"}
-rm accent
-mv bloom top
+headline fill=#FFD166
+orbit anim.rotate="0 -> 90 @0-6s linear"
+stage anim={"scale":[[0,1],["6s",1.05,"in-out-sine"]]}
+button/label text="Sale"
+@headline text="Sommerschluss"
+$accent=#2A9D8F
+scene dur=8s
 ```
+
+Given to one call on a copy of the scene, `nakkash edit master.json 'headline fill=#FFD166' 'orbit anim.rotate="0 -> 90 @0-6s linear"' …`, they are applied in order and print `OK 29`: together they added no finding to the scene's check.
 
 ### How an edit is written
 
@@ -27,18 +30,12 @@ Targets can be:
 
 - **a layer's address:** `title`, or `card/title` for the layer `title` inside the composition `card` draws ([D43](decisions/D043-one-layer-address-and-edits-per-instance.md))
 - **the scene itself:** `scene`
-- **one copy in a repeat:** `cards.3`, or its alias `card3`
-- **every copy in a repeat:** `cards.*`
-- **a property path:** `title.in.dur`
+- **a role:** `@headline`, whatever the role names (see [Editing a role](#editing-a-role))
+- **a slot**, which needs no target: `$accent=#2A9D8F` (see [Editing a slot](#editing-a-slot))
 
-A change uses one of four operators:
+A change is `key=value`: it sets the value, and the value `none` removes the key. One line may hold several changes, `details fill=#FFFFFF at="0 110"`, applied in order.
 
-- `=` sets a value
-- `+=` adds to it
-- `-=` subtracts from it
-- `*=` multiplies it
-
-There are also four structural commands: `add`, `rm` (remove), `mv` (move) and `dup` (duplicate).
+The operators `+=`, `-=` and `*=`, and the structural commands `add`, `rm` (remove), `mv` (move) and `dup` (duplicate), are designed but not built. `details offset+=10f` is refused with `` error: operator `+=` is not supported yet; expected `<key>=<value>` ``, and `rm details` with `` error: `details` is not a change; expected `<key>=<value>`, with quotes around a value that has spaces ``.
 
 ### Nested paths and JSON values
 
@@ -71,12 +68,12 @@ An edit that touches what the scene's `locks` hold is refused, and the scene is 
 
 ### Batches of variants
 
-`nakkash batch variants.json` makes every variant of one master ([D52](decisions/D052-a-batch-makes-every-variant-from-one-master.md)). The file names the master and an output folder, relative to itself, and lists the variants, each an `id`, its `edits` and optional `render` settings (`codec`, `quality`, `frames`, as `nakkash render` takes them):
+`nakkash batch variants.json` makes every variant of one master ([D52](decisions/D052-a-batch-makes-every-variant-from-one-master.md)). The file names the master and an output folder, relative to itself, and lists the variants, each an `id`, its `edits` and optional `render` settings (`codec`, `quality`, `bitrate`, `size`, `frames`, as `nakkash render` takes them; the report gives each video's `bytes`):
 
 ```json
 {"master":"launch.json","out":"out","variants":[
   {"id":"de-sale","edits":["@headline text=\"Sommerschluss\"","@accent=#2A9D8F"]},
-  {"id":"fr-sale","edits":["@headline text=\"Fin de l'été\""],"render":{"codec":"hevc"}}]}
+  {"id":"fr-sale","edits":["@headline text=\"Fin de l'été\""],"render":{"codec":"hevc","size":"3MB"}}]}
 ```
 
 Each variant starts from the master. Its edits are applied in order, through the locks, then the scene is checked, rules and pixel gates, against the master's own report, which is computed once ([D78](decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md)): what the master already has, measured as bad or worse, is counted as `KNOWN`, not held against the variant, as `check --baseline` does. A refused edit or an error the master does not have is reported and the variant is not rendered; the others render, one at a time, to `out/<id>.mp4` (`.mov` for a codec that keeps alpha), with the variant's scene beside it as `out/<id>.json`. A variant cannot edit `roles` or `locks`. The report is one line per variant and a count; `--json` gives each variant's outcome as data, and `--check` applies and checks without writing anything. The command exits 1 when any variant is refused or fails its check.
@@ -108,22 +105,25 @@ v4   format 1080x1920                                  new: E offscreen vary-2/e
 - **Determinism.** The same master, spec and seed give the same scenes.
 - **Held.** What a lock holds no axis moves. A slot `nakkash slots --verify --mark` found changes nothing drawn (`"seen": false`) is held the same way: the palette leaves its colour and a row's value for it is refused, since moving it would show nothing.
 
-### Editing one copy in a repeat
+### Copies of a repeater
 
-`card3 fill=red` does not split the five cards into five separate layers. It stores a small override on card 3, and the repeat stays one compact layer.
+A `repeater`'s copies are not addressed one by one: they are drawn from the items above it, so an edit of those items changes every copy ([D67](decisions/D067-a-repeater-copies-the-items-above-it-as-groups.md)).
 
 ### What comes back
 
-Every edit returns two things:
+An edit saves the scene and prints what it added to the scene's check, against the check before it: the new findings, each with its fix, then an `OK` line, which is all it prints when it added nothing; when the scene already had findings, a `KNOWN` line counts them first. The check after an edit reads again only the layers the edit can change ([D79](decisions/D079-an-edit-checks-only-what-it-can-change.md)); the pixel gates, `contrast` and `flash`, are not run by an edit, so run `nakkash check` for them. On [`examples/launch.json`](../../examples/launch.json):
 
-1. **The new values** of everything it touched.
-2. **What changed in the checks:** which problems it fixed and which it introduced.
+```text
+$ nakkash edit launch.json 'sub at="center 1100"'
+E offscreen sub 0-119f +63px; fix: sub at="center 983"
+OK 14
+```
 
-The agent sees at once whether the edit helped.
+The command exits 1 when the edit made a new error, and the agent sees at once whether the edit helped.
 
 ### Cost
 
-We measured the edit "make card 3 red and bring it in 10 frames later" in three ways:
+We measured the edit "make card 3 red and bring it in 10 frames later" in three ways, on the planned form of the edit language (`card3 fill=red delay+=10f`, with a repeat copy and the `+=` operator, neither built yet):
 
 | How the edit is made | Tokens |
 |---|---|
@@ -131,9 +131,7 @@ We measured the edit "make card 3 red and bring it in 10 frames later" in three 
 | JSON Patch | 29 |
 | A nakkash edit | 9 |
 
-All three figures are measured.
-
-JSON Patch (RFC 6902) is still accepted, as a fallback for tools that prefer it.
+All three figures are measured. `nakkash edit` does not read JSON Patch.
 
 ## Checks
 
@@ -143,17 +141,15 @@ The goal of checks is that an agent never has to watch the video to find out whe
 
 Analytic checks are computed directly from the scene, for every frame. Nothing is rendered.
 
+Built:
+
 | Command | What it answers |
 |---|---|
-| `check` | Runs the standard rules over the whole clip and reports only the problems |
-| `at 2s title cards` | Where these elements are at 2 s, and how visible they are |
-| `assert before(title.in, cards.in)` | Whether a statement holds, and if not, on which frames it fails |
-| `timeline` | One line per element: when it enters, settles and leaves |
-| `nakkash card3` | How fast it moves at its peak, whether its motion is smooth, when it comes to rest |
-| `diff` | What changed in the checks since the last edit |
-| `explain cards.3` | The final, fully worked-out values, so the agent never does stagger maths itself |
+| `check` | Runs the standard rules over the whole clip, then the pixel gates, and reports only the problems |
+| `at 2s title card` | Where these layers are at 2 s, and what differs from their defaults there |
+| `diff` | How far the scene's frames are from a reference render's |
 
-`assert` understands three kinds of statement:
+Designed but not built: `assert` (whether a statement such as `before(title.in, cards.in)` holds, and on which frames it fails), `timeline` (one line per element: when it enters, settles and leaves), a motion query (how fast a layer moves at its peak, whether its motion is smooth, when it comes to rest) and `explain` (the final, fully worked-out values). `assert` is to understand three kinds of statement:
 
 - **Time:** `before`, `during`, `overlaps`.
 - **Position:** `above`, `left-of`, `aligned`, `inside`.
@@ -216,19 +212,22 @@ They measure only the part that draws, and a pivot, a camera or a sound, which d
 
 ### What a report looks like
 
+```text
+$ nakkash check launch.json
+E offscreen sub 0-119f +63px; fix: sub at="center 983"
+E contrast kicker 30-105f 1:1 <3
+OK 16
 ```
-E overflow cards.3.text 37-150f +18px; fix: cards.3 font.size<=34
-W contrast accent/bg 2.9<4.5 0-40f
-OK 41
-```
+
+That is [`examples/launch.json`](../../examples/launch.json) with its subline moved to `center 1100` and its kicker filled `#1A1D24`, a near-black on the dark background.
 
 Each line gives:
 
 - **the severity:** `E` is an error, `W` is a warning
 - **the rule** that failed
-- **the elements** involved
+- **the layer** involved (`scene` for the scene's own rules)
 - **the frames** where it fails
-- **the measured value against the limit**
+- **the measured value**, and for a craft rule the limit it misses
 - **a fix**, written as an edit the agent can apply directly
 
 A fix is an edit line that `nakkash edit` applies as printed and that clears its finding ([D102](decisions/D102-a-fix-line-applies-as-printed-and-clears-its-finding.md)). A layout fix moves the layer in the key that places it, `at` or `position`, so that every frame it shows lands in the safe area: `card at="center 980"`, `title position=[155,600]`. It is given when one edit moves every frame alike: the layer's parents may move but not scale or turn over its frames, and an axis an `anim` track drives, which moving the layer would not change, must need no move. Text wider or taller than the safe area is scaled to fit in the same line, `title at="960 520" scale=0.98`, when its scale rests and is the same on both axes. When no one edit clears the finding, the line has no fix.
@@ -239,7 +238,7 @@ The fix suggestion matters. In published research on checking AI-made animations
 
 ### Pixel checks
 
-Some things cannot be judged from geometry alone: how strong a glow is, how an effect turns out, or text contrast over a photo or gradient. For these, nakkash does the following:
+Some things cannot be judged from geometry alone: how strong a glow is, how an effect turns out, or text contrast over a photo or gradient. Two pixel gates are built, `contrast` and `flash`, which draw the scene at a quarter of its size (see [What `check` looks for](#what-check-looks-for)). The rest is designed: nakkash would do the following:
 
 1. It renders a few frames at thumbnail size, for example 160×90.
 2. It measures them.

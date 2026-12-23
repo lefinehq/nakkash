@@ -1,0 +1,112 @@
+Status: Draft · 2026-12-23
+
+# `.comp` and `.setting` import
+
+`nakkash inspect title.comp` prints a composition of nodes as its file has it: every tool with the inputs it states, what each is wired to, the keys of its splines, and the inputs a macro publishes ([D360](decisions/D360-node-compositions-are-read-as-data.md)). A `.setting` holds some tools without a composition around them, such as a title made to be reused, and reads the same way. `nakkash import title.comp --out scene.json` turns it into a scene of layers ([D361](decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md)). The mapping from layers to a scene, its report and its slots are those of the [`.aep` import](aep-import.md#importing-as-a-scene), through one shared model ([D350](decisions/D350-every-format-reads-into-its-own-model-and-maps-through-one.md)).
+
+```text
+$ nakkash inspect title.comp
+composition, 25 fps, frames 10-69, saved by "Test 1.0"
+  Saver "Out"
+    Input <- Over.Output
+  Loader "Photo"
+    file "/shoot/photo.png", 1 frames
+  Merge "Over"
+    Blend <- Fade.Value
+    Background <- Photo.Output
+    Foreground <- Title.MainOutput1
+    ApplyMode = choice "Screen"
+  BezierSpline "Fade"
+    2 keys, frames 10-25, 0 to 1
+```
+
+## How a file is laid out
+
+- The file is text: one table, whose entries are values or further tables. It is read as data and never run. It often ends with a zero byte.
+- A tool is `Name = Kind { Inputs = { … } }`. An input holds a value, or the tool and output it is wired to (`SourceOp`, `Source`), or an expression, one line that computes it. `inspect` shows its text.
+- Only what differs from the application's defaults is stated.
+- Times are frames, which may be fractions or negative. Positions are fractions of the picture with y up.
+- A spline's handles are absolute points, a frame and a value, so a segment is a cubic from a key through its right handle and the next key's left one.
+- A group or a macro holds its own `Tools`, the inputs it publishes (`InstanceInput`) and its outputs (`InstanceOutput`).
+
+- Defaults and units, and how each was found, are in [D361](decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md).
+
+## What becomes of each part
+
+| Part of the composition | In the scene |
+|---|---|
+| `Saver`, `MediaOut` | A composition; `--comp` picks one by name. Two that take the same picture are one |
+| `Merge` | Its foreground over the layers of its background: `Center`, `Size`, `Angle`, `Blend` as `position`, `scale`, `rotate`, `opacity`, `ApplyMode` as `blend` |
+| `MultiMerge` | Its layers over its background, the first of `LayerOrder` lowest; `LayerEnabled` as `opacity` where it is keyed |
+| `Transform` | The layer's transform about `Pivot`, sizes per axis and flips too. Those after the first are null layers it hangs from |
+| `Dissolve` | Its foreground fading in by `Mix` |
+| `Scale`, `BetterResize` | A composition of the new size with the picture stretched to it |
+| `Crop` | A composition of the window's size, `XOffset` and `YOffset` px from the bottom left of the picture |
+| `SetDomain` that sets one | A mask along the domain's sides; nothing where the domain has no area |
+| `Background` | A solid, or a shape with a linear or radial gradient |
+| `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
+| `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
+| `TextPlus` | A text layer: its words, keyed ones too, font, colour, alignment and line spacing |
+| `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say; one that is a line is a matte |
+| A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
+| `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
+| `AlphaMultiply` after a `ChannelBoolean` that set another alpha | The picture over black, cut to that alpha |
+| `MatteControl`: a garbage matte, a cleared or solid matte, the foreground's alpha | A matte or a mask, or the picture over black |
+| `BrightnessContrast`, `ColorCorrector` | Gain and brightness, as `levels` |
+| `Loader` | Footage found as for `.aep`, each clip where it lies |
+| `MediaIn`, a picture a macro takes from outside | A placeholder |
+| `TimeStretcher` | `remap` |
+| `BezierSpline`, `PolyPath`, `XYPath` | Keys with their eases; a position along a path, or with keys for each side |
+| `PipeRouter`, `ChangeDepth`, a tool that is switched off | Its input as it is |
+| Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input, itself or through expressions that only name it |
+| An expression | Its value, or keys that hold it at every frame ([D362](decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md)) |
+
+## What is reported and left out
+
+- **Expressions that are not evaluated**, each with its input and why; the value stored beside it is used. The report counts those that are.
+- **Tools without a counterpart.** Their input goes through as it is; one that draws from nothing draws nothing.
+- **Inputs a drawn tool states that the import does not read**, by name.
+- **How large a text is and where its lines stand.** No sample has an original frame of one, so `Size` is taken as the font's em in widths of the picture, and each text is named in the report ([D366](decisions/D366-texts-masks-and-colours-of-a-composition-of-nodes.md)).
+- **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters, spacing between characters.
+- **Channels and mattes** in any other form: sums, products and differences of two pictures, an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
+- **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
+- **Of a mask**: its soft edge, and masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
+- **Blurs and glows**, whose sizes no sample measures, and what a colour tool does besides gain and brightness.
+- **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
+- **Published inputs** that no single property follows, such as the width of a rectangle alone.
+
+## What the file does not say
+
+Each of these is a choice of ours, which no source or original frame confirms:
+
+- **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
+- **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
+
+## Expressions
+
+An expression is one line that computes an input from the frame, numbers and other inputs. It is run by a small evaluator, never as a script:
+
+| Form | Examples |
+|---|---|
+| Arithmetic, on points too | `0.5 + 0.1*2^3`, `7 % 3`, `Point(0.5, 0.5) + Shift * 2` |
+| Conditions | `iif(time > 12, 1, 0)`, `Mode == 0 and 1 or 0`, `not (A.Size < 1)` |
+| The frame and the composition | `time`, `comp.RenderStart`, `comp:GetPrefs().Comp.FrameFormat.Rate` |
+| Other inputs | `Title.Center.Y`, `self.Size`, `Width`, `Title.Size[time - 5]`, `Title:GetValue("Size", time - 5)` |
+| The size of a picture | `Title.Output.Width`, `Over.Background.OriginalHeight` |
+| Functions, with or without `math.` | `sin cos tan asin acos atan atan2 deg rad exp log log10 pow sqrt abs floor ceil min max fmod`, and `pi` |
+| Texts | `Text("Take " .. Take.Value)`, `tonumber("3")` |
+
+Angles are in radians. What the form does not have, such as `random`, a method of a text, or a script that starts with a colon, is not evaluated.
+
+## Where it is
+
+| What | File in `crates/nakkash-import/src/` |
+|---|---|
+| Text into tables, bounded | `nodes/table.rs` |
+| Which entry holds what | `nodes/decode.rs` |
+| The model, and the tree `inspect` prints | `nodes/model.rs`, `nodes/tree.rs` |
+| Names, wires, groups and instances | `nodes/graph.rs` |
+| Splines into streams with eases | `nodes/channel.rs` |
+| One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
+| Outputs into compositions, and the report | `nodes/layers.rs` |
+| Merges and transforms, windows, colours and files, shapes, texts, masks, mattes and channels, effects, time, slots | `nodes/layers/` |

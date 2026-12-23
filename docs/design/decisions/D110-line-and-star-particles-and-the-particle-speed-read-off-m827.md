@@ -4,7 +4,7 @@
   - **A line is the particle's last frame of motion.** It runs from where the particle was `streak` seconds before, no further back than its birth, to where it is, 1 px wide with round ends, whatever its size: CC Particle Systems II greys Birth and Death Size out for lines. `streak` is a number property, default 1/24 s; the import writes one frame of the layer's composition (1/29.97 s in m787, 1/30 s in m774) wherever that is not the default.
   - **A star is four rays along the layer's axes.** Each reaches twice the particle's size from its centre, 0.4 of its size thick there, thinning and fading to its tip as 1 − (d / reach)²; the rays turn with the layer.
   - **The dot shapes draw as before**, pixel for pixel: the same cover, the same order of operations.
-- **Measured on m827** (the AE references, burst by burst; seven instances of one fireworks composition start between 0.08 s and 1.21 s, each a Line layer and a Star layer, both Velocity 0.5, Resistance 15, Birth Rate keyed to 0 after one frame):
+- **Measured on m827** (the reference frames, burst by burst; seven instances of one fireworks composition start between 0.08 s and 1.21 s, each a Line layer and a Star layer, both Velocity 0.5, Resistance 15, Birth Rate keyed to 0 after one frame):
   - **Lines.** Isolated streaks at a burst's rim are one pixel of full colour across (two pixels sharing about 1.2 px of it) and 9 to 11.5 px long at 0.38 s, 4.5 to 6.4 px at 0.88 s, all pointing away from the burst's centre (alignment 0.98 to 1.00). The path over the last frame at the fitted speed gives 11.5 px and 4.1 px; any fixed length or a size-led length does not.
   - **Stars.** A star at 0.38 s (size 4.7 px by the import's 100 px a unit) is a plus whose arms run 9 to 10 px from its centre, two pixels thick near it, falling to 50 % of its brightness at 7 px and to the background by 10 px.
   - **Speed.** The radius where a burst's bright pixels end, in sectors no other burst reaches, at 13 ages from 0.04 s to 1.63 s (seven bursts), fits a drag `r = V/k (1 − e^(−k·a))` with V = 601 px/s and k = 2.07/s over the ages from 0.37 s on (residuals within 8 px), against our 187.5 and 1.5 before: the rim particle is our fastest, 1.5 times `velocity` with the default `extra`, so `velocity` 400 px/s for 0.5, 800 a unit. Bursts younger than 0.3 s are larger in the references than this fit says (60 px at 0.04 s); a fit of all 13 ages needs the particles to start 0.09 s, two frames, early, which no setting of the project explains, so it is left out (see Not now).
@@ -15,7 +15,7 @@
   - The speed was fitted on samples drawn with soft dots, where speed and size trade off; the streaks of m827 measure it directly.
   - `streak` as data, not a constant: the path a line shows is the effect's own frame, and m774 and m787 run at 30 frames a second.
 - **Rejected:**
-  - Lines sized by the particle's size: the sizes do not act on them in After Effects, and m827's 15 to 75 px sizes would draw bars.
+  - Lines sized by the particle's size: the sizes do not act on them in the reference renderer, and m827's 15 to 75 px sizes would draw bars.
   - One factor for velocity and gravity, both moved: no corpus sample shows gravity on its own (m774's, the largest, falls 28 px over its 0.3 s lifetime), so gravity keeps the factor it had.
   - A head start of two frames: it fits young bursts but has no cause found in the project, and it would move every particle sample.
 - **Not now:**

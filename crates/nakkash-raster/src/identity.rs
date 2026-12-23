@@ -35,8 +35,8 @@ use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Rect};
 use crate::echo::EchoSample;
 use crate::homography::Homography;
 use crate::list::{
-    BevelFinish, Clip, Finish, GlyphDraw, GradientOverlayFinish, ImageDraw, Layer, LayerMask,
-    Matte, Node, PathDraw, Projection, ShadowFinish,
+    BevelFinish, Clip, Finish, GlyphDraw, GradientOverlayFinish, ImageDraw, InsetFinish,
+    InsetSource, Layer, LayerMask, Matte, Node, OutlineFinish, PathDraw, Projection, ShadowFinish,
 };
 use crate::style::{Color, DrawStyle, Gradient, GradientShape, Paint, StrokeStyle};
 
@@ -619,6 +619,49 @@ impl Identities {
                 h.bool(*knockout);
                 h.f32(*range);
             }
+            Finish::Inset(InsetFinish {
+                source,
+                color,
+                opacity,
+                size,
+                choke,
+                noise,
+                mode,
+            }) => {
+                h.u8(1);
+                match source {
+                    InsetSource::Moved {
+                        direction,
+                        distance,
+                    } => {
+                        h.u8(0);
+                        h.f32(*direction);
+                        h.f32(*distance);
+                    }
+                    InsetSource::Edge => h.u8(1),
+                    InsetSource::Center => h.u8(2),
+                }
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*size);
+                h.f32(*choke);
+                h.f32(*noise);
+                h.plain(mode);
+            }
+            Finish::Outline(OutlineFinish {
+                color,
+                opacity,
+                size,
+                position,
+                mode,
+            }) => {
+                h.u8(2);
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*size);
+                h.plain(position);
+                h.plain(mode);
+            }
             Finish::BevelEmboss(BevelFinish {
                 size,
                 depth,
@@ -634,7 +677,7 @@ impl Identities {
                 style,
                 up,
             }) => {
-                h.u8(1);
+                h.u8(3);
                 h.f32(*size);
                 h.f32(*depth);
                 h.f32(*soften);
@@ -659,7 +702,7 @@ impl Identities {
                 style,
                 reverse,
             }) => {
-                h.u8(2);
+                h.u8(4);
                 h.all(stops, |h, stop| {
                     h.f32(stop.offset);
                     h.color(stop.color);

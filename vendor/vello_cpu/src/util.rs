@@ -30,7 +30,7 @@ pub(crate) mod scalar {
     /// - This holds for values of `val` up to and including `65279`. You should not call this function with higher values.
     #[allow(
         dead_code,
-        reason = "the fast pipeline rounds through `div_255_round` (D226); kept with its tests"
+        reason = "the fast pipeline rounds through `div_255_round` (D301); kept with its tests"
     )]
     #[inline(always)]
     pub(crate) const fn div_255(val: u16) -> u16 {
@@ -41,7 +41,7 @@ pub(crate) mod scalar {
         (val + 255) >> 8
     }
 
-    /// Changed for nakkash (D226): division by 255 rounded to the nearest
+    /// Changed for nakkash (D301): division by 255 rounded to the nearest
     /// whole value, `round(val / 255)`,
     /// for values up to `65152`: the scalar form of
     /// [`Div255RoundExt`](super::Div255RoundExt).
@@ -106,7 +106,7 @@ pub(crate) mod scalar {
     }
 }
 
-/// Changed for nakkash (D226): division by 255 rounded to the nearest whole
+/// Changed for nakkash (D301): division by 255 rounded to the nearest whole
 /// value, for values up to `65152`: `round(v / 255)`, exactly. The fast pipeline's every product of
 /// two 8-bit values is brought back to 8 bits through this, so each step is
 /// off by at most half a level, as a float pipeline rounded once would be,
@@ -131,7 +131,7 @@ where
     }
 }
 
-/// Changed for nakkash (D226): the product of two vectors of 8-bit values
+/// Changed for nakkash (D301): the product of two vectors of 8-bit values
 /// over 255, widened, rounded to the nearest whole value ([`Div255RoundExt`]).
 #[inline(always)]
 pub(crate) fn normalized_mul_u8<S, V>(a: V, b: V) -> <V::Widened as SimdCombine<S>>::Combined

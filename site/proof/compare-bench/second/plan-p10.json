@@ -1,0 +1,67 @@
+[
+ {
+  "tool": "nakkash",
+  "cwd": "/tmp/cmp-bench2",
+  "cmd": [
+   "<nakkash checkout>/target/release/nakkash",
+   "render",
+   "nk/scene.json",
+   "--out",
+   "/tmp/cmp-bench2/out/nk.mp4",
+   "--threads",
+   "5"
+  ],
+  "keep": [
+   [
+    "/tmp/cmp-bench2/out/nk.mp4",
+    "/tmp/cmp-bench2/out/keep/nk10-r{round}.mp4"
+   ]
+  ],
+  "clear": [
+   "/tmp/cmp-bench2/out/nk.mp4"
+  ]
+ },
+ {
+  "tool": "hyperframes",
+  "cwd": "/tmp/cmp-bench2/hf",
+  "cmd": [
+   "node",
+   "/tmp/cmp-bench2/home/.npm/_npx/1112b1cc2afeddb8/node_modules/.bin/hyperframes",
+   "render",
+   "--output",
+   "/tmp/cmp-bench2/out/hf.mp4",
+   "--workers",
+   "5"
+  ],
+  "keep": [
+   [
+    "/tmp/cmp-bench2/out/hf.mp4",
+    "/tmp/cmp-bench2/out/keep/hf10-r{round}.mp4"
+   ]
+  ],
+  "clear": [
+   "/tmp/cmp-bench2/out/hf.mp4"
+  ]
+ },
+ {
+  "tool": "remotion",
+  "cwd": "/tmp/cmp-bench2/rm",
+  "cmd": [
+   "node",
+   "node_modules/.bin/remotion",
+   "render",
+   "MyComp",
+   "/tmp/cmp-bench2/out/rm.mp4",
+   "--concurrency=5"
+  ],
+  "keep": [
+   [
+    "/tmp/cmp-bench2/out/rm.mp4",
+    "/tmp/cmp-bench2/out/keep/rm10-r{round}.mp4"
+   ]
+  ],
+  "clear": [
+   "/tmp/cmp-bench2/out/rm.mp4"
+  ]
+ }
+]

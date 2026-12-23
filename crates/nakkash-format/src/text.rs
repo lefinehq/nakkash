@@ -246,9 +246,9 @@ pub struct WholeStyle {
     pub anchor_align: [f64; 2],
     /// How fills and strokes stack across characters.
     pub paint_across: PaintAcross,
-    /// The outline its characters stand along, if it is set on one ([D227]).
+    /// The outline its characters stand along, if it is set on one ([D302]).
     ///
-    /// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+    /// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
     pub path: TextPath,
 }
 
@@ -263,11 +263,11 @@ impl Default for WholeStyle {
     }
 }
 
-/// How a text stands along one of its layer's masks ([D227]): each
+/// How a text stands along one of its layer's masks ([D302]): each
 /// character's middle at the point of the outline as far along it, by arc
 /// length, as the character is along its line, its baseline on the outline.
 ///
-/// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+/// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextPath {
     /// The id of the layer's mask whose outline the text stands along;

@@ -21,6 +21,7 @@ mod export;
 mod fidelity;
 mod fonts;
 mod footage;
+pub mod frame_cache;
 mod gates;
 mod geometry;
 #[cfg(feature = "gpu")]
@@ -36,6 +37,7 @@ pub mod record;
 mod relocate;
 mod render;
 mod session;
+pub mod sheet;
 mod sounds;
 mod stage;
 pub mod telemetry;
@@ -70,12 +72,13 @@ pub use fonts::{
     LOCK_EXTENSION, LayoutJudge, add_fonts_entry, add_locked, font_asks, font_names, lock_path,
     missing_fonts, unnamed_fonts,
 };
+pub use frame_cache::{CacheStats, FrameCache};
 pub use geometry::{
     LineCheck, LineGeometry, TEXT_TOLERANCE, TextCheck, TextGeometry, box_for_breaks, check_text,
     written_text_size,
 };
 pub use held::frames_copied;
-pub use import::{import, import_scene, is_template, measure_layouts, substitute_fonts};
+pub use import::{import, import_scene, measure_layouts, open as open_project, substitute_fonts};
 pub use nakkash_import::export::{Change as ExportChange, Plan as ExportPlan};
 pub use nakkash_raster::drawings_reused;
 pub use nakkash_raster::memory::{MemoryStats, stats as memory_stats};
@@ -93,10 +96,14 @@ pub use nakkash_format::{
     write_document, write_over,
 };
 pub use nakkash_format::{SlotType, canon, color, colors, compact, oklch, styles};
+pub use nakkash_import::format::Opened;
 pub use nakkash_import::map::{Import, Mapping, Options as ImportOptions, StoredText};
 pub use nakkash_import::{Project, Report as ImportReport};
-pub use nakkash_query::{Code, Report, Severity};
+pub use nakkash_query::{
+    Code, Measure as CheckMeasure, Report, Severity, Unit as CheckUnit, Violation,
+};
 pub use nakkash_raster::{
     Accelerator, Frame, Image, Quality, RenderOptions, Simd, Tally, decode_image,
 };
 pub use nakkash_scene::{ContentState, FrameState, SceneGraph};
+pub use sheet::{ContactSheet, Tile, beat_names, beat_range, contact_sheet, sample_tiles};

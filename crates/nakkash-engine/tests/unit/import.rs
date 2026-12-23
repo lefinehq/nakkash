@@ -57,7 +57,10 @@ fn reports_a_missing_file_and_a_file_that_is_not_a_project() {
         (error.kind, error.expected.as_deref()),
         (
             Kind::Invalid,
-            Some("a file that starts with `RIFX` and `Egg!`")
+            Some(
+                "one of these: `.aep`, `.mogrt`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, \
+                 `.moef`, `.motr`, `.comp`, `.setting`"
+            )
         )
     );
 }
@@ -461,4 +464,22 @@ fn a_box_widens_to_keep_the_lines_the_project_laid_out() {
         "about its centre: {left}"
     );
     assert_eq!((top, height), (-30.0, 120.0));
+}
+
+#[test]
+fn a_folder_that_stands_for_a_project_is_read_as_the_project_in_it() {
+    let xml = b"<fcpxml version=\"1.13\"><resources><format id=\"r1\" frameDuration=\"1/25s\" \
+        width=\"20\" height=\"10\"/></resources><project name=\"Main\"><sequence format=\"r1\">\
+        <spine/></sequence></project></fcpxml>";
+    let file = scratch_file("bundle", xml);
+    let bundle = file.with_file_name("cut.fcpxmld");
+    fs::create_dir(&bundle).expect("a folder");
+    let empty = open(&bundle).expect_err("nothing in it");
+    assert_eq!(empty.kind, Kind::Io);
+    fs::rename(&file, bundle.join("Info.fcpxml")).expect("the project in it");
+    let project = open(&bundle).expect("a project").to_string();
+    assert!(
+        project.contains("sequence \"Main\" 20x10, 25 fps"),
+        "{project}"
+    );
 }

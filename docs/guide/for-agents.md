@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-30
+Status: Accepted · 2026-12-19
 
 # For agents
 
@@ -75,15 +75,15 @@ OK 2
 
 ## Ask without rendering
 
-`at` answers where layers are at a moment, and what differs from their defaults there. On the example scene, two layers fading up:
+`at` answers where layers are at a moment, and what differs from their defaults there. On the example scene, half a second in, the kicker is still fading in; the title's characters move on their own, so the layer itself is at rest:
 
 ```sh
-nakkash at examples/launch.json 0.2s title card
+nakkash at examples/launch.json 0.5s kicker title
 ```
 
 ```text
-title x=960 y=272.61 w=633.42 h=116.16 opacity=0.68
-card x=960 y=760 w=300 h=400 opacity=0
+kicker x=960 y=370 w=313.02 h=41.14 opacity=0.58
+title x=960 y=580 w=1173.58 h=222.63
 ```
 
 A time is frames (`45f`) or seconds (`1.5s`). When the agent must look, one frame is enough: `nakkash render scene.json --frame 45 --out frames` writes `frames/frame-00045.png`.
@@ -102,7 +102,7 @@ Results go to stdout and logs to stderr, so a script reads stdout as it is. `--l
 {"timestamp":"…","level":"INFO","fields":{"message":"running","command":"check","file":"scene.json"},"target":"nakkash"}
 ```
 
-`--json` prints data instead of text on `brief`, `batch`, `vary`, `import`, `export`, `slots`, `roles`, `compact` and `inspect`, and on `check` of a template's instance. `nakkash <command> --help` lists every option, as does the command line reference on the documentation site, which is generated from the same parser.
+`--json` prints data instead of text on `brief`, `batch`, `vary`, `import`, `export`, `slots`, `roles`, `compact`, `inspect`, `diff` and `trace`, and on `check` of a template's instance. `nakkash <command> --help` lists every option, as does the command line reference on the documentation site, which is generated from the same parser.
 
 ## Same scene, same frames
 
@@ -114,4 +114,4 @@ These are designed but not in the binary yet ([Scope](../design/scope.md#ways-to
 
 - an MCP server and a Node library;
 - `nakkash prompt`, `still`, `assert` and `explain`;
-- prebuilt binaries and packages: build from source today ([Rendering](../design/rendering.md#install-and-distribution)).
+- Windows binaries, npm packages and additional platform distributions: macOS Apple Silicon and Linux x86_64 binaries ship in `v1.0.0` ([Rendering](../design/rendering.md#install-and-distribution)).

@@ -7,7 +7,7 @@
 //!
 //! [D32]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D032-one-format-for-authored-and-imported-scenes.md
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use nakkash_format::{Address, Diagnostic, Document, Kind, Result, parse_document};
 use serde_json::{Map, Value as Json, json};
@@ -15,13 +15,16 @@ use serde_json::{Map, Value as Json, json};
 use serde::Serialize;
 
 use crate::bake::{Ask, Layouts};
+use crate::format::Layered;
 use crate::model::{ComposedLine, Composition, Item, ItemKind, Layer, LayerKind, Project};
+use crate::template::Control;
 
 mod curves;
 mod cycle;
 mod expressions;
 mod fonts;
 mod footage;
+mod grade;
 mod gradient;
 mod hue;
 mod ids;
@@ -89,11 +92,11 @@ pub struct Options {
     ///
     /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     pub plain: bool,
-    /// The panel of the template the project came from, for a `.mogrt`
-    /// ([`crate::template`]): its controls become slots, and the
+    /// The panel of a template, in place of the one the project came from
+    /// ([`Layered::panel`]): its controls become slots, and the
     /// composition it was made from is the scene unless `comp` names
     /// another.
-    pub panel: Vec<crate::template::Control>,
+    pub panel: Vec<Control>,
     /// The rectangles of layers' content measured in the scene an earlier
     /// import wrote, which expressions read (`sourceRectAtTime`); what they
     /// read and this lacks is in [`Import::unmeasured`].
@@ -194,7 +197,18 @@ pub struct StoredText {
 /// several draw no other, or `options.comp` names none), or, as a bug in
 /// the import, when the scene it wrote is not a valid scene.
 pub fn import(project: &Project, options: &Options) -> Result<Import> {
-    let made_from = match (&options.comp, options.panel.is_empty()) {
+    import_layered(&Layered::of(project), options)
+}
+
+/// Imports `layered` as a scene, as [`import`] does, its report going on
+/// from what its format already reported.
+pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result<Import> {
+    let project = layered.project.as_ref();
+    let panel = match options.panel.is_empty() {
+        true => layered.panel.as_ref(),
+        false => options.panel.as_slice(),
+    };
+    let made_from = match (&options.comp, panel.is_empty()) {
         (None, false) => panel_composition(project),
         _ => None,
     };
@@ -210,7 +224,22 @@ pub fn import(project: &Project, options: &Options) -> Result<Import> {
         vectors: &options.vectors,
     };
     let mut walk = Walk::new(project, files, &bakes);
-    let mut json = walk.scene(root, options);
+    let drawn = match layered.notes.is_empty() && layered.expressions.is_empty() {
+        true => HashSet::new(),
+        false => drawn(project, root.0.id),
+    };
+    for note in &layered.notes {
+        if note.item.is_none_or(|item| drawn.contains(&item)) {
+            walk.mapping.unsupported(&note.at, note.what.clone());
+        }
+    }
+    let evaluated = layered.expressions.iter();
+    walk.mapping.expressions.extend(
+        evaluated
+            .filter(|evaluated| drawn.contains(&evaluated.item))
+            .map(|evaluated| evaluated.report.clone()),
+    );
+    let mut json = walk.scene(root, options, panel);
     let sources = Sources(
         sources::extract(&mut json)
             .into_iter()
@@ -270,11 +299,33 @@ pub fn import(project: &Project, options: &Options) -> Result<Import> {
         json,
         document,
         mapping: walk.mapping,
-        texts: walk.texts,
+        texts: match layered.stores_lines {
+            true => walk.texts,
+            false => Vec::new(),
+        },
         fonts: walk.fonts,
         sources,
         unmeasured,
     })
+}
+
+/// The items a scene of the composition `root` draws, at any depth, itself
+/// among them.
+fn drawn(project: &Project, root: u32) -> HashSet<u32> {
+    let items: HashMap<u32, &Item> = project.items.iter().map(|item| (item.id, item)).collect();
+    let mut drawn = HashSet::from([root]);
+    let mut open = vec![root];
+    while let Some(id) = open.pop() {
+        let Some(ItemKind::Composition(composition)) = items.get(&id).map(|item| &item.kind) else {
+            continue;
+        };
+        for source in composition.layers.iter().filter_map(|layer| layer.source) {
+            if drawn.insert(source) {
+                open.push(source);
+            }
+        }
+    }
+    drawn
 }
 
 /// The one composition with a template panel, which the template was made
@@ -326,10 +377,12 @@ fn root<'p>(project: &'p Project, name: Option<&str>) -> Result<(&'p Item, &'p C
     if let Some(name) = name {
         return named(&compositions, name);
     }
-    let drawn: Vec<u32> = compositions
+    let drawn: HashSet<u32> = compositions
         .iter()
-        .flat_map(|(_, composition)| &composition.layers)
-        .filter_map(|layer| layer.source)
+        .flat_map(|(_, composition)| {
+            let layers = composition.layers.iter().filter_map(|layer| layer.source);
+            layers.chain(composition.part_of)
+        })
         .collect();
     let roots: Vec<(&Item, &Composition)> = compositions
         .iter()
@@ -517,7 +570,12 @@ impl<'p> Walk<'p> {
 
     /// The scene: the root composition's canvas and layers, the compositions
     /// they draw, and the fonts.
-    fn scene(&mut self, (item, root): (&'p Item, &'p Composition), options: &Options) -> Json {
+    fn scene(
+        &mut self,
+        (item, root): (&'p Item, &'p Composition),
+        options: &Options,
+        panel: &[Control],
+    ) -> Json {
         self.mapping.scene.clone_from(&item.name);
         self.root = Some(item.id);
         let scope = self.taken.give(&item.name, "scene");
@@ -546,8 +604,8 @@ impl<'p> Walk<'p> {
         if !options.fonts.is_empty() {
             scene.insert("fonts".into(), json!(options.fonts));
         }
-        if !options.panel.is_empty() {
-            self.offer_panel(&options.panel);
+        if !panel.is_empty() {
+            self.offer_panel(panel);
         }
         let layers = self.layers(item.id, root, &item.name);
         let mut comps = BTreeMap::new();

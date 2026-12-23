@@ -1,8 +1,54 @@
-Status: Draft · 2026-11-29
+Status: Accepted · 2026-12-19
 
 # Install
 
-nakkash is built from source for now: clone the repository and build the `nakkash` command with the Rust toolchain. The result is one binary that checks, edits and renders scenes, with nothing else to install. Published binaries and packages are planned ([Rendering](../design/rendering.md#install-and-distribution)).
+Download a prebuilt `nakkash` binary for macOS Apple Silicon or Linux x86_64 from [GitHub Releases](https://github.com/lefinehq/nakkash/releases), install from [crates.io](https://crates.io/crates/nakkash) with Cargo, try it in Google Colab with nothing to install, or build from source with the Rust toolchain. The result is one binary that checks, edits and renders scenes, with nothing else to install ([Rendering](../design/rendering.md#install-and-distribution)).
+
+## Install with Cargo (`crates.io`)
+
+With a Rust toolchain (`>= 1.92`) and a C compiler installed:
+
+```sh
+cargo install --locked nakkash
+nakkash --version
+```
+
+On Linux, run `nakkash codecs fetch` once afterwards to enable fast H.264 encoding ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)). To include the optional learned-model commands (`nakkash ml`), pass `--features ml`.
+
+## Prebuilt binaries
+
+Each release publishes `.tar.gz` archives containing the `nakkash` binary, `README.md`, licences and `CHANGELOG.md`, along with per-archive `.sha256` sidecars and a combined `SHA256SUMS.txt`.
+
+**macOS Apple Silicon (`aarch64-apple-darwin`):**
+
+```sh
+curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.0.0/nakkash-v1.0.0-aarch64-apple-darwin.tar.gz
+curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.0.0/SHA256SUMS.txt
+grep nakkash-v1.0.0-aarch64-apple-darwin.tar.gz SHA256SUMS.txt | shasum -a 256 -c -
+tar -xzf nakkash-v1.0.0-aarch64-apple-darwin.tar.gz
+install -m 755 nakkash-v1.0.0-aarch64-apple-darwin/nakkash /usr/local/bin/nakkash
+nakkash --version
+```
+
+**Linux x86_64 (`x86_64-unknown-linux-gnu`):**
+
+```sh
+curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.0.0/nakkash-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.0.0/SHA256SUMS.txt
+grep nakkash-v1.0.0-x86_64-unknown-linux-gnu.tar.gz SHA256SUMS.txt | sha256sum -c -
+tar -xzf nakkash-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
+install -m 755 nakkash-v1.0.0-x86_64-unknown-linux-gnu/nakkash /usr/local/bin/nakkash
+nakkash --version
+nakkash codecs fetch
+```
+
+`nakkash codecs fetch` downloads the pinned Cisco OpenH264 library once into the user cache for fast H.264 encoding on Linux ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)). Run `nakkash codecs list` to check its status.
+
+## Try in Google Colab (zero install)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb)
+
+Open the [interactive Colab notebook](../../notebooks/README.md) to try nakkash in a browser with no local setup. On Linux runtimes it fetches a prebuilt binary when published (or builds once from source) and runs `nakkash codecs fetch` ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)) for fast H.264 encoding.
 
 ## What you need
 
@@ -10,7 +56,19 @@ nakkash is built from source for now: clone the repository and build the `nakkas
 - **A Rust toolchain from `rustup`.** The repository pins its version in [`rust-toolchain.toml`](../../rust-toolchain.toml), so `rustup` installs the right one the first time you build.
 - **A C compiler**, which a few dependencies use to build their native parts: the command line tools on macOS (`xcode-select --install`), or `build-essential` or your distribution's equivalent on Linux.
 
-Nothing else is needed at run time: the AV1 encoder is compiled in, fonts are read by nakkash itself, and the family `Inter Variable` ships built in.
+```sh tab="macOS"
+xcode-select --install
+```
+
+```sh tab="Debian, Ubuntu"
+sudo apt install build-essential
+```
+
+```sh tab="Fedora"
+sudo dnf install gcc
+```
+
+Nothing else is needed at run time: the AV1 encoder is compiled in, fonts are read by nakkash itself, and the family `Inter Variable` ships built in. On Linux, `nakkash codecs fetch` once adds H.264, 25–50 times faster to encode than AV1 ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)).
 
 ## Build
 
@@ -39,9 +97,9 @@ cargo run -q -p nakkash-cli -- check examples/launch.json
 | Platform | Codecs today |
 |---|---|
 | macOS | H.264 (the default), HEVC and ProRes 4444 with alpha from the system's encoder; AV1 compiled in |
-| Linux | AV1, compiled in (the default) |
+| Linux | H.264 via `nakkash codecs fetch` (the default once fetched; [D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)); AV1 compiled in (the default otherwise) |
 
-Windows is not built or tested yet. H.264 on Linux is planned. PNG frames work on both: give `--out` a folder instead of a file name.
+Windows binaries are planned and not built or tested yet. PNG frames work on both macOS and Linux: give `--out` a folder instead of a file name.
 
 H.264 footage in a scene or an imported project decodes through the system's decoder on macOS. On Linux it decodes through Cisco's OpenH264 library once `nakkash codecs fetch` has put it in the codec store; without it, such footage is reported and drawn as nothing ([D225](../design/decisions/D225-h-264-footage-decodes-through-the-fetched-library-off-macos.md)).
 

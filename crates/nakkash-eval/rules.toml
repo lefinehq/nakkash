@@ -229,6 +229,9 @@ under = "skills/"
 [[ignore]]
 under = "bench/"
 
+[[ignore]]
+under = "notebooks/"
+
 # The tools' own settings, which no build reads: spelling, lints,
 # formatting, licence checks, TOML layout; and the licences.
 [[ignore]]
@@ -246,11 +249,18 @@ file = "deny.toml"
 [[ignore]]
 file = "taplo.toml"
 
+# How the test runner schedules tests, which no build reads.
+[[ignore]]
+file = ".config/nextest.toml"
+
 [[ignore]]
 file = "LICENSE-APACHE"
 
 [[ignore]]
 file = "LICENSE-MIT"
+
+[[ignore]]
+file = "THIRD_PARTY_LICENSES.txt"
 
 # The vendored crate's files cargo does not build from: the manifest as
 # published before normalising, its packaging note, its licences and its
@@ -269,6 +279,10 @@ file = "vendor/vello_cpu/LICENSE-MIT"
 
 [[ignore]]
 under = "vendor/vello_cpu/examples/"
+
+# The vendored VP6 decoder's licence.
+[[ignore]]
+file = "vendor/nihav-vp6/COPYING"
 
 # Every crate's tests, their data and snapshots: test targets, never the
 # binary. A Rust file the binary's module tree reads, or a file an item
@@ -383,6 +397,11 @@ file = "crates/nakkash-eval/compiled.toml"
 # read by no build of the binary (a test checks no Rust source names it).
 [[ignore]]
 under = "site/"
+
+# Language SDK packages: built by their own toolchains and read by no build
+# of the binary.
+[[ignore]]
+under = "packages/"
 
 # The repository's chores (`cargo xtask`): a binary of their own that no
 # build of nakkash depends on. Its manifest is a manifest of the workspace,

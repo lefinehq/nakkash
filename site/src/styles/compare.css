@@ -1,0 +1,79 @@
+/* The comparison (components/site/compare.tsx, content/compare.ts): one real <table>, a port of supabase.com/pricing's
+   plan comparison in the site's tokens (one hue, soft hairlines, Geist) and the one lead green (--lead-g). Fatih's pick,
+   2026-12-21, from ports of Vercel's, Clerk's and Supabase's tables; Supabase's measured values are beside the rules,
+   the shots in reports/nakkash-landing/compare-tools/pro/refs/. */
+
+.cmp { position: relative; max-width: 1024px; margin: 0 auto; }
+.cmp-sc { position: relative; outline: none; }
+.cmp-t { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; color: var(--ink); }
+.cmp-t :is(th, td) { padding: 0; font: inherit; text-align: left; vertical-align: middle; }
+.cmp-cv { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+.cmp-mk { flex: none; display: inline-grid; place-items: center; }
+.cmp-mk svg { display: block; fill: currentColor; }
+.cmp-ln { color: inherit; text-decoration: none; transition: color var(--t-light) var(--ease); }
+.cmp-ln .ic { display: inline-block; vertical-align: -1px; margin-left: 6px; width: 12px; height: 12px; color: var(--ink-3); transition: color var(--t-light) var(--ease), translate var(--t-light) var(--ease); }
+.cmp-ln:hover, .cmp-ln:focus-visible { color: var(--ink); }
+.cmp-ln:hover .ic, .cmp-ln:focus-visible .ic { color: var(--acc); translate: 1px -1px; }
+
+/* where nakkash leads (content/compare.ts `lead`): the value in the lead green, and a trophy named "Leads" beside it, so the
+   colour is never the only sign */
+.cmp-t td.lead .cmp-tx { color: var(--lead-g); font-weight: 500; }
+.cmp-ld { flex: none; display: inline-grid; place-items: center; }
+.cmp-ld svg { display: block; width: 13px; height: 13px; fill: var(--lead-g); }
+
+/* the picker: phones only, one tool's column at a time (Supabase's plan picker); three buttons named by their logos */
+.cmp-pick { display: none; }
+.cmp-pk { appearance: none; -webkit-appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.cmp-pk:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- the logos in the column heads
+   --lh is the height of nakkash's tile; the lockups are set to read as one row with it. The other tools' files are shown
+   as published, never recoloured (site/proof/compare-tools.md). */
+.cmp { --lh: 17px; }
+.cmp-lg { display: inline-flex; align-items: center; vertical-align: middle; }
+.lg { display: block; flex: none; }
+.lg-nk { display: inline-flex; align-items: center; gap: calc(var(--lh) * .42); color: var(--ink); }
+.lg-nk .hf-tile.acc { width: var(--lh); height: var(--lh); border-radius: calc(var(--lh) * .28); box-shadow: none; }
+.lg-nk .lg-word { display: block; height: calc(var(--lh) * .64); width: auto; fill: currentColor; }
+/* Balanced by x-height: each wordmark's lowercase stands .4 of --lh, nakkash's tile is --lh (measured on the files: W22's
+   x-height is 447 of its 722 units, set at .64; HyperFrames' is .49 of its lockup's height; Remotion's 83 of the 217 px
+   frame). The marks then differ as the three brands draw them. */
+.lg-hf { height: calc(var(--lh) * .92); width: auto; }
+.lg-rm { height: calc(var(--lh) * 1.12); width: auto; aspect-ratio: 920 / 217; }
+
+/* ---------------------------------------------------------------- the table, after supabase.com/pricing
+   Heads and values set left in their columns (Supabase: 24 px in), the label column a quarter (280 of 1120). Labels
+   13/19.5 in ink, padded 20/24; values 13 px in ink, padded 20/8/20/24; rows ruled by hairlines (56 px, Supabase:
+   white at .075, the --line token). A tick a 16 px disc in the brand's tint with a bold glyph (here the hue), a cross a
+   grey ring (Supabase: a dash). nakkash's column carries a faint fill, as a featured plan does. */
+.cmp-t .cmp-c0 { width: 25%; }
+.cmp-t thead :is(th, td) { height: 76px; padding: 0 8px 0 24px; box-shadow: inset 0 -1px 0 var(--line); }
+.cmp-t :is(th, td).us { background: var(--fill); }
+.cmp-t thead th.us { border-radius: 12px 12px 0 0; }
+.cmp-t tbody tr:last-child td.us { border-radius: 0 0 12px 12px; }
+.cmp-t tbody :is(th, td) { height: 56px; padding: 18px 8px 18px 24px; font-size: 13px; line-height: 19.5px; color: var(--ink); box-shadow: inset 0 -1px 0 var(--line); }
+.cmp-t tbody tr:last-child > * { box-shadow: none; }
+.cmp-t tbody th { font-weight: 450; }
+.cmp-mk { width: 16px; height: 16px; border-radius: var(--r-pill); }
+.cmp-mk svg { display: block; width: 9px; height: 9px; }
+.cmp-mk.yes { color: var(--hue-hi); background: var(--h-20); }
+.cmp-mk.no { color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+.cmp-mk.no svg { width: 8px; height: 8px; }
+
+/* ---------------------------------------------------------------- phones: one tool's column, picked by its logo */
+@media (max-width: 640px) {
+  .cmp-pick { display: flex; }
+  .cmp-t thead { display: none; }
+  .cmp[data-col="0"] .cmp-t :is(td, th):is(:nth-child(3), :nth-child(4)),
+  .cmp[data-col="1"] .cmp-t :is(td, th):is(:nth-child(2), :nth-child(4)),
+  .cmp[data-col="2"] .cmp-t :is(td, th):is(:nth-child(2), :nth-child(3)) { display: none; }
+  .cmp-t .cmp-c0, .cmp-t tbody th { width: 58%; }
+
+  /* Supabase's "change plan" box, then rows with the value set right */
+  .cmp-pick { gap: 4px; padding: 6px; margin-bottom: 8px; border-radius: var(--r-btn); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); }
+  .cmp-pk { flex: 1; height: 38px; border-radius: 7px; opacity: .5; transition: opacity var(--t-light) var(--ease), background var(--t-light) var(--ease); }
+  .cmp-pk[aria-pressed="true"] { opacity: 1; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .cmp-t :is(th, td).us { background: none; }
+  .cmp-t tbody th { padding-left: 2px; }
+  .cmp-t tbody td { text-align: right; padding-right: 2px; }
+}

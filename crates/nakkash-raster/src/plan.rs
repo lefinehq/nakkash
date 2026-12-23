@@ -28,6 +28,7 @@ use crate::generate::{
     self, Beam, BlockDissolve, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp,
     VenetianBlinds,
 };
+use crate::grade::{self, Grade};
 use crate::key::{self, ColorKey};
 use crate::lens::{self, LensBlur};
 use crate::light::{self, Bevel};
@@ -73,6 +74,8 @@ pub enum Plan {
     HueSaturation(HueSaturation),
     /// Light scaled, offset and raised to a gamma.
     Exposure(Exposure),
+    /// `grade`.
+    Grade(Grade),
     /// Levels brightened or darkened and moved from or towards mid grey.
     BrightnessContrast(BrightnessContrast),
     /// Colours turned grey by their hues' shares, and tinted.
@@ -419,6 +422,10 @@ pub const PLANS: &[PlanSpec] = &[
     PlanSpec {
         name: "exposure",
         plan: |values, space| Plan::Exposure(colour::exposure_plan(values, space)),
+    },
+    PlanSpec {
+        name: "grade",
+        plan: |values, space| Plan::Grade(grade::grade_plan(values, space)),
     },
     PlanSpec {
         name: "brightness-contrast",

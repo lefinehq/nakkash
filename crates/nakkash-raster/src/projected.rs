@@ -361,6 +361,10 @@ fn after_finishes(placed: Extent, finishes: &[Finish]) -> Extent {
             let reach = f64::from(spread_r.ceil() + blur_r);
             drawn.union(placed.moved(Affine::translate(offset)).inflate(reach))
         }
+        Finish::Outline(outline) => drawn.union(placed.inflate(f64::from(
+            crate::finish::outline_reach(outline).ceil() + 1.0,
+        ))),
+        Finish::Inset(_) => drawn,
         Finish::BevelEmboss(bevel) => match bevel.style {
             crate::list::BevelStyle::InnerBevel => drawn,
             _ => {
@@ -518,10 +522,10 @@ pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
     (shrink < 1.0 - 1e-9 && own > 0.0 && local && fine).then_some(own)
 }
 
-/// The density a layer After Effects draws as pixels ([`Layer::rasterized`])
+/// The density a layer drawn as pixels ([`Layer::rasterized`])
 /// is drawn at: one px per unit of its own coordinates, where what holds it
 /// (`parent`, to the canvas) and its own transform magnify it along either
-/// axis, so the canvas samples its px up as After Effects does ([D122]).
+/// axis, so the canvas samples its px up as the reference does ([D122]).
 /// `None` where it lands at its size or smaller, which drawing where it
 /// lands gives within the tolerance ([D76]), for a layer drawn otherwise,
 /// and for motion blur of a drawing made once, which is laid as moves.
@@ -572,8 +576,8 @@ pub(crate) enum Density {
     /// As many as its maps magnify it by at the most, so no px of the
     /// canvas falls between two of the buffer's, and at least this many.
     AtLeast(f64),
-    /// Exactly this many, however its maps magnify it: a layer After
-    /// Effects draws as pixels on its own grid and then resamples, such as
+    /// Exactly this many, however its maps magnify it: a layer
+    /// drawn as pixels on its own grid and then resampled, such as
     /// an uncollapsed composition ([D122]). The canvas then reads each
     /// buffer px bilinearly where the maps magnify it.
     ///

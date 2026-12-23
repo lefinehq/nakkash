@@ -8,6 +8,7 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [features]
 # Bakes expressions at import (D38). Only the CLI turns it on.
 bake = ["nakkash-import/bake"]
@@ -16,22 +17,22 @@ gpu = ["dep:nakkash-gpu"]
 
 [dependencies]
 glam.workspace = true
-nakkash-baked = { path = "../nakkash-baked" }
-nakkash-format = { path = "../nakkash-format" }
-nakkash-fonts = { path = "../nakkash-fonts" }
-nakkash-scene = { path = "../nakkash-scene" }
-nakkash-text = { path = "../nakkash-text" }
-nakkash-query = { path = "../nakkash-query" }
-nakkash-edit = { path = "../nakkash-edit" }
-nakkash-import = { path = "../nakkash-import" }
-nakkash-raster = { path = "../nakkash-raster" }
+nakkash-baked = { version = "1.0.0", path = "../nakkash-baked" }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-fonts = { version = "1.0.0", path = "../nakkash-fonts" }
+nakkash-scene = { version = "1.0.0", path = "../nakkash-scene" }
+nakkash-text = { version = "1.0.0", path = "../nakkash-text" }
+nakkash-query = { version = "1.0.0", path = "../nakkash-query" }
+nakkash-edit = { version = "1.0.0", path = "../nakkash-edit" }
+nakkash-import = { version = "1.0.0", path = "../nakkash-import" }
+nakkash-raster = { version = "1.0.0", path = "../nakkash-raster" }
 # The machine's memory, pressure and threads, for the render budget (D90).
-nakkash-machine = { path = "../nakkash-machine" }
-nakkash-gpu = { path = "../nakkash-gpu", optional = true }
-nakkash-audio = { path = "../nakkash-audio" }
-nakkash-video = { path = "../nakkash-video" }
+nakkash-machine = { version = "1.0.0", path = "../nakkash-machine" }
+nakkash-gpu = { version = "1.0.0", path = "../nakkash-gpu", optional = true }
+nakkash-audio = { version = "1.0.0", path = "../nakkash-audio" }
+nakkash-video = { version = "1.0.0", path = "../nakkash-video" }
 # Vector footage image layers draw (D70).
-nakkash-vector = { path = "../nakkash-vector" }
+nakkash-vector = { version = "1.0.0", path = "../nakkash-vector" }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 serde.workspace = true
@@ -44,14 +45,14 @@ rayon.workspace = true
 # The record's pixel files: their header, and our pixels compressed.
 binrw.workspace = true
 # The hashes a record names pixels and masks by.
-nakkash-hash = { path = "../nakkash-hash" }
+nakkash-hash = { version = "1.0.0", path = "../nakkash-hash" }
 lz4_flex.workspace = true
 # The record's hexadecimal hashes.
 winnow.workspace = true
 
 [build-dependencies]
 # The build script hashes the code generation with the one content hash.
-nakkash-hash = { path = "../nakkash-hash" }
+nakkash-hash = { version = "1.0.0", path = "../nakkash-hash" }
 
 [dev-dependencies]
 # The import tests bake.

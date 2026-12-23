@@ -17,21 +17,41 @@ fn ask(name: &str, weight: f32) -> FontAsk {
     }
 }
 
+/// A temporary cache removed when dropped, even if a test panics.
+struct TempCache(Cache);
+
+impl std::ops::Deref for TempCache {
+    type Target = Cache;
+
+    fn deref(&self) -> &Cache {
+        &self.0
+    }
+}
+
+impl Drop for TempCache {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.0.root());
+    }
+}
+
 /// A scratch cache for `name`.
-fn cache(name: &str) -> Cache {
+fn cache(name: &str) -> TempCache {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let seq = NEXT.fetch_add(1, Ordering::Relaxed);
     let root = std::env::temp_dir().join(format!(
-        "nakkash-fonts-network-{name}-{}",
+        "nakkash-fonts-network-{name}-{}-{seq}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&root);
-    Cache::new(root)
+    TempCache(Cache::new(root))
 }
 
 #[test]
 #[ignore = "needs the network"]
 fn pins_a_release_of_a_family_repository() {
     let cache = cache("release");
-    let mut fetcher = Fetcher::new(cache.clone(), Sources::builtin());
+    let mut fetcher = Fetcher::new((*cache).clone(), Sources::builtin());
     let resolution = fetcher
         .resolve(Request {
             fonts: vec![ask("Montserrat-ExtraBold", 400.0)],
@@ -56,7 +76,7 @@ fn pins_a_release_of_a_family_repository() {
 
     // A lock installs into an empty cache from its origins alone.
     let empty = self::cache("install");
-    let mut fetcher = Fetcher::new(empty.clone(), Sources::builtin());
+    let mut fetcher = Fetcher::new((*empty).clone(), Sources::builtin());
     fetcher.install(&resolution.lock).unwrap();
     assert_eq!(fetcher.downloaded(), 1);
     assert!(empty.load(font).is_ok());
@@ -65,7 +85,8 @@ fn pins_a_release_of_a_family_repository() {
 #[test]
 #[ignore = "needs the network"]
 fn reports_fonts_no_open_source_has() {
-    let mut fetcher = Fetcher::new(cache("licensed"), Sources::builtin());
+    let cache = cache("licensed");
+    let mut fetcher = Fetcher::new((*cache).clone(), Sources::builtin());
     let resolution = fetcher
         .resolve(Request {
             fonts: vec![ask("Helvetica", 400.0)],
@@ -80,7 +101,8 @@ fn reports_fonts_no_open_source_has() {
 #[test]
 #[ignore = "needs the network"]
 fn finds_families_by_weight_static_and_variable() {
-    let mut fetcher = Fetcher::new(cache("by-family"), Sources::builtin());
+    let cache = cache("by-family");
+    let mut fetcher = Fetcher::new((*cache).clone(), Sources::builtin());
     let resolution = fetcher
         .resolve(Request {
             fonts: vec![

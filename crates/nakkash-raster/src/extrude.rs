@@ -451,11 +451,11 @@ impl<'a> Caster<'a> {
 
     fn layer_normal(&self, gx: f64, gy: f64, d_local: Vec3) -> Vec3 {
         let [ngx, ngy] = self.crop.grad(gx, gy);
-        let nlx = self.normal_to_layer[0] * ngx + self.normal_to_layer[1] * ngy;
-        let nly = self.normal_to_layer[2] * ngx + self.normal_to_layer[3] * ngy;
-        let len = nlx.hypot(nly);
+        let layer_nx = self.normal_to_layer[0] * ngx + self.normal_to_layer[1] * ngy;
+        let layer_ny = self.normal_to_layer[2] * ngx + self.normal_to_layer[3] * ngy;
+        let len = layer_nx.hypot(layer_ny);
         let [mut nx, mut ny] = if len > 1e-12 && len.is_finite() {
-            [nlx / len, nly / len]
+            [layer_nx / len, layer_ny / len]
         } else {
             let l2 = d_local[0].hypot(d_local[1]);
             if l2 > 1e-12 {
@@ -794,7 +794,7 @@ pub(crate) fn extrude(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     let from_grid = space.transform.inverse();
     let ink_layer = from_grid.transform_rect_bbox(ink);
     // The camera looks at the layer's box, or the canvas it sits on when it
-    // has none (D305): never at its ink, which the grid it is drawn on cuts.
+    // has none (D343): never at its ink, which the grid it is drawn on cuts.
     let layer = layer_box(pixels, space);
     let box_width = Some(layer.width().abs())
         .filter(|&bw| bw > 0.0 && bw.is_finite())

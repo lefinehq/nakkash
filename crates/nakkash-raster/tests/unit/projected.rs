@@ -1468,7 +1468,7 @@ fn pinned_text_enlarged_into_perspective_stays_sharp() {
     assert!((0.85..1.15).contains(&pin.1), "pin {pin:?}");
 }
 
-// Uncollapsed compositions ([D122]): After Effects draws one as pixels on
+// Uncollapsed compositions ([D122]): drawn as pixels on
 // its own grid and resamples them where it lands.
 
 /// A 4 by 4 composition, white on its left half and black on its right,

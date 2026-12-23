@@ -1,0 +1,8 @@
+# nakkash publishes no Docker image or Dockerfile. This follows docs/guide/install.md ("Linux x86_64"): the release
+# binary in /usr/local/bin and `nakkash codecs fetch` for H.264, on the same Debian base as the other two images.
+FROM debian:bookworm-slim
+COPY nakkash /usr/local/bin/nakkash
+RUN nakkash --version && nakkash codecs fetch
+WORKDIR /project
+COPY scene.json .
+ENTRYPOINT ["nakkash"]

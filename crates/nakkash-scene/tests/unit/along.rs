@@ -1,7 +1,7 @@
 //! Unit tests for `src/along.rs`: text set along one of its layer's masks
-//! ([D227]).
+//! ([D302]).
 //!
-//! [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+//! [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
 
 use super::*;
 use crate::{ContentState, FrameState, compile, evaluate};

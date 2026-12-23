@@ -106,15 +106,19 @@ grain (which sits inside the backdrop) and stay crisp:
 ## Delivery
 
 Render with `--video-quality web` to deliver; use `master` only for a file that will be edited or encoded again.
-Grain changes every pixel every frame, so it sets most of the file size. Look 07, 1080×1920, 2 s, `web`:
+Grain changes every pixel every frame, so it sets most of the file size. `web` holds it under a ceiling of
+0.15 bits a pixel a frame (9.3 Mbit/s at 1080×1920, 30 fps), softening the grain once the ceiling is reached.
+Look 07, 1080×1920, 2 s, measured 2026-12-16:
 
-| `grain` | File | Bitrate |
+| `grain` | `web` | `--video-size 1MB` |
 |---|---|---|
-| 0 | 0.5 MB | 2 Mbit/s |
-| 2 (default) | 10.6 MB | 43 Mbit/s |
-| 5 | 34.8 MB | 139 Mbit/s |
+| 0 | 0.73 MB | 0.96 MB |
+| 2 (default) | 3.7 MB (was 10.6 MB before the ceiling) | 0.98 MB |
+| 5 | 7.4 MB (was 34.8 MB) | 0.99 MB |
 
-nakkash has no bitrate setting. For a smaller file, lower `grain`, or re-encode the `master` with another tool.
+For a file that must fit a limit, pass `--video-size 3MB` (sound included) or `--video-bitrate 4M`; the line
+`render` prints gives the size written. A loop of a few seconds spends its first third of a second ahead of
+the ceiling, so a short grainy loop lands above it; a size is held over the whole file.
 
 ## Reference files
 

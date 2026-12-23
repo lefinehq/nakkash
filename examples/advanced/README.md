@@ -22,8 +22,6 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 ## Kinetic typography
 
-![Kinetic typography](../../docs/media/examples/kinetic-type.gif)
-
 [`kinetic-type.json`](kinetic-type.json), 10 s. A short manifesto about letters: "Every letter has a job", then ENTER, HOLD and LEAVE each doing what the word says, then "Motion is meaning." filling in from its outline.
 
 - **Text animators** with `range` selectors by `char`, `char-no-space` and `word`. An entrance and an exit on the same text are two animators, so each starts from rest.
@@ -35,8 +33,6 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 - A trim-path underline and a radial `ramp` backdrop.
 
 ## Shape design
-
-![Shape design](../../docs/media/examples/shape-mark.gif)
 
 [`shape-mark.json`](shape-mark.json), 7 s. A mark builds itself: a ring draws on, 24 ticks count in around it, a crescent is cut from a disc, a rounded triangle turns into place, and a ripple spreads out once. Then the wordmark is wiped in and the tagline is revealed.
 
@@ -72,9 +68,7 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 ## Camera and depth
 
-![Camera and depth](../../docs/media/examples/camera-depth.gif)
-
-[`camera-depth.json`](camera-depth.json), 8 s (the GIF shows the first 5 s). Dusk over four ridges. The camera moves in and across while it keeps looking at one point, so each ridge slides past the others at its own speed.
+[`camera-depth.json`](camera-depth.json), 8 s. Dusk over four ridges. The camera moves in and across while it keeps looking at one point, so each ridge slides past the others at its own speed.
 
 - **`3d` layers** at depths from 300 to 3200 px, with the near ridges drawn in front of the far ones.
 - **A `camera`** whose `position` and `z` move over the whole clip with `in-out-sine`. It keeps looking at a fixed `target`, which turns it gently, and it rolls slightly through `orient`.
@@ -84,8 +78,6 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 - The ridges are smooth curves: no join between two curves turns.
 
 ## Product and UI reveal
-
-![Product and UI reveal](../../docs/media/examples/ui-reveal.gif)
 
 [`ui-reveal.json`](ui-reveal.json), 8 s. A weekly-summary card comes into focus beside its headline. A bar chart grows and its rows slide in, a sheen crosses the card, and two call-outs pop out at its corners. Later the chart moves on to new numbers.
 
@@ -101,17 +93,15 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 [`screen-pin.json`](screen-pin.json), 6 s. A phone drifts in the hand, turning a little in perspective, and the app on its screen follows it exactly while its rows come in, beside a headline.
 
-- **`corner-pin` on tracked corners:** `phone-tl`, `-tr`, `-br` and `-bl` are corner pivots with a linear key every third frame, parented to a `footage` layer, as `nakkash ml track scene.json footage.tracks[phone] --to phone --corners` writes them from a clip; here they stand in for a tracked phone, so the scene needs no media. `{"corner-pin":[0,0],"pivots":"phone"}` lays each comp's box onto them, the phone's body and the app alike, so the screen's bezel, drawn inside the app's box, stays where the body has it in every frame. With footage, only the app would be pinned.
+- **`corner-pin` on tracked corners:** `phone-tl`, `-tr`, `-br` and `-bl` are corner pivots with a linear key every third frame, parented to a `footage` layer, as `nakkash ml track scene.json footage.tracks[phone] --to phone --corners` writes them from a clip (in a build with `--features ml`); here they stand in for a tracked phone, so the scene needs no media. `{"corner-pin":[0,0],"pivots":"phone"}` lays each comp's box onto them, the phone's body and the app alike, so the screen's bezel, drawn inside the app's box, stays where the body has it in every frame. With footage, only the app would be pinned.
 - **Sharp pinned text:** the 13–18 px text of the app is drawn at twice the size it lands and laid with the pin's box filter, so it neither aliases nor blurs as the phone turns.
 - **Effects after the pin:** the body's `drop-shadow` follows the corner pin, so it falls from the pinned outline.
 - **Motion blur** (`mblur`) lays each pin through its corners at each moment of the shutter.
 - **Inside the app:** each message is a `row` composition whose slots (`$who`, `$what`, `$when`, `$tone`) its instance sets through `overrides`; the rows `fade-up` 4 frames apart and the button pops, at the app's own labels (`rows`, `cta`), so they play in the pinned app's time.
 
-To pin onto real footage instead, give the video layer a `tracks` entry with the phone's `corners` on its first frame, run `nakkash ml bake` and `nakkash ml track scene.json <video>.tracks[phone] --to phone --corners`, and keep only the `ui` layer.
+To pin onto real footage instead, give the video layer a `tracks` entry with the phone's `corners` on its first frame, run `nakkash ml bake` and `nakkash ml track scene.json <video>.tracks[phone] --to phone --corners` (in a build with `--features ml`, see [Install](../../docs/guide/install.md#optional-learned-models)), and keep only the `ui` layer.
 
 ## Programmable variants
-
-![Four variants of one master](../../docs/media/examples/variants.gif)
 
 [`variants/master.json`](variants/master.json) and [`variants/batch.json`](variants/batch.json), 6 s each. One master announcement, and a batch that makes four variants from it: the original, new copy and colours, a square cut and a 9:16 cut.
 
@@ -135,7 +125,7 @@ vertical-teal   6 edits  check OK  out/vertical-teal.mp4  0.4 s
 4 rendered, 0 refused, 0 failed their check
 ```
 
-Each variant is checked before it renders, so a headline too long for the square cut is reported (`check failed: E offscreen headline …`) and that variant is not rendered. The batch runs the scene's rules but not yet the pixel gates, `contrast` and `flash`, so run `nakkash check` on a variant's `out/<id>.json` for those. Edits that touch a lock are refused:
+Each variant is checked before it renders, so a headline too long for the square cut is reported (`check failed: E offscreen headline …`) and that variant is not rendered. The batch runs the whole check, rules and pixel gates (`contrast`, `flash`), on each variant against the master's. Edits that touch a lock are refused:
 
 ```text
 $ nakkash edit master.json '@mark scale=1.4'
@@ -154,7 +144,7 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 
 [`ink-lines.json`](ink-lines.json), 5 s. A stem, four leaves, a ring and two underlines drawn as if by a brush.
 
-- **Tapered strokes** ([D124](../../docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md)): each line narrows to a point or a nib at its ends, with a rounded or pointed ramp, and a growing `trim` draws the line as it tapers.
+- **Tapered strokes** ([D124](../../docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md)): each line narrows to a point or a nib at its ends, with a rounded or pointed ramp, and a growing `trim` draws the line as it tapers.
 - **A wave** of nine `cycles` swells the orange underline; its `wave-phase` runs the swells along it.
 - **Tapered dashes:** each dash of the stitched line tapers along its own length, and the dash offset moves them.
 - **A closed ring** tapers from its first point around back to it, so it opens and closes on a hairline.

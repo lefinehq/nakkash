@@ -969,13 +969,13 @@ pub(super) fn effects(layer: &Layer) -> impl Iterator<Item = &Group> {
         })
 }
 
-/// On an adjustment layer, After Effects' Fill mixes its colour into what
+/// On an adjustment layer, an imported Fill mixes its colour into what
 /// is below by its opacity, where on any other layer it fades the layer
 /// (`layer-opacity`): the import wrote the opacity to `layer-opacity`, and
 /// this moves it, keys and tracks, to the fill's `opacity`.
 ///
 /// Measured: m614's adjustment layer with a white Fill keyed 50 % to 0 %
-/// shows AE's frame as the mix, where fading leaves its composition half
+/// shows the reference frame as the mix, where fading leaves its composition half
 /// transparent; m567's and m636's Fill on text and shapes fade.
 fn fills_mix_where_they_adjust(effects: &mut Json) {
     let fills = effects
@@ -1005,7 +1005,8 @@ fn draws_an_effect(layer: &Layer) -> bool {
                 Child::Group(effect) => {
                     effect.enabled
                         && !effect.hidden
-                        && super::rows::kind(&effect.match_name).is_some()
+                        && (super::rows::kind(&effect.match_name).is_some()
+                            || effect.match_name == super::grade::EFFECT)
                 }
                 Child::Property(_) => false,
             })

@@ -1,62 +1,131 @@
-//! `nakkash render`: draw frames of a scene into a video file or PNG files.
+//! `nakkash render`: draw frames of a scene into a video file, PNG files, a
+//! single PNG, SHA-256 digests, or a native labeled contact sheet ([D367]).
+//!
+//! [D367]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D367-native-contact-sheets-scaled-previews-and-structured-check.md
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use nakkash_encode::{
-    Codec, CodecLibraries, Container, Soundtrack, VideoQuality, VideoSpec, VideoWriter,
+    Bitrate, Codec, CodecLibraries, Container, FileSize, Soundtrack, VideoQuality, VideoSettings,
+    VideoSpec, VideoWriter, encode_sound,
+};
+use nakkash_engine::sheet::{
+    ContactSheet, DEFAULT_SAMPLE_COUNT, DEFAULT_TILE_WIDTH, Tile, beat_range, contact_sheet,
+    sample_tiles,
 };
 use nakkash_engine::telemetry::timing::timed;
-use nakkash_engine::{Diagnostic, Kind, Quality, RenderOptions, Result, Session};
+use nakkash_engine::{Diagnostic, FrameCache, Kind, Quality, RenderOptions, Result, Session};
 
-/// The frames to draw, as typed: `N` or `A-B`, both ends included.
+/// One inclusive frame span, `first..=last`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Frames {
+pub struct FrameSpan {
     /// The first frame.
     pub first: u32,
     /// The last frame, included.
     pub last: u32,
 }
 
+impl FrameSpan {
+    /// The span as a half-open range.
+    pub fn range(self) -> Range<u32> {
+        self.first..self.last.saturating_add(1)
+    }
+}
+
+/// The frames to draw, as typed: `N`, `A-B`, or comma-separated lists of
+/// either (such as `0,24,48` or `0-10,30,60-65`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frames {
+    /// Parsed inclusive spans in the order written.
+    pub spans: Vec<FrameSpan>,
+}
+
 impl Frames {
     /// One frame.
     pub fn one(frame: u32) -> Frames {
         Frames {
-            first: frame,
-            last: frame,
+            spans: vec![FrameSpan {
+                first: frame,
+                last: frame,
+            }],
         }
     }
 
-    /// The frames as a half-open range.
-    pub fn range(self) -> Range<u32> {
-        self.first..self.last.saturating_add(1)
+    /// The contiguous range if `self` is one span, else `None`.
+    pub fn contiguous(&self) -> Option<Range<u32>> {
+        match self.spans.as_slice() {
+            [only] => Some(only.range()),
+            _ => None,
+        }
+    }
+
+    /// Expands `self` into a deduplicated list of frame numbers in written
+    /// order, refusing frames at or past `scene_end` (or when a range is huge
+    /// past `scene_end`).
+    pub fn resolve(&self, scene_end: u32) -> Result<Vec<u32>> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        for span in &self.spans {
+            if span.first >= scene_end || span.last >= scene_end {
+                return Err(Diagnostic::new(
+                    Kind::OutOfRange,
+                    format!("frames {}..{}", span.first, span.last.saturating_add(1)),
+                )
+                .expected(format!(
+                    "frames within the scene's 0..{scene_end} (an end past the last frame)"
+                )));
+            }
+            for frame in span.first..=span.last {
+                if seen.insert(frame) {
+                    out.push(frame);
+                }
+            }
+        }
+        Ok(out)
     }
 }
 
 impl FromStr for Frames {
     type Err = String;
 
-    /// Parses `N` or `A-B` with `A` at most `B`.
+    /// Parses `N`, `A-B`, or comma-separated lists of them (`0,24,48`,
+    /// `0-10,30,60-65`).
     fn from_str(text: &str) -> std::result::Result<Frames, String> {
-        let frame = |s: &str| {
+        let parse_num = |s: &str| {
             s.trim()
                 .parse::<u32>()
                 .map_err(|_| format!("`{s}` is not a frame number; expected `N` or `A-B`"))
         };
-        let frames = match text.split_once('-') {
-            None => Frames::one(frame(text)?),
-            Some((first, last)) => Frames {
-                first: frame(first)?,
-                last: frame(last)?,
-            },
-        };
-        match frames.first <= frames.last {
-            true => Ok(frames),
-            false => Err(format!("`{text}` ends before it starts")),
+        let mut spans = Vec::new();
+        for part in text.split(',') {
+            let trimmed = part.trim();
+            if trimmed.is_empty() {
+                return Err(format!(
+                    "`{text}` has an empty entry; expected `N`, `A-B`, or a comma-separated list"
+                ));
+            }
+            let span = match trimmed.split_once('-') {
+                None => {
+                    let n = parse_num(trimmed)?;
+                    FrameSpan { first: n, last: n }
+                }
+                Some((first, last)) => FrameSpan {
+                    first: parse_num(first)?,
+                    last: parse_num(last)?,
+                },
+            };
+            if span.first > span.last {
+                return Err(format!("`{trimmed}` ends before it starts"));
+            }
+            spans.push(span);
         }
+        Ok(Frames { spans })
     }
 }
 
@@ -84,17 +153,36 @@ pub struct Encoding {
     pub codec: Option<Codec>,
     /// `--video-quality`.
     pub quality: Option<VideoQuality>,
+    /// `--video-bitrate`.
+    pub bitrate: Option<Bitrate>,
+    /// `--video-size`.
+    pub size: Option<FileSize>,
 }
 
 impl Encoding {
     /// The encoding the arguments name.
     ///
     /// # Errors
-    /// An unknown-name diagnostic for a codec or quality this build lacks.
-    pub fn named(codec: Option<&str>, quality: Option<&str>) -> Result<Encoding> {
+    /// An unknown-name diagnostic for a codec or quality this build lacks,
+    /// a syntax diagnostic for a bitrate or size that is not one, or an
+    /// invalid-value diagnostic for both a bitrate and a size.
+    pub fn named(
+        codec: Option<&str>,
+        quality: Option<&str>,
+        bitrate: Option<&str>,
+        size: Option<&str>,
+    ) -> Result<Encoding> {
+        if bitrate.is_some() && size.is_some() {
+            return Err(
+                Diagnostic::new(Kind::Invalid, "both a video bitrate and a video size")
+                    .expected("one of them: the size names the bitrate"),
+            );
+        }
         Ok(Encoding {
             codec: codec.map(Codec::named).transpose()?,
             quality: quality.map(VideoQuality::named).transpose()?,
+            bitrate: bitrate.map(str::parse).transpose()?,
+            size: size.map(str::parse).transpose()?,
         })
     }
 }
@@ -120,6 +208,69 @@ impl Backend {
             false => Backend::Cpu,
         }
     }
+}
+
+/// Contact-sheet options passed through `nakkash render --sheet`.
+#[derive(Debug, Clone)]
+pub struct SheetRequest {
+    /// Destination PNG path.
+    pub out: PathBuf,
+    /// Target width of each tile in pixels.
+    pub tile_width: u32,
+    /// Optional explicit column count.
+    pub columns: Option<u32>,
+    /// Whether to stamp frame numbers, timestamps, and beat labels onto tiles.
+    pub labels: bool,
+}
+
+/// Full arguments for [`run`].
+pub struct Request<'a> {
+    /// Explicit frames or frame ranges (`--frames` / `--frame`).
+    pub frames: Option<Frames>,
+    /// Named beat or root label to render (`--beat`).
+    pub beat: Option<&'a str>,
+    /// Output video file, single PNG (for 1 frame), or folder of PNGs (`--out`).
+    pub out: Option<&'a Path>,
+    /// Native contact sheet request (`--sheet`).
+    pub sheet: Option<SheetRequest>,
+    /// Optional preview scale factor in `(0, 1]` (`--scale`).
+    pub scale: Option<f64>,
+    /// Explicit compositing quality; `None` uses `Precise` for normal renders
+    /// and `Fast` for `--sheet`.
+    pub quality: Option<Quality>,
+    /// Ordered dither flag (`--dither`).
+    pub dither: bool,
+    /// Video container encoding options.
+    pub encoding: Encoding,
+    /// CPU or opt-in GPU backend.
+    pub backend: Backend,
+    /// Optional content-addressed disk frame cache directory (`--cache`).
+    pub cache: Option<&'a Path>,
+}
+
+/// Attaches the disk frame cache at `dir` to `session` when requested.
+fn use_cache(session: &mut Session, dir: Option<&Path>) -> Result<()> {
+    if let Some(dir) = dir {
+        session.set_frame_cache(Some(Arc::new(FrameCache::open(dir)?)));
+    }
+    Ok(())
+}
+
+/// Prints cache hit/miss stats to stderr when a disk frame cache was attached.
+fn report_cache(session: &Session) {
+    let Some(stats) = session.cache_stats() else {
+        return;
+    };
+    let total = stats.total();
+    let pct = if total > 0 {
+        (stats.hits as f64 / total as f64) * 100.0
+    } else {
+        0.0
+    };
+    eprintln!(
+        "cache: {} hits, {} misses ({:.0}% reused)",
+        stats.hits, stats.misses, pct
+    );
 }
 
 /// Hands `session`'s renders to the GPU, saying on stderr that its frames
@@ -171,95 +322,190 @@ fn report_gpu(session: &Session) {
     }
 }
 
-/// Draws `frames` of the scene (all of them when `None`) into `out`: a video
-/// file encoded as `encoding` asks when its extension names a container,
-/// else a folder of PNG files, created if missing, on `backend`. Prints what
-/// was written. With no `out`, nothing is written: each frame's digest is
-/// printed instead ([`digests`]).
+/// Resolves `--frames`, `--beat`, or whole-scene frames into both an optional
+/// contiguous range and an explicit ordered frame list.
+fn resolve_frames(
+    session: &Session,
+    frames: Option<&Frames>,
+    beat: Option<&str>,
+) -> Result<(Option<Range<u32>>, Vec<u32>)> {
+    let all = session.frames()?;
+    if let Some(name) = beat {
+        let range = beat_range(session, name)?;
+        let list: Vec<u32> = range.clone().collect();
+        return Ok((Some(range), list));
+    }
+    match frames {
+        Some(spec) => {
+            let list = spec.resolve(all.end)?;
+            let contiguous = spec.contiguous().filter(|r| r.end <= all.end);
+            Ok((contiguous, list))
+        }
+        None => {
+            let list: Vec<u32> = all.clone().collect();
+            Ok((Some(all), list))
+        }
+    }
+}
+
+/// Draws frames of the scene at `path` according to `req`: a contact sheet
+/// PNG (`--sheet`), a video file, a single PNG (when 1 frame is drawn to a
+/// `*.png` path), a folder of PNGs, or frame SHA-256 digests (`--digest`).
 ///
 /// # Errors
-/// As drawing and writing, or an invalid-value diagnostic when `encoding`
-/// is set for PNG files.
-pub fn run(
-    path: &Path,
-    frames: Option<Frames>,
-    out: Option<&Path>,
-    quality: Quality,
-    dither: bool,
-    encoding: Encoding,
-    backend: Backend,
-) -> Result<ExitCode> {
-    let Some(out) = out else {
+/// As drawing and writing, or an invalid-value diagnostic when options
+/// conflict with the chosen output.
+pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
+    if let Some(sheet_req) = req.sheet {
         let mut session = Session::open(path)?;
-        if backend == Backend::Gpu {
+        if req.backend == Backend::Gpu {
             use_gpu(&mut session);
         }
-        let frames = match frames {
-            Some(frames) => frames.range(),
-            None => session.frames()?,
+        use_cache(&mut session, req.cache)?;
+        let tiles = match (&req.frames, req.beat) {
+            (Some(spec), _) => {
+                let all = session.frames()?;
+                spec.resolve(all.end)?
+                    .into_iter()
+                    .map(|frame| Tile { frame, label: None })
+                    .collect()
+            }
+            (None, Some(name)) => {
+                let range = beat_range(&session, name)?;
+                let len = range.end.saturating_sub(range.start);
+                let count = DEFAULT_SAMPLE_COUNT.min(len as usize).max(1) as u32;
+                let mut tiles = Vec::with_capacity(count as usize);
+                if count == len {
+                    for frame in range {
+                        tiles.push(Tile {
+                            frame,
+                            label: Some(name.to_owned()),
+                        });
+                    }
+                } else {
+                    for k in 0..count {
+                        let frame = range.start + (len * (2 * k + 1)) / (2 * count);
+                        tiles.push(Tile {
+                            frame: frame.min(range.end - 1),
+                            label: Some(name.to_owned()),
+                        });
+                    }
+                }
+                tiles
+            }
+            (None, None) => sample_tiles(&session, DEFAULT_SAMPLE_COUNT)?,
         };
-        let options = RenderOptions {
-            quality,
-            ..RenderOptions::default()
+        let sheet_opts = ContactSheet {
+            columns: sheet_req.columns,
+            tile_width: sheet_req.tile_width.max(16),
+            quality: req.quality.unwrap_or(Quality::Fast),
+            labels: sheet_req.labels,
         };
-        for line in digests(&session, frames, options)? {
+        let image = contact_sheet(&session, &tiles, sheet_opts)?;
+        if let Some(parent) = sheet_req.out.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|e| Diagnostic::io("create", parent, &e))?;
+        }
+        fs::write(&sheet_req.out, image.to_png()?)
+            .map_err(|e| Diagnostic::io("write", &sheet_req.out, &e))?;
+        let frame_list: Vec<String> = tiles.iter().map(|t| t.frame.to_string()).collect();
+        println!(
+            "sheet written to {} ({} tiles, {}x{}, frames: {})",
+            sheet_req.out.display(),
+            tiles.len(),
+            image.width(),
+            image.height(),
+            frame_list.join(", ")
+        );
+        report_gpu(&session);
+        report_cache(&session);
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let quality = req.quality.unwrap_or(Quality::Precise);
+    let options = RenderOptions {
+        quality,
+        dither: req.dither,
+        ..RenderOptions::default()
+    };
+
+    let Some(out) = req.out else {
+        let mut session = Session::open(path)?;
+        if req.backend == Backend::Gpu {
+            use_gpu(&mut session);
+        }
+        use_cache(&mut session, req.cache)?;
+        let (_, list) = resolve_frames(&session, req.frames.as_ref(), req.beat)?;
+        for line in digests_list(&session, &list, req.scale, options)? {
             println!("{line}");
         }
         report_gpu(&session);
+        report_cache(&session);
         return Ok(ExitCode::SUCCESS);
     };
+
     if is_sound(out) {
-        if encoding != Encoding::default() {
+        if req.encoding != Encoding::default() {
             return Err(Diagnostic::new(
                 Kind::Invalid,
                 format!(
-                    "`--codec` or `--video-quality` for the sound file `{}`",
+                    "`--codec`, `--video-quality`, `--video-bitrate` or `--video-size` for the sound file `{}`",
                     out.display()
                 ),
             )
             .expected("a video file for `--out`, such as `launch.mp4`"));
         }
         let session = Session::open(path)?;
-        let frames = match frames {
-            Some(frames) => frames.range(),
-            None => session.frames()?,
+        let (contiguous, _) = resolve_frames(&session, req.frames.as_ref(), req.beat)?;
+        let Some(frames) = contiguous else {
+            return Err(Diagnostic::new(
+                Kind::Invalid,
+                "sparse frame list cannot be mixed to a `.wav` sound file",
+            )
+            .expected("a contiguous `--frames A-B` range or `--beat <name>`"));
         };
         println!("{}", sound(&session, frames, out)?);
         return Ok(ExitCode::SUCCESS);
     }
+
     let is_video = Container::of(out).is_some();
-    if !is_video && encoding != Encoding::default() {
+    if !is_video && req.encoding != Encoding::default() {
         return Err(Diagnostic::new(
             Kind::Invalid,
             format!(
-                "`--codec` or `--video-quality` for the folder `{}`",
+                "`--codec`, `--video-quality`, `--video-bitrate` or `--video-size` for the output `{}`",
                 out.display()
             ),
         )
         .expected("a video file for `--out`, such as `launch.mp4`"));
     }
+
     let mut session = Session::open(path)?;
-    if backend == Backend::Gpu {
+    if req.backend == Backend::Gpu {
         use_gpu(&mut session);
     }
-    let frames = match frames {
-        Some(frames) => frames.range(),
-        None => session.frames()?,
-    };
-    let options = RenderOptions {
-        quality,
-        dither,
-        ..RenderOptions::default()
-    };
+    use_cache(&mut session, req.cache)?;
+    let (contiguous, list) = resolve_frames(&session, req.frames.as_ref(), req.beat)?;
+
     let done = match is_video {
         true => {
-            let written = video(&session, frames, options, out, encoding)?;
+            let written = video_list(
+                &session,
+                contiguous,
+                &list,
+                req.scale,
+                options,
+                out,
+                req.encoding,
+            )?;
             println!("{written}");
             Ok(ExitCode::SUCCESS)
         }
-        false => pictures(&session, frames, options, out),
+        false => pictures_list(&session, &list, req.scale, options, out),
     };
     report_gpu(&session);
+    report_cache(&session);
     done
 }
 
@@ -267,6 +513,12 @@ pub fn run(
 fn is_sound(out: &Path) -> bool {
     out.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+}
+
+/// Whether `out` names a single PNG file (`*.png`).
+fn is_png(out: &Path) -> bool {
+    out.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("png"))
 }
 
 /// Mixes the sound of `frames` into the WAV file `out`, as 32-bit float
@@ -312,6 +564,12 @@ pub struct Written {
     pub codec: Codec,
     /// Its quality.
     pub quality: VideoQuality,
+    /// The bitrate it aimed at, when one was asked for or a size named it.
+    pub bitrate: Option<Bitrate>,
+    /// The size asked for, if any.
+    pub asked: Option<FileSize>,
+    /// The file's size.
+    pub bytes: u64,
     /// Its size in pixels.
     pub size: (u32, u32),
     /// Its frames per second.
@@ -325,9 +583,17 @@ impl std::fmt::Display for Written {
         let noun = if self.frames == 1 { "frame" } else { "frames" };
         let (width, height) = self.size;
         let seconds = (self.frames as f64 / self.fps * 100.0).round() / 100.0;
+        let bitrate = match self.bitrate {
+            Some(bitrate) => format!(" at {bitrate}"),
+            None => String::new(),
+        };
+        let size = match self.asked {
+            Some(asked) => format!(", {} of {asked}", FileSize::new(self.bytes)),
+            None => String::new(),
+        };
         write!(
             f,
-            "{} {noun} written to {} ({}, {}, {width}x{height}, {} fps, {seconds} s{})",
+            "{} {noun} written to {} ({}, {}{bitrate}, {width}x{height}, {} fps, {seconds} s{}{size})",
             self.frames,
             self.out.display(),
             self.codec.label(),
@@ -338,15 +604,31 @@ impl std::fmt::Display for Written {
     }
 }
 
-/// Draws `frames` into PNG files in the folder `out`.
-fn pictures(
+/// Draws `frames` into a single PNG file (when `frames.len() == 1` and `out`
+/// ends with `.png` and is not an existing directory) or into `frame-NNNNN.png`
+/// files inside folder `out`.
+fn pictures_list(
     session: &Session,
-    frames: Range<u32>,
+    frames: &[u32],
+    scale: Option<f64>,
     options: RenderOptions,
     out: &Path,
 ) -> Result<ExitCode> {
+    if frames.len() == 1 && is_png(out) && !out.is_dir() {
+        if let Some(parent) = out.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|e| Diagnostic::io("create", parent, &e))?;
+        }
+        session.render_frame_list(frames, scale, options, |_, image| {
+            fs::write(out, image.to_png()?).map_err(|e| Diagnostic::io("write", out, &e))
+        })?;
+        println!("1 frame written to {}", out.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+
     fs::create_dir_all(out).map_err(|e| Diagnostic::io("create", out, &e))?;
-    session.render_frames(frames.clone(), options, |frame, image| {
+    session.render_frame_list(frames, scale, options, |frame, image| {
         let file = out.join(file_name(frame));
         fs::write(&file, image.to_png()?).map_err(|e| Diagnostic::io("write", &file, &e))
     })?;
@@ -356,20 +638,20 @@ fn pictures(
     Ok(ExitCode::SUCCESS)
 }
 
-/// One line per frame of `frames`, in frame order: its number and the
-/// SHA-256 of its RGBA bytes, the pixels a PNG of it holds. Nothing is
-/// written anywhere, so renders compare bit for bit without a disk.
+/// One line per frame of `frames`, in slice order: its number and the
+/// SHA-256 of its RGBA bytes.
 ///
 /// # Errors
 /// As drawing.
-pub fn digests(
+pub fn digests_list(
     session: &Session,
-    frames: Range<u32>,
+    frames: &[u32],
+    scale: Option<f64>,
     options: RenderOptions,
 ) -> Result<Vec<String>> {
     use sha2::{Digest, Sha256};
     let mut lines = Vec::with_capacity(frames.len());
-    session.render_in_order(frames, options, |frame, image| {
+    session.render_in_order_list(frames, scale, options, |frame, image| {
         let hash = Sha256::digest(image.pixels());
         let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
         lines.push(format!(
@@ -393,6 +675,20 @@ pub fn video(
     out: &Path,
     encoding: Encoding,
 ) -> Result<Written> {
+    let list: Vec<u32> = frames.clone().collect();
+    video_list(session, Some(frames), &list, None, options, out, encoding)
+}
+
+/// Draws `frames` (optionally scaled) into the video file `out`.
+fn video_list(
+    session: &Session,
+    contiguous: Option<Range<u32>>,
+    frames: &[u32],
+    scale: Option<f64>,
+    options: RenderOptions,
+    out: &Path,
+    encoding: Encoding,
+) -> Result<Written> {
     let fps = session.scene().root.fps;
     let libraries = codec_libraries()?;
     let codec = encoding
@@ -405,22 +701,42 @@ pub fn video(
         );
     }
     let quality = encoding.quality.unwrap_or(codec.default_quality());
-    // The sound of the frames drawn, when the scene plays any.
-    let sound = match session.plays_sound()? {
-        true => {
-            let range = f64::from(frames.start)..f64::from(frames.end);
+    let count = frames.len() as u64;
+    let mut sound = match (contiguous, session.plays_sound()?) {
+        (Some(span), true) => {
+            let range = f64::from(span.start)..f64::from(span.end);
             let mix = session.mix(range)?;
-            Some(Soundtrack {
+            let track = Soundtrack {
                 rate: mix.rate(),
                 channels: mix.channels().to_vec(),
-            })
+            };
+            let container = Container::of(out).unwrap_or(Container::Mp4);
+            Some(encode_sound(&track, container)?)
         }
-        false => None,
+        _ => None,
     };
-    // The writer takes its size from the first frame, as drawn.
+    let bitrate = match encoding.size {
+        Some(size) => Some(
+            size.bitrate(
+                count,
+                fps,
+                sound
+                    .as_ref()
+                    .map_or(0, nakkash_encode::EncodedSound::bytes),
+            )?,
+        ),
+        None => encoding.bitrate,
+    };
+    let settings = VideoSettings {
+        codec,
+        quality,
+        bitrate,
+        frames: Some(count),
+    };
+    let has_sound = sound.is_some();
     let mut writer: Option<VideoWriter> = None;
     let mut size = (0, 0);
-    session.render_in_order(frames, options, |_, image| {
+    session.render_in_order_list(frames, scale, options, |_, image| {
         timed("encode", || {
             let writer = match &mut writer {
                 Some(writer) => writer,
@@ -431,9 +747,9 @@ pub fn video(
                         height: size.1,
                         fps,
                     };
-                    let mut created = VideoWriter::create(out, spec, codec, quality, &libraries)?;
-                    if let Some(sound) = &sound {
-                        created.set_sound(sound)?;
+                    let mut created = VideoWriter::create(out, spec, settings, &libraries)?;
+                    if let Some(sound) = sound.take() {
+                        created.set_encoded_sound(sound);
                     }
                     writer.insert(created)
                 }
@@ -448,16 +764,25 @@ pub fn video(
         );
     };
     let frames = timed("encode", || writer.finish())?;
+    let bytes = fs::metadata(out)
+        .map_err(|e| Diagnostic::io("read", out, &e))?
+        .len();
     Ok(Written {
         out: out.to_path_buf(),
         frames,
         codec,
         quality,
+        bitrate,
+        asked: encoding.size,
+        bytes,
         size,
         fps,
-        sound: sound.is_some(),
+        sound: has_sound,
     })
 }
+
+/// Default tile width re-exported for CLI argument defaults.
+pub const SHEET_TILE_WIDTH: u32 = DEFAULT_TILE_WIDTH;
 
 #[cfg(test)]
 #[path = "../../tests/unit/commands/render.rs"]

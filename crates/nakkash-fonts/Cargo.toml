@@ -8,18 +8,19 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [features]
 # Finding and downloading fonts. Only the CLI turns it on: nothing that
 # renders links a network client (D39).
 fetch = ["dep:base64", "dep:nakkash-text", "dep:ureq"]
 
 [dependencies]
-nakkash-format = { path = "../nakkash-format" }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 base64 = { workspace = true, optional = true }
-nakkash-text = { path = "../nakkash-text", optional = true }
+nakkash-text = { version = "1.0.0", path = "../nakkash-text", optional = true }
 ureq = { workspace = true, optional = true }
 
 [dev-dependencies]

@@ -386,10 +386,7 @@ fn composite_orders_copy_in_front_and_behind_with_opacity_and_rgb_only() {
     let behind_full = composite_pixel(curr, orig, 1.0, "behind", false, [0, 0]);
     close(behind_full, [0.6 * 0.5, 0.4, 0.0, 0.5 + 0.75 * 0.5]);
     let behind_half = composite_pixel(curr, orig, 0.5, "behind", false, [0, 0]);
-    close(
-        behind_half,
-        [0.3 * 0.5, 0.4, 0.0, 0.5 + 0.375 * 0.5],
-    );
+    close(behind_half, [0.3 * 0.5, 0.4, 0.0, 0.5 + 0.375 * 0.5]);
 
     // copy: lerps from curr to orig (keeping curr alpha if rgb-only).
     close(
@@ -463,7 +460,14 @@ fn composite_extra_blend_modes_and_alpha_modes_match_formulas() {
         [0.5, 0.5, 0.0, 1.0],
     );
     close(
-        composite_pixel(curr, [0.5, 0.2, 0.0, 0.5], 1.0, "premultiplied-over", true, [0, 0]),
+        composite_pixel(
+            curr,
+            [0.5, 0.2, 0.0, 0.5],
+            1.0,
+            "premultiplied-over",
+            true,
+            [0, 0],
+        ),
         [0.9, 0.2, 0.0, 0.9],
     );
     // Zero opacity leaves curr untouched in all modes.

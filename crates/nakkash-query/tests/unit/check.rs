@@ -99,7 +99,7 @@ fn has_hint(report: &Report) -> bool {
 
 #[rstest]
 #[case::clean_scene_reports_ok_count(
-    include_str!("../../../../examples/launch.json"),
+    include_str!("../../../../crates/nakkash-format/tests/fixtures/title-and-card.json"),
     // Bounds on both layers, a judder and an easing pass on each entrance,
     // a text hold, no crowd.
     report(vec![], 10)

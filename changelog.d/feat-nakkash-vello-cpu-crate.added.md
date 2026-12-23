@@ -1,0 +1,1 @@
+- Published the `nakkash` workspace crates (`1.0.0`) and temporary `nakkash-vello-cpu` (`0.4.0`) fork crate to `crates.io` so the CLI can be installed with `cargo install --locked nakkash` ([D304](docs/design/decisions/D304-the-crates-publish-with-a-temporary-vello-cpu-fork.md)).

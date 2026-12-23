@@ -1,0 +1,677 @@
+//! One number over time, from an input's value or a spline's keys, and the
+//! layered model's streams from several of them. A segment between two keys
+//! is a cubic through their handles, which is what the model's eases state,
+//! so keys carry over exactly wherever the numbers of a value are keyed
+//! together; elsewhere the value is keyed at every frame.
+
+use nakkash_expr::fit::{Key as Fitted, fit};
+
+use crate::model::{Ease, Interpolation, Keyframe, Stream, Value};
+
+use super::model::Key;
+
+/// The most keys the repeats of a spline may make.
+const MAX_REPEATED: usize = 100_000;
+/// How long before a repeat starts over its last key is, in frames.
+const SEAM: f64 = 1e-3;
+/// The most frames fitted at once: the work grows with their square.
+const STRETCH: usize = 1000;
+/// Handles shorter than this share of their segment count as none.
+const SHORTEST: f64 = 1e-6;
+
+/// Where the composition's frames fall in the model's seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Clock {
+    /// The frame at time 0.
+    pub(super) start: f64,
+    /// Frames a second.
+    pub(super) rate: f64,
+    /// The frame after the last.
+    pub(super) end: f64,
+}
+
+impl Clock {
+    pub(super) fn seconds(self, frame: f64) -> f64 {
+        (frame - self.start) / self.rate
+    }
+}
+
+/// How a segment moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Hold,
+    Line,
+    Curve,
+}
+
+/// A key of a [`Channel`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Knot {
+    frame: f64,
+    value: f64,
+    /// The handles, each a frame and a value, as offsets from the key.
+    left: [f64; 2],
+    right: [f64; 2],
+    /// How the segment after it moves.
+    leaves: Side,
+}
+
+/// One number over time.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Channel {
+    /// The same at all times.
+    Still(f64),
+    /// Keys, in order.
+    Keyed(Knots),
+}
+
+/// The keys of a channel; never none.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Knots(Vec<Knot>);
+
+/// What the repeat flags of a spline ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Repeats {
+    before: bool,
+    after: bool,
+    /// Each repeat goes on from where the last ended.
+    onwards: bool,
+}
+
+impl Channel {
+    /// The channel `keys` make over the frames of `clock`, and what of
+    /// their flags it does not follow. `None` without a key.
+    pub(super) fn of(keys: &[Key], clock: Clock) -> Option<(Channel, Vec<&str>)> {
+        let mut knots: Vec<Knot> = Vec::with_capacity(keys.len());
+        for (i, key) in keys.iter().enumerate() {
+            let next = keys.get(i + 1);
+            let handle = |handle: Option<[f64; 2]>| {
+                handle.map(|[frame, value]| [frame - key.frame, value - key.number])
+            };
+            // Without a handle the segment starts out straight.
+            let third = |other: &Key| {
+                [
+                    (other.frame - key.frame) / 3.0,
+                    (other.number - key.number) / 3.0,
+                ]
+            };
+            let left = handle(key.left)
+                .or_else(|| Some(third(keys.get(i.checked_sub(1)?)?)))
+                .unwrap_or_default();
+            let right = handle(key.right)
+                .or_else(|| Some(third(next?)))
+                .unwrap_or_default();
+            knots.push(Knot {
+                frame: key.frame,
+                value: key.number,
+                left,
+                right,
+                leaves: match next {
+                    Some(next) if next.steps_in => Side::Hold,
+                    _ if key.linear => Side::Line,
+                    _ => Side::Curve,
+                },
+            });
+        }
+        let has = |flag: &str| keys.iter().any(|key| key.flags.iter().any(|f| f == flag));
+        let repeats = Repeats {
+            before: has("PreLoop"),
+            after: has("Loop"),
+            onwards: has("LoopRel"),
+        };
+        let mut passed: Vec<&str> = keys
+            .iter()
+            .flat_map(|key| &key.flags)
+            .map(String::as_str)
+            .filter(|flag| !["Loop", "PreLoop", "LoopRel"].contains(flag))
+            .collect();
+        passed.sort_unstable();
+        passed.dedup();
+        let knots = repeated(knots, repeats, clock);
+        let still = knots.iter().all(|knot| {
+            Some(knot.value) == knots.first().map(|first| first.value)
+                && (knot.left[1] == 0.0 && knot.right[1] == 0.0 || knots.len() == 1)
+        });
+        let first = knots.first()?.value;
+        Some((
+            match still {
+                true => Channel::Still(first),
+                false => Channel::Keyed(Knots(knots)),
+            },
+            passed,
+        ))
+    }
+
+    /// The channel that has `values` at the frames from `start` on, in as
+    /// few keys as come as close to them as `close`, a share of how far
+    /// they go, or of 1 where they go less far; and how far it is from any
+    /// of them at most.
+    pub(super) fn sampled(start: f64, values: &[f64], close: f64) -> (Channel, f64) {
+        let Some(first) = values.first().copied() else {
+            return (Channel::Still(0.0), 0.0);
+        };
+        if values.iter().all(|value| *value == first) {
+            return (Channel::Still(first), 0.0);
+        }
+        let (low, high) = values.iter().fold((first, first), |(low, high), value| {
+            (low.min(*value), high.max(*value))
+        });
+        let close = close * (high - low).max(1.0);
+        let frames: Vec<f64> = (0..values.len()).map(|i| start + i as f64).collect();
+        let mut keys: Vec<Fitted> = Vec::new();
+        let (mut error, mut shift) = (0.0_f64, 0.0_f64);
+        // Each stretch starts at the frame the one before it ends at.
+        for from in (0..values.len().saturating_sub(1)).step_by(STRETCH) {
+            let to = (from + STRETCH).min(values.len() - 1);
+            let part = fit(&frames[from..=to], &values[from..=to], close);
+            error = error.max(part.max_error);
+            let mut part = part.keys.into_iter();
+            if let Some(end) = keys.last_mut()
+                && let Some(first) = part.next()
+            {
+                // Both ends are near the value there, and now at it.
+                let value = values[from];
+                shift = shift.max((end.value - value).abs());
+                shift = shift.max((first.value - value).abs());
+                *end = Fitted {
+                    value,
+                    slope_in: end.slope_in,
+                    ..first
+                };
+            }
+            keys.extend(part);
+        }
+        let knots = (0..keys.len())
+            .map(|i| {
+                let (key, next) = (&keys[i], keys.get(i + 1));
+                let third = |other: Option<f64>| other.map_or(0.0, |at| (at - key.time) / 3.0);
+                let before = third(i.checked_sub(1).map(|i| keys[i].time));
+                let after = third(next.map(|next| next.time));
+                Knot {
+                    frame: key.time,
+                    value: key.value,
+                    left: [before, key.slope_in * before],
+                    right: [after, key.slope_out * after],
+                    leaves: match key.hold {
+                        true => Side::Hold,
+                        false => Side::Curve,
+                    },
+                }
+            })
+            .collect();
+        (Channel::Keyed(Knots(knots)), error + shift)
+    }
+
+    /// Its value when it has one at all times.
+    pub(super) fn still(&self) -> Option<f64> {
+        match self {
+            Channel::Still(value) => Some(*value),
+            Channel::Keyed(_) => None,
+        }
+    }
+
+    /// The channel times `factor`, plus `more`.
+    pub(super) fn scaled(&self, factor: f64, more: f64) -> Channel {
+        match self {
+            Channel::Still(value) => Channel::Still(value * factor + more),
+            Channel::Keyed(Knots(knots)) => Channel::Keyed(Knots(
+                knots
+                    .iter()
+                    .map(|knot| Knot {
+                        value: knot.value * factor + more,
+                        left: [knot.left[0], knot.left[1] * factor],
+                        right: [knot.right[0], knot.right[1] * factor],
+                        ..*knot
+                    })
+                    .collect(),
+            )),
+        }
+    }
+
+    /// Its value at `frame`.
+    pub(super) fn at(&self, frame: f64) -> f64 {
+        let knots = match self {
+            Channel::Still(value) => return *value,
+            Channel::Keyed(Knots(knots)) => knots,
+        };
+        let after = knots.partition_point(|knot| knot.frame <= frame);
+        let from = after.checked_sub(1).and_then(|i| knots.get(i));
+        match (from, knots.get(after)) {
+            (Some(from), Some(to)) => between(from, to, frame),
+            (Some(knot), None) | (None, Some(knot)) => knot.value,
+            (None, None) => 0.0,
+        }
+    }
+
+    /// Whether it is 0 or 1 at all times, as a switch is.
+    pub(super) fn is_switch(&self) -> bool {
+        let known = |value: f64| value == 0.0 || value == 1.0;
+        if let Channel::Still(value) = self {
+            return known(*value);
+        }
+        let knots = self.knots();
+        let stays = |pair: &[Knot]| {
+            let flat =
+                pair[0].value == pair[1].value && pair[0].right[1] == 0.0 && pair[1].left[1] == 0.0;
+            pair[0].leaves == Side::Hold || flat
+        };
+        knots.iter().all(|knot| known(knot.value)) && knots.windows(2).all(stays)
+    }
+
+    fn knots(&self) -> &[Knot] {
+        match self {
+            Channel::Still(_) => &[],
+            Channel::Keyed(Knots(knots)) => knots,
+        }
+    }
+
+    /// The frames of its keys and its values there.
+    pub(super) fn keys(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        self.knots().iter().map(|knot| (knot.frame, knot.value))
+    }
+}
+
+/// The value at `frame` between two keys.
+fn between(from: &Knot, to: &Knot, frame: f64) -> f64 {
+    let length = to.frame - from.frame;
+    let part = (frame - from.frame) / length;
+    match from.leaves {
+        Side::Hold => from.value,
+        Side::Line => from.value + (to.value - from.value) * part,
+        Side::Curve => {
+            let x1 = (from.right[0] / length).clamp(0.0, 1.0);
+            let x2 = (1.0 + to.left[0] / length).clamp(0.0, 1.0);
+            let cubic = |a: f64, b: f64, c: f64, d: f64, t: f64| {
+                let u = 1.0 - t;
+                u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+            };
+            let (mut low, mut high) = (0.0, 1.0);
+            for _ in 0..60 {
+                let middle = f64::midpoint(low, high);
+                match cubic(0.0, x1, x2, 1.0, middle) < part {
+                    true => low = middle,
+                    false => high = middle,
+                }
+            }
+            cubic(
+                from.value,
+                from.value + from.right[1],
+                to.value + to.left[1],
+                to.value,
+                f64::midpoint(low, high),
+            )
+        }
+    }
+}
+
+/// `knots` repeated over the frames of `clock`, as `repeats` asks.
+fn repeated(knots: Vec<Knot>, repeats: Repeats, clock: Clock) -> Vec<Knot> {
+    let (Some(first), Some(last)) = (knots.first().copied(), knots.last().copied()) else {
+        return knots;
+    };
+    let length = last.frame - first.frame;
+    if !(repeats.before || repeats.after) || length <= SEAM {
+        return knots;
+    }
+    let rise = match repeats.onwards {
+        true => last.value - first.value,
+        false => 0.0,
+    };
+    let count = |frames: f64| {
+        let whole = (frames / length).ceil().max(0.0);
+        // As many as may be, whatever a crafted file asks for.
+        whole.min((MAX_REPEATED / knots.len()) as f64) as i64
+    };
+    let after = match repeats.after {
+        true => count(clock.end - last.frame),
+        false => 0,
+    };
+    let before = match repeats.before {
+        true => count(first.frame - clock.start),
+        false => 0,
+    };
+    let mut made: Vec<Knot> = Vec::new();
+    for turn in -before..=after {
+        let shifted = knots.iter().map(|knot| Knot {
+            frame: knot.frame + length * turn as f64,
+            value: knot.value + rise * turn as f64,
+            ..*knot
+        });
+        for (i, knot) in shifted.enumerate() {
+            match made.last_mut() {
+                // Where a repeat starts over, the key it starts with takes
+                // the frame, and the one before it ends just ahead.
+                Some(end) if i == 0 && end.value == knot.value => {
+                    end.right = knot.right;
+                    end.leaves = knot.leaves;
+                }
+                Some(end) if i == 0 => {
+                    end.frame -= SEAM;
+                    end.leaves = Side::Hold;
+                    made.push(knot);
+                }
+                _ => made.push(knot),
+            }
+        }
+    }
+    made
+}
+
+/// How many more frames may be keyed one by one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Budget(pub(super) usize);
+
+/// What the numbers of a value are to its keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// The value is the channels' numbers, one a dimension, each easing by
+    /// itself.
+    Numbers,
+    /// The value is a point that goes along the line from one key to the
+    /// next, at one ease.
+    Along,
+    /// The value is made of the channels, and between two keys goes
+    /// straight from one to the other as the channels do, at one ease whose
+    /// speed the model has no unit for: a colour, or an outline whose points
+    /// move with its width.
+    Straight,
+    /// The value is made of the channels in some other way.
+    Bent,
+}
+
+/// How a channel gets from one key to the next, both ways from 0 to 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Progress {
+    /// It stays where it is.
+    Still,
+    /// Through the handles `(x1, y1)` and `(x2, y2)`, time first.
+    Eased([f64; 4]),
+    /// It leaves its value and comes back to it.
+    Returns,
+}
+
+/// Evenly from one key to the next.
+const EVEN: [f64; 4] = [1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0];
+
+/// How close two eases are to count as one.
+const ALIKE: f64 = 1e-6;
+
+/// How `knots` gets from the key at `i` to the next.
+fn progress(knots: &[Knot], i: usize) -> Progress {
+    let (from, to) = (&knots[i], &knots[i + 1]);
+    let (length, rise) = (to.frame - from.frame, to.value - from.value);
+    match (from.leaves, rise == 0.0) {
+        (Side::Hold | Side::Line, true) => Progress::Still,
+        (Side::Hold | Side::Line, false) => Progress::Eased(EVEN),
+        (Side::Curve, true) => match from.right[1] == 0.0 && to.left[1] == 0.0 {
+            true => Progress::Still,
+            false => Progress::Returns,
+        },
+        (Side::Curve, false) => Progress::Eased([
+            from.right[0] / length,
+            from.right[1] / rise,
+            1.0 + to.left[0] / length,
+            1.0 + to.left[1] / rise,
+        ]),
+    }
+}
+
+/// The one ease all of `moving` take from the key at `i` to the next, when
+/// they do.
+fn shared(moving: &[&[Knot]], i: usize) -> Option<[f64; 4]> {
+    let mut found: Option<[f64; 4]> = None;
+    for knots in moving {
+        match (progress(knots, i), found) {
+            (Progress::Still, _) => {}
+            (Progress::Returns, _) => return None,
+            (Progress::Eased(ease), None) => found = Some(ease),
+            (Progress::Eased(ease), Some(other)) => {
+                let alike = ease.iter().zip(other).all(|(a, b)| (a - b).abs() < ALIKE);
+                if !alike {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(found.unwrap_or(EVEN))
+}
+
+/// Whether `ease` runs evenly.
+fn is_even([x1, y1, x2, y2]: [f64; 4]) -> bool {
+    (x1 - y1).abs() < ALIKE && (x2 - y2).abs() < ALIKE
+}
+
+/// The stream of what `make` makes of `channels`' values at a time.
+pub(super) fn stream(
+    channels: &[&Channel],
+    kind: Kind,
+    clock: Clock,
+    budget: &mut Budget,
+    make: impl Fn(&[f64]) -> Value,
+) -> Stream {
+    let at = |frame: f64| -> Vec<f64> { channels.iter().map(|c| c.at(frame)).collect() };
+    let moving: Vec<&[Knot]> = channels
+        .iter()
+        .map(|channel| channel.knots())
+        .filter(|knots| !knots.is_empty())
+        .collect();
+    let Some(lead) = moving.first() else {
+        return Stream::Static(make(&at(clock.start)));
+    };
+    if let [only] = lead {
+        return Stream::Static(make(&at(only.frame)));
+    }
+    let at_once = moving.iter().all(|knots| {
+        knots.len() == lead.len()
+            && knots.iter().zip(*lead).all(|(a, b)| {
+                (a.frame - b.frame).abs() < 1e-9
+                    && (a.leaves == Side::Hold) == (b.leaves == Side::Hold)
+            })
+    });
+    let exact =
+        at_once && lead.len() >= 2 && (0..lead.len() - 1).all(|i| carries(&moving, i, kind));
+    if exact {
+        let keys = (0..lead.len())
+            .map(|i| {
+                let value = make(&at(lead[i].frame));
+                keyframe(channels, &moving, kind, i, value, clock)
+            })
+            .collect();
+        return Stream::Animated(keys);
+    }
+    let first = moving.iter().filter_map(|k| k.first()).map(|k| k.frame);
+    let last = moving.iter().filter_map(|k| k.last()).map(|k| k.frame);
+    let first = first.fold(f64::INFINITY, f64::min).max(clock.start - 1.0);
+    let last = last.fold(f64::NEG_INFINITY, f64::max).min(clock.end + 1.0);
+    if last <= first {
+        return Stream::Static(make(&at(clock.start)));
+    }
+    let keys = frames(first, last, budget)
+        .into_iter()
+        .map(|frame| straight(clock.seconds(frame), make(&at(frame))))
+        .collect();
+    Stream::Animated(keys)
+}
+
+/// Whether an ease states how the value gets from the key at `i` to the
+/// next.
+fn carries(moving: &[&[Knot]], i: usize, kind: Kind) -> bool {
+    if moving.iter().all(|knots| knots[i].leaves == Side::Hold) {
+        return true;
+    }
+    // A handle straight up has no speed an ease could state.
+    let stated = |time: f64, value: f64| value == 0.0 || time.abs() > SHORTEST;
+    match kind {
+        Kind::Bent => false,
+        Kind::Numbers => moving.iter().all(|knots| {
+            let (from, to) = (&knots[i], &knots[i + 1]);
+            let length = to.frame - from.frame;
+            from.leaves == Side::Line
+                || stated(from.right[0] / length, from.right[1])
+                    && stated(to.left[0] / length, to.left[1])
+        }),
+        Kind::Along => shared(moving, i)
+            .is_some_and(|[x1, y1, x2, y2]| stated(x1, y1) && stated(1.0 - x2, 1.0 - y2)),
+        Kind::Straight => shared(moving, i).is_some_and(|ease| {
+            is_even(ease) || ease[1].abs() < ALIKE && (1.0 - ease[3]).abs() < ALIKE
+        }),
+    }
+}
+
+/// The ease of a side that is still.
+const LEVEL: Ease = Ease {
+    speed: 0.0,
+    influence: 1.0 / 3.0,
+};
+
+/// One side of a key: how it interpolates and its eases.
+type Eased = (Interpolation, Vec<Ease>);
+
+/// How each of `channels` leaves the key at `from`, or arrives at the one
+/// after it.
+fn each(channels: &[&Channel], from: usize, leaving: bool, rate: f64) -> Eased {
+    let mut curves = false;
+    let eases = channels
+        .iter()
+        .map(|channel| {
+            let (Some(a), Some(b)) = (channel.knots().get(from), channel.knots().get(from + 1))
+            else {
+                return LEVEL;
+            };
+            let length = b.frame - a.frame;
+            if a.leaves != Side::Curve {
+                return Ease {
+                    speed: (b.value - a.value) / length * rate,
+                    ..LEVEL
+                };
+            }
+            curves = true;
+            let handle = match leaving {
+                true => a.right,
+                false => [-b.left[0], -b.left[1]],
+            };
+            Ease {
+                speed: match handle[1] == 0.0 {
+                    true => 0.0,
+                    false => handle[1] / handle[0] * rate,
+                },
+                influence: (handle[0] / length).clamp(0.0, 1.0),
+            }
+        })
+        .collect();
+    let interpolation = match curves {
+        true => Interpolation::Bezier,
+        false => Interpolation::Linear,
+    };
+    (interpolation, eases)
+}
+
+/// How a value with one ease leaves the key at `from`, or arrives at the
+/// one after it.
+fn together(moving: &[&[Knot]], from: usize, leaving: bool, rate: f64) -> Eased {
+    let ease = shared(moving, from).unwrap_or(EVEN);
+    if is_even(ease) {
+        return (Interpolation::Linear, vec![LEVEL]);
+    }
+    let [x1, y1, x2, y2] = ease;
+    let (across, up) = match leaving {
+        true => (x1, y1),
+        false => (1.0 - x2, 1.0 - y2),
+    };
+    let way = moving
+        .iter()
+        .map(|knots| (knots[from + 1].value - knots[from].value).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    let seconds = moving.first().map_or(1.0, |knots| {
+        (knots[from + 1].frame - knots[from].frame) / rate
+    });
+    let ease = Ease {
+        speed: match up.abs() < ALIKE {
+            true => 0.0,
+            false => up / across * way / seconds,
+        },
+        influence: across.clamp(0.0, 1.0),
+    };
+    (Interpolation::Bezier, vec![ease])
+}
+
+/// The key at `i` of a value of `channels`, of which `moving` have keys, at
+/// the same frames.
+fn keyframe(
+    channels: &[&Channel],
+    moving: &[&[Knot]],
+    kind: Kind,
+    i: usize,
+    value: Value,
+    clock: Clock,
+) -> Keyframe {
+    let lead = moving[0];
+    let side = |from: Option<usize>, leaving: bool| -> Eased {
+        let Some(from) = from.filter(|from| from + 1 < lead.len()) else {
+            return (Interpolation::Linear, vec![LEVEL]);
+        };
+        if lead[from].leaves == Side::Hold {
+            let interpolation = match leaving {
+                true => Interpolation::Hold,
+                false => Interpolation::Linear,
+            };
+            return (interpolation, vec![LEVEL]);
+        }
+        match kind {
+            Kind::Numbers => each(channels, from, leaving, clock.rate),
+            _ => together(moving, from, leaving, clock.rate),
+        }
+    };
+    let (in_interpolation, in_ease) = side(i.checked_sub(1), false);
+    let (out_interpolation, out_ease) = side(Some(i), true);
+    Keyframe {
+        time: clock.seconds(lead[i].frame),
+        value,
+        in_interpolation,
+        out_interpolation,
+        in_ease,
+        out_ease,
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    }
+}
+
+/// A key of `value` at `time`, straight on both sides.
+pub(super) fn straight(time: f64, value: Value) -> Keyframe {
+    Keyframe {
+        time,
+        value,
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    }
+}
+
+/// `first`, every whole frame after it and `last`, as many as `budget`
+/// still allows, further apart where that is too few.
+pub(super) fn frames(first: f64, last: f64, budget: &mut Budget) -> Vec<f64> {
+    let whole = (last - first).ceil().clamp(1.0, 1e9);
+    let allowed = whole.min(budget.0.max(1) as f64);
+    budget.0 = budget.0.saturating_sub(allowed as usize);
+    let step = (whole / allowed).max(1.0);
+    let mut frames = vec![first];
+    let mut next = first.floor() + step;
+    while next < last {
+        frames.push(next);
+        next += step;
+    }
+    frames.push(last);
+    frames
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/nodes/channel.rs"]
+mod tests;

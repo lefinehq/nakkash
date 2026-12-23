@@ -19,20 +19,20 @@
 //! let ref_count = vec_ref.get_num_refs(); // should be 2
 //! println!("vector element 4 is {}", vec_ref[4]); // should print the fourth vector element
 //! ```
-use std::ops::{Deref, DerefMut};
 use std::convert::AsRef;
+use std::ops::{Deref, DerefMut};
 use std::sync::atomic::*;
 
 struct NABufferData<T> {
-    data:       T,
-    refs:       AtomicUsize,
+    data: T,
+    refs: AtomicUsize,
 }
 
 impl<T> NABufferData<T> {
     fn new(data: T) -> Self {
         Self {
             data,
-            refs:       AtomicUsize::new(1),
+            refs: AtomicUsize::new(1),
         }
     }
     fn inc_refs(obj: &mut Self) {
@@ -65,37 +65,37 @@ impl<T> NABufferRef<T> {
     pub fn new(val: T) -> Self {
         let bdata = NABufferData::new(val);
         let nbox: Box<_> = Box::new(bdata);
-        Self { ptr: Box::into_raw(nbox) }
+        Self {
+            ptr: Box::into_raw(nbox),
+        }
     }
     /// Reports the number of references for the current instance.
     pub fn get_num_refs(&self) -> usize {
-        unsafe {
-            NABufferData::get_num_refs(self.ptr.as_mut().unwrap())
-        }
+        unsafe { NABufferData::get_num_refs(self.ptr.as_mut().unwrap()) }
     }
     /// Returns a mutable pointer to the underlying data if possible.
     pub fn as_mut(&mut self) -> Option<&mut T> {
-        unsafe {
-            NABufferData::get_write_ptr(self.ptr.as_mut().unwrap())
-        }
+        unsafe { NABufferData::get_write_ptr(self.ptr.as_mut().unwrap()) }
     }
 }
 
 impl<T> AsRef<T> for NABufferRef<T> {
     fn as_ref(&self) -> &T {
-        unsafe {
-            NABufferData::get_read_ptr(self.ptr.as_mut().unwrap())
-        }
+        unsafe { NABufferData::get_read_ptr(self.ptr.as_mut().unwrap()) }
     }
 }
 
 impl<T> Deref for NABufferRef<T> {
     type Target = T;
-    fn deref(&self) -> &T { self.as_ref() }
+    fn deref(&self) -> &T {
+        self.as_ref()
+    }
 }
 
 impl<T> DerefMut for NABufferRef<T> {
-    fn deref_mut(&mut self) -> &mut T { self.as_mut().unwrap() }
+    fn deref_mut(&mut self) -> &mut T {
+        self.as_mut().unwrap()
+    }
 }
 
 impl<T> Clone for NABufferRef<T> {
@@ -118,7 +118,7 @@ impl<T> Drop for NABufferRef<T> {
     }
 }
 
-impl<T:Default> Default for NABufferRef<T> {
+impl<T: Default> Default for NABufferRef<T> {
     fn default() -> Self {
         Self::new(T::default())
     }

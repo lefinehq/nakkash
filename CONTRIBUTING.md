@@ -22,6 +22,24 @@ cargo test --workspace
 
 CI runs these commands on Linux on every pull request and again in the merge queue, and on Linux and macOS on each push to `development` and `main`. Pull requests also run the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions/D107-every-shipped-example-passes-the-whole-check-on-every-pull.md)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
 
+## Disk use and `target/`
+
+A clean `cargo test --workspace` uses about **9 GB** in `target/` on macOS with incremental compilation enabled (and about **12 GB** after adding `cargo clippy --workspace --all-targets`). Dependencies are built without debug info while workspace crates keep line tables ([D305](docs/design/decisions/D305-dependencies-drop-debug-info-and-xtask-prunes-target.md)).
+
+Over days of work on one checkout, `target/` keeps growing because Cargo never removes obsolete hashes from different command or feature combinations, and on macOS unpacked split debug info leaves superseded `.rcgu.o` codegen-unit files behind after every incremental edit.
+
+- **One-shot full runs and gates:** pass `CARGO_INCREMENTAL=0` (for example `CARGO_INCREMENTAL=0 cargo test --workspace`). A clean workspace test build drops to about **4.5 GB** with `0 B` in `incremental/`, at roughly the same clean compile time. CI sets `CARGO_INCREMENTAL=0` for the same reason.
+- **Inspect and prune safely without wiping active caches:**
+
+  ```
+  cargo xtask target status
+  cargo xtask target prune          # dry run by default: prints what would be freed
+  cargo xtask target prune --apply  # removes stale copies and superseded .rcgu.o files
+  ```
+
+  `prune` removes superseded `.rcgu.o` generations inside kept hashes, stale duplicate `incremental/` folders (and dead crashed sessions), and obsolete `.fingerprint/`, `deps/`, `build/` and `examples/` hashes while keeping the newest `--keep N` copies per unit and per `(package, target, profile, version)` slot (default `2`; pass `--keep 1` for maximum reclamation).
+- **Full reset:** run `cargo clean` when switching away from an older checkout or when you want a blank `target/`.
+
 ## Branches
 
 - Open pull requests against `development`. They land through the merge queue: `gh pr merge --squash --auto` queues the pull request once its checks pass, and the queue runs CI again on it combined with the newest `development` before it lands. A pull request the queue sends back needs a rebase and a fix; nothing lands on `development` any other way.
@@ -46,7 +64,7 @@ Both are written one file per change, so two pull requests never edit the same l
 - The fragment holds the entries as they will read in `CHANGELOG.md`: list items, links relative to the repository's root. See [changelog.d/README.md](changelog.d/README.md).
 - A pull request that touches `crates/` must add one. When it changes nothing a user sees (a refactor, tests, CI), put the trailer `Changelog: none` on its own line in a commit message, or the label `no-changelog` on the pull request (then re-run the hygiene job). `cargo xtask changelog check --base origin/development` runs the check CI runs.
 
-**At a release** a maintainer runs `cargo xtask changelog assemble --release <version> --date <YYYY-MM-DD>`: it moves every fragment into `[Unreleased]`, at the top of its section and newest first, turns that section into the release, opens a new `[Unreleased]` and deletes the fragments. Without `--release` it moves the fragments only. Review the diff and commit it as `chore(release): <version>`.
+**At a release** a maintainer runs `cargo xtask changelog assemble --release <version> --date <YYYY-MM-DD>`: it moves every fragment into `[Unreleased]`, at the top of its section and newest first, turns that section into the release, opens a new `[Unreleased]` and deletes the fragments. Without `--release` it moves the fragments only. Review the diff, bump `[workspace.package].version` in `Cargo.toml` (refresh `Cargo.lock`), and commit as `chore(release): <version>`. Tagging `v<version>` runs `.github/workflows/release.yml`, which builds, smoke-tests, packages and checksums release archives with `cargo xtask release package`, `checksums` and `verify`, and publishes them to GitHub Releases.
 
 ## Where tests live
 
@@ -175,3 +193,10 @@ Logs go to stderr, never stdout, so command output stays clean for agents. They 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) in English, for example `feat: add colour parsing` or `fix: reject negative times`.
 - Sign your commits (`git commit -S`).
 - Keep each commit to one task, with its tests.
+
+## Licensing of contributions
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in the work by you, as defined in the Apache-2.0 license, shall
+be dual licensed as above (`MIT OR Apache-2.0`), without any additional terms
+or conditions.

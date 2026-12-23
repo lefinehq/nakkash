@@ -10,7 +10,8 @@ use nakkash_format::{Diagnostic, Kind, Result, Value};
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
     BevelFinish, BevelStyle, BlendMode, Curve, Effect, Finish, GradientOverlayFinish,
-    GradientStyle, ParamValue, ShadowFinish, Stop, Total, TotalPiece,
+    GradientStyle, InsetFinish, InsetSource, OutlineFinish, OutlinePosition, ParamValue,
+    ShadowFinish, Stop, Total, TotalPiece,
 };
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
@@ -106,41 +107,38 @@ fn overlay(item: &ItemState) -> Result<Option<Effect>> {
     Ok(Some(fill))
 }
 
-/// The rasteriser finishes for `node`'s `finish` list (`shadow` items, in
-/// list order).
+/// The rasteriser finishes for `node`'s `finish` list, in list order: each
+/// `shadow` ([D171]), and each `outer-glow`, `inset-shadow`, `inner-glow` and
+/// `outline` ([D226]). An outer glow is a shadow that falls nowhere and is
+/// not knocked out. A colour `overlay` is drawn as the layer's last effect
+/// instead ([`effects_up_to`]).
 ///
 /// # Errors
 /// A diagnostic at `finish[i].mode` if the blend mode is not recognised by the
 /// rasteriser.
+///
+/// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
 pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
     use nakkash_format::item::props::{
         BEVEL_EMBOSS_ALTITUDE, BEVEL_EMBOSS_ANGLE, BEVEL_EMBOSS_DEPTH,
         BEVEL_EMBOSS_HIGHLIGHT_COLOR, BEVEL_EMBOSS_HIGHLIGHT_OPACITY, BEVEL_EMBOSS_SHADOW_COLOR,
         BEVEL_EMBOSS_SHADOW_OPACITY, BEVEL_EMBOSS_SIZE, BEVEL_EMBOSS_SOFTEN,
         GRADIENT_OVERLAY_ANGLE, GRADIENT_OVERLAY_OFFSET, GRADIENT_OVERLAY_OPACITY,
-        GRADIENT_OVERLAY_SCALE, SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE,
-        SHADOW_OPACITY, SHADOW_RANGE, SHADOW_SIZE, SHADOW_SPREAD, STOP_COLOR, STOP_OFFSET,
-        STOP_OPACITY,
+        GRADIENT_OVERLAY_SCALE, INNER_GLOW_CHOKE, INNER_GLOW_COLOR, INNER_GLOW_NOISE,
+        INNER_GLOW_OPACITY, INNER_GLOW_SIZE, INSET_SHADOW_CHOKE, INSET_SHADOW_COLOR,
+        INSET_SHADOW_DIRECTION, INSET_SHADOW_DISTANCE, INSET_SHADOW_NOISE, INSET_SHADOW_OPACITY,
+        INSET_SHADOW_SIZE, OUTER_GLOW_COLOR, OUTER_GLOW_NOISE, OUTER_GLOW_OPACITY,
+        OUTER_GLOW_RANGE, OUTER_GLOW_SIZE, OUTER_GLOW_SPREAD, OUTLINE_COLOR, OUTLINE_OPACITY,
+        OUTLINE_SIZE, SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE,
+        SHADOW_OPACITY, SHADOW_SIZE, SHADOW_SPREAD, STOP_COLOR, STOP_OFFSET, STOP_OPACITY,
     };
+    let share = |item: &ItemState, prop| item.number(prop).clamp(0.0, 1.0) as f32;
+    let length = |item: &ItemState, prop| item.number(prop).max(0.0) as f32;
     let mut out = Vec::new();
     for (i, item) in node.finish.iter().enumerate() {
         match item.kind.name {
-            "shadow" => {
-                let mode = BlendMode::named(item.setting("mode"))
-                    .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
-                out.push(Finish::Shadow(ShadowFinish {
-                    color: color(item.color(SHADOW_COLOR)),
-                    opacity: item.number(SHADOW_OPACITY).clamp(0.0, 1.0) as f32,
-                    direction: item.number(SHADOW_DIRECTION) as f32,
-                    distance: item.number(SHADOW_DISTANCE).max(0.0) as f32,
-                    size: item.number(SHADOW_SIZE).max(0.0) as f32,
-                    spread: item.number(SHADOW_SPREAD).clamp(0.0, 1.0) as f32,
-                    noise: item.number(SHADOW_NOISE).clamp(0.0, 1.0) as f32,
-                    mode,
-                    knockout: item.setting("knockout") != "off",
-                    range: item.number(SHADOW_RANGE).clamp(0.01, 1.0) as f32,
-                }));
-            }
+            "overlay" => continue,
             "bevel-emboss" => {
                 let highlight_mode = BlendMode::named(item.setting("highlight-mode"))
                     .map_err(|e| e.at("highlight-mode").under(format!("finish[{i}]")))?;
@@ -153,21 +151,21 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
                     _ => BevelStyle::InnerBevel,
                 };
                 out.push(Finish::BevelEmboss(BevelFinish {
-                    size: item.number(BEVEL_EMBOSS_SIZE).max(0.0) as f32,
-                    depth: item.number(BEVEL_EMBOSS_DEPTH).max(0.0) as f32,
-                    soften: item.number(BEVEL_EMBOSS_SOFTEN).max(0.0) as f32,
+                    size: length(item, BEVEL_EMBOSS_SIZE),
+                    depth: length(item, BEVEL_EMBOSS_DEPTH),
+                    soften: length(item, BEVEL_EMBOSS_SOFTEN),
                     angle: item.number(BEVEL_EMBOSS_ANGLE) as f32,
                     altitude: item.number(BEVEL_EMBOSS_ALTITUDE).clamp(0.0, 90.0) as f32,
                     highlight_color: color(item.color(BEVEL_EMBOSS_HIGHLIGHT_COLOR)),
-                    highlight_opacity: item.number(BEVEL_EMBOSS_HIGHLIGHT_OPACITY).clamp(0.0, 1.0)
-                        as f32,
+                    highlight_opacity: share(item, BEVEL_EMBOSS_HIGHLIGHT_OPACITY),
                     highlight_mode,
                     shadow_color: color(item.color(BEVEL_EMBOSS_SHADOW_COLOR)),
-                    shadow_opacity: item.number(BEVEL_EMBOSS_SHADOW_OPACITY).clamp(0.0, 1.0) as f32,
+                    shadow_opacity: share(item, BEVEL_EMBOSS_SHADOW_OPACITY),
                     shadow_mode,
                     style,
                     up: item.setting("direction") != "down",
                 }));
+                continue;
             }
             "gradient-overlay" => {
                 let mode = BlendMode::named(item.setting("mode"))
@@ -183,16 +181,16 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
                     .items
                     .iter()
                     .map(|stop| Stop {
-                        offset: stop.number(STOP_OFFSET).clamp(0.0, 1.0) as f32,
+                        offset: share(stop, STOP_OFFSET),
                         color: color(stop.color(STOP_COLOR))
-                            .with_opacity(stop.number(STOP_OPACITY).clamp(0.0, 1.0) as f32),
+                            .with_opacity(share(stop, STOP_OPACITY)),
                     })
                     .collect();
                 stops.sort_by(|a, b| a.offset.total_cmp(&b.offset));
                 let offset = item.point(GRADIENT_OVERLAY_OFFSET);
                 out.push(Finish::GradientOverlay(GradientOverlayFinish {
                     stops,
-                    opacity: item.number(GRADIENT_OVERLAY_OPACITY).clamp(0.0, 1.0) as f32,
+                    opacity: share(item, GRADIENT_OVERLAY_OPACITY),
                     angle: item.number(GRADIENT_OVERLAY_ANGLE) as f32,
                     scale: item.number(GRADIENT_OVERLAY_SCALE).max(0.01) as f32,
                     offset: [offset[0] as f32, offset[1] as f32],
@@ -200,9 +198,75 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
                     style,
                     reverse: item.setting("reverse") == "on",
                 }));
+                continue;
             }
             _ => {}
         }
+        let mode = BlendMode::named(item.setting("mode"))
+            .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
+        let finish = match item.kind.name {
+            "shadow" => Finish::Shadow(ShadowFinish {
+                color: color(item.color(SHADOW_COLOR)),
+                opacity: share(item, SHADOW_OPACITY),
+                direction: item.number(SHADOW_DIRECTION) as f32,
+                distance: length(item, SHADOW_DISTANCE),
+                size: length(item, SHADOW_SIZE),
+                spread: share(item, SHADOW_SPREAD),
+                noise: share(item, SHADOW_NOISE),
+                mode,
+                knockout: item.setting("knockout") != "off",
+                range: 1.0,
+            }),
+            "outer-glow" => Finish::Shadow(ShadowFinish {
+                color: color(item.color(OUTER_GLOW_COLOR)),
+                opacity: share(item, OUTER_GLOW_OPACITY),
+                direction: 0.0,
+                distance: 0.0,
+                size: length(item, OUTER_GLOW_SIZE),
+                spread: share(item, OUTER_GLOW_SPREAD),
+                noise: share(item, OUTER_GLOW_NOISE),
+                mode,
+                knockout: false,
+                range: item.number(OUTER_GLOW_RANGE).clamp(0.01, 1.0) as f32,
+            }),
+            "inset-shadow" => Finish::Inset(InsetFinish {
+                source: InsetSource::Moved {
+                    direction: item.number(INSET_SHADOW_DIRECTION) as f32,
+                    distance: length(item, INSET_SHADOW_DISTANCE),
+                },
+                color: color(item.color(INSET_SHADOW_COLOR)),
+                opacity: share(item, INSET_SHADOW_OPACITY),
+                size: length(item, INSET_SHADOW_SIZE),
+                choke: share(item, INSET_SHADOW_CHOKE),
+                noise: share(item, INSET_SHADOW_NOISE),
+                mode,
+            }),
+            "inner-glow" => Finish::Inset(InsetFinish {
+                source: match item.setting("source") {
+                    "center" => InsetSource::Center,
+                    _ => InsetSource::Edge,
+                },
+                color: color(item.color(INNER_GLOW_COLOR)),
+                opacity: share(item, INNER_GLOW_OPACITY),
+                size: length(item, INNER_GLOW_SIZE),
+                choke: share(item, INNER_GLOW_CHOKE),
+                noise: share(item, INNER_GLOW_NOISE),
+                mode,
+            }),
+            "outline" => Finish::Outline(OutlineFinish {
+                color: color(item.color(OUTLINE_COLOR)),
+                opacity: share(item, OUTLINE_OPACITY),
+                size: length(item, OUTLINE_SIZE),
+                position: match item.setting("position") {
+                    "inside" => OutlinePosition::Inside,
+                    "center" => OutlinePosition::Center,
+                    _ => OutlinePosition::Outside,
+                },
+                mode,
+            }),
+            _ => continue,
+        };
+        out.push(finish);
     }
     Ok(out)
 }

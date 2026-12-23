@@ -49,6 +49,10 @@ struct Variant {
 struct Render {
     codec: Option<String>,
     quality: Option<String>,
+    /// `--video-bitrate`: `2.5M`.
+    bitrate: Option<String>,
+    /// `--video-size`: `3MB`.
+    size: Option<String>,
     frames: Option<String>,
 }
 
@@ -171,12 +175,21 @@ fn make(
     let encoding = Encoding::named(
         variant.render.codec.as_deref(),
         variant.render.quality.as_deref(),
+        variant.render.bitrate.as_deref(),
+        variant.render.size.as_deref(),
     )?;
     let frames = match &variant.render.frames {
         Some(frames) => frames
             .parse::<Frames>()
             .map_err(|why| Diagnostic::new(Kind::Invalid, why))?
-            .range(),
+            .contiguous()
+            .ok_or_else(|| {
+                Diagnostic::new(
+                    Kind::Invalid,
+                    format!("`{frames}` is a sparse list; batch video renders require one range"),
+                )
+                .expected("`N` or `A-B`")
+            })?,
         None => session.frames()?,
     };
     // A codec that keeps alpha goes in a QuickTime file.
@@ -243,6 +256,7 @@ fn data(variant: &Variant, outcome: &Outcome) -> Json {
             "video": written.out.display().to_string(),
             "scene": scene.display().to_string(),
             "frames": written.frames,
+            "bytes": written.bytes,
             "seconds": seconds,
             "known": known,
         }),

@@ -1,5 +1,4 @@
-//! Strokes whose width changes along their length: After Effects' taper and
-//! wave ([D124]).
+//! Strokes whose width changes along their length: taper and wave ([D124]).
 //!
 //! A tapered stroke is drawn as a fill of its outline, which [`outline`]
 //! builds. Each line the stroke draws (an outline, or each dash of a dashed
@@ -13,7 +12,7 @@
 //! of a parallel outline would cross themselves and leave holes, is only
 //! covered twice.
 //!
-//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 
 use std::cell::Cell;
 use std::f64::consts::{PI, TAU};
@@ -501,7 +500,25 @@ impl Cull {
 
     /// Adds `segment` to `line`, its pieces the view shows flattened to
     /// `tolerance`.
+    ///
+    /// The halved pieces wait on the heap, the next one on top, so a piece
+    /// halved [`MOST_SPLITS`] times deep takes no stack for each halving.
     fn segment(&self, segment: PathSeg, tolerance: f64, line: &mut Line) {
+        let mut waiting = vec![segment];
+        while let Some(segment) = waiting.pop() {
+            self.piece_of(segment, tolerance, line, &mut waiting);
+        }
+    }
+
+    /// Adds `segment` to `line` as [`Cull::segment`] does, or, when it is
+    /// halved, puts its halves on `waiting`, the first on top.
+    fn piece_of(
+        &self,
+        segment: PathSeg,
+        tolerance: f64,
+        line: &mut Line,
+        waiting: &mut Vec<PathSeg>,
+    ) {
         let points: &[Point] = match &segment {
             PathSeg::Line(l) => &[l.p0, l.p1],
             PathSeg::Quad(q) => &[q.p0, q.p1, q.p2],
@@ -534,8 +551,8 @@ impl Cull {
                 });
             }
             (Seen::Split, segment) => {
-                self.segment(segment.subsegment(0.0..0.5), tolerance, line);
-                self.segment(segment.subsegment(0.5..1.0), tolerance, line);
+                waiting.push(segment.subsegment(0.5..1.0));
+                waiting.push(segment.subsegment(0.0..0.5));
             }
         }
     }

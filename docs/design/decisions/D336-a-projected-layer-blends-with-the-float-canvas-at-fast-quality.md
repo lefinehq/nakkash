@@ -2,7 +2,7 @@
 
 **Status:** accepted, 2026-12-23.
 
-**Context.** The fuzz relation `quality` holds a scene drawn `fast` within 2 levels of the same scene drawn `precise` ([D226](D226-fast-quality-rounds-each-8-bit-product-to-the-nearest-level.md)). Repro `63b6c9d58deb` breaks it by 255 levels: over a white background, a layer laid by `subtract`, then a black 3D rectangle laid by `screen`. A black `screen` changes nothing, and `precise` draws nothing. `fast` draws a black rectangle.
+**Context.** The fuzz relation `quality` holds a scene drawn `fast` within 2 levels of the same scene drawn `precise` ([D301](D301-fast-quality-rounds-each-8-bit-product-to-the-nearest-level.md)). Repro `63b6c9d58deb` breaks it by 255 levels: over a white background, a layer laid by `subtract`, then a black 3D rectangle laid by `screen`. A black `screen` changes nothing, and `precise` draws nothing. `fast` draws a black rectangle.
 
 At `fast` the painter draws into the 8-bit context until a layer needs floats. `subtract` is such a mode, so what was drawn so far is moved onto the float canvas and the context starts empty. A later layer that is not `normal` must then be laid on that canvas. Flat layers were. A layer drawn as pixels on the canvas's grid first (a projected layer, a solid, a grid widened past the frame) was not: it was pushed on the empty context with its blend mode, found nothing below, and was later laid over the canvas by `normal`. Its blend mode was lost.
 

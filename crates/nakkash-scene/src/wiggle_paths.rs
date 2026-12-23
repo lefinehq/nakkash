@@ -37,7 +37,8 @@ pub(crate) fn apply(item: &ItemState, at: &[usize], time: f64, outlines: &mut [B
 }
 
 fn hash_unit(k: i64, seed: u32) -> f64 {
-    let mut h = (k as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ u64::from(seed).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let mut h = (k as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ u64::from(seed).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     h ^= h >> 31;

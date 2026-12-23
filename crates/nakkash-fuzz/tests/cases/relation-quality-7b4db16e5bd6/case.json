@@ -10,7 +10,7 @@
     0
   ],
   "signature": "relation quality",
-  "note": "found by the fuzz loop in case 279: a sphere displaced in time by a sphere's map drawn `fast` takes 2 px from the moment past the layer (255 levels from `precise`); the map's luminance sits on a step's edge, so `quality` leaves out `time-displace` (D303)",
+  "note": "found by the fuzz loop in case 279: a sphere displaced in time by a sphere's map drawn `fast` takes 2 px from the moment past the layer (255 levels from `precise`); the map's luminance sits on a step's edge, so `quality` leaves out `time-displace` (D341)",
   "reduction": {
     "tests": 55,
     "cached": 41,

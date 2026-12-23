@@ -1,7 +1,9 @@
-//! Layer finishes ([D99], [D171]): effects laid where a layer lands in its
-//! composition, after its masks, effects, transform, 3D projection, and track
-//! matte.
+//! Layer finishes ([D99], [D171], [D226]): effects laid where a layer lands
+//! in its composition, after its masks, effects, transform, 3D projection,
+//! and track matte. Shadows and outer glows lie under the layer; inset
+//! shades and outlines change the layer's own landed pixels first.
 //!
+//! [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
 //! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 //! [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
 
@@ -10,7 +12,10 @@ use vello_cpu::kurbo::{Affine, Point, Vec2};
 use crate::blend::BlendMode;
 use crate::blur::{Edges, blur, gaussian_radius};
 use crate::generate::lattice;
-use crate::list::{BevelFinish, BevelStyle, GradientOverlayFinish, GradientStyle, ShadowFinish};
+use crate::list::{
+    BevelFinish, BevelStyle, Finish, GradientOverlayFinish, GradientStyle, InsetFinish,
+    InsetSource, OutlineFinish, OutlinePosition, ShadowFinish,
+};
 use crate::par;
 use crate::pixels::Pixels;
 use crate::plan::Blur;
@@ -333,6 +338,262 @@ pub(crate) fn render_shadow(
     })
 }
 
+/// Fixed seed for inset noise jitter, apart from the shadow's so the two
+/// patterns do not line up.
+const INSET_NOISE_SEED: u32 = 0x494E_5354;
+
+/// How many px of the landed grid one composition px spans along each axis
+/// of `parent`.
+fn grid_scales(parent: Affine) -> [f32; 2] {
+    let [a, b, c, d, ..] = parent.as_coeffs();
+    [a.hypot(b) as f32, c.hypot(d) as f32]
+}
+
+/// How far, in composition px, an inset or outline finish reads around a
+/// pixel: what the landed grid must hold past the canvas so the finish does
+/// not see an edge where the canvas ends ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub(crate) fn body_reach(finish: &Finish) -> f32 {
+    match finish {
+        Finish::Shadow(_) | Finish::BevelEmboss(_) | Finish::GradientOverlay(_) => 0.0,
+        Finish::Inset(inset) => {
+            let size = inset.size.max(0.0);
+            let sigma = SIGMA_PER_SHADOW_SIZE * size * (1.0 - inset.choke.clamp(0.0, 1.0));
+            let moved = match inset.source {
+                InsetSource::Moved { distance, .. } => distance.max(0.0),
+                InsetSource::Edge | InsetSource::Center => 0.0,
+            };
+            moved + size + 3.0 * gaussian_radius(sigma).ceil() + 2.0
+        }
+        Finish::Outline(outline) => outline.size.max(0.0) + 2.0,
+    }
+}
+
+/// How far an outline draws past its layer's landed outline, in
+/// composition px.
+pub(crate) fn outline_reach(outline: &OutlineFinish) -> f32 {
+    match outline.position {
+        OutlinePosition::Outside => outline.size.max(0.0),
+        OutlinePosition::Center => outline.size.max(0.0) / 2.0,
+        OutlinePosition::Inside => 0.0,
+    }
+}
+
+/// `plane` shrunk over an elliptical disc of semi-axes `(rx, ry)` px: the
+/// minimum over the disc, counting past the grid as covered, so a layer cut
+/// by the grid's edge grows no edge there.
+fn erode_disc(plane: &[f32], width: usize, height: usize, rx: f32, ry: f32) -> Vec<f32> {
+    if rx <= 0.0 && ry <= 0.0 {
+        return plane.to_vec();
+    }
+    let outside: Vec<f32> = par::map(plane, |_, &a| 1.0 - a);
+    let grown = dilate_disc_transparent(&outside, width, height, rx, ry);
+    par::map(&grown, |_, &o| (1.0 - o).clamp(0.0, 1.0))
+}
+
+/// `plane` blurred by a Gaussian of `sigma` px along each axis, reading past
+/// the grid as `0`.
+fn blur_plane(plane: Vec<f32>, width: u16, height: u16, sigma: [f32; 2]) -> Vec<f32> {
+    if sigma[0] <= 0.0 && sigma[1] <= 0.0 {
+        return plane;
+    }
+    let mut scratch = Pixels::made(width, height, |i| [0.0, 0.0, 0.0, plane[i]]);
+    blur(&mut scratch, &Blur::gaussian(sigma, Edges::Transparent));
+    par::map(scratch.data(), |_, p| p[3].clamp(0.0, 1.0))
+}
+
+/// The share of each landed pixel an inset finish shades, 0 to 1, before
+/// its opacity: `1 - inside` for a moved outside or an edge, `inside` for a
+/// centre, where `inside` is the layer's alpha (moved for a shadow), choked
+/// by `size * choke` and blurred by the rest of `size` ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub(crate) fn inset_coverage(
+    alpha: &[f32],
+    width: u16,
+    height: u16,
+    inset: &InsetFinish,
+    parent: Affine,
+) -> Vec<f32> {
+    let (wide, high) = (usize::from(width), usize::from(height));
+    let scales = grid_scales(parent);
+    let size = inset.size.max(0.0);
+    let choke = inset.choke.clamp(0.0, 1.0);
+    let inside: Vec<f32> = match inset.source {
+        InsetSource::Moved {
+            direction,
+            distance,
+        } => {
+            let towards = direction.to_radians();
+            let distance = distance.max(0.0);
+            let along = Vec2::new(
+                f64::from(towards.sin() * distance),
+                f64::from(-towards.cos() * distance),
+            );
+            let [a, b, c, d, ..] = parent.as_coeffs();
+            let offset = (Affine::new([a, b, c, d, 0.0, 0.0]) * along.to_point()).to_vec2();
+            if offset == Vec2::ZERO {
+                alpha.to_vec()
+            } else {
+                let plane = Pixels::made(width, height, |i| [0.0, 0.0, 0.0, alpha[i]]);
+                // Past the grid counts as covered, as in `erode_disc`.
+                par::map(alpha, |i, _| {
+                    let x = (i % wide) as f64 + 0.5 - offset.x;
+                    let y = (i / wide) as f64 + 0.5 - offset.y;
+                    let inside_grid = x >= 0.0 && y >= 0.0 && x < wide as f64 && y < high as f64;
+                    match inside_grid {
+                        true => plane.sample(x, y)[3].clamp(0.0, 1.0),
+                        false => 1.0,
+                    }
+                })
+            }
+        }
+        InsetSource::Edge | InsetSource::Center => alpha.to_vec(),
+    };
+    let choked = erode_disc(
+        &inside,
+        wide,
+        high,
+        size * choke * scales[0],
+        size * choke * scales[1],
+    );
+    let sigma = SIGMA_PER_SHADOW_SIZE * size * (1.0 - choke);
+    let blurred = blur_plane(
+        choked,
+        width,
+        height,
+        [sigma * scales[0], sigma * scales[1]],
+    );
+    match inset.source {
+        InsetSource::Center => blurred,
+        InsetSource::Moved { .. } | InsetSource::Edge => par::map(&blurred, |_, &v| 1.0 - v),
+    }
+}
+
+/// The share of each landed pixel an outline covers, 0 to 1: the band
+/// between the layer's alpha grown and shrunk by the parts of `size` its
+/// position gives ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub(crate) fn outline_coverage(
+    alpha: &[f32],
+    width: u16,
+    height: u16,
+    outline: &OutlineFinish,
+    parent: Affine,
+) -> Vec<f32> {
+    let (wide, high) = (usize::from(width), usize::from(height));
+    let scales = grid_scales(parent);
+    let size = outline.size.max(0.0);
+    let (out_r, in_r) = match outline.position {
+        OutlinePosition::Outside => (size, 0.0),
+        OutlinePosition::Inside => (0.0, size),
+        OutlinePosition::Center => (size / 2.0, size / 2.0),
+    };
+    let grown = dilate_disc_transparent(alpha, wide, high, out_r * scales[0], out_r * scales[1]);
+    let shrunk = erode_disc(alpha, wide, high, in_r * scales[0], in_r * scales[1]);
+    par::map(&grown, |i, &g| (g - shrunk[i]).clamp(0.0, 1.0))
+}
+
+/// `landed` with the layer's inset shades and outlines laid on it, in list
+/// order ([D226]). Inset shades read the layer's alpha before any outline
+/// and keep each pixel's alpha; an outline lays its band by its mode, and
+/// may cover what the layer did not.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub(crate) fn style_body(mut landed: Pixels, finishes: &[Finish], parent: Affine) -> Pixels {
+    if !finishes
+        .iter()
+        .any(|f| matches!(f, Finish::Inset(_) | Finish::Outline(_)))
+    {
+        return landed;
+    }
+    let (width, height) = (landed.width(), landed.height());
+    let wide = usize::from(width);
+    let alpha: Vec<f32> = par::map(landed.data(), |_, p| p[3].clamp(0.0, 1.0));
+    if alpha.iter().all(|&a| a <= 0.0) {
+        return landed;
+    }
+    let parent_inv = match parent.determinant().abs() > 1e-12 {
+        true => parent.inverse(),
+        false => Affine::IDENTITY,
+    };
+    for finish in finishes {
+        match finish {
+            Finish::Shadow(_) | Finish::BevelEmboss(_) | Finish::GradientOverlay(_) => {}
+            Finish::Inset(inset) => {
+                let opacity = inset.opacity.clamp(0.0, 1.0) * inset.color.a.clamp(0.0, 1.0);
+                if opacity <= 0.0 {
+                    continue;
+                }
+                let coverage = inset_coverage(&alpha, width, height, inset, parent);
+                let noise = inset.noise.clamp(0.0, 1.0);
+                let color =
+                    [inset.color.r, inset.color.g, inset.color.b].map(|c| c.clamp(0.0, 1.0));
+                let mode = inset.mode;
+                let pixels = landed.data_mut();
+                par::rows(
+                    pixels,
+                    wide,
+                    || (),
+                    |y, row, ()| {
+                        for (x, p) in row.iter_mut().enumerate() {
+                            let a = p[3];
+                            if a <= 0.0 {
+                                continue;
+                            }
+                            let mut k = coverage[y * wide + x] * opacity;
+                            if noise > 0.0 {
+                                let at = parent_inv * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+                                let draw = lattice(
+                                    [at.x.floor() as i32, at.y.floor() as i32, 0],
+                                    INSET_NOISE_SEED,
+                                );
+                                k = (k * (1.0 + noise * (2.0 * draw - 1.0))).clamp(0.0, 1.0);
+                            }
+                            if k <= 0.0 {
+                                continue;
+                            }
+                            let base =
+                                [p[0] / a, p[1] / a, p[2] / a, 1.0].map(|c| c.clamp(0.0, 1.0));
+                            let laid =
+                                mode.lay(base, [color[0] * k, color[1] * k, color[2] * k, k]);
+                            *p = [laid[0] * a, laid[1] * a, laid[2] * a, a];
+                        }
+                    },
+                );
+            }
+            Finish::Outline(outline) => {
+                let opacity = outline.opacity.clamp(0.0, 1.0) * outline.color.a.clamp(0.0, 1.0);
+                if opacity <= 0.0 || outline.size <= 0.0 {
+                    continue;
+                }
+                let band = outline_coverage(&alpha, width, height, outline, parent);
+                let color =
+                    [outline.color.r, outline.color.g, outline.color.b].map(|c| c.clamp(0.0, 1.0));
+                let mode = outline.mode;
+                let pixels = landed.data_mut();
+                par::rows(
+                    pixels,
+                    wide,
+                    || (),
+                    |y, row, ()| {
+                        for (x, p) in row.iter_mut().enumerate() {
+                            let k = band[y * wide + x] * opacity;
+                            if k <= 0.0 {
+                                continue;
+                            }
+                            *p = mode.lay(*p, [color[0] * k, color[1] * k, color[2] * k, k]);
+                        }
+                    },
+                );
+            }
+        }
+    }
+    landed
+}
+
 /// Blends a straight RGB colour `(sr, sg, sb)` at coverage `sa` over a
 /// premultiplied pixel `below` using `mode`, preserving `below`'s alpha.
 #[inline]
@@ -342,23 +603,23 @@ fn blend_preserving_alpha(
     sa: f32,
     mode: BlendMode,
 ) -> [f32; 4] {
-    let ba = below[3].clamp(0.0, 1.0);
+    let below_a = below[3].clamp(0.0, 1.0);
     let sa = sa.clamp(0.0, 1.0);
-    if ba <= 0.0 || sa <= 0.0 {
+    if below_a <= 0.0 || sa <= 0.0 {
         return below;
     }
     let straight_below = [
-        (below[0] / ba).clamp(0.0, 1.0),
-        (below[1] / ba).clamp(0.0, 1.0),
-        (below[2] / ba).clamp(0.0, 1.0),
+        (below[0] / below_a).clamp(0.0, 1.0),
+        (below[1] / below_a).clamp(0.0, 1.0),
+        (below[2] / below_a).clamp(0.0, 1.0),
         1.0,
     ];
     let mixed = mode.lay(straight_below, [sr * sa, sg * sa, sb * sa, sa]);
     [
-        mixed[0].clamp(0.0, 1.0) * ba,
-        mixed[1].clamp(0.0, 1.0) * ba,
-        mixed[2].clamp(0.0, 1.0) * ba,
-        ba,
+        mixed[0].clamp(0.0, 1.0) * below_a,
+        mixed[1].clamp(0.0, 1.0) * below_a,
+        mixed[2].clamp(0.0, 1.0) * below_a,
+        below_a,
     ]
 }
 

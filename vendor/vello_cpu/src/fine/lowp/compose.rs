@@ -3,7 +3,7 @@
 
 use crate::fine::Splat4thExt;
 use crate::peniko::{BlendMode, Compose};
-// Changed for nakkash (D226): each product of two 8-bit values is brought
+// Changed for nakkash (D301): each product of two 8-bit values is brought
 // back to 8 bits rounded to the nearest level (`div_255_round`,
 // `crate::util::normalized_mul_u8`), where it was rounded up.
 use crate::util::Div255RoundExt;

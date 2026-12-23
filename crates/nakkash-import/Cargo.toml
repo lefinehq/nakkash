@@ -1,6 +1,6 @@
 [package]
 name = "nakkash-import"
-description = "Reads `.aep` projects into a typed, lossless model, and reports what it could not decode yet."
+description = "Reads project files (`.aep`, `.mogrt`, `.prproj`, `.fcpxml`) into typed models, maps them into scenes, and reports what it could not carry over."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [features]
 # Evaluating expressions at import, with the JavaScript engine. Only the CLI
 # turns it on, through nakkash-engine: nothing that renders links the script
@@ -17,18 +18,21 @@ bake = ["nakkash-expr/engine"]
 [dependencies]
 strum.workspace = true
 derive_more.workspace = true
-nakkash-format = { path = "../nakkash-format" }
-nakkash-scene = { path = "../nakkash-scene" }
-nakkash-expr = { path = "../nakkash-expr", default-features = false }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-scene = { version = "1.0.0", path = "../nakkash-scene" }
+nakkash-expr = { version = "1.0.0", path = "../nakkash-expr", default-features = false }
 kurbo.workspace = true
+libm.workspace = true
 binrw.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
 winnow.workspace = true
 zip.workspace = true
-# Only to choose the inflate zip uses.
+# Also chooses the inflate zip uses.
 flate2.workspace = true
+roxmltree.workspace = true
+base64.workspace = true
 
 [dev-dependencies]
 # The tests bake.
@@ -40,7 +44,3 @@ proptest.workspace = true
 
 [lints]
 workspace = true
-
-# flate2 is a dependency only to choose the inflate zip uses.
-[package.metadata.cargo-machete]
-ignored = ["flate2"]

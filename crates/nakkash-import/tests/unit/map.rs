@@ -1964,7 +1964,7 @@ mod effects {
         );
     }
 
-    /// After Effects' Fill replaces the layer's colour whatever its opacity,
+    /// An imported Fill replaces the layer's colour whatever its opacity,
     /// and fades the filled layer by it: the opacity is the scene fill's
     /// `layer-opacity`, and its own `opacity`, the mix with the layer's
     /// colour, stays whole.
@@ -2996,10 +2996,10 @@ mod effects {
         let project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
         let import = import(&project, &Options::default()).expect("imports");
         let fx = &import.json["layers"][0]["fx"];
-        // Omitted -> default ("pixels", omitted); explicit 1 -> "pixels"; 2 -> "percent" (scaled by 0.01).
+        // Omitted is pixels in the project, which a scene must say; 1 is pixels too.
         assert_eq!(fx[0]["stereo-3d"], 19, "{fx}");
         assert_eq!(fx[0]["vertical"], 25, "{fx}");
-        assert!(fx[0].get("units").is_none(), "{fx}");
+        assert_eq!(fx[0]["units"], "pixels", "{fx}");
         assert_eq!(fx[1]["stereo-3d"], 19, "{fx}");
         assert_eq!(fx[1]["vertical"], 25, "{fx}");
         assert_eq!(fx[1]["units"], "pixels", "{fx}");
@@ -3402,7 +3402,7 @@ mod effects {
         );
     }
 
-    /// Keying `Master Hue` in After Effects keys the channel range data:
+    /// Keying `Master Hue` in an `.aep` project keys the channel range data:
     /// each key's master becomes a key of the scene's numbers, and a colour
     /// range's own change is reported with the master kept.
     #[test]
@@ -5129,7 +5129,7 @@ mod dashes {
 
 /// A stroke's taper and wave ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 mod tapers {
     use pretty_assertions::assert_eq;
     use serde_json::{Value as Json, json};
@@ -5490,6 +5490,142 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
     );
 }
 
+/// The inset shadow, the inner and outer glows and the outline styles
+/// become finishes in the group's order, their menus read with each
+/// separator taking a code ([D226]); one switched off, or hidden because it
+/// was never added, emits nothing.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[test]
+fn inset_glow_and_outline_styles_become_finishes() {
+    use crate::model::{Child, Group, Stream, Value};
+    use crate::test_support::build::{group, property};
+    let number =
+        |name: &str, v: f64| Child::Property(property(name, Stream::Static(Value::Number(v))));
+    let grey = |name: &str| {
+        Child::Property(property(
+            name,
+            Stream::Static(Value::Color(crate::model::Color {
+                r: 0.5,
+                g: 0.5,
+                b: 0.5,
+                a: 1.0,
+            })),
+        ))
+    };
+    let style = |name: &str, enabled: bool, hidden: bool, values: Vec<Child>| {
+        Child::Group(Group {
+            enabled,
+            hidden,
+            ..group(name, values)
+        })
+    };
+    let mut sample = sample_project();
+    let styles = vec![
+        style(
+            "innerShadow/enabled",
+            true,
+            false,
+            vec![
+                grey("innerShadow/color"),
+                number("innerShadow/distance", 25.0),
+                number("innerShadow/blur", 25.0),
+                number("innerShadow/chokeMatte", 10.0),
+            ],
+        ),
+        style(
+            "outerGlow/enabled",
+            true,
+            false,
+            vec![
+                number("outerGlow/mode2", 1.0),
+                number("outerGlow/blur", 40.0),
+                number("outerGlow/chokeMatte", 20.0),
+            ],
+        ),
+        style(
+            "innerGlow/enabled",
+            true,
+            false,
+            vec![
+                number("innerGlow/mode2", 5.0),
+                grey("innerGlow/color"),
+                number("innerGlow/blur", 50.0),
+                number("innerGlow/innerGlowSource", 1.0),
+            ],
+        ),
+        style(
+            "frameFX/enabled",
+            true,
+            false,
+            vec![number("frameFX/size", 5.0), number("frameFX/style", 3.0)],
+        ),
+        style(
+            "frameFX/enabled",
+            true,
+            true,
+            vec![number("frameFX/size", 9.0)],
+        ),
+        style(
+            "innerGlow/enabled",
+            false,
+            false,
+            vec![number("innerGlow/blur", 9.0)],
+        ),
+    ];
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            for layer in &mut c.layers {
+                layer
+                    .properties
+                    .children
+                    .push(Child::Group(group("ADBE Layer Styles", styles.clone())));
+            }
+        }
+    }
+    let res = import(&sample, &Options::default()).expect("the sample imports");
+    let finishes = res.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .find_map(|l| l.get("finish"))
+        .and_then(|f| f.as_array())
+        .expect("finish")
+        .clone();
+    let kinds: Vec<&str> = finishes
+        .iter()
+        .map(|f| {
+            ["inset-shadow", "outer-glow", "inner-glow", "outline"]
+                .into_iter()
+                .find(|k| f.get(*k).is_some())
+                .expect("a finish kind")
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        ["inset-shadow", "outer-glow", "inner-glow", "outline"]
+    );
+    assert_eq!(finishes[0]["inset-shadow"], serde_json::json!(25));
+    assert_eq!(finishes[0]["size"], serde_json::json!(25));
+    assert_eq!(finishes[0]["choke"], serde_json::json!(0.1));
+    assert_eq!(finishes[1]["outer-glow"], serde_json::json!(40));
+    assert_eq!(finishes[1]["mode"], serde_json::json!("normal"));
+    assert_eq!(finishes[1]["spread"], serde_json::json!(0.2));
+    assert_eq!(finishes[2]["inner-glow"], serde_json::json!(50));
+    assert_eq!(finishes[2]["mode"], serde_json::json!("multiply"));
+    assert_eq!(finishes[2]["source"], serde_json::json!("center"));
+    assert_eq!(finishes[3]["outline"], serde_json::json!(5));
+    assert_eq!(finishes[3]["position"], serde_json::json!("center"));
+    assert!(
+        res.mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.what.contains("layer style")),
+        "{:?}",
+        res.mapping.unsupported
+    );
+}
+
 #[test]
 fn outer_glow_bevel_emboss_and_gradient_overlay_styles_become_finishes() {
     use crate::model::{AlphaStop, Child, ColorStop, GradientStops, Group, Stream, Value};
@@ -5603,9 +5739,8 @@ fn outer_glow_bevel_emboss_and_gradient_overlay_styles_become_finishes() {
     );
     let finishes = finishes_of(&res);
     assert_eq!(finishes.len(), 3, "{finishes:?}");
-    assert_eq!(finishes[0]["shadow"], serde_json::json!(0.0));
-    assert_eq!(finishes[0]["mode"], serde_json::json!("screen"));
-    assert_eq!(finishes[0]["size"], serde_json::json!(124));
+    assert_eq!(finishes[0]["outer-glow"], serde_json::json!(124));
+    assert_eq!(finishes[0]["opacity"], serde_json::json!(1));
     // A glow left at its default range of 50 % keeps it (D316).
     assert_eq!(finishes[0]["range"], serde_json::json!(0.5));
     assert_eq!(finishes[1]["bevel-emboss"], serde_json::json!(5));

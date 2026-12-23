@@ -80,6 +80,14 @@ impl EncodedSound {
         }
     }
 
+    /// How many bytes its samples take in the file.
+    pub fn bytes(&self) -> u64 {
+        match self {
+            EncodedSound::Aac { packets, .. } => packets.iter().map(|p| p.len() as u64).sum(),
+            EncodedSound::Pcm16 { data, .. } => data.len() as u64,
+        }
+    }
+
     /// How many frames of sound it plays.
     pub fn frames(&self) -> u64 {
         match self {

@@ -1,0 +1,64 @@
+/*
+ * The edge lights (components/site/edge-light.tsx, content/light.ts EDGE, behaviour/edge-light.js), ported from the
+ * Lué asset round's picked t2d page (reports/nakkash-landing/delight/lue-assets-ab/t2d, its la/la.css; Fatih's go
+ * 2026-12-20). Two renders light the top edge of a page element as an eclipse: the hero's film window (T2c) and the Loop
+ * card (T2d). The Engine's T2d light was left out on Fatih's review (being redesigned). The end light lives in site.css.
+ *
+ * Each light lives inside the element whose top edge it lights, is 125 % of that element's width (so it scales with
+ * it) and is pinned by its bottom: `bottom: 100%`, then down by the render's below-the-edge share (1 - --edge) with
+ * `translate`, not `transform`, because the titles' reveal animates `transform` on the sections' children. Inside the
+ * drawn box the render is black, and the element paints over it. The renders are on #000, the page ground, so they
+ * screen. The aspect, the edge, the top fade and the side fade come from content/light.ts as custom properties; the
+ * breakpoint below (700 px) must match its `narrow.media`.
+ *
+ * The sides stay inside the content column (Fatih: "köşelere kadar gitmesin effectler"). The element spans the light's
+ * middle 80 % (10-90 %) and its side edges are the column's, beside the seams' rails. The light is gone from 10 % to
+ * --si past it (24 px, the element's rounded corner), then eases in over --sr (a smoothstep in four stops); nothing of it
+ * reaches the rails, the page's edges or the corners of the lit edge. (The mask is --el-mx: tokens.css registers --mx
+ * as a <percentage>, so a gradient in --mx is invalid and the mask silently falls back to none.)
+ */
+.el { position: absolute; z-index: 0; bottom: 100%; left: -12.5%; width: 125%; height: auto; aspect-ratio: var(--ar);
+  translate: 0 calc((1 - var(--edge)) * 100%); pointer-events: none; user-select: none; mix-blend-mode: screen;
+  --sa: calc(10% + var(--si)); --sb: calc(90% - var(--si));
+  --el-mx: linear-gradient(90deg, transparent var(--sa), rgb(0 0 0 / .26) calc(var(--sa) + var(--sr) / 3), rgb(0 0 0 / .74) calc(var(--sa) + var(--sr) * 2 / 3), #000 calc(var(--sa) + var(--sr)),
+    #000 calc(var(--sb) - var(--sr)), rgb(0 0 0 / .74) calc(var(--sb) - var(--sr) * 2 / 3), rgb(0 0 0 / .26) calc(var(--sb) - var(--sr) / 3), transparent var(--sb));
+  -webkit-mask: var(--el-mx), linear-gradient(transparent, #000 var(--fade)); -webkit-mask-composite: source-in;
+  mask: var(--el-mx), linear-gradient(transparent, #000 var(--fade)); mask-composite: intersect; }
+.el picture { display: contents; }
+.el img, .el video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.el video { position: absolute; inset: 0; opacity: 0; transition: opacity 1s cubic-bezier(.6, .6, 0, 1); }
+.el video.on { opacity: 1; }
+/* the hero's loop holds its poster while the hero's film plays (behaviour/edge-light.js) */
+.el video.on.held { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .el video { display: none; } }
+
+/* ---- hero (T2c): no object above the film window; its top edge is the eclipsing body. The gap above it grows only by what
+   the light needs (64 -> 140 px; phones 48 -> 90). The copy and the window paint over the light. */
+.home .stage-wrap { margin-top: 140px; }
+.home .hero-copy { position: relative; z-index: 2; }
+.home #player { z-index: 1; }
+
+/* ---- the Loop (T2d): the pillar's foot is the card's top edge; head-to-card 48 -> 150 px. The head paints over the
+   light; the light sits inside the card's wrap, under the card. */
+.home #loop .sec-head { position: relative; z-index: 2; margin-bottom: 150px; }
+.home .lo { z-index: 1; }
+/* the Loop card without its chrome (Fatih: "card'daki shadow ve border'ı kaldıralım"): the ring and lip on the frame,
+   the terminal's top hairline and drop shadow. The sidebar's divider inside the terminal stays. */
+.home .lo-frame::after { box-shadow: none; }
+.home .lo .lo-term { box-shadow: none; }
+
+@media (max-width: 700px) {
+  .home .stage-wrap { margin-top: 90px; }
+  .home #loop .sec-head { margin-bottom: 96px; }
+  .el { aspect-ratio: var(--ar-n); translate: 0 calc((1 - var(--edge-n)) * 100%); }
+}
+
+/* ---- the lights drawn live (behaviour/gpu-light.js), the default since 2026-12-20 (root.tsx sets `data-gl`; `?gl=0` keeps the media path). The canvas
+   fills the poster's box (the end's: the render down to its horizon) and fades in over it once its first frame is on screen;
+   the box's masks and screen blending apply to it as they do to the poster. The end's answer to its button is drawn in the
+   shader then, so the CSS layer over the poster steps aside. */
+.gl-light { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 1s cubic-bezier(.6, .6, 0, 1); }
+.gl-light.on { opacity: 1; }
+:root .end-light .gl-light { left: 0; top: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+:root .end-light.gl::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .gl-light { display: none; } }

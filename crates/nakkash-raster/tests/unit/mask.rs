@@ -92,6 +92,119 @@ fn feather_fades_an_edge_about_it() {
     assert!(faded[14] > 0.9 && faded[25] < 0.1);
 }
 
+/// The coverage of the pixel-aligned rectangle `rect` over the window
+/// `[left, top, w, h]` of frame px, as the rasteriser's RGBA bytes.
+fn drawn_rect(rect: Rect, [left, top, w, h]: [i32; 4]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity((w * h * 4) as usize);
+    for y in top..top + h {
+        for x in left..left + w {
+            let inside = rect.contains(vello_cpu::kurbo::Point::new(
+                f64::from(x) + 0.5,
+                f64::from(y) + 0.5,
+            ));
+            let v = if inside { 255 } else { 0 };
+            bytes.extend_from_slice(&[v, v, v, v]);
+        }
+    }
+    bytes
+}
+
+/// Combining a mask drawn only on the window round its box gives what
+/// combining it drawn on the whole frame gives, for every mode, inverted
+/// or not, grown and feathered, and for a mask past the frame.
+#[rstest::rstest]
+fn a_mask_drawn_on_its_window_combines_as_one_drawn_on_the_frame(
+    #[values(
+        MaskMode::Add,
+        MaskMode::Subtract,
+        MaskMode::Intersect,
+        MaskMode::Lighten,
+        MaskMode::Darken,
+        MaskMode::Difference
+    )]
+    mode: MaskMode,
+    #[values(false, true)] inverted: bool,
+    #[values(
+        Rect::new(10.0, 12.0, 22.0, 20.0),
+        Rect::new(-30.0, -30.0, -12.0, -12.0),
+        Rect::new(30.0, 5.0, 60.0, 15.0)
+    )]
+    rect: Rect,
+    #[values((0.0, [0.0, 0.0]), (2.0, [0.0, 0.0]), (0.0, [1.5, 1.5]))] shape: (f32, [f32; 2]),
+) {
+    let (width, height) = (40u16, 32u16);
+    let step = MaskStep {
+        grow: shape.0,
+        sigma: shape.1,
+        inverted,
+        opacity: 0.8,
+        mode,
+    };
+    let layer_mask = LayerMask {
+        path: rect.to_path(0.1),
+        ..mask(mode)
+    };
+    let start: Vec<f32> = (0..usize::from(width) * usize::from(height))
+        .map(|i| (i % 7) as f32 / 6.0)
+        .collect();
+    // On the whole frame, padded by the reach as the painter used to.
+    let reach = super::reach(&step);
+    let r = i32::from(reach);
+    let padded = [-r, -r, i32::from(width) + 2 * r, i32::from(height) + 2 * r];
+    let frame_bytes = drawn_rect(rect, padded);
+    let own: Vec<f32> = frame_bytes
+        .chunks_exact(4)
+        .map(|p| f32::from(p[3]) / 255.0)
+        .collect();
+    let own = shaped(own, &step, padded[2] as u16, padded[3] as u16);
+    let mut whole = start.clone();
+    let cropped: Vec<f32> = (0..i32::from(height))
+        .flat_map(|y| {
+            let row = ((y + r) * padded[2] + r) as usize;
+            own[row..row + usize::from(width)].to_vec()
+        })
+        .collect();
+    mix(&mut whole, &cropped, &step);
+    // On its window alone.
+    let mut windowed = start;
+    match outline_window(&layer_mask, Affine::IDENTITY, reach, width, height) {
+        Some(at) => {
+            let bytes = drawn_rect(rect, at);
+            let coverage = MaskCoverage {
+                drawn: &bytes,
+                step,
+            };
+            combine_window_on_cpu(&mut windowed, Some((&coverage, at)), &step, width, height);
+        }
+        None => combine_window_on_cpu(&mut windowed, None, &step, width, height),
+    }
+    for (i, (w, f)) in windowed.iter().zip(&whole).enumerate() {
+        assert!(
+            (w - f).abs() < 1e-5,
+            "px {i}: {w} windowed, {f} on the frame"
+        );
+    }
+}
+
+/// A mask far past the frame has no window, and a mask round a small box
+/// has one only that big.
+#[test]
+fn a_mask_window_is_its_box_widened_by_its_reach() {
+    let small = LayerMask {
+        path: Rect::new(10.0, 10.0, 14.0, 12.0).to_path(0.1),
+        ..mask(MaskMode::Add)
+    };
+    assert_eq!(
+        outline_window(&small, Affine::IDENTITY, 3, 100, 100),
+        Some([5, 5, 14, 12])
+    );
+    let far = LayerMask {
+        path: Rect::new(-500.0, -500.0, -400.0, -400.0).to_path(0.1),
+        ..mask(MaskMode::Add)
+    };
+    assert_eq!(outline_window(&far, Affine::IDENTITY, 3, 100, 100), None);
+}
+
 #[test]
 fn a_feathered_edge_fades_from_90_to_10_percent_over_its_feather() {
     // A straight edge at 100 feathered by 40: the original's feather is the

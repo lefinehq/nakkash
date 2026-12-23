@@ -1,4 +1,4 @@
-//! Text set along an outline ([D227]): where each character of a `path`
+//! Text set along an outline ([D302]): where each character of a `path`
 //! text stands, and which way it faces.
 //!
 //! The outline is one of the text layer's masks, at the layer's own time.
@@ -9,7 +9,7 @@
 //! outline a character goes on straight along the way the outline leaves;
 //! round a closed one it wraps.
 //!
-//! [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+//! [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
 
 use kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, PathSeg, Point, Vec2};
 use nakkash_format::text::{Align, TextPath};

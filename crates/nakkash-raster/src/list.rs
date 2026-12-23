@@ -138,7 +138,7 @@ pub struct Layer {
     ///
     /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
     pub shared: Option<Shared>,
-    /// Whether After Effects draws it as pixels: its children on a grid of
+    /// Whether the layer is drawn as pixels: its children on a grid of
     /// one px per unit of its own coordinates, which is then resampled to
     /// where it lands, as an uncollapsed composition is (collapse
     /// transformations off). Where it lands magnified, it is drawn so, and
@@ -291,12 +291,97 @@ pub struct Matte {
 /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[derive(Debug, Clone, PartialEq)]
 pub enum Finish {
-    /// A drop shadow cast from the layer's landed alpha.
+    /// A drop shadow cast from the layer's landed alpha. An outer glow is one
+    /// that falls nowhere and does not knock out ([D226]).
+    ///
+    /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
     Shadow(ShadowFinish),
+    /// A shade laid on the layer's own pixels from its edge: an inset shadow
+    /// or an inner glow ([D226]).
+    ///
+    /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+    Inset(InsetFinish),
+    /// A band of colour along the layer's edge ([D226]).
+    ///
+    /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+    Outline(OutlineFinish),
     /// A raised or recessed bevel shaded along the layer's landed silhouette.
     BevelEmboss(BevelFinish),
     /// A colour gradient laid across the layer's landed bounds.
     GradientOverlay(GradientOverlayFinish),
+}
+
+/// Where an inset finish's shade comes from ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InsetSource {
+    /// The layer's outside, moved `distance` px towards `direction`
+    /// (degrees clockwise from up): an inset shadow.
+    Moved {
+        /// Where the shade falls, in degrees clockwise from up.
+        direction: f32,
+        /// How far the outside moves in, in composition px where the layer lands.
+        distance: f32,
+    },
+    /// The layer's edge, shading inwards: an inner glow from the edge.
+    Edge,
+    /// The layer's middle, shading out to the edge: an inner glow from the centre.
+    Center,
+}
+
+/// A shade laid on a layer's own pixels where it lands, keeping its alpha
+/// ([D226]): the coverage `source` gives, choked by `size * choke`, blurred
+/// by the rest of `size`, jittered by `noise`, and laid in `color` by `mode`.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InsetFinish {
+    /// Where the shade comes from.
+    pub source: InsetSource,
+    /// The shade's colour.
+    pub color: Color,
+    /// The shade's opacity, 0 to 1.
+    pub opacity: f32,
+    /// How far the shade reaches, in composition px where the layer lands.
+    pub size: f32,
+    /// Share of `size` held at full strength before the shade fades, 0 to 1.
+    pub choke: f32,
+    /// Fixed-pattern opacity jitter, 0 to 1.
+    pub noise: f32,
+    /// How the shade lays on the layer's colours.
+    pub mode: BlendMode,
+}
+
+/// Where an outline lies against its layer's edge ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OutlinePosition {
+    /// The band lies outside the edge.
+    Outside,
+    /// The band lies inside the edge.
+    Inside,
+    /// The band is centred on the edge.
+    Center,
+}
+
+/// A band of `size` composition px along a layer's landed edge, laid on
+/// the layer by `mode` ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OutlineFinish {
+    /// The band's colour.
+    pub color: Color,
+    /// The band's opacity, 0 to 1.
+    pub opacity: f32,
+    /// How wide the band is, in composition px where the layer lands.
+    pub size: f32,
+    /// Where the band lies against the edge.
+    pub position: OutlinePosition,
+    /// How the band lays on the layer.
+    pub mode: BlendMode,
 }
 
 /// Which side of the layer's silhouette a bevel slopes across.

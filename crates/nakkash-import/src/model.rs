@@ -131,6 +131,10 @@ pub struct Composition {
     /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub panel: Vec<PanelControl>,
+    /// The item this one shows or plays a part of, where a reader made it
+    /// for that: what draws this one draws that one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<u32>,
 }
 
 impl Composition {

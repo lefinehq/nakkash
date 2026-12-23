@@ -1,0 +1,5 @@
+[
+ {"tool":"nakkash-digest","cwd":"/tmp/cmp-bench","cmd":["<nakkash checkout>/target/release/nakkash","render","nk/scene.json","--digest","--threads","5"]},
+ {"tool":"hyperframes-gpu","cwd":"/tmp/cmp-bench/hf","cmd":["node","/tmp/cmp-bench/home/.npm/_npx/1112b1cc2afeddb8/node_modules/.bin/hyperframes","render","--output","/tmp/cmp-bench/out/hf-gpu.mp4","--workers","5","--gpu"]},
+ {"tool":"remotion-hw","cwd":"/tmp/cmp-bench/rm","cmd":["node","node_modules/.bin/remotion","render","MyComp","/tmp/cmp-bench/out/rm-hw.mp4","--concurrency=5","--hardware-acceleration=if-possible"]}
+]

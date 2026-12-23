@@ -1,0 +1,49 @@
+---
+source: crates/nakkash-import/src/../tests/unit/fcpxml.rs
+expression: "format!(\"{scene}\\n{}\", import.mapping)"
+---
+{"nakkash":1,"size":"200x100","fps":25,"dur":"$duration","labels":{"look_here":"0.5s"},"bg":"$background","slots":{"title":{"text":"Hello there","label":"Hello in Hello","role":"title","uid":"text:7/6","overflow":"shrink","min-size":18,"max-lines":1},"video":{"video":null,"label":"a b.mov in Main, video footage it cannot find","role":"video","uid":"footage:2","kind":"video","aspect":"2:1","min-px":[200.0,100.0]},"video-2":{"video":null,"label":"b.mov in Main, video footage it cannot find","role":"video","uid":"footage:11","kind":"video","aspect":"2:1","min-px":[100.0,50.0]},"image":{"image":null,"label":"still.png in Main, image footage it cannot find","role":"image","uid":"footage:14","kind":"image","aspect":"1:1","min-px":[400.0,400.0]},"background":{"color":[0,0,0,1],"label":"black #000000","role":"background","uid":"color:#000000FF"},"text":{"color":[1,0,0,1],"label":"red #FF0000","role":"text","uid":"color:#FF0000FF","pair":"background","contrast":4.5},"accent":{"color":[0.2,0.4,0.6,1],"label":"blue #336699","role":"accent","uid":"color:#336699FF"},"duration":{"number":8,"label":"Duration in seconds","role":"duration","uid":"duration"}},
+"comps":{
+"cameras-left":{"size":"200x100","dur":"4s",
+"layers":[
+{"id":"a-2","video":"$video","box":[200,100],"position":[100,50],"anchor":[100,50],"fit":"contain"},
+{"id":"a","pivot":true,"anchor":[0,0],"position":[100,50]}
+]},
+"cameras-right-sound":{"size":"200x100","dur":"4s",
+"layers":[
+]},
+"hello":{"size":"200x100","dur":"1s",
+"layers":[
+{"id":"hello","text":"$title","anchor":[0,0],"position":[100,80],"scale":[1,1],"font":"Helvetica 24","fill":"$text","runs":[{"font":"Helvetica-Bold 24","range":[6,11]}],"style":{"align":"center"},"fit":"shrink 1x28.8"}
+]},
+"inner":{"size":"200x100","dur":"4s",
+"layers":[
+{"id":"colour","rect":"200x100","fill":"$accent","anchor":[100,50],"position":[100,50]}
+]}},
+"layers":[
+{"id":"s","pivot":true,"anchor":[0,0],"position":[100,50],"span":"0s-5s"},
+{"id":"opening-2","video":"$video","box":[200,100],"anim":{"scale":[{"t":"1s","v":[0.5,0.5],"curve":"speed(0.5,0.333333,0,0.333333)"},{"t":"2s","v":[1,1]}],"opacity":[{"t":"2.5s","v":0.8,"curve":"linear"},{"t":"3.5s","v":0}]},"anchor":[100,50],"position":[110,55],"rotate":-90,"blend":"multiply","span":"0s-2.5s","offset":"-1s","fit":"contain"},
+{"id":"opening","pivot":true,"anchor":[0,0],"position":[100,50],"span":"0s-2s","offset":"-1s"},
+{"id":"joined-2","video":"$video-2","box":[100,50],"anim":{"opacity":[{"t":"2.25s","v":0,"curve":"linear"},{"t":"2.75s","v":1}]},"anchor":[50,25],"position":[100,50],"scale":[2,2],"mask":[{"mask":"M5,0 C5,0 100,0 100,0 C100,0 100,47.5 100,47.5 C100,47.5 5,47.5 5,47.5 C5,47.5 5,0 5,0 Z"}],"span":"1.5s-5s","offset":"-3s","stretch":2,"fit":"contain"},
+{"id":"joined","pivot":true,"anchor":[0,0],"position":[100,50],"span":"1.5s-5s","offset":"-3s","stretch":2},
+{"id":"inner","comp":"inner","anchor":[100,50],"position":[100,50],"span":"5s-7s","offset":"5s"},
+{"id":"cameras-2","comp":"cameras-left","anchor":[100,50],"position":[100,50],"volume":0,"span":"7s-8s","offset":"7s"},
+{"id":"cameras","comp":"cameras-right-sound","anchor":[100,50],"position":[100,50],"span":"7s-8s","offset":"7s"},
+{"id":"still","image":"$image","box":[400,400],"offset":"4s","anchor":[200,200],"position":[100,50],"scale":[0.25,0.25],"span":"4s-5s","fit":"contain"},
+{"id":"hello","comp":"hello","anchor":[100,50],"position":[100,50],"span":"0s-1s"}
+]}
+
+imported `Main`
+  45 mapped, 48 defaulted, 2 ignored, 8 unsupported, over 19 match names
+  ignored, drawing nothing:
+    audio (2)
+  slots to vary: 1 text, 3 colour, 3 media, 0 placeholder, 1 timing
+  unsupported:
+    a crossfade of a sound cut apart from its picture (a cut in its place) (1): Main/Cross Dissolve
+    audio footage it cannot find (drawn as nothing) (4): Main/s; Main/Opening; Main/Joined, and 1 more
+    image footage it cannot find (drawn as nothing) (1): Main/still
+    the curve of keys that ease, which the file does not state (a smooth one) (1): Main
+    the curves by which two sounds cross, which the file does not state (a sine of each) (1): Main
+    the effect `Gaussian` (left out) (1): Main/Opening
+    the title template `Basic Title`, which is not in the file (its words alone, where the file places them) (1): Main
+    video footage it cannot find (drawn as nothing) (3): Main/Opening; Main/Joined; Cameras Left/a

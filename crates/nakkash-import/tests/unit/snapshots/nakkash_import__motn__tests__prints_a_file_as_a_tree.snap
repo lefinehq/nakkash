@@ -1,0 +1,34 @@
+---
+source: crates/nakkash-import/src/../tests/unit/motn.rs
+expression: "format!(\"{project}{}\", project.report())"
+---
+project 5.7 200x100, 25 fps, 50 frames
+publishes "Words": 2/369 of #30
+publishes "Fade": all of #11
+Group "Titles" #20, 0s-1.96s
+  Text "Title" #30, 0s-1.96s
+    words "Hello there"
+    style "OpenSans-Bold"
+      Size 24
+    Alignment 1
+Group "Boxes" #21, 0s-1.96s
+  Shape "Box" #10, 0s-1.96s
+    Transform/Position/X 2 keys 0s-1.96s, -50 to 50, codes [15]
+    Shape/Shape Type 5
+    Shape/Fill/Fill Color/Red 1
+    Shape/Fill/Fill Color/Green 0
+    Shape/Fill/Fill Color/Blue 0
+    Shape/Size/Width 40
+    Shape/Size/Height 20
+    Fade In/Fade Out "Einblenden/Ausblenden" #11, 0s-1.96s
+      Fade In Time 5
+Image "Drop Zone" #40, 0s-1.96s
+  Media/Source Media 41
+Media "Media Layer" #42
+  Clip "Drop Zone" #41, 0s-0s, "Drop Zone.tiff", 120x80
+report
+  items: file 1
+  layers: group 2, image 1, shape 1, text 1
+  effects: Fade In/Fade Out 1
+  opaque: key code 15 1
+  skipped: none

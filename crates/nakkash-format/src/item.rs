@@ -554,7 +554,7 @@ pub static STROKE: Registry = Registry {
 /// How far from one end of each line a stroke draws its taper reaches
 /// ([D124]), 0 at rest: no taper.
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 const fn taper_length(name: &'static str, end: &'static str) -> PropertySpec {
     number(
         name,
@@ -746,7 +746,7 @@ pub static GRADIENT_STROKE: Registry = Registry {
 
 /// What a stroke's taper lengths count ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 const TAPER_UNITS: SettingSpec = SettingSpec {
     name: "taper-units",
     choices: &["share", "px"],
@@ -827,7 +827,7 @@ pub static FILL_EFFECT: Registry = Registry {
             1.0,
             Some((0.0, 1.0)),
             "how opaque the filled layer stays, 0 to 1: the effect's result, colour and alpha, \
-             is faded by it, as After Effects' Fill fades its layer by its opacity",
+             is faded by it, as an imported fill fades its layer by its opacity",
         ),
     ],
 };
@@ -1092,7 +1092,7 @@ pub static PARTICLES: Registry = Registry {
             1.0 / 24.0,
             Some((0.0, 10.0)),
             "how far back in time a `line` particle reaches along its path, in seconds: \
-             one frame of the composition, as After Effects draws its lines",
+             one frame of the composition, as imported `.aep` line particles draw",
         ),
         number(
             "inherit-velocity",
@@ -3084,7 +3084,8 @@ pub static SPOTLIGHT: Registry = Registry {
     ],
 };
 
-/// The properties of `vignette`: optical lens falloff around `center`.
+/// The properties of `vignette`: a lens's falloff around `center`, or one
+/// that follows the layer's box.
 pub static VIGNETTE: Registry = Registry {
     kind: "vignette",
     rows: &[
@@ -3112,6 +3113,25 @@ pub static VIGNETTE: Registry = Registry {
             0.0,
             Some((0.0, 1.0)),
             "share by which bright highlights resist vignetting, 0 to 1",
+        ),
+        number(
+            "midpoint",
+            0.5,
+            Some((0.0, 1.0)),
+            "with `falloff` `frame`, where the light has half fallen: 1 keeps it to the corners",
+        ),
+        number(
+            "roundness",
+            0.0,
+            Some((-1.0, 1.0)),
+            "with `falloff` `frame`, its shape: 0 follows the layer's box as an ellipse, 1 is a \
+             circle and -1 the box",
+        ),
+        number(
+            "feather",
+            0.5,
+            Some((0.0, 1.0)),
+            "with `falloff` `frame`, how gradually the light falls; 0 is a hard edge",
         ),
     ],
 };
@@ -3468,6 +3488,76 @@ pub static EXPOSURE: Registry = Registry {
             1.0,
             Some((0.1, 10.0)),
             "a power of 1/gamma on the result: above 1 brightens the mid-tones",
+        ),
+    ],
+};
+
+/// The properties of the grade: one step's white balance, tones and
+/// saturation, in light of gamma 2.4.
+pub static GRADE: Registry = Registry {
+    kind: "grade",
+    rows: &[
+        number(
+            "exposure",
+            0.0,
+            Some((-10.0, 10.0)),
+            "stops of light; above 0 the brighter a colour the less it gains, so white stays",
+        ),
+        number(
+            "temperature",
+            0.0,
+            Some((-3.0, 3.0)),
+            "warmer above 0, cooler below: at 1 red gains a stop of light and blue loses one, \
+             and a grey keeps its luminance",
+        ),
+        number(
+            "magenta",
+            0.0,
+            Some((-3.0, 3.0)),
+            "towards magenta above 0, towards green below: at 1 green loses a stop of light, and a \
+             grey keeps its luminance",
+        ),
+        number(
+            "contrast",
+            0.0,
+            Some((-2.0, 2.0)),
+            "how steeply levels cross mid grey, black and white kept; below 0 flatter",
+        ),
+        number(
+            "highlights",
+            0.0,
+            Some((-1.5, 1.5)),
+            "how far bright colours rise or fall, white kept; midtones follow",
+        ),
+        number(
+            "shadows",
+            0.0,
+            Some((-1.5, 1.5)),
+            "how far dark levels rise or fall, black kept",
+        ),
+        number(
+            "whites",
+            0.0,
+            Some((-1.5, 1.5)),
+            "how many stops of light the white point moves by",
+        ),
+        number(
+            "blacks",
+            0.0,
+            Some((-1.5, 1.5)),
+            "how far black is lifted, or cut below 0",
+        ),
+        number(
+            "saturation",
+            1.0,
+            Some((0.0, 3.0)),
+            "how far colours are from grey: 0 takes all colour out; above 1 pure colours gain least",
+        ),
+        number(
+            "vibrance",
+            0.0,
+            Some((-1.0, 1.0)),
+            "saturation that spares the colours that have it already; -1 takes all colour out",
         ),
     ],
 };
@@ -5498,7 +5588,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 110] = [
+pub static EFFECTS: [ItemKind; 111] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5763,6 +5853,18 @@ pub static EFFECTS: [ItemKind; 110] = [
         pivots: None,
         timed: false,
         doc: "changes exposure in stops, as a camera does",
+    },
+    ItemKind {
+        name: "grade",
+        role: Role::Effect,
+        registry: &GRADE,
+        primary: Primary::Property("exposure"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "grades colour in one step: white balance, tones, saturation and vibrance",
     },
     ItemKind {
         name: "brightness-contrast",
@@ -6090,8 +6192,8 @@ pub static EFFECTS: [ItemKind; 110] = [
             },
             SettingSpec {
                 name: "units",
-                choices: &["pixels", "percent"],
-                default: "pixels",
+                choices: &["percent", "pixels"],
+                default: "percent",
                 doc: "whether `convergence` and `vertical` are measured in pixels or as a fraction of layer dimensions",
             },
         ],
@@ -7958,7 +8060,7 @@ pub static EFFECTS: [ItemKind; 110] = [
         outline: None,
         pivots: None,
         timed: false,
-        doc: "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0, as After Effects' Simple Choker",
+        doc: "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0",
     },
     ItemKind {
         name: "minimax",
@@ -8363,12 +8465,18 @@ pub static EFFECTS: [ItemKind; 110] = [
         role: Role::Effect,
         registry: &VIGNETTE,
         primary: Primary::Property("amount"),
-        settings: &[],
+        settings: &[SettingSpec {
+            name: "falloff",
+            choices: &["lens", "frame"],
+            default: "lens",
+            doc: "`lens` darkens by cos^4 around `center` as `angle-of-view` says; `frame` \
+                  follows the layer's box by `midpoint`, `roundness` and `feather`",
+        }],
         input: None,
         outline: None,
         pivots: None,
         timed: false,
-        doc: "applies optical cos^4 lens vignetting around `center` according to `angle-of-view`",
+        doc: "darkens the layer away from its middle, or brightens it below 0",
     },
     ItemKind {
         name: "cartoon",
@@ -9085,6 +9193,146 @@ pub static SHADOW: Registry = Registry {
             Some((0.0, 1.0)),
             "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern",
         ),
+    ],
+};
+
+/// The colour a glow finish lays by default, the original styles' pale
+/// yellow (255, 255, 190).
+const GLOW_COLOR: [f64; 4] = [1.0, 1.0, 190.0 / 255.0, 1.0];
+
+/// The properties of an outline finish ([D226]): a band of `size` px along
+/// the layer's edge where it lands, outside, inside or centred on it.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub static OUTLINE: Registry = Registry {
+    kind: "outline",
+    rows: &[
+        number(
+            "size",
+            3.0,
+            Some((0.0, 4_000.0)),
+            "how wide the band is, in px where the layer lands",
+        ),
+        color("color", [1.0, 0.0, 0.0, 1.0], "the band's colour"),
+        opacity("the band's opacity, 0 to 1"),
+    ],
+};
+
+/// The properties of an inset shadow ([D226]): the layer's outside, moved
+/// `distance` px towards `direction`, choked and blurred, laid on the layer's
+/// own pixels where it lands.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub static INSET_SHADOW: Registry = Registry {
+    kind: "inset-shadow",
+    rows: &[
+        color("color", [0.0, 0.0, 0.0, 1.0], "the shadow's colour"),
+        number(
+            "opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "the shadow's opacity, 0 to 1",
+        ),
+        number(
+            "direction",
+            150.0,
+            None,
+            "where the shadow falls, in degrees clockwise from up",
+        ),
+        number(
+            "distance",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the shadow falls inside the layer, in px where the layer lands",
+        ),
+        number(
+            "size",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the shadow's edge blurs, in px where the layer lands",
+        ),
+        number(
+            "choke",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of `size` grows the shadow's outline before it blurs, 0 to 1",
+        ),
+        number(
+            "noise",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern",
+        ),
+    ],
+};
+
+/// The properties of an inner glow ([D226]): a soft band from the layer's
+/// edge inwards, or from its middle outwards, laid on its own pixels.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub static INNER_GLOW: Registry = Registry {
+    kind: "inner-glow",
+    rows: &[
+        number(
+            "size",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the glow reaches into the layer, in px where the layer lands",
+        ),
+        color("color", GLOW_COLOR, "the glow's colour"),
+        number(
+            "opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "the glow's opacity, 0 to 1",
+        ),
+        number(
+            "choke",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of `size` the glow holds at full strength before it fades, 0 to 1",
+        ),
+        number(
+            "noise",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much the glow's opacity jitters, 0 to 1, by a fixed pattern",
+        ),
+    ],
+};
+
+/// The properties of an outer glow ([D226]): the layer's outline, spread and
+/// blurred, laid under it where it lands.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub static OUTER_GLOW: Registry = Registry {
+    kind: "outer-glow",
+    rows: &[
+        number(
+            "size",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the glow reaches out of the layer, in px where the layer lands",
+        ),
+        color("color", GLOW_COLOR, "the glow's colour"),
+        number(
+            "opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "the glow's opacity, 0 to 1",
+        ),
+        number(
+            "spread",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of `size` grows the glow's outline before it blurs, 0 to 1",
+        ),
+        number(
+            "noise",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much the glow's opacity jitters, 0 to 1, by a fixed pattern",
+        ),
         number(
             "range",
             1.0,
@@ -9217,7 +9465,7 @@ pub static EFFECT_COMMON: Registry = Registry {
 /// whether it lies under its layer or over it.
 ///
 /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
-pub static FINISH: [ItemKind; 4] = [
+pub static FINISH: [ItemKind; 8] = [
     ItemKind {
         name: "overlay",
         role: Role::Over,
@@ -9257,6 +9505,87 @@ pub static FINISH: [ItemKind; 4] = [
         timed: false,
         doc: "casts the layer's outline, as it lands, under the layer: moved, blurred, \
               coloured and laid by its own mode",
+    },
+    ItemKind {
+        name: "outer-glow",
+        role: Role::Under,
+        registry: &OUTER_GLOW,
+        primary: Primary::Property("size"),
+        settings: &[finish_mode(
+            "screen",
+            "how the glow lays on what is below the layer, one of the layer blend modes",
+        )],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "spreads and blurs the layer's outline, as it lands, under the layer, \
+              coloured and laid by its own mode",
+    },
+    ItemKind {
+        name: "inset-shadow",
+        role: Role::Over,
+        registry: &INSET_SHADOW,
+        primary: Primary::Property("distance"),
+        settings: &[finish_mode(
+            "multiply",
+            "how the shadow lays on the layer's pixels, one of the layer blend modes",
+        )],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays the layer's outside, moved, choked and blurred, on the layer's pixels \
+              where it lands, keeping its alpha",
+    },
+    ItemKind {
+        name: "inner-glow",
+        role: Role::Over,
+        registry: &INNER_GLOW,
+        primary: Primary::Property("size"),
+        settings: &[
+            finish_mode(
+                "screen",
+                "how the glow lays on the layer's pixels, one of the layer blend modes",
+            ),
+            SettingSpec {
+                name: "source",
+                choices: &["edge", "center"],
+                default: "edge",
+                doc: "`edge` glows from the layer's edge inwards, `center` from its middle \
+                      out to the edge",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays a soft band of colour along the inside of the layer's edge, or out from \
+              its middle, on its pixels where it lands, keeping its alpha",
+    },
+    ItemKind {
+        name: "outline",
+        role: Role::Over,
+        registry: &OUTLINE,
+        primary: Primary::Property("size"),
+        settings: &[
+            finish_mode(
+                "normal",
+                "how the band lays on the layer, one of the layer blend modes",
+            ),
+            SettingSpec {
+                name: "position",
+                choices: &["outside", "inside", "center"],
+                default: "outside",
+                doc: "where the band lies: outside the layer's edge, inside it, or centred on it",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "draws a band of colour along the layer's edge where it lands, on top of \
+              the layer and its other finishes",
     },
     ItemKind {
         name: "bevel-emboss",
@@ -9350,9 +9679,10 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 pub mod props {
     use super::{
         ANIMATOR, BEVEL_EMBOSS, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT,
-        GRADIENT_FILL, GRADIENT_OVERLAY, GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN,
-        POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH,
-        STOP, STROKE, TIME_DISPLACE, TRANSFORM_EFFECT, TRIM, TWIST, WIGGLE_PATHS, WIGGLY, ZIGZAG,
+        GRADIENT_FILL, GRADIENT_OVERLAY, GRADIENT_STROKE, GROUP, INNER_GLOW, INSET_SHADOW, MASK,
+        OUTER_GLOW, OUTLINE, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT,
+        REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TIME_DISPLACE,
+        TRANSFORM_EFFECT, TRIM, TWIST, WIGGLE_PATHS, WIGGLY, ZIGZAG,
     };
 
     /// How much of a drawing effect's result replaces what came before it.
@@ -9456,7 +9786,7 @@ pub mod props {
     /// `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength` and
     /// `wave-phase`, in that order.
     ///
-    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
     pub const STROKE_TAPER: [Prop; 9] = [
         Prop::of(&STROKE, 11),
         Prop::of(&STROKE, 12),
@@ -9689,8 +10019,48 @@ pub mod props {
     pub const SHADOW_SPREAD: Prop = Prop::of(&SHADOW, 5);
     /// How much a shadow's opacity jitters.
     pub const SHADOW_NOISE: Prop = Prop::of(&SHADOW, 6);
-    /// Share of a shadow's blurred edge that already lays at full strength.
-    pub const SHADOW_RANGE: Prop = Prop::of(&SHADOW, 7);
+    /// How wide an outline is, in px where its layer lands.
+    pub const OUTLINE_SIZE: Prop = Prop::of(&OUTLINE, 0);
+    /// An outline's colour.
+    pub const OUTLINE_COLOR: Prop = Prop::of(&OUTLINE, 1);
+    /// An outline's opacity.
+    pub const OUTLINE_OPACITY: Prop = Prop::of(&OUTLINE, 2);
+    /// An inset shadow's colour.
+    pub const INSET_SHADOW_COLOR: Prop = Prop::of(&INSET_SHADOW, 0);
+    /// An inset shadow's opacity.
+    pub const INSET_SHADOW_OPACITY: Prop = Prop::of(&INSET_SHADOW, 1);
+    /// Where an inset shadow falls, in degrees clockwise from up.
+    pub const INSET_SHADOW_DIRECTION: Prop = Prop::of(&INSET_SHADOW, 2);
+    /// How far an inset shadow falls, in px where its layer lands.
+    pub const INSET_SHADOW_DISTANCE: Prop = Prop::of(&INSET_SHADOW, 3);
+    /// How far an inset shadow's edge blurs, in px where its layer lands.
+    pub const INSET_SHADOW_SIZE: Prop = Prop::of(&INSET_SHADOW, 4);
+    /// How much of its size grows an inset shadow's outline before it blurs.
+    pub const INSET_SHADOW_CHOKE: Prop = Prop::of(&INSET_SHADOW, 5);
+    /// How much an inset shadow's opacity jitters.
+    pub const INSET_SHADOW_NOISE: Prop = Prop::of(&INSET_SHADOW, 6);
+    /// How far an inner glow reaches, in px where its layer lands.
+    pub const INNER_GLOW_SIZE: Prop = Prop::of(&INNER_GLOW, 0);
+    /// An inner glow's colour.
+    pub const INNER_GLOW_COLOR: Prop = Prop::of(&INNER_GLOW, 1);
+    /// An inner glow's opacity.
+    pub const INNER_GLOW_OPACITY: Prop = Prop::of(&INNER_GLOW, 2);
+    /// How much of its size an inner glow holds at full strength.
+    pub const INNER_GLOW_CHOKE: Prop = Prop::of(&INNER_GLOW, 3);
+    /// How much an inner glow's opacity jitters.
+    pub const INNER_GLOW_NOISE: Prop = Prop::of(&INNER_GLOW, 4);
+    /// How far an outer glow reaches, in px where its layer lands.
+    pub const OUTER_GLOW_SIZE: Prop = Prop::of(&OUTER_GLOW, 0);
+    /// An outer glow's colour.
+    pub const OUTER_GLOW_COLOR: Prop = Prop::of(&OUTER_GLOW, 1);
+    /// An outer glow's opacity.
+    pub const OUTER_GLOW_OPACITY: Prop = Prop::of(&OUTER_GLOW, 2);
+    /// How much of its size grows an outer glow's outline before it blurs.
+    pub const OUTER_GLOW_SPREAD: Prop = Prop::of(&OUTER_GLOW, 3);
+    /// How much an outer glow's opacity jitters.
+    pub const OUTER_GLOW_NOISE: Prop = Prop::of(&OUTER_GLOW, 4);
+    /// Share of an outer glow's blurred edge that already lays at full strength.
+    pub const OUTER_GLOW_RANGE: Prop = Prop::of(&OUTER_GLOW, 5);
     /// Width of a bevel finish's slope, in px where its layer lands.
     pub const BEVEL_EMBOSS_SIZE: Prop = Prop::of(&BEVEL_EMBOSS, 0);
     /// Steepness of a bevel finish's slope.

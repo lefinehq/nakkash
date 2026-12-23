@@ -1,0 +1,1750 @@
+================================================================================
+THIRD-PARTY LICENSES AND NOTICES FOR NAKKASH (PREBUILT BINARIES)
+================================================================================
+
+The nakkash source code is dual-licensed under the MIT License or the Apache
+License, Version 2.0, at your option (see LICENSE-MIT and LICENSE-APACHE).
+
+Prebuilt nakkash binaries statically link third-party Rust libraries and embed
+the InterVariable font family, and may load Cisco's OpenH264 library at runtime
+on Linux when installed by the user via `nakkash codecs fetch`. Accordingly,
+redistributed nakkash binaries are subject to the licenses and notices below,
+including Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, Unicode-3.0,
+CDLA-Permissive-2.0, SIL Open Font License 1.1, Alliance for Open Media Patent
+License 1.0, bzip2-1.0.6, Zlib, and the Cisco OpenH264 Binary License.
+
+Commercial patent notice: Use of H.264/AVC, HEVC/H.265, ProRes, or AAC encoders
+(whether via macOS OS frameworks or Cisco OpenH264 on Linux) for commercial
+distribution or broadcast may require separate third-party patent licenses from
+relevant patent pools; end users are responsible for their own compliance.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+1. Embedded Font License — InterVariable (SIL Open Font License 1.1)
+2. AV1 Patent License — rav1e (Alliance for Open Media Patent License 1.0)
+3. Runtime H.264 Codec — Cisco OpenH264 Binary License (Conditions 1-4)
+4. Vendored Crate — vello_cpu (MIT / Apache-2.0)
+4b. Vendored Crates — nihav_core, nihav_codec_support, nihav_duck (MIT)
+5. Statically Linked Rust Dependencies Index
+6. Full Third-Party License & Notice Texts
+
+================================================================================
+1. EMBEDDED FONT: InterVariable / InterVariable-Italic (SIL OFL 1.1)
+================================================================================
+Embedded in crates/nakkash-text/src/set.rs via include_bytes!.
+
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION AND CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+================================================================================
+2. AV1 ENCODER PATENT LICENSE: rav1e 0.8.1 (AOM Patent License 1.0)
+================================================================================
+Reproduced pursuant to Section 1.2.1(b) of the Alliance for Open Media Patent
+License 1.0.
+
+Alliance for Open Media Patent License 1.0
+
+1. License Terms.
+
+1.1. Patent License. Subject to the terms and conditions of this License, each
+     Licensor, on behalf of itself and successors in interest and assigns,
+     grants Licensee a non-sublicensable, perpetual, worldwide, non-exclusive,
+     no-charge, royalty-free, irrevocable (except as expressly stated in this
+     License) patent license to its Necessary Claims to make, use, sell, offer
+     for sale, import or distribute any Implementation.
+
+1.2. Conditions.
+
+1.2.1. Availability. As a condition to the grant of rights to Licensee to make,
+       sell, offer for sale, import or distribute an Implementation under
+       Section 1.1, Licensee must make its Necessary Claims available under
+       this License, and must reproduce this License with any Implementation
+       as follows:
+
+       a. For distribution in source code, by including this License in the
+          root directory of the source code with its Implementation.
+
+       b. For distribution in any other form (including binary, object form,
+          and/or hardware description code (e.g., HDL, RTL, Gate Level Netlist,
+          GDSII, etc.)), by including this License in the documentation, legal
+          notices, and/or other written materials provided with the
+          Implementation.
+
+1.2.2. Additional Conditions. This license is directly from Licensor to
+       Licensee.  Licensee acknowledges as a condition of benefiting from it
+       that no rights from Licensor are received from suppliers, distributors,
+       or otherwise in connection with this License.
+
+1.3. Defensive Termination. If any Licensee, its Affiliates, or its agents
+     initiates patent litigation or files, maintains, or voluntarily
+     participates in a lawsuit against another entity or any person asserting
+     that any Implementation infringes Necessary Claims, any patent licenses
+     granted under this License directly to the Licensee are immediately
+     terminated as of the date of the initiation of action unless 1) that suit
+     was in response to a corresponding suit regarding an Implementation first
+     brought against an initiating entity, or 2) that suit was brought to
+     enforce the terms of this License (including intervention in a third-party
+     action by a Licensee).
+
+1.4. Disclaimers. The Reference Implementation and Specification are provided
+     "AS IS" and without warranty. The entire risk as to implementing or
+     otherwise using the Reference Implementation or Specification is assumed
+     by the implementer and user. Licensor expressly disclaims any warranties
+     (express, implied, or otherwise), including implied warranties of
+     merchantability, non-infringement, fitness for a particular purpose, or
+     title, related to the material. IN NO EVENT WILL LICENSOR BE LIABLE TO
+     ANY OTHER PARTY FOR LOST PROFITS OR ANY FORM OF INDIRECT, SPECIAL,
+     INCIDENTAL, OR CONSEQUENTIAL DAMAGES OF ANY CHARACTER FROM ANY CAUSES OF
+     ACTION OF ANY KIND WITH RESPECT TO THIS LICENSE, WHETHER BASED ON BREACH
+     OF CONTRACT, TORT (INCLUDING NEGLIGENCE), OR OTHERWISE, AND WHETHER OR
+     NOT THE OTHER PARTRY HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+2. Definitions.
+
+2.1. Affiliate.  “Affiliate” means an entity that directly or indirectly
+     Controls, is Controlled by, or is under common Control of that party.
+
+2.2. Control. “Control” means direct or indirect control of more than 50% of
+     the voting power to elect directors of that corporation, or for any other
+     entity, the power to direct management of such entity.
+
+2.3. Decoder.  "Decoder" means any decoder that conforms fully with all
+     non-optional portions of the Specification.
+
+2.4. Encoder.  "Encoder" means any encoder that produces a bitstream that can
+     be decoded by a Decoder only to the extent it produces such a bitstream.
+
+2.5. Final Deliverable.  “Final Deliverable” means the final version of a
+     deliverable approved by the Alliance for Open Media as a Final
+     Deliverable.
+
+2.6. Implementation.  "Implementation" means any implementation, including the
+     Reference Implementation, that is an Encoder and/or a Decoder. An
+     Implementation also includes components of an Implementation only to the
+     extent they are used as part of an Implementation.
+
+2.7. License. “License” means this license.
+
+2.8. Licensee. “Licensee” means any person or entity who exercises patent
+     rights granted under this License.
+
+2.9. Licensor.  "Licensor" means (i) any Licensee that makes, sells, offers
+     for sale, imports or distributes any Implementation, or (ii) a person
+     or entity that has a licensing obligation to the Implementation as a
+     result of its membership and/or participation in the Alliance for Open
+     Media working group that developed the Specification.
+
+2.10. Necessary Claims.  "Necessary Claims" means all claims of patents or
+      patent applications, (a) that currently or at any time in the future,
+      are owned or controlled by the Licensor, and (b) (i) would be an
+      Essential Claim as defined by the W3C Policy as of February 5, 2004
+      (https://www.w3.org/Consortium/Patent-Policy-20040205/#def-essential)
+      as if the Specification was a W3C Recommendation; or (ii) are infringed
+      by the Reference Implementation.
+
+2.11. Reference Implementation. “Reference Implementation” means an Encoder
+      and/or Decoder released by the Alliance for Open Media as a Final
+      Deliverable.
+
+2.12. Specification. “Specification” means the specification designated by
+      the Alliance for Open Media as a Final Deliverable for which this
+      License was issued.
+
+================================================================================
+3. RUNTIME H.264 CODEC: OpenH264 Video Codec provided by Cisco Systems, Inc.
+================================================================================
+Downloaded separately by the end user from Cisco via `nakkash codecs fetch` and
+loaded dynamically at runtime on Linux. Reproduced pursuant to Condition 4 of
+the Cisco OpenH264 Binary License.
+
+-------------------------------------------------------
+About The Cisco-Provided Binary of OpenH264 Video Codec
+-------------------------------------------------------
+
+Cisco provides this program under the terms of the BSD license.  
+
+Additionally, this binary is licensed under Cisco’s AVC/H.264 Patent Portfolio License from MPEG LA, at no cost to you, provided that the requirements and conditions shown below in the AVC/H.264 Patent Portfolio sections are met.  
+
+As with all AVC/H.264 codecs, you may also obtain your own patent license from MPEG LA or from the individual patent owners, or proceed at your own risk.  Your rights from Cisco under the BSD license are not affected by this choice.  
+
+For more information on the OpenH264 binary licensing, please see the OpenH264 FAQ found at http://www.openh264.org/faq.html#binary 
+
+A corresponding source code to this binary program is available under the same BSD terms, which can be found at http://www.openh264.org
+
+-----------
+BSD License
+-----------
+
+Copyright © 2014 Cisco Systems, Inc.
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+-----------------------------------------
+AVC/H.264 Patent Portfolio License Notice
+-----------------------------------------
+
+The binary form of this Software is distributed by Cisco under the AVC/H.264 Patent Portfolio License from MPEG LA, and is subject to the following requirements, which may or may not be applicable to your use of this software: 
+
+THIS PRODUCT IS LICENSED UNDER THE AVC PATENT PORTFOLIO LICENSE FOR THE PERSONAL USE OF A CONSUMER OR OTHER USES IN WHICH IT DOES NOT RECEIVE REMUNERATION TO (i) ENCODE VIDEO IN COMPLIANCE WITH THE AVC STANDARD (“AVC VIDEO”) AND/OR (ii) DECODE AVC VIDEO THAT WAS ENCODED BY A CONSUMER ENGAGED IN A PERSONAL ACTIVITY AND/OR WAS OBTAINED FROM A VIDEO PROVIDER LICENSED TO PROVIDE AVC VIDEO.  NO LICENSE IS GRANTED OR SHALL BE IMPLIED FOR ANY OTHER USE.  ADDITIONAL INFORMATION MAY BE OBTAINED FROM MPEG LA, L.L.C. SEE HTTP://WWW.MPEGLA.COM
+
+Accordingly, please be advised that content providers and broadcasters using AVC/H.264 in their service may be required to obtain a separate use license from MPEG LA, referred to as "(b) sublicenses" in the SUMMARY OF AVC/H.264 LICENSE TERMS from MPEG LA found at http://www.openh264.org/mpegla
+
+---------------------------------------------
+AVC/H.264 Patent Portfolio License Conditions
+---------------------------------------------
+
+In addition, the Cisco-provided binary of this Software is licensed under Cisco's license from MPEG LA only if the following conditions are met:
+
+1. The Cisco-provided binary is separately downloaded to an end user’s device, and not integrated into or combined with third party software prior to being downloaded to the end user’s device;
+
+2. The end user must have the ability to control (e.g., to enable, disable, or re-enable) the use of the Cisco-provided binary;
+
+3. Third party software, in the location where end users can control the use of the Cisco-provided binary, must display the following text:
+
+       "OpenH264 Video Codec provided by Cisco Systems, Inc."
+
+4.  Any third-party software that makes use of the Cisco-provided binary must reproduce all of the above text, as well as this last condition, in the EULA and/or in another location where licensing information is to be presented to the end user.  
+ 
+
+
+                          v1.0
+
+================================================================================
+4. VENDORED CRATE: vello_cpu 0.4.0 (Apache-2.0 OR MIT, modified per D90/D301)
+================================================================================
+Modified files carry prominent change notices per Apache-2.0 Section 4(b).
+Full Apache-2.0 text is in LICENSE-APACHE. MIT license notice:
+
+Copyright 2020 the Vello Authors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+================================================================================
+4b. VENDORED CRATES: nihav_core, nihav_codec_support, nihav_duck 0.1.0 (MIT)
+================================================================================
+The VP6 decoder from the NihAV project (https://nihav.org), relicensed under MIT
+by its author; sources unchanged, manifests marked per D313.
+
+Copyright (c) 2021 Kostya Shishkov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+5. STATICALLY LINKED RUST DEPENDENCIES (329 crates across macOS + Linux)
+================================================================================
+Full text of the Apache License 2.0 is provided in LICENSE-APACHE and the MIT
+License text is provided in LICENSE-MIT alongside this file.
+
+- adler2 2.0.1 (0BSD OR MIT OR Apache-2.0) — Copyright (C) Jonas Schievink <jonasschievink@gmail.com> [https://github.com/oyvindln/adler2]
+- aligned 0.4.3 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-embedded-community/aligned]
+- aligned-vec 0.6.4 (MIT) — Copyright (c) 2022 sarah | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/sarah-ek/aligned-vec/]
+- allocator-api2 0.2.21 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/zakarumych/allocator-api2]
+- anstream 1.0.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-cli/anstyle.git]
+- anstyle 1.0.14 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-cli/anstyle.git]
+- anstyle-parse 1.0.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-cli/anstyle.git]
+- anstyle-query 1.1.5 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-cli/anstyle.git]
+- anyhow 1.0.104 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/anyhow]
+- arg_enum_proc_macro 0.3.4 (MIT) — Copyright (c) 2018 Luca Barbato | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/lu-zero/arg_enum_proc_macro]
+- array-init 2.1.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Manishearth/array-init/]
+- arrayvec 0.7.8 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/bluss/arrayvec]
+- as-slice 0.2.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/japaric/as-slice]
+- ash 0.38.0+1.3.281 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright 2016 Maik Klein [https://github.com/ash-rs/ash]
+- async-channel 2.5.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/smol-rs/async-channel]
+- av-scenechange 0.14.1 (MIT) — Copyright (c) 2019 Multimedia and Rust | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/rust-av/av-scenechange]
+- av1-grain 0.2.5 (BSD-2-Clause) — Copyright (c) 2022-2022, the rav1e contributors | - Redistributions of source code must retain the above copyright notice, this | - Redistributions in binary form must reproduce the above copyright notice, | THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" [https://github.com/rust-av/av1-grain]
+- base64 0.23.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/marshallpierce/rust-base64]
+- binrw 0.15.2 (MIT) — See package license [https://github.com/jam1garner/binrw]
+- binrw_derive 0.15.2 (MIT) — See package license [https://github.com/jam1garner/binrw]
+- bit-set 0.10.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/contain-rs/bit-set]
+- bit-vec 0.9.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/contain-rs/bit-vec]
+- bitflags 2.13.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/bitflags/bitflags]
+- bitstream-io 4.10.0 (MIT/Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/tuffy/bitstream-io]
+- block-buffer 0.10.4 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RustCrypto/utils]
+- block2 0.6.2 (MIT) — See package license [https://github.com/madsmtm/objc2]
+- boa_ast 0.22.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- boa_engine 0.22.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- boa_gc 0.22.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- boa_interner 0.22.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- boa_macros 0.22.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- boa_parser 0.22.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- boa_string 0.22.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- bytemuck 1.25.2 (Zlib OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright [yyyy] [name of copyright owner] [https://github.com/Lokathor/bytemuck]
+- bytemuck_derive 1.12.1 (Zlib OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright [yyyy] [name of copyright owner] [https://github.com/Lokathor/bytemuck]
+- byteorder 1.5.0 (Unlicense OR MIT) — Copyright (c) 2015 Andrew Gallant | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/BurntSushi/byteorder]
+- bytes 1.12.1 (MIT) — Copyright (c) 2018 Carl Lerche | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/tokio-rs/bytes]
+- bzip2 0.6.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/trifectatechfoundation/bzip2-rs]
+- cfg-if 1.0.5 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/cfg-if]
+- chacha20 0.10.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RustCrypto/stream-ciphers]
+- clap 4.6.7 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/clap-rs/clap]
+- clap_builder 4.6.7 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/clap-rs/clap]
+- clap_lex 1.1.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/clap-rs/clap]
+- claxon 0.4.3 (Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/ruuda/claxon]
+- codespan-reporting 0.13.1 (Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/brendanzab/codespan]
+- color 0.3.3 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/color]
+- colorchoice 1.0.5 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-cli/anstyle.git]
+- concurrent-queue 2.5.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/smol-rs/concurrent-queue]
+- constant_time_eq 0.6.1 (CC0-1.0 OR MIT-0 OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://codeberg.org/cesarb/constant_time_eq]
+- convert_case 0.10.0 (MIT) — Copyright (c) 2025 rutrum | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/rutrum/convert-case]
+- cow-utils 0.1.3 (MIT) — Copyright (c) 2020 Ingvar Stepanyan | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/RReverser/cow-utils-rs]
+- cpufeatures 0.2.17 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RustCrypto/utils]
+- cpufeatures 0.3.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RustCrypto/utils]
+- crc32fast 1.5.5 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/srijs/rust-crc32fast]
+- crossbeam-deque 0.8.8 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/crossbeam-rs/crossbeam]
+- crossbeam-epoch 0.9.21 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/crossbeam-rs/crossbeam]
+- crossbeam-utils 0.8.23 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/crossbeam-rs/crossbeam]
+- crypto-common 0.1.7 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RustCrypto/traits]
+- dashmap 6.2.1 (MIT) — Copyright (c) 2019 Acrimon | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/xacrimon/dashmap]
+- deranged 0.5.9 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/jhpratt/deranged]
+- derive_more 2.1.1 (MIT) — Copyright (c) 2016 Jelte Fennema | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/JelteF/derive_more]
+- digest 0.10.7 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RustCrypto/traits]
+- dispatch2 0.3.1 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- displaydoc 0.2.7 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/yaahc/displaydoc]
+- document-features 0.2.12 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright [yyyy] [name of copyright owner] [https://github.com/slint-ui/document-features]
+- dynify 0.1.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/loichyan/dynify]
+- either 1.19.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rayon-rs/either]
+- equator 0.4.2 (MIT) — Copyright (c) 2023 sarah | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/sarah-ek/equator/]
+- equivalent 1.0.3 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/indexmap-rs/equivalent]
+- euclid 0.22.14 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/servo/euclid]
+- event-listener 5.4.2 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/smol-rs/event-listener]
+- event-listener-strategy 0.5.4 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/smol-rs/event-listener-strategy]
+- fast-float2 0.2.4 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Alexhuszagh/fast-float-rust]
+- fastrand 2.5.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/smol-rs/fastrand]
+- fdeflate 0.3.7 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/image-rs/fdeflate]
+- fearless_simd 1.2.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/fearless_simd]
+- fixedbitset 0.5.9 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/petgraph/fixedbitset]
+- flate2 1.1.11 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/flate2-rs]
+- foldhash 0.2.0 (Zlib) — Copyright (c) 2024 Orson Peters [https://github.com/orlp/foldhash]
+- font-types 0.12.7 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright 2019 Fontations Developers [https://github.com/googlefonts/fontations]
+- fontique 0.13.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/parley]
+- futures-concurrency 7.7.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/yoshuawuyts/futures-concurrency]
+- futures-core 0.3.34 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/futures-rs]
+- futures-io 0.3.34 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/futures-rs]
+- futures-lite 2.6.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/smol-rs/futures-lite]
+- generic-array 0.14.7 (MIT) — Copyright (c) 2015 Bartłomiej Kamiński | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/fizyk20/generic-array.git]
+- getrandom 0.2.17 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-random/getrandom]
+- getrandom 0.4.3 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-random/getrandom]
+- glam 0.34.3 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/bitshifter/glam-rs]
+- glifo 0.5.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/vello]
+- gpu-allocator 0.28.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Traverse-Research/gpu-allocator]
+- guillotiere 0.7.0 (MIT/Apache-2.0) — Copyright 2019 Nicolas Silva [https://github.com/nical/guillotiere]
+- half 2.7.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/VoidStarKat/half-rs]
+- harfrust 0.15.0 (MIT) — Copyright (c) HarfBuzz developers | Copyright (c) 2020 Yevhenii Reizner | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/harfbuzz/harfrust]
+- hashbrown 0.14.5 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/hashbrown]
+- hashbrown 0.16.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/hashbrown]
+- hashbrown 0.17.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/hashbrown]
+- hayro-ccitt 0.5.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LaurenzV/hayro]
+- hayro-cmap 0.1.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LaurenzV/hayro]
+- hayro-font 0.5.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LaurenzV/hayro]
+- hayro-interpret 0.9.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LaurenzV/hayro]
+- hayro-jbig2 0.4.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LaurenzV/hayro]
+- hayro-jpeg2000 0.5.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LaurenzV/hayro]
+- hayro-postscript 0.2.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LaurenzV/hayro]
+- hayro-syntax 0.9.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LaurenzV/hayro]
+- heck 0.5.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/withoutboats/heck]
+- http 1.5.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/hyperium/http]
+- httparse 1.10.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/seanmonstar/httparse]
+- icu_collections 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_locale_core 2.4.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_locale_fallback 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_locale_fallback_data 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_normalizer 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_normalizer_data 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_properties 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_properties_data 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_provider 2.4.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_segmenter 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- icu_segmenter_data 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- indexmap 2.14.2 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/indexmap-rs/indexmap]
+- intrusive-collections 0.10.3 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Amanieu/intrusive-rs]
+- is_terminal_polyfill 1.70.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/polyfill-rs/is_terminal_polyfill]
+- itertools 0.14.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-itertools/itertools]
+- itertools 0.15.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-itertools/itertools]
+- itoa 1.0.19 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/itoa]
+- jsonc-parser 0.34.0 (MIT) — Copyright (c) 2020 David Sherret | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/dprint/jsonc-parser]
+- kurbo 0.13.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/kurbo]
+- lazy_static 1.5.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang-nursery/lazy-static.rs]
+- lewton 0.10.2 (MIT OR Apache-2.0) — Copyright (c) 2016 est31 <MTest31@outlook.com> and contributors | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER | "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. [https://github.com/RustAudio/lewton]
+- libbz2-rs-sys 0.2.8 (bzip2-1.0.6) — Copyright (C) 1996-2021 Julian R Seward. | Copyright (C) 2019-2020 Federico Mena Quintero | Copyright (C) 2021 Micah Snyder | "libbzip2", and is Copyright (C) 2024-2025 Trifecta Tech Foundation and contributors [https://github.com/trifectatechfoundation/libbzip2-rs]
+- libc 0.2.191 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/libc]
+- libloading 0.8.9 (ISC) — Copyright © 2015, Simonas Kazlauskas | fee is hereby granted, provided that the above copyright notice and this permission notice appear [https://github.com/nagisa/rust_libloading/]
+- libm 0.2.16 (MIT) — AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER | "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work [https://github.com/rust-lang/compiler-builtins]
+- linebender_resource_handle 0.1.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/raw_resource_handle]
+- linesweeper 0.5.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/jneem/linesweeper]
+- litemap 0.8.3 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- litrs 1.0.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/LukasKalbertodt/litrs]
+- lock_api 0.4.14 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Amanieu/parking_lot]
+- log 0.4.35 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/log]
+- lz4_flex 0.11.7 (MIT) — Copyright (c) 2020 Pascal Seitz | COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER [https://github.com/pseitz/lz4_flex]
+- matchers 0.2.0 (MIT) — Copyright (c) 2019 Eliza Weisman | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/hawkw/matchers]
+- maybe-rayon 0.1.1 (MIT) — Copyright (c) 2021 Joshua Holmer | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/shssoichiro/maybe-rayon]
+- memchr 2.8.3 (Unlicense OR MIT) — Copyright (c) 2015 Andrew Gallant | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/BurntSushi/memchr]
+- memmap2 0.9.12 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RazrFalcon/memmap2-rs]
+- miniz_oxide 0.8.9 (MIT OR Zlib OR Apache-2.0) — Copyright 2013-2014 RAD Game Tools and Valve Software | Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC | Copyright (c) 2017 Frommi | Copyright (c) 2017-2024 oyvindln [https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide]
+- miniz_oxide 0.9.1 (MIT OR Zlib OR Apache-2.0) — Copyright 2013-2014 RAD Game Tools and Valve Software | Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC | Copyright (c) 2017 Frommi | Copyright (c) 2017-2024 oyvindln [https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide]
+- moxcms 0.8.1 (BSD-3-Clause OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/awxkee/moxcms.git]
+- mp4-atom 0.17.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/kixelated/mp4-atom]
+- naga 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- naga-types 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- nanomp3 0.2.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/robbie01/nanomp3]
+- nanomp3-core 0.2.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/robbie01/nanomp3]
+- new_debug_unreachable 1.0.6 (MIT) — Copyright (c) 2015 Jonathan Reem | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/mbrubeck/rust-debug-unreachable]
+- nix 0.31.3 (MIT) — Copyright (c) 2015 Carl Lerche + nix-rust Authors | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/nix-rust/nix]
+- no_std_io2 0.9.4 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/wcampbell0x2a/no-std-io2]
+- nom 8.0.0 (MIT) — Copyright (c) 2014-2019 Geoffroy Couprie | NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE [https://github.com/rust-bakery/nom]
+- noop_proc_macro 0.3.0 (MIT) — Copyright (c) 2019 Luca Barbato | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/lu-zero/noop_proc_macro]
+- nu-ansi-term 0.50.3 (MIT) — Copyright (c) 2014 Benjamin Sago | Copyright (c) 2021-2022 The Nushell Project Developers | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/nushell/nu-ansi-term]
+- num 0.4.3 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num]
+- num-bigint 0.4.8 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num-bigint]
+- num-bigint 0.5.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num-bigint]
+- num-complex 0.4.6 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num-complex]
+- num-conv 0.2.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/jhpratt/num-conv]
+- num-derive 0.4.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num-derive]
+- num-integer 0.1.47 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num-integer]
+- num-iter 0.1.46 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num-iter]
+- num-rational 0.4.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num-rational]
+- num-traits 0.2.19 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-num/num-traits]
+- num_enum 0.7.6 (BSD-3-Clause OR MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/illicitonion/num_enum]
+- num_threads 0.1.8 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/jhpratt/num_threads]
+- objc2 0.6.5 (MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-audio-toolbox 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-core-audio 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-core-audio-types 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-core-foundation 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-core-graphics 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-core-media 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-core-video 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-encode 4.1.0 (MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-foundation 0.3.2 (MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-metal 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-quartz-core 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- objc2-video-toolbox 0.3.2 (Zlib OR Apache-2.0 OR MIT) — See package license [https://github.com/madsmtm/objc2]
+- ogg 0.8.0 (BSD-3-Clause) — Copyright (c) 2016-2017 est31 <MTest31@outlook.com> and contributors | Copyright (c) 2002-2015 Xiph.org Foundation | - Redistributions of source code must retain the above copyright | - Redistributions in binary form must reproduce the above copyright [https://github.com/RustAudio/ogg]
+- once_cell 1.21.4 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/matklad/once_cell]
+- oneshot 0.2.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/faern/oneshot]
+- openh264 0.9.10 (BSD-2-Clause) — See package license [https://github.com/ralfbiedert/openh264-rs]
+- openh264-sys2 0.9.10 (BSD-2-Clause) — See package license [https://github.com/ralfbiedert/openh264-rs]
+- ordered-float 5.5.1 (MIT) — Copyright (c) 2015 Jonathan Reem | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/reem/rust-ordered-float]
+- owo-colors 4.4.0 (MIT) — Copyright (c) 2020 - present The owo-colors Developers | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/owo-colors/owo-colors]
+- parking 2.2.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/smol-rs/parking]
+- parking_lot 0.12.5 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Amanieu/parking_lot]
+- parking_lot_core 0.9.12 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Amanieu/parking_lot]
+- parlance 0.1.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/parley]
+- parley 0.13.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/parley]
+- parley_data 0.13.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/parley]
+- parley_emoji 0.13.0 (MIT) — Copyright 2020 the Parley Authors | Copyright (c) 2026 Christian Hansen <chansen@cpan.org> | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/linebender/parley]
+- parley_engine 0.13.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/parley]
+- paste 1.0.15 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/paste]
+- pathdiff 0.2.3 (MIT/Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Manishearth/pathdiff]
+- peniko 0.6.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/peniko]
+- percent-encoding 2.3.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/servo/rust-url/]
+- phf 0.13.1 (MIT) — Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi | COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER [https://github.com/rust-phf/rust-phf]
+- phf 0.14.0 (MIT) — Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi | COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER [https://github.com/rust-phf/rust-phf]
+- phf_generator 0.13.1 (MIT) — Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi | COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER [https://github.com/rust-phf/rust-phf]
+- phf_generator 0.14.0 (MIT) — Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi | COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER [https://github.com/rust-phf/rust-phf]
+- phf_shared 0.13.1 (MIT) — Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi | COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER [https://github.com/rust-phf/rust-phf]
+- phf_shared 0.14.0 (MIT) — Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi | COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER [https://github.com/rust-phf/rust-phf]
+- pin-project 1.1.13 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/taiki-e/pin-project]
+- pin-project-lite 0.2.19 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/taiki-e/pin-project-lite]
+- png 0.18.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/image-rs/image-png]
+- polycool 0.4.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/kurbo]
+- portable-atomic 1.15.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/taiki-e/portable-atomic]
+- potential_utf 0.1.6 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- powerfmt 0.2.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/jhpratt/powerfmt]
+- presser 0.3.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/EmbarkStudios/presser]
+- proc-macro-crate 3.5.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/bkchr/proc-macro-crate]
+- proc-macro2 1.0.107 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/proc-macro2]
+- profiling 1.0.18 (MIT OR Apache-2.0) — See package license [https://github.com/aclysma/profiling]
+- pxfm 0.1.30 (BSD-3-Clause OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/awxkee/pxfm]
+- quote 1.0.47 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/quote]
+- rand 0.10.3 (MIT OR Apache-2.0) — Copyrights in the Rand project are retained by their contributors. No | copyright assignment is required to contribute to the Rand project. [https://github.com/rust-random/rand]
+- rand_core 0.10.1 (MIT OR Apache-2.0) — Copyrights in the Rand project are retained by their contributors. No | copyright assignment is required to contribute to the Rand project. [https://github.com/rust-random/rand_core]
+- rav1e 0.8.1 (BSD-2-Clause) — Copyright (c) 2017-2023, the rav1e contributors | * Redistributions of source code must retain the above copyright notice, this | * Redistributions in binary form must reproduce the above copyright notice, | THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" [https://github.com/xiph/rav1e/]
+- raw-window-handle 0.6.2 (MIT OR Apache-2.0 OR Zlib) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-windowing/raw-window-handle]
+- raw-window-metal 1.1.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-windowing/raw-window-metal]
+- rayon 1.12.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rayon-rs/rayon]
+- rayon-core 1.13.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rayon-rs/rayon]
+- read-fonts 0.46.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright 2019 Fontations Developers [https://github.com/googlefonts/fontations]
+- regex-automata 0.4.18 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/regex]
+- regex-syntax 0.8.11 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/regex]
+- regress 0.12.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/ridiculousfish/regress]
+- renderdoc-sys 1.1.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/ebkalderon/renderdoc-rs]
+- ring 0.17.14 (Apache-2.0 AND ISC) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/briansmith/ring]
+- roxmltree 0.21.3 (MIT OR Apache-2.0) — Copyright (c) 2018 Yevhenii Reizner [https://github.com/RazrFalcon/roxmltree]
+- rustc-hash 1.1.0 (Apache-2.0/MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang-nursery/rustc-hash]
+- rustc-hash 2.1.3 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/rustc-hash]
+- rustls 0.23.46 (Apache-2.0 OR ISC OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rustls/rustls]
+- rustls-pki-types 1.16.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rustls/pki-types]
+- rustls-webpki 0.103.17 (ISC) — Copyright 2015 Brian Smith. | copyright notice and this permission notice appear in all copies. [https://github.com/rustls/webpki]
+- rustversion 1.0.23 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/rustversion]
+- ryu-js 1.0.3 (Apache-2.0 OR BSL-1.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/boa-dev/ryu-js]
+- safe_arch 1.2.0 (Zlib OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright [yyyy] [name of copyright owner] [https://github.com/Lokathor/safe_arch]
+- scopeguard 1.2.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/bluss/scopeguard]
+- serde 1.0.230 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/serde-rs/serde]
+- serde_core 1.0.230 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/serde-rs/serde]
+- serde_json 1.0.157 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/serde-rs/json]
+- serde_path_to_error 0.1.20 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/path-to-error]
+- sha2 0.10.9 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RustCrypto/hashes]
+- sharded-slab 0.1.7 (MIT) — Copyright (c) 2019 Eliza Weisman | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/hawkw/sharded-slab]
+- simd-adler32 0.3.10 (MIT) — Copyright (c) [2021] [Marvin Countryman] | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/mcountryman/simd-adler32]
+- simd_helpers 0.1.0 (MIT) — See package license [https://github.com/lu-zero/simd_helpers]
+- similar 2.7.0 (Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/mitsuhiko/similar]
+- siphasher 1.0.4 (MIT OR Apache-2.0) — Copyright 2012-2016 The Rust Project Developers. | Copyright 2016-2026 Frank Denis. [https://github.com/jedisct1/rust-siphash]
+- skrifa 0.49.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright 2019 Fontations Developers [https://github.com/googlefonts/fontations]
+- small_btree 0.1.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- smallvec 1.16.5 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/servo/rust-smallvec]
+- spirv 0.4.0+sdk-1.4.341.0 (Apache-2.0) — See package license [https://github.com/gfx-rs/rspirv]
+- stable_deref_trait 1.2.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/storyyeller/stable_deref_trait]
+- static_assertions 1.1.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/nvzqz/static-assertions-rs]
+- strsim 0.11.1 (MIT) — Copyright (c) 2015 Danny Guo | Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com> | Copyright (c) 2018 Akash Kurdekar | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/rapidfuzz/strsim-rs]
+- strum 0.28.0 (MIT) — Copyright (c) 2019 Peter Glotfelty | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/Peternator7/strum]
+- subtle 2.6.1 (BSD-3-Clause) — Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved. | Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved. | 2. Redistributions in binary form must reproduce the above copyright | 3. Neither the name of the copyright holder nor the names of its [https://github.com/dalek-cryptography/subtle]
+- syn 2.0.119 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/syn]
+- syn 3.0.10 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/syn]
+- synstructure 0.14.0 (MIT) — Copyright 2016 Nika Layzell [https://github.com/mystor/synstructure]
+- tag_ptr 0.1.0 (Unlicense OR MIT) — See package license [https://github.com/boa-dev/boa]
+- tap 1.0.1 (MIT) — Copyright (c) 2017 Elliot Linder <darfink@gmail.com> | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/myrrlyn/tap]
+- thin-vec 0.2.21 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/mozilla/thin-vec]
+- thiserror 1.0.69 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/thiserror]
+- thiserror 2.0.21 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/thiserror]
+- thread_local 1.1.10 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Amanieu/thread_local-rs]
+- time 0.3.55 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/time-rs/time]
+- time-core 0.1.9 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/time-rs/time]
+- tinystr 0.8.5 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Lokathor/tinyvec]
+- toml_datetime 1.1.3+spec-1.1.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/toml-rs/toml]
+- toml_edit 0.25.19+spec-1.1.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/toml-rs/toml]
+- toml_parser 1.1.5+spec-1.1.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/toml-rs/toml]
+- tracing 0.1.44 (MIT) — Copyright (c) 2019 Tokio Contributors | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/tokio-rs/tracing]
+- tracing-attributes 0.1.31 (MIT) — Copyright (c) 2019 Tokio Contributors | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/tokio-rs/tracing]
+- tracing-core 0.1.36 (MIT) — Copyright (c) 2019 Tokio Contributors | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/tokio-rs/tracing]
+- tracing-serde 0.2.0 (MIT) — Copyright (c) 2019 Tokio Contributors | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/tokio-rs/tracing]
+- tracing-subscriber 0.3.23 (MIT) — Copyright (c) 2019 Tokio Contributors | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/tokio-rs/tracing]
+- twox-hash 2.1.5 (MIT) — Copyright (c) 2015 Jake Goulding | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/shepmaster/twox-hash]
+- typed-path 0.13.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/chipsenkbeil/typed-path]
+- typenum 1.20.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/paholg/typenum]
+- unicode-ident 1.0.27 ((MIT OR Apache-2.0) AND Unicode-3.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/unicode-ident]
+- unicode-segmentation 1.13.3 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/unicode-rs/unicode-segmentation]
+- unicode-width 0.2.3 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/unicode-rs/unicode-width]
+- unicode-xid 0.2.6 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/unicode-rs/unicode-xid]
+- untrusted 0.9.0 (ISC) — // Copyright 2015-2016 Brian Smith. | // copyright notice and this permission notice appear in all copies. [https://github.com/briansmith/untrusted]
+- ureq 3.5.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/algesten/ureq]
+- ureq-proto 0.7.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/algesten/ureq-proto]
+- utf16_iter 1.1.0 (Apache-2.0 OR MIT) — Copyright Mozilla Foundation | Excerpt from https://github.com/rust-lang/rust/blob/ab32548539ec38a939c1b58599249f3b54130026/COPYRIGHT , [https://github.com/hsivonen/utf16_iter]
+- utf8-zero 0.8.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/algesten/utf8-zero]
+- utf8_iter 1.1.0 (Apache-2.0 OR MIT) — Copyright Mozilla Foundation | Excerpt from https://github.com/rust-lang/rust/blob/ab32548539ec38a939c1b58599249f3b54130026/COPYRIGHT , [https://github.com/hsivonen/utf8_iter]
+- utf8parse 0.2.2 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/alacritty/vte]
+- utf_types 1.0.0 (Apache-2.0 OR MIT) — Copyright Mozilla Foundation [https://github.com/hsivonen/utf_types]
+- v_frame 0.3.9 (BSD-2-Clause) — Copyright (c) 2017-2022, the rav1e contributors | - Redistributions of source code must retain the above copyright notice, this | - Redistributions in binary form must reproduce the above copyright notice, | THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" [https://github.com/rust-av/v_frame]
+- vello_common 0.4.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/vello]
+- vello_cpu 0.4.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/vello]
+- webpki-roots 1.0.12 (CDLA-Permissive-2.0) — See package license [https://github.com/rustls/webpki-roots]
+- wgpu 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- wgpu-core 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- wgpu-core-deps-apple 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- wgpu-core-deps-windows-linux-android 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- wgpu-hal 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- wgpu-naga-bridge 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- wgpu-types 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
+- wide 1.7.1 (Zlib OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Lokathor/wide]
+- winnow 1.0.5 (MIT) — NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE [https://github.com/winnow-rs/winnow]
+- write16 1.0.0 (Apache-2.0 OR MIT) — Copyright Mozilla Foundation [https://github.com/hsivonen/write16]
+- writeable 0.6.4 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- y4m 0.8.0 (MIT) — Copyright (c) 2015-2019 PistonDevelopers | Copyright (c) 2019 image-rs contributors | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/image-rs/y4m.git]
+- yoke 0.8.4 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- yoke-derive 0.8.4 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- zerocopy 0.8.63 (BSD-2-Clause OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/google/zerocopy]
+- zerocopy-derive 0.8.63 (BSD-2-Clause OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/google/zerocopy]
+- zerofrom 0.1.8 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- zerofrom-derive 0.1.8 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- zeroize 1.9.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/RustCrypto/utils]
+- zerotrie 0.2.5 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- zerovec 0.11.9 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- zerovec-derive 0.11.7 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- zip 9.5.1 (MIT) — Copyright (c) 2014 Mathijs van de Nes | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/zip-rs/zip2]
+- zlib-rs 0.6.8 (Zlib) — (C) 2024 Trifecta Tech Foundation [https://github.com/trifectatechfoundation/zlib-rs]
+- zmij 1.0.23 (MIT) — SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/dtolnay/zmij]
+- zune-core 0.5.3 (MIT OR Apache-2.0 OR Zlib) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/etemesi254/zune-image]
+- zune-jpeg 0.5.15 (MIT OR Apache-2.0 OR Zlib) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg]
+
+================================================================================
+6. FULL THIRD-PARTY LICENSE & NOTICE TEXTS (BSD, ISC, UNICODE-3.0, CDLA, NOTICES)
+================================================================================
+
+--- adler2 2.0.1 (0BSD OR MIT OR Apache-2.0) — LICENSE-0BSD ---
+Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
+
+Permission to use, copy, modify, and/or distribute this software for
+any purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
+OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+--- adler2 2.0.1 (0BSD OR MIT OR Apache-2.0) — LICENSE-MIT ---
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--- av1-grain 0.2.5 (BSD-2-Clause) — LICENSE ---
+BSD 2-Clause License
+
+Copyright (c) 2022-2022, the rav1e contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- bytemuck 1.25.2 (Zlib OR Apache-2.0 OR MIT) — LICENSE-MIT ---
+MIT License
+
+Copyright (c) 2019 Daniel "Lokathor" Gee.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next paragraph) shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--- bytemuck 1.25.2 (Zlib OR Apache-2.0 OR MIT) — LICENSE-ZLIB ---
+Copyright (c) 2019 Daniel "Lokathor" Gee.
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--- foldhash 0.2.0 (Zlib) — LICENSE ---
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--- icu_collections 2.3.0 (Unicode-3.0) — LICENSE ---
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2020-2024 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+
+—
+
+Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
+ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
+
+--- libbz2-rs-sys 0.2.8 (bzip2-1.0.6) — LICENSE ---
+--------------------------------------------------------------------------
+
+The original program, "bzip2", the associated library "libbzip2", and all
+documentation, are
+
+Copyright (C) 1996-2021 Julian R Seward.
+Copyright (C) 2019-2020 Federico Mena Quintero
+Copyright (C) 2021 Micah Snyder
+
+This Rust translation, "libbzip2-rs" is a derived work based on "bzip2" and
+"libbzip2", and is Copyright (C) 2024-2025 Trifecta Tech Foundation and contributors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. The origin of this software must not be misrepresented; you must
+   not claim that you wrote the original software.  If you use this
+   software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+3. Altered source versions must be plainly marked as such, and must
+   not be misrepresented as being the original software.
+
+4. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Julian Seward, jseward@acm.org
+bzip2/libbzip2 version 1.1.0 of 6 September 2010
+
+--------------------------------------------------------------------------
+
+--- libloading 0.8.9 (ISC) — LICENSE ---
+Copyright © 2015, Simonas Kazlauskas
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without
+fee is hereby granted, provided that the above copyright notice and this permission notice appear
+in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
+NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+--- miniz_oxide 0.8.9 (MIT OR Zlib OR Apache-2.0) — LICENSE ---
+MIT License
+
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+Copyright (c) 2017 Frommi
+Copyright (c) 2017-2024 oyvindln
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- miniz_oxide 0.8.9 (MIT OR Zlib OR Apache-2.0) — LICENSE-MIT.md ---
+MIT License
+
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+Copyright (c) 2017 Frommi
+Copyright (c) 2017-2024 oyvindln
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- miniz_oxide 0.8.9 (MIT OR Zlib OR Apache-2.0) — LICENSE-ZLIB.md ---
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+Copyright (c) 2020 Frommi
+Copyright (c) 2017-2024 oyvindln
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--- moxcms 0.8.1 (BSD-3-Clause OR Apache-2.0) — LICENSE.md ---
+Copyright (c) Radzivon Bartoshyk. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1.  Redistributions of source code must retain the above copyright notice, this
+    list of conditions and the following disclaimer.
+
+2.  Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+3.  Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- num_enum 0.7.6 (BSD-3-Clause OR MIT OR Apache-2.0) — LICENSE-BSD ---
+Copyright (c) 2018, Daniel Wagner-Hall
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of num_enum nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- ogg 0.8.0 (BSD-3-Clause) — LICENSE ---
+NOTE:
+The full list of contributors can be obtained by looking
+at the VCS log (originally, this crate was git versioned,
+there you can do "git shortlog -sn" for this task).
+
+License text
+------------
+Copyright (c) 2016-2017 est31 <MTest31@outlook.com> and contributors
+Copyright (c) 2002-2015 Xiph.org Foundation
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Xiph.org Foundation nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- rav1e 0.8.1 (BSD-2-Clause) — LICENSE ---
+BSD 2-Clause License
+
+Copyright (c) 2017-2023, the rav1e contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- rav1e 0.8.1 (BSD-2-Clause) — PATENTS ---
+Alliance for Open Media Patent License 1.0
+
+1. License Terms.
+
+1.1. Patent License. Subject to the terms and conditions of this License, each
+     Licensor, on behalf of itself and successors in interest and assigns,
+     grants Licensee a non-sublicensable, perpetual, worldwide, non-exclusive,
+     no-charge, royalty-free, irrevocable (except as expressly stated in this
+     License) patent license to its Necessary Claims to make, use, sell, offer
+     for sale, import or distribute any Implementation.
+
+1.2. Conditions.
+
+1.2.1. Availability. As a condition to the grant of rights to Licensee to make,
+       sell, offer for sale, import or distribute an Implementation under
+       Section 1.1, Licensee must make its Necessary Claims available under
+       this License, and must reproduce this License with any Implementation
+       as follows:
+
+       a. For distribution in source code, by including this License in the
+          root directory of the source code with its Implementation.
+
+       b. For distribution in any other form (including binary, object form,
+          and/or hardware description code (e.g., HDL, RTL, Gate Level Netlist,
+          GDSII, etc.)), by including this License in the documentation, legal
+          notices, and/or other written materials provided with the
+          Implementation.
+
+1.2.2. Additional Conditions. This license is directly from Licensor to
+       Licensee.  Licensee acknowledges as a condition of benefiting from it
+       that no rights from Licensor are received from suppliers, distributors,
+       or otherwise in connection with this License.
+
+1.3. Defensive Termination. If any Licensee, its Affiliates, or its agents
+     initiates patent litigation or files, maintains, or voluntarily
+     participates in a lawsuit against another entity or any person asserting
+     that any Implementation infringes Necessary Claims, any patent licenses
+     granted under this License directly to the Licensee are immediately
+     terminated as of the date of the initiation of action unless 1) that suit
+     was in response to a corresponding suit regarding an Implementation first
+     brought against an initiating entity, or 2) that suit was brought to
+     enforce the terms of this License (including intervention in a third-party
+     action by a Licensee).
+
+1.4. Disclaimers. The Reference Implementation and Specification are provided
+     "AS IS" and without warranty. The entire risk as to implementing or
+     otherwise using the Reference Implementation or Specification is assumed
+     by the implementer and user. Licensor expressly disclaims any warranties
+     (express, implied, or otherwise), including implied warranties of
+     merchantability, non-infringement, fitness for a particular purpose, or
+     title, related to the material. IN NO EVENT WILL LICENSOR BE LIABLE TO
+     ANY OTHER PARTY FOR LOST PROFITS OR ANY FORM OF INDIRECT, SPECIAL,
+     INCIDENTAL, OR CONSEQUENTIAL DAMAGES OF ANY CHARACTER FROM ANY CAUSES OF
+     ACTION OF ANY KIND WITH RESPECT TO THIS LICENSE, WHETHER BASED ON BREACH
+     OF CONTRACT, TORT (INCLUDING NEGLIGENCE), OR OTHERWISE, AND WHETHER OR
+     NOT THE OTHER PARTRY HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+2. Definitions.
+
+2.1. Affiliate.  “Affiliate” means an entity that directly or indirectly
+     Controls, is Controlled by, or is under common Control of that party.
+
+2.2. Control. “Control” means direct or indirect control of more than 50% of
+     the voting power to elect directors of that corporation, or for any other
+     entity, the power to direct management of such entity.
+
+2.3. Decoder.  "Decoder" means any decoder that conforms fully with all
+     non-optional portions of the Specification.
+
+2.4. Encoder.  "Encoder" means any encoder that produces a bitstream that can
+     be decoded by a Decoder only to the extent it produces such a bitstream.
+
+2.5. Final Deliverable.  “Final Deliverable” means the final version of a
+     deliverable approved by the Alliance for Open Media as a Final
+     Deliverable.
+
+2.6. Implementation.  "Implementation" means any implementation, including the
+     Reference Implementation, that is an Encoder and/or a Decoder. An
+     Implementation also includes components of an Implementation only to the
+     extent they are used as part of an Implementation.
+
+2.7. License. “License” means this license.
+
+2.8. Licensee. “Licensee” means any person or entity who exercises patent
+     rights granted under this License.
+
+2.9. Licensor.  "Licensor" means (i) any Licensee that makes, sells, offers
+     for sale, imports or distributes any Implementation, or (ii) a person
+     or entity that has a licensing obligation to the Implementation as a
+     result of its membership and/or participation in the Alliance for Open
+     Media working group that developed the Specification.
+
+2.10. Necessary Claims.  "Necessary Claims" means all claims of patents or
+      patent applications, (a) that currently or at any time in the future,
+      are owned or controlled by the Licensor, and (b) (i) would be an
+      Essential Claim as defined by the W3C Policy as of February 5, 2004
+      (https://www.w3.org/Consortium/Patent-Policy-20040205/#def-essential)
+      as if the Specification was a W3C Recommendation; or (ii) are infringed
+      by the Reference Implementation.
+
+2.11. Reference Implementation. “Reference Implementation” means an Encoder
+      and/or Decoder released by the Alliance for Open Media as a Final
+      Deliverable.
+
+2.12. Specification. “Specification” means the specification designated by
+      the Alliance for Open Media as a Final Deliverable for which this
+      License was issued.
+
+--- raw-window-handle 0.6.2 (MIT OR Apache-2.0 OR Zlib) — LICENSE-MIT.md ---
+MIT License
+
+Copyright (c) 2019 Osspial
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- raw-window-handle 0.6.2 (MIT OR Apache-2.0 OR Zlib) — LICENSE-ZLIB.md ---
+Copyright (c) 2020 Osspial
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--- ring 0.17.14 (Apache-2.0 AND ISC) — LICENSE ---
+*ring* uses an "ISC" license, like BoringSSL used to use, for new code
+files. See LICENSE-other-bits for the text of that license.
+
+See LICENSE-BoringSSL for code that was sourced from BoringSSL under the
+Apache 2.0 license. Some code that was sourced from BoringSSL under the ISC
+license. In each case, the license info is at the top of the file.
+
+See src/polyfill/once_cell/LICENSE-APACHE and src/polyfill/once_cell/LICENSE-MIT
+for the license to code that was sourced from the once_cell project.
+
+--- ring 0.17.14 (Apache-2.0 AND ISC) — LICENSE-other-bits ---
+Copyright 2015-2025 Brian Smith.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION
+OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+--- rustls 0.23.46 (Apache-2.0 OR ISC OR MIT) — LICENSE-ISC ---
+ISC License (ISC)
+Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>
+
+Permission to use, copy, modify, and/or distribute this software for
+any purpose with or without fee is hereby granted, provided that the
+above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL
+WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL
+DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR
+PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS
+ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+--- rustls 0.23.46 (Apache-2.0 OR ISC OR MIT) — LICENSE-MIT ---
+Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--- rustls-webpki 0.103.17 (ISC) — LICENSE ---
+Except as otherwise noted, this project is licensed under the following
+(ISC-style) terms:
+
+Copyright 2015 Brian Smith.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHORS DISCLAIM ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+The files under third-party/chromium are licensed as described in
+third-party/chromium/LICENSE.
+
+--- ryu-js 1.0.3 (Apache-2.0 OR BSL-1.0) — LICENSE-BOOST ---
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--- safe_arch 1.2.0 (Zlib OR Apache-2.0 OR MIT) — LICENSE-MIT.md ---
+MIT License
+
+Copyright (c) 2023 Daniel "Lokathor" Gee.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next paragraph) shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--- safe_arch 1.2.0 (Zlib OR Apache-2.0 OR MIT) — LICENSE-ZLIB.md ---
+Copyright (c) 2020 Daniel "Lokathor" Gee.
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--- subtle 2.6.1 (BSD-3-Clause) — LICENSE ---
+Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
+Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT) — LICENSE-MIT.md ---
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--- unicode-ident 1.0.27 ((MIT OR Apache-2.0) AND Unicode-3.0) — LICENSE-UNICODE ---
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2023 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+--- untrusted 0.9.0 (ISC) — LICENSE.txt ---
+// Copyright 2015-2016 Brian Smith.
+//
+// Permission to use, copy, modify, and/or distribute this software for any
+// purpose with or without fee is hereby granted, provided that the above
+// copyright notice and this permission notice appear in all copies.
+//
+// THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHORS DISCLAIM ALL WARRANTIES
+// WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+// MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR
+// ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+// WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+// ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+// OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+--- v_frame 0.3.9 (BSD-2-Clause) — LICENSE ---
+BSD 2-Clause License
+
+Copyright (c) 2017-2022, the rav1e contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- webpki-roots 1.0.12 (CDLA-Permissive-2.0) — LICENSE ---
+# Community Data License Agreement - Permissive - Version 2.0
+
+This is the Community Data License Agreement - Permissive, Version
+2.0 (the "agreement"). Data Provider(s) and Data Recipient(s) agree
+as follows:
+
+## 1. Provision of the Data
+
+1.1. A Data Recipient may use, modify, and share the Data made
+available by Data Provider(s) under this agreement if that Data
+Recipient follows the terms of this agreement.
+
+1.2. This agreement does not impose any restriction on a Data
+Recipient's use, modification, or sharing of any portions of the
+Data that are in the public domain or that may be used, modified,
+or shared under any other legal exception or limitation.
+
+## 2. Conditions for Sharing Data
+
+2.1. A Data Recipient may share Data, with or without modifications, so
+long as the Data Recipient makes available the text of this agreement
+with the shared Data.
+
+## 3. No Restrictions on Results
+
+3.1. This agreement does not impose any restriction or obligations
+with respect to the use, modification, or sharing of Results.
+
+## 4. No Warranty; Limitation of Liability
+
+4.1. All Data Recipients receive the Data subject to the following
+terms:
+
+THE DATA IS PROVIDED ON AN "AS IS" BASIS, WITHOUT REPRESENTATIONS,
+WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED
+INCLUDING, WITHOUT LIMITATION, ANY WARRANTIES OR CONDITIONS OF TITLE,
+NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+
+NO DATA PROVIDER SHALL HAVE ANY LIABILITY FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING
+WITHOUT LIMITATION LOST PROFITS), HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE DATA OR RESULTS,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+## 5. Definitions
+
+5.1. "Data" means the material received by a Data Recipient under
+this agreement.
+
+5.2. "Data Provider" means any person who is the source of Data
+provided under this agreement and in reliance on a Data Recipient's
+agreement to its terms.
+
+5.3. "Data Recipient" means any person who receives Data directly
+or indirectly from a Data Provider and agrees to the terms of this
+agreement.
+
+5.4. "Results" means any outcome obtained by computational analysis
+of Data, including for example machine learning models and models'
+insights.
+
+--- wide 1.7.1 (Zlib OR Apache-2.0 OR MIT) — LICENSE-MIT.txt ---
+MIT License
+
+Copyright (c) 2020 Daniel "Lokathor" Gee
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- wide 1.7.1 (Zlib OR Apache-2.0 OR MIT) — LICENSE-ZLIB.txt ---
+Copyright (c) 2020 Daniel "Lokathor" Gee.
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+claim that you wrote the original software. If you use this software
+in a product, an acknowledgment in the product documentation would be
+appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+--- zerocopy 0.8.63 (BSD-2-Clause OR Apache-2.0 OR MIT) — LICENSE-BSD ---
+Copyright 2019 The Fuchsia Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- zerocopy 0.8.63 (BSD-2-Clause OR Apache-2.0 OR MIT) — LICENSE-MIT ---
+Copyright 2023 The Fuchsia Authors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--- zlib-rs 0.6.8 (Zlib) — LICENSE ---
+(C) 2024 Trifecta Tech Foundation 
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--- zune-core 0.5.3 (MIT OR Apache-2.0 OR Zlib) — LICENSE-MIT ---
+MIT License
+
+Copyright (c) zune-image developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- zune-core 0.5.3 (MIT OR Apache-2.0 OR Zlib) — LICENSE-ZLIB ---
+zlib License
+
+(C) zune-image developers
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.

@@ -94,10 +94,10 @@ pub enum NodeContent {
         /// Its animators, in order; hidden ones are left out.
         animators: Vec<ItemNode>,
         /// The mask of its layer whose outline it stands along, if its
-        /// `path` names one ([D227]), kept even when hidden, since a guide
+        /// `path` names one ([D302]), kept even when hidden, since a guide
         /// need not cut.
         ///
-        /// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+        /// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
         path: Option<Box<ItemNode>>,
     },
     /// A rectangle the size of the node's box.
@@ -190,7 +190,7 @@ impl Timing {
     };
 
     /// How close to a whole frame a time reckoned in frames (a held step,
-    /// [`crate::clock`]) counts as on it, in frames: far below any time
+    /// `crate::clock`) counts as on it, in frames: far below any time
     /// meant between frames, far above the noise of frames times a rate.
     /// A time in seconds has its own, [`Time::ON_FRAME_SECONDS`].
     pub const ON_FRAME: f64 = 1e-6;
@@ -223,7 +223,7 @@ impl Timing {
     /// long: within its span, or before the composition's end without
     /// one. Only a remap to a composition's very end draws it at a frame
     /// that is not before its end, where a span that runs past the end
-    /// shows and one that ends there does not, as in After Effects.
+    /// shows and one that ends there does not, matching `.aep` remapping.
     pub fn shows_in(&self, frame: f64, duration: f64) -> bool {
         match self.span {
             Some((start, end)) => frame >= start && frame < end,

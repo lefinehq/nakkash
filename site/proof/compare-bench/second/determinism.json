@@ -1,0 +1,125 @@
+{
+ "nk10": {
+  "runs": [
+   "nk10-r1.mp4",
+   "nk10-r2.mp4",
+   "nk10-r3.mp4",
+   "nk10-r4.mp4",
+   "nk10-r5.mp4",
+   "nk10-r6.mp4"
+  ],
+  "frames": 300,
+  "frames_differing_from_first_run": {
+   "nk10-r1.mp4": 0,
+   "nk10-r2.mp4": 0,
+   "nk10-r3.mp4": 0,
+   "nk10-r4.mp4": 0,
+   "nk10-r5.mp4": 0,
+   "nk10-r6.mp4": 0
+  },
+  "identical": true,
+  "file_bytes_identical": false
+ },
+ "hf10": {
+  "runs": [
+   "hf10-r1.mp4",
+   "hf10-r2.mp4",
+   "hf10-r3.mp4",
+   "hf10-r4.mp4",
+   "hf10-r5.mp4",
+   "hf10-r6.mp4"
+  ],
+  "frames": 300,
+  "frames_differing_from_first_run": {
+   "hf10-r1.mp4": 0,
+   "hf10-r2.mp4": 0,
+   "hf10-r3.mp4": 0,
+   "hf10-r4.mp4": 0,
+   "hf10-r5.mp4": 0,
+   "hf10-r6.mp4": 0
+  },
+  "identical": true,
+  "file_bytes_identical": true
+ },
+ "rm10": {
+  "runs": [
+   "rm10-r1.mp4",
+   "rm10-r2.mp4",
+   "rm10-r3.mp4",
+   "rm10-r4.mp4",
+   "rm10-r5.mp4",
+   "rm10-r6.mp4"
+  ],
+  "frames": 300,
+  "frames_differing_from_first_run": {
+   "rm10-r1.mp4": 0,
+   "rm10-r2.mp4": 0,
+   "rm10-r3.mp4": 0,
+   "rm10-r4.mp4": 0,
+   "rm10-r5.mp4": 0,
+   "rm10-r6.mp4": 0
+  },
+  "identical": true,
+  "file_bytes_identical": true
+ },
+ "nkseq": {
+  "runs": [
+   "nkseq-r1",
+   "nkseq-r2",
+   "nkseq-r3"
+  ],
+  "frames": 300,
+  "frames_differing_from_first_run": {
+   "nkseq-r1": 0,
+   "nkseq-r2": 0,
+   "nkseq-r3": 0
+  },
+  "identical": true,
+  "file_bytes_identical": null
+ },
+ "hfseq": {
+  "runs": [
+   "hfseq-r1",
+   "hfseq-r2",
+   "hfseq-r3"
+  ],
+  "frames": 300,
+  "frames_differing_from_first_run": {
+   "hfseq-r1": 0,
+   "hfseq-r2": 0,
+   "hfseq-r3": 0
+  },
+  "identical": true,
+  "file_bytes_identical": null
+ },
+ "rmseq": {
+  "runs": [
+   "rmseq-r1",
+   "rmseq-r2",
+   "rmseq-r3"
+  ],
+  "frames": 300,
+  "frames_differing_from_first_run": {
+   "rmseq-r1": 0,
+   "rmseq-r2": 0,
+   "rmseq-r3": 0
+  },
+  "identical": true,
+  "file_bytes_identical": null
+ },
+ "hfseqsw": {
+  "runs": [
+   "hfseqsw-r1",
+   "hfseqsw-r2",
+   "hfseqsw-r3"
+  ],
+  "frames": 300,
+  "frames_differing_from_first_run": {
+   "hfseqsw-r1": 0,
+   "hfseqsw-r2": 0,
+   "hfseqsw-r3": 0
+  },
+  "identical": true,
+  "file_bytes_identical": null
+ }
+}

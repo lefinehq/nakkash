@@ -134,7 +134,7 @@ fn a_change_to_any_field_changes_the_identity() {
             "finish color",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.color = Color::rgba(1.0, 0.0, 0.0, 1.0);
             }),
@@ -143,7 +143,7 @@ fn a_change_to_any_field_changes_the_identity() {
             "finish opacity",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.opacity = 0.5;
             }),
@@ -152,7 +152,7 @@ fn a_change_to_any_field_changes_the_identity() {
             "finish direction",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.direction = 90.0;
             }),
@@ -161,7 +161,7 @@ fn a_change_to_any_field_changes_the_identity() {
             "finish distance",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.distance = 8.0;
             }),
@@ -170,7 +170,7 @@ fn a_change_to_any_field_changes_the_identity() {
             "finish size",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.size = 12.0;
             }),
@@ -179,7 +179,7 @@ fn a_change_to_any_field_changes_the_identity() {
             "finish spread",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.spread = 0.25;
             }),
@@ -188,7 +188,7 @@ fn a_change_to_any_field_changes_the_identity() {
             "finish noise",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.noise = 0.1;
             }),
@@ -197,16 +197,42 @@ fn a_change_to_any_field_changes_the_identity() {
             "finish mode",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.mode = BlendMode::Normal;
+            }),
+        ),
+        (
+            "finish an inset",
+            Box::new(|l| {
+                l.finishes[0] = Finish::Inset(crate::list::InsetFinish {
+                    source: crate::list::InsetSource::Edge,
+                    color: Color::BLACK,
+                    opacity: 0.75,
+                    size: 5.0,
+                    choke: 0.0,
+                    noise: 0.0,
+                    mode: BlendMode::Multiply,
+                });
+            }),
+        ),
+        (
+            "finish an outline",
+            Box::new(|l| {
+                l.finishes[0] = Finish::Outline(crate::list::OutlineFinish {
+                    color: Color::BLACK,
+                    opacity: 1.0,
+                    size: 5.0,
+                    position: crate::list::OutlinePosition::Center,
+                    mode: BlendMode::Normal,
+                });
             }),
         ),
         (
             "finish knockout",
             Box::new(|l| {
                 let Finish::Shadow(s) = &mut l.finishes[0] else {
-                    panic!("expected shadow finish");
+                    unreachable!("the layer casts a shadow")
                 };
                 s.knockout = false;
             }),

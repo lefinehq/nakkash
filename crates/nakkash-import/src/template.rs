@@ -1,10 +1,15 @@
 //! `.mogrt` templates ([D53]): a zip archive of the template's panel,
 //! `definition.json`, a thumbnail, and a nested archive that holds the
-//! project. [`open`] reads the panel and the project's bytes, and nothing
-//! else; the project then decodes as any other ([`decode`](crate::decode)).
+//! project: an `.aep`, or a `.prproj` in a template made in an editing app
+//! ([D352]). [`open`] reads the panel and the project's bytes, and nothing
+//! else; the project then reads as any other of its format.
 //!
+//! [D352]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D352-a-control-the-project-does-not-keep-is-bound-by-its-value.md
 //! [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
 
+use std::borrow::Cow;
+use std::collections::HashSet;
+use std::fmt;
 use std::io::{Cursor, Read, Seek};
 
 use nakkash_format::{Diagnostic, Kind, Result};
@@ -12,21 +17,33 @@ use serde::Deserialize;
 use serde_json::Value as Json;
 use zip::ZipArchive;
 
-use crate::model::ControlKind;
+use crate::decode::Aep;
+use crate::format::{Format, Layered, Opened};
+use crate::model::{Composition, ControlKind, ItemKind, PanelControl, Project};
+use crate::prproj::Prproj;
+use crate::report::Report;
+
+mod bind;
 
 /// The most bytes one entry may inflate to, checked against the size the
 /// archive claims and against what it gives, so a crafted archive cannot
 /// fill memory.
 pub const MAX_ENTRY: u64 = 1 << 30;
 
+/// The first bytes of a zip archive.
+const ZIP: &[u8] = b"PK\x03\x04";
 /// The panel's file.
 const DEFINITION: &str = "definition.json";
 /// The ending of the nested archive that holds a project.
 const PROJECT_ARCHIVE: &str = ".aegraphic";
-/// The ending of the nested archive of a template made in an editing app.
-const EDITOR_ARCHIVE: &str = ".prgraphic";
 /// The ending of the project inside the nested archive.
 const PROJECT: &str = ".aep";
+/// The ending of the project of a template made in an editing app: a
+/// `.prproj`, or an archive that holds one.
+const EDITOR_PROJECT: &str = ".prgraphic";
+
+/// How many bytes of a file tell its format.
+const START: u64 = 64 << 10;
 
 /// A template: its panel and the project inside it.
 #[derive(Debug, Clone)]
@@ -35,10 +52,15 @@ pub struct Template {
     pub panel: Vec<Control>,
     /// The project's bytes.
     pub project: Vec<u8>,
+    /// The format the project is in.
+    pub format: &'static dyn Format,
+    /// Its project keeps the controls and says what each drives; without
+    /// that, their values have to tell.
+    pub keeps: bool,
 }
 
 /// One control of the panel, as `definition.json` gives it. The project
-/// gives what it drives ([`PanelControl`](crate::PanelControl)), by the
+/// gives what it drives ([`PanelControl`]), by the
 /// same id.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Control {
@@ -91,6 +113,66 @@ struct LocalString {
     text: String,
 }
 
+/// The `.mogrt` format.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Mogrt;
+
+impl Format for Mogrt {
+    fn extension(&self) -> &'static str {
+        ".mogrt"
+    }
+
+    fn recognises(&self, file: &[u8]) -> bool {
+        file.starts_with(ZIP)
+    }
+
+    fn open(&self, file: &[u8]) -> Result<Box<dyn Opened>> {
+        let template = open(file)?;
+        Ok(Box::new(Filled {
+            project: template.format.open(&template.project)?,
+            panel: template.panel,
+            keeps: template.keeps,
+        }))
+    }
+}
+
+/// A template with its project read: it prints as that project.
+#[derive(Debug)]
+struct Filled {
+    project: Box<dyn Opened>,
+    panel: Vec<Control>,
+    /// As [`Template::keeps`].
+    keeps: bool,
+}
+
+impl fmt::Display for Filled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.project.fmt(f)
+    }
+}
+
+impl Opened for Filled {
+    fn model(&self) -> Result<Json> {
+        self.project.model()
+    }
+
+    fn report(&self) -> Report {
+        self.project.report()
+    }
+
+    fn layered(&self) -> Layered<'_> {
+        let mut layered = self.project.layered();
+        if !self.keeps {
+            let controls = bind::bind(&layered.project, &self.panel);
+            offer(&mut layered.project, controls);
+        }
+        Layered {
+            panel: Cow::Borrowed(&self.panel),
+            ..layered
+        }
+    }
+}
+
 /// Reads a `.mogrt` archive into its panel and its project's bytes.
 ///
 /// # Errors
@@ -107,11 +189,16 @@ pub fn open(archive: &[u8]) -> Result<Template> {
     let panel = panel(&definition)?;
     let entries = names(&outer)?;
     let Some(nested) = entries.iter().find(|n| ends_with(n, PROJECT_ARCHIVE)) else {
-        let made_in_editor = entries.iter().any(|n| ends_with(n, EDITOR_ARCHIVE));
-        return Err(no_project(match made_in_editor {
-            true => "the template holds no project to read: it was made in an editing app",
-            false => "the template holds no project to read",
-        }));
+        let Some(name) = entries.iter().find(|n| ends_with(n, EDITOR_PROJECT)) else {
+            return Err(no_project("the template holds no project to read"));
+        };
+        let project = entry(&mut outer, name, MAX_ENTRY)?.unwrap_or_default();
+        return Ok(Template {
+            panel,
+            project: edited(project)?,
+            format: &Prproj,
+            keeps: false,
+        });
     };
     let nested = entry(&mut outer, nested, MAX_ENTRY)?.unwrap_or_default();
     let mut inner = ZipArchive::new(Cursor::new(nested))
@@ -122,7 +209,70 @@ pub fn open(archive: &[u8]) -> Result<Template> {
         ));
     };
     let project = entry(&mut inner, &name, MAX_ENTRY)?.unwrap_or_default();
-    Ok(Template { panel, project })
+    Ok(Template {
+        panel,
+        project,
+        format: &Aep,
+        keeps: true,
+    })
+}
+
+/// The `.prproj` in `bytes`, the project of a template made in an editing
+/// app: itself, or the one entry of the archive it is that holds one.
+fn edited(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    if !bytes.starts_with(ZIP) {
+        return Ok(bytes);
+    }
+    let mut inner = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| not_an_archive("its project archive", &e))?;
+    for name in names(&inner)? {
+        // Its start tells, so an archive of many large files is not read
+        // whole.
+        let mut start = Vec::new();
+        inner
+            .by_name(&name)
+            .map_err(|e| unreadable(&name, &e))?
+            .take(START)
+            .read_to_end(&mut start)
+            .map_err(|e| unreadable(&name, &e))?;
+        if Prproj.recognises(&start) {
+            return Ok(entry(&mut inner, &name, MAX_ENTRY)?.unwrap_or_default());
+        }
+    }
+    Err(no_project(
+        "the template's project archive holds no project",
+    ))
+}
+
+/// Keeps `controls` on the one composition of `project` that no other shows,
+/// which a template made in an editing app was made from.
+fn offer(project: &mut Cow<'_, Project>, controls: Vec<PanelControl>) {
+    let shown: HashSet<u32> = compositions(project)
+        .flat_map(|(_, composition)| &composition.layers)
+        .filter_map(|layer| layer.source)
+        .collect();
+    let mut whole =
+        compositions(project).filter_map(|(id, _)| (!shown.contains(&id)).then_some(id));
+    let (Some(id), None) = (whole.next(), whole.next()) else {
+        return;
+    };
+    drop(whole);
+    for item in &mut project.to_mut().items {
+        if let ItemKind::Composition(composition) = &mut item.kind
+            && item.id == id
+        {
+            composition.panel = controls;
+            return;
+        }
+    }
+}
+
+/// The compositions of `project` with their item ids.
+fn compositions(project: &Project) -> impl Iterator<Item = (u32, &Composition)> {
+    project.items.iter().filter_map(|item| match &item.kind {
+        ItemKind::Composition(composition) => Some((item.id, composition)),
+        _ => None,
+    })
 }
 
 /// The panel of `definition.json`.
@@ -227,7 +377,7 @@ fn unreadable(name: &str, error: &dyn std::fmt::Display) -> Diagnostic {
 
 fn no_project(message: &str) -> Diagnostic {
     Diagnostic::new(Kind::Missing, message)
-        .expected("a template with its project inside, in an `.aegraphic` archive")
+        .expected("a template with its project inside, an `.aegraphic` archive or a `.prgraphic`")
 }
 
 #[cfg(test)]

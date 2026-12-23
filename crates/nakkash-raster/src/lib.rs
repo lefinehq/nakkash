@@ -36,6 +36,7 @@ mod extrude;
 mod finish;
 mod generate;
 mod glyph;
+mod grade;
 mod grain;
 mod homography;
 mod identity;
@@ -108,6 +109,9 @@ pub use generate::{
     IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
     Ramp, VenetianBlinds,
 };
+pub use grade::{
+    GAMMA as GRADE_GAMMA, Grade, LUMINANCE as GRADE_LUMINANCE, SHOULDER as GRADE_SHOULDER,
+};
 pub use homography::Homography;
 pub use identity::{frame_identity, node_identity, reused as drawings_reused, verify_hit};
 pub use image::Image;
@@ -116,8 +120,9 @@ pub use lens::{IRIS_ROWS, Iris, LensBlur, LensMap, Level as LensLevel, Row as Ir
 pub use light::Bevel;
 pub use list::{
     BevelFinish, BevelStyle, Blending, Clip, Finish, Frame, Glyph, GlyphDraw,
-    GradientOverlayFinish, GradientStyle, ImageDraw, Layer, LayerMask, MaskMode, Matte, MatteMode,
-    Node, PathDraw, Projection, ShadowFinish, Shared,
+    GradientOverlayFinish, GradientStyle, ImageDraw, InsetFinish, InsetSource, Layer, LayerMask,
+    MaskMode, Matte, MatteMode, Node, OutlineFinish, OutlinePosition, PathDraw, Projection,
+    ShadowFinish, Shared,
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
@@ -139,8 +144,8 @@ pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;
 pub use style::{
-    CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FillRule, Gradient, GradientShape, JOINS,
-    Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
+    CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FINEST_DASH_PERIOD, FillRule, Gradient,
+    GradientShape, JOINS, Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
 };
 pub use taper::{TAPER_UNITS, Taper, TaperEnd, TaperUnits, WAVE_UNITS, Wave, WaveUnits};
 pub use total::{Total, TotalPiece};

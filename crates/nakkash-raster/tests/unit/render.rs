@@ -425,7 +425,7 @@ fn the_fill_effect_mixes_towards_its_colour_and_keeps_alpha() {
     );
 }
 
-/// After Effects' Fill: the colour replaces the layer's, and `layer-opacity`
+/// Fill effect: the colour replaces the layer's, and `layer-opacity`
 /// fades the result, alpha too, on the painted path and on pixels alike.
 #[test]
 fn the_fill_effects_layer_opacity_fades_the_filled_layer_on_both_paths() {
@@ -718,7 +718,7 @@ fn a_filter_layer_changes_what_is_below_it_and_not_what_is_above() {
 }
 
 /// An adjusting layer in a blend mode lays what its effects give onto
-/// what is below in that mode, as After Effects blends an adjustment layer
+/// what is below in that mode, matching an adjustment layer
 /// (m591's hard-light tints, m805's screened fill), and its opacity mixes
 /// that in; in the normal mode the result replaces what is below.
 #[test]
@@ -1687,13 +1687,14 @@ fn composite_restores_pre_effect_original_over_effects_and_leading_moves() {
     });
     let fill = Effect::new("fill", &[("color", ParamValue::Color(blue))]).unwrap();
     let in_front = Effect::new("composite-original", &[]).unwrap();
-    let off_alpha = Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
-    let zero_op = Effect::new("composite-original", &[("opacity", ParamValue::Number(0.0))]).unwrap();
-    let shift = Effect::new(
-        "transform",
-        &[("position", ParamValue::Point([6.0, 0.0]))],
+    let off_alpha =
+        Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
+    let zero_op = Effect::new(
+        "composite-original",
+        &[("opacity", ParamValue::Number(0.0))],
     )
     .unwrap();
+    let shift = Effect::new("transform", &[("position", ParamValue::Point([6.0, 0.0]))]).unwrap();
 
     // `fill` then `composite` (`in-front`) restores the pre-effect red over blue.
     let restored = Frame {
@@ -1828,7 +1829,8 @@ fn composite_works_on_pinned_layers() {
         ],
     )
     .unwrap();
-    let off_alpha = Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
+    let off_alpha =
+        Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
     let pinned = Frame {
         nodes: vec![Node::Layer(Layer {
             bounds: Some(Rect::new(0.0, 0.0, 4.0, 8.0)),

@@ -1,0 +1,1 @@
+- Added `verifyScene` / `--verify` (single-command structured `check --json`, native labeled contact sheet, and `--state` changed-frame tracking) to `@nakkash/sdk`, replacing the external `ffmpeg` contact-sheet pipeline ([D368](docs/design/decisions/D368-sdk-single-command-verify-and-native-contact-sheets.md)).

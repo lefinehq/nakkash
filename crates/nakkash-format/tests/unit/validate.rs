@@ -1228,7 +1228,10 @@ fn camera_depth_of_field_rows_are_camera_only_and_do_not_enable_aim() {
     let crate::Content::Camera(cam) = &doc.scene().root.layers[0].content else {
         panic!("expected camera");
     };
-    assert!(!cam.aim, "animating depth-of-field rows must not turn on camera aim");
+    assert!(
+        !cam.aim,
+        "animating depth-of-field rows must not turn on camera aim"
+    );
 
     for prop in ["focus-distance", "aperture", "blur-level"] {
         let bad = format!(

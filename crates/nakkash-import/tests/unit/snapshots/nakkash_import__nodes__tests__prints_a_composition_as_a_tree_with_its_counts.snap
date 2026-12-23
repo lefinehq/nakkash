@@ -1,0 +1,31 @@
+---
+source: crates/nakkash-import/src/../tests/unit/nodes.rs
+expression: "format!(\"{made}{}\", made.report())"
+---
+composition, 25 fps, frames 10-69, saved by "Test 1.0"
+  Saver "Out"
+    Input <- Over.Output
+  Loader "Photo"
+    file "/shoot/photo.png", 1 frames
+  MacroOperator "Title"
+    Input1 -> Words.StyledText
+    Input2 -> Words.Center "Place", [0.5, 0.25] by default
+    MainOutput1 <- Words.Output
+    TextPlus "Words"
+      StyledText = "Hello, world"
+      Font = "Open Sans"
+      Size = 0.1, expression "time * 0.01"
+      Center = [0.5, 0.25]
+  Merge "Over"
+    Blend <- Fade.Value
+    Background <- Photo.Output
+    Foreground <- Title.MainOutput1
+    ApplyMode = choice "Screen"
+  BezierSpline "Fade"
+    2 keys, frames 10-25, 0 to 1
+report
+  items: expression 1, published input 2, tool 6
+  layers: none
+  effects: BezierSpline 1, Loader 1, MacroOperator 1, Merge 1, Saver 1, TextPlus 1
+  opaque: none
+  skipped: none

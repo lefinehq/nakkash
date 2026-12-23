@@ -375,7 +375,7 @@ const DASH_ROWS: [Row; 7] = [
 /// The group of a stroke's taper, whose properties are the stroke's own
 /// ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 pub(super) const TAPER: &str = "ADBE Vector Stroke Taper";
 
 /// The group of a stroke's wave, whose properties are the stroke's own.
@@ -2417,9 +2417,6 @@ pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 /// The match name of a drop shadow layer style, which becomes a `shadow` finish.
 pub(super) const SHADOW_STYLE: &str = "dropShadow/enabled";
 
-/// The match name of an outer glow layer style, which becomes a zero-distance `shadow` finish.
-pub(super) const OUTER_GLOW_STYLE: &str = "outerGlow/enabled";
-
 /// The match name of a bevel and emboss layer style, which becomes a `bevel-emboss` finish.
 pub(super) const BEVEL_EMBOSS_STYLE: &str = "bevelEmboss/enabled";
 
@@ -2633,6 +2630,97 @@ const SHADOW_STYLE_LOCAL: &[Row] = shadow_style_rows!(row(
     Absent,
 ));
 
+/// The match names of the other layer styles that become finishes ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub(super) const STYLE_FINISHES: &[&str] = &[
+    "innerShadow/enabled",
+    "outerGlow/enabled",
+    "innerGlow/enabled",
+    "frameFX/enabled",
+];
+
+/// The blend modes of a layer style by the project's codes: the style's
+/// menu read in order, each separator taking a code, as the generators'
+/// menus are read ([D226]). `1` (normal) is measured in D171 and `5`
+/// (multiply) in D226; the rest follow the menu. Modes the scene has no
+/// name for (dissolve, the linear and vivid burns and lights, pin light,
+/// hard mix, divide, darker and lighter colour) are reported.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+const STYLE_MODES: &[(i64, &str)] = &[
+    (1, "normal"),
+    (4, "darken"),
+    (5, "multiply"),
+    (6, "color-burn"),
+    (10, "lighten"),
+    (11, "screen"),
+    (12, "color-dodge"),
+    (13, "add"),
+    (16, "overlay"),
+    (17, "soft-light"),
+    (18, "hard-light"),
+    (20, "linear-light"),
+    (24, "difference"),
+    (25, "exclusion"),
+    (26, "subtract"),
+    (29, "hue"),
+    (30, "saturation"),
+    (31, "color"),
+    (32, "luminosity"),
+];
+
+/// Where an inner glow starts, by the project's codes: its menu, centre
+/// then edge.
+const GLOW_SOURCES: &[(i64, &str)] = &[(1, "center"), (2, "edge")];
+
+/// Where an outline lies, by the project's codes: its menu, outside,
+/// inside, centre.
+const OUTLINE_POSITIONS: &[(i64, &str)] = &[(1, "outside"), (2, "inside"), (3, "center")];
+
+/// Common rows of an inset shadow, the angle row given.
+macro_rules! inset_style_rows {
+    ($angle:expr) => {
+        &[
+            row(
+                "innerShadow/mode2",
+                To::Setting("mode", STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("innerShadow/color", To::Prop("color"), Color, Absent),
+            row("innerShadow/opacity", To::Prop("opacity"), Percent, Absent),
+            row(
+                "innerShadow/useGlobalAngle",
+                To::Ignore("global light angle uses the scene default (150° shadow direction)"),
+                Number,
+                Absent,
+            ),
+            $angle,
+            row("innerShadow/distance", To::Prop("distance"), Number, Absent),
+            row("innerShadow/chokeMatte", To::Prop("choke"), Percent, Absent),
+            row("innerShadow/blur", To::Prop("size"), Number, Absent),
+            row("innerShadow/noise", To::Prop("noise"), Percent, Absent),
+        ]
+    };
+}
+
+/// Inset shadow rows when the style follows the global light angle.
+const INSET_STYLE_GLOBAL: &[Row] = inset_style_rows!(row(
+    "innerShadow/localLightingAngle",
+    To::Ignore("overridden by global lighting angle"),
+    LightAngle,
+    Absent,
+));
+
+/// Inset shadow rows when the style keeps its own angle.
+const INSET_STYLE_LOCAL: &[Row] = inset_style_rows!(row(
+    "innerShadow/localLightingAngle",
+    To::Prop("direction"),
+    LightAngle,
+    Absent,
+));
+
 /// The groups that become scene items, by match name.
 pub(super) static KINDS: &[Kind] = &[
     // A colour overlay, the layer style, as a finish laid where the layer
@@ -2666,35 +2754,39 @@ pub(super) static KINDS: &[Kind] = &[
             off_rows: SHADOW_STYLE_LOCAL,
         }),
     },
-    // An outer glow layer style becomes a zero-distance `shadow` finish laid
-    // under the layer, screened by default.
+    // The other layer styles a finish draws ([D226]): an inset shadow, an
+    // outer and an inner glow, and an outline. Their colours, sizes and
+    // shares map as the drop shadow's do; a glow's gradient, technique and
+    // range are left to the report.
     Kind {
-        match_name: OUTER_GLOW_STYLE,
-        item: "shadow",
+        match_name: "innerShadow/enabled",
+        item: "inset-shadow",
+        table: &FINISH,
+        rows: INSET_STYLE_GLOBAL,
+        parts: &[],
+        switch: Some(Switch {
+            match_name: "innerShadow/useGlobalAngle",
+            missing: 0.0,
+            on: checked,
+            off_rows: INSET_STYLE_LOCAL,
+        }),
+    },
+    Kind {
+        match_name: "outerGlow/enabled",
+        item: "outer-glow",
         table: &FINISH,
         rows: &[
             row(
                 "outerGlow/mode2",
-                To::Setting("mode", SHADOW_STYLE_MODES),
+                To::Setting("mode", STYLE_MODES),
                 Number,
                 Absent,
             ),
-            row(
-                "outerGlow/color",
-                To::Prop("color"),
-                Color,
-                Missing::Color([1.0, 1.0, 190.0 / 255.0, 1.0]),
-            ),
+            row("outerGlow/color", To::Prop("color"), Color, Absent),
             row("outerGlow/opacity", To::Prop("opacity"), Percent, Absent),
-            row("outerGlow/blur", To::Prop("size"), Number, Absent),
-            row("outerGlow/chokeMatte", To::Prop("spread"), Percent, Absent),
             row("outerGlow/noise", To::Prop("noise"), Percent, Absent),
-            row(
-                "outerGlow/glowTechnique",
-                To::Ignore("glow technique uses smooth blur"),
-                Number,
-                Absent,
-            ),
+            row("outerGlow/chokeMatte", To::Prop("spread"), Percent, Absent),
+            row("outerGlow/blur", To::Prop("size"), Number, Absent),
             // The share of the blurred edge laid at full strength: the
             // glow's coverage over it, capped at 1 (D316). 50 % when the
             // project leaves it at its default.
@@ -2704,9 +2796,53 @@ pub(super) static KINDS: &[Kind] = &[
                 Percent,
                 Missing::Number(50.0),
             ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "innerGlow/enabled",
+        item: "inner-glow",
+        table: &FINISH,
+        rows: &[
             row(
-                "outerGlow/jitter",
-                To::Ignore("glow jitter is not modelled"),
+                "innerGlow/mode2",
+                To::Setting("mode", STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("innerGlow/color", To::Prop("color"), Color, Absent),
+            row("innerGlow/opacity", To::Prop("opacity"), Percent, Absent),
+            row("innerGlow/noise", To::Prop("noise"), Percent, Absent),
+            row(
+                "innerGlow/innerGlowSource",
+                To::Setting("source", GLOW_SOURCES),
+                Number,
+                Absent,
+            ),
+            row("innerGlow/chokeMatte", To::Prop("choke"), Percent, Absent),
+            row("innerGlow/blur", To::Prop("size"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "frameFX/enabled",
+        item: "outline",
+        table: &FINISH,
+        rows: &[
+            row(
+                "frameFX/mode2",
+                To::Setting("mode", STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("frameFX/color", To::Prop("color"), Color, Absent),
+            row("frameFX/size", To::Prop("size"), Number, Absent),
+            row("frameFX/opacity", To::Prop("opacity"), Percent, Absent),
+            row(
+                "frameFX/style",
+                To::Setting("position", OUTLINE_POSITIONS),
                 Number,
                 Absent,
             ),

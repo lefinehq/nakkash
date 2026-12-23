@@ -2654,7 +2654,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "how opaque the filled layer stays, 0 to 1: the effect's result, colour and alpha, is faded by it, as After Effects' Fill fades its layer by its opacity"
+          "doc": "how opaque the filled layer stays, 0 to 1: the effect's result, colour and alpha, is faded by it, as an imported fill fades its layer by its opacity"
         }
       ],
       "settings": [
@@ -3551,6 +3551,171 @@ expression: text
           "doc": "`linear` works on light, decoding sRGB first and encoding it again after; `gamma` works on the values as they are"
         }
       ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "grade",
+      "role": "effect",
+      "doc": "grades colour in one step: white balance, tones, saturation and vibrance",
+      "primary": {
+        "property": "exposure"
+      },
+      "properties": [
+        {
+          "name": "exposure",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "stops of light; above 0 the brighter a colour the less it gains, so white stays"
+        },
+        {
+          "name": "temperature",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -3.0,
+            3.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "warmer above 0, cooler below: at 1 red gains a stop of light and blue loses one, and a grey keeps its luminance"
+        },
+        {
+          "name": "magenta",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -3.0,
+            3.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "towards magenta above 0, towards green below: at 1 green loses a stop of light, and a grey keeps its luminance"
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -2.0,
+            2.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how steeply levels cross mid grey, black and white kept; below 0 flatter"
+        },
+        {
+          "name": "highlights",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.5,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far bright colours rise or fall, white kept; midtones follow"
+        },
+        {
+          "name": "shadows",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.5,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far dark levels rise or fall, black kept"
+        },
+        {
+          "name": "whites",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.5,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many stops of light the white point moves by"
+        },
+        {
+          "name": "blacks",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.5,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far black is lifted, or cut below 0"
+        },
+        {
+          "name": "saturation",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            3.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far colours are from grey: 0 takes all colour out; above 1 pure colours gain least"
+        },
+        {
+          "name": "vibrance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "saturation that spares the colours that have it already; -1 takes all colour out"
+        }
+      ],
+      "settings": [],
       "input": null,
       "outline": null,
       "pivots": null,
@@ -5357,10 +5522,10 @@ expression: text
         {
           "name": "units",
           "choices": [
-            "pixels",
-            "percent"
+            "percent",
+            "pixels"
           ],
-          "default": "pixels",
+          "default": "percent",
           "doc": "whether `convergence` and `vertical` are measured in pixels or as a fraction of layer dimensions"
         }
       ],
@@ -7128,7 +7293,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "how far back in time a `line` particle reaches along its path, in seconds: one frame of the composition, as After Effects draws its lines"
+          "doc": "how far back in time a `line` particle reaches along its path, in seconds: one frame of the composition, as imported `.aep` line particles draw"
         },
         {
           "name": "inherit-velocity",
@@ -12698,7 +12863,7 @@ expression: text
     {
       "name": "simple-choker",
       "role": "effect",
-      "doc": "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0, as After Effects' Simple Choker",
+      "doc": "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0",
       "primary": {
         "property": "choke"
       },
@@ -14063,7 +14228,7 @@ expression: text
     {
       "name": "vignette",
       "role": "effect",
-      "doc": "applies optical cos^4 lens vignetting around `center` according to `angle-of-view`",
+      "doc": "darkens the layer away from its middle, or brightens it below 0",
       "primary": {
         "property": "amount"
       },
@@ -14124,9 +14289,64 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "share by which bright highlights resist vignetting, 0 to 1"
+        },
+        {
+          "name": "midpoint",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "with `falloff` `frame`, where the light has half fallen: 1 keeps it to the corners"
+        },
+        {
+          "name": "roundness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "with `falloff` `frame`, its shape: 0 follows the layer's box as an ellipse, 1 is a circle and -1 the box"
+        },
+        {
+          "name": "feather",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "with `falloff` `frame`, how gradually the light falls; 0 is a hard edge"
         }
       ],
-      "settings": [],
+      "settings": [
+        {
+          "name": "falloff",
+          "choices": [
+            "lens",
+            "frame"
+          ],
+          "default": "lens",
+          "doc": "`lens` darkens by cos^4 around `center` as `angle-of-view` says; `frame` follows the layer's box by `midpoint`, `roundness` and `feather`"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,
@@ -14774,6 +14994,136 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "multiply",
+          "doc": "how the shadow lays on what is below the layer, one of the layer blend modes"
+        },
+        {
+          "name": "knockout",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "`on` hides the shadow where the layer covers it, so a see-through layer does not show its own shadow"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "outer-glow",
+      "role": "under",
+      "doc": "spreads and blurs the layer's outline, as it lands, under the layer, coloured and laid by its own mode",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the glow reaches out of the layer, in px where the layer lands"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFBE"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the glow's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the glow's opacity, 0 to 1"
+        },
+        {
+          "name": "spread",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of `size` grows the glow's outline before it blurs, 0 to 1"
+        },
+        {
+          "name": "noise",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much the glow's opacity jitters, 0 to 1, by a fixed pattern"
         },
         {
           "name": "range",
@@ -14819,17 +15169,387 @@ expression: text
             "silhouette-alpha",
             "silhouette-luma"
           ],
-          "default": "multiply",
-          "doc": "how the shadow lays on what is below the layer, one of the layer blend modes"
+          "default": "screen",
+          "doc": "how the glow lays on what is below the layer, one of the layer blend modes"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "inset-shadow",
+      "role": "over",
+      "doc": "lays the layer's outside, moved, choked and blurred, on the layer's pixels where it lands, keeping its alpha",
+      "primary": {
+        "property": "distance"
+      },
+      "properties": [
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's colour"
         },
         {
-          "name": "knockout",
-          "choices": [
-            "on",
-            "off"
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
           ],
-          "default": "on",
-          "doc": "`on` hides the shadow where the layer covers it, so a see-through layer does not show its own shadow"
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's opacity, 0 to 1"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "150"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the shadow falls, in degrees clockwise from up"
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the shadow falls inside the layer, in px where the layer lands"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the shadow's edge blurs, in px where the layer lands"
+        },
+        {
+          "name": "choke",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of `size` grows the shadow's outline before it blurs, 0 to 1"
+        },
+        {
+          "name": "noise",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "multiply",
+          "doc": "how the shadow lays on the layer's pixels, one of the layer blend modes"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "inner-glow",
+      "role": "over",
+      "doc": "lays a soft band of colour along the inside of the layer's edge, or out from its middle, on its pixels where it lands, keeping its alpha",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the glow reaches into the layer, in px where the layer lands"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFBE"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the glow's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the glow's opacity, 0 to 1"
+        },
+        {
+          "name": "choke",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of `size` the glow holds at full strength before it fades, 0 to 1"
+        },
+        {
+          "name": "noise",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much the glow's opacity jitters, 0 to 1, by a fixed pattern"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "screen",
+          "doc": "how the glow lays on the layer's pixels, one of the layer blend modes"
+        },
+        {
+          "name": "source",
+          "choices": [
+            "edge",
+            "center"
+          ],
+          "default": "edge",
+          "doc": "`edge` glows from the layer's edge inwards, `center` from its middle out to the edge"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "outline",
+      "role": "over",
+      "doc": "draws a band of colour along the layer's edge where it lands, on top of the layer and its other finishes",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "3"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide the band is, in px where the layer lands"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FF0000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the band's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the band's opacity, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "normal",
+          "doc": "how the band lays on the layer, one of the layer blend modes"
+        },
+        {
+          "name": "position",
+          "choices": [
+            "outside",
+            "inside",
+            "center"
+          ],
+          "default": "outside",
+          "doc": "where the band lies: outside the layer's edge, inside it, or centred on it"
         }
       ],
       "input": null,

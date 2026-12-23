@@ -176,6 +176,7 @@ pub(crate) fn sample_project() -> Project {
         layers: vec![title, null],
         markers: Vec::new(),
         panel: Vec::new(),
+        part_of: None,
     };
     let solid = Footage {
         width: 100,
@@ -571,6 +572,7 @@ pub(crate) mod build {
             layers,
             markers: Vec::new(),
             panel: Vec::new(),
+            part_of: None,
         }
     }
 

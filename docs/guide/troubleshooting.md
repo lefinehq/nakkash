@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-29
+Status: Accepted · 2026-12-19
 
 # Troubleshooting
 
@@ -15,10 +15,10 @@ What to do when a command fails or a render is not what you expected. Most answe
 ## Reading an error
 
 ```text
-card.rect: `300xx` is not a valid rectangle; expected `<width>x<height> [r<radius>]`, e.g. `300x400 r24`
+error: card.rect: `300xx` is not a valid rectangle; expected `<width>x<height> [r<radius>]`, e.g. `300x400 r24`
 ```
 
-The part before the colon is where the problem is: the layer `card`, its key `rect`. Then what is wrong, then what the key accepts, with an example. Fix the value, or apply the `fix:` a check line gives with `nakkash edit`.
+After `error:`, the part before the next colon is where the problem is: the layer `card`, its key `rect`. Then what is wrong, then what the key accepts, with an example. Fix the value, or apply the `fix:` a check line gives with `nakkash edit`.
 
 ## `check` finds problems in a scene I did not write
 
@@ -50,7 +50,7 @@ Change the weight in `font` to one listed, or name a listed face by its PostScri
 
 ## The codec I asked for is not there
 
-`--codec` accepts only the codecs the build has on its platform: `h264`, `hevc` and `prores` on macOS, `av1` on Linux and macOS. Without `--codec`, a render takes the first of H.264 and AV1 that the build has. ProRes keeps alpha and is written in a `.mov` file ([Install](install.md#what-each-platform-encodes)).
+`--codec` accepts only the codecs the build has on its platform: `h264`, `hevc` and `prores` on macOS; `h264` on Linux once `nakkash codecs fetch` has downloaded the pinned OpenH264 library ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md), check with `nakkash codecs list`); and `av1` on both. Without `--codec`, a render picks H.264 when available and AV1 otherwise. ProRes keeps alpha and is written in a `.mov` file ([Install](install.md#what-each-platform-encodes)).
 
 ## Sound is refused in an MP4 file
 
@@ -70,9 +70,9 @@ nakkash render scene.json --threads 4 --out film.mp4
 
 A dim gradient rounded to 8 bits can show bands. `render --dither` rounds the float canvas through an ordered dither, so the steps disappear. It is off by default, as it moves every such frame by up to a level.
 
-## A layer's finish is not drawn
+## A colour overlay finish is not drawn
 
-A layer's `finish` list (a shadow under it, a colour over it) is read and checked, but the renderer does not draw it yet. A session says so once when it opens, naming the layers with a finish ([D99](../design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md)).
+A layer's `shadow` ([D171](../design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md)), `outer-glow`, `inset-shadow`, `inner-glow` and `outline` finishes ([D226](../design/decisions/D226-outline-inner-shadow-and-glow-finishes.md)), `bevel-emboss` and `gradient-overlay` finishes ([D278](../design/decisions/D278-layer-styles-outer-glow-bevel-emboss-and-gradient-overlay-land-as-finishes.md)), and an `overlay` laid by `normal` ([D112](../design/decisions/D112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layer-last.md)), are drawn. An `overlay` laid by any other blend mode is read and kept, but not drawn yet: a session notes it once when it opens, naming the affected layers ([D99](../design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md)).
 
 ## `nakkash ml` is not a command
 

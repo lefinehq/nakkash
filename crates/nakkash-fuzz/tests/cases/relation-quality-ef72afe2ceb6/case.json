@@ -10,7 +10,7 @@
     21
   ],
   "signature": "relation quality",
-  "note": "found by the fuzz loop in case 407: a sphere sharpened by 2938 % drawn `fast` is up to 18 levels from `precise`; `sharpen` multiplies a level of rounding by up to 1 + 2 × amount / 100, so `quality` leaves out one past 150 % (D303)",
+  "note": "found by the fuzz loop in case 407: a sphere sharpened by 2938 % drawn `fast` is up to 18 levels from `precise`; `sharpen` multiplies a level of rounding by up to 1 + 2 × amount / 100, so `quality` leaves out one past 150 % (D341)",
   "reduction": {
     "tests": 16,
     "cached": 3,

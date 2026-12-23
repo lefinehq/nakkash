@@ -229,8 +229,8 @@ fn tracked_point_lines_align_without_the_tracking_after_their_last_character(
     assert!(close(line.x, -anchor * line.width), "{}", line.x);
 }
 
-/// After Effects' layouts of point text with start and end indents (53 px
-/// each in its own projects): flush left starts at the start indent, flush
+/// Stored layouts of point text with start and end indents (53 px
+/// each in `.aep` projects): flush left starts at the start indent, flush
 /// right ends at minus the end indent, centred sits on the origin.
 #[rstest]
 #[case::left(Justification::Left, 0.0, 20.0)]
@@ -259,7 +259,7 @@ fn point_lines_move_by_the_indent_of_the_side_they_are_anchored_on(
     }
 }
 
-/// After Effects aligns a box line as it does a point line, on its width
+/// A box line aligns as a point line does, on its width
 /// less the tracking after its last character: a centred line moves right
 /// by half that tracking, a flush right one by all of it, and a flush left
 /// or justified one not at all.
@@ -285,8 +285,7 @@ fn tracked_box_lines_align_without_the_tracking_after_their_last_character(
     assert!(close(layout.runs[0].glyphs[0].x, line.x));
 }
 
-/// After Effects counts a point line's trailing white space when it aligns
-/// it: `I Love You ` in m549 is centred on all 220.96 px it advances, and
+/// A point line's trailing white space counts when it is aligned: `I Love You ` in m549 is centred on all 220.96 px it advances, and
 /// `creators ` in m596 ends its 282.67 px, space included, on the origin.
 #[rstest]
 #[case::left(Justification::Left, 0.0)]
@@ -330,7 +329,7 @@ fn a_wrapped_point_line_lets_its_space_hang() {
     assert!(close(last.x, -0.5 * full), "{}", last.x);
 }
 
-/// In a box, After Effects lets a line's trailing white space hang past the
+/// In a box, a line's trailing white space hangs past the
 /// edge it aligns to, at a paragraph's end as at a wrap: `Ultra-slim &
 /// screwless ` in m618 ends its letters on the box's right edge and its
 /// space 10.2 px past it.
@@ -1192,4 +1191,193 @@ fn superscript_and_subscript_scale_size_tracking_and_shift_but_keep_leading_and_
         sup_layout.lines[1].baseline - sup_layout.lines[0].baseline,
         100.0 * AUTO_LEADING
     ));
+}
+
+const ARABIC_FONT: &[u8] = include_bytes!("../fixtures/FixtureArabic-Regular.ttf");
+const ARABIC_FACE: &str = "FixtureArabic-Regular";
+
+fn arabic_setter() -> Typesetter {
+    let mut fonts = FontSet::builtin();
+    fonts
+        .add_bytes(ARABIC_FONT.to_vec(), "FixtureArabic-Regular.ttf")
+        .expect("Arabic fixture font loads");
+    Typesetter::new(fonts)
+}
+
+#[test]
+fn rtl_mixed_line_preserves_visual_order_and_ligature_clusters() {
+    let text = "إعلان مباشر 01:24 Nakkash";
+    let layout = arabic_setter()
+        .layout(&StyledText::plain(text, style(ARABIC_FACE, 48.0)))
+        .expect("mixed RTL line lays out");
+    assert_eq!(layout.lines.len(), 1);
+    let line = &layout.lines[0];
+    assert_eq!(line.range, 0..text.len());
+    // Visual left-to-right order of an Arabic-base line: Latin, timestamp, Arabic.
+    let latin_start = text.find("Nakkash").unwrap();
+    let time_start = text.find("01:24").unwrap();
+    let arabic_start = 0;
+    let first_x = |byte: usize| {
+        layout
+            .runs
+            .iter()
+            .flat_map(|r| &r.glyphs)
+            .find(|g| g.cluster.contains(&byte))
+            .map(|g| g.x)
+            .expect("glyph for byte")
+    };
+    assert!(first_x(latin_start) < first_x(time_start));
+    assert!(first_x(time_start) < first_x(arabic_start));
+
+    // Mandatory Arabic lam-alef ("لا") and contextual ligatures must cover
+    // every source byte of the ligature, not only the start character (D363).
+    let lam_alef = text.find("لا").unwrap();
+    let lam_alef_glyph = layout
+        .runs
+        .iter()
+        .flat_map(|r| &r.glyphs)
+        .find(|g| g.cluster.contains(&lam_alef))
+        .expect("lam-alef glyph");
+    assert_eq!(lam_alef_glyph.cluster, lam_alef..lam_alef + "لا".len());
+
+    // Every non-control byte in the line belongs to at least one glyph's cluster.
+    let mut covered = vec![false; text.len()];
+    for glyph in layout.runs.iter().flat_map(|r| &r.glyphs) {
+        for slot in &mut covered[glyph.cluster.clone()] {
+            *slot = true;
+        }
+    }
+    assert!(
+        covered.iter().all(|&b| b),
+        "uncovered bytes in RTL clusters: {:?}",
+        layout
+            .runs
+            .iter()
+            .flat_map(|r| r.glyphs.iter().map(|g| g.cluster.clone()))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[rstest]
+#[case::left(Justification::Left)]
+#[case::center(Justification::Center)]
+#[case::right(Justification::Right)]
+fn rtl_wrapped_box_hangs_trailing_space_on_the_visual_left(#[case] justification: Justification) {
+    let text = "إعلان مباشر 01:24 Nakkash";
+    let mut styled = StyledText::plain(text, style(ARABIC_FACE, 48.0));
+    // Narrower than line 0 with its trailing break space (~352 px) yet wider
+    // than its visible glyphs (~341 px), so line 0 fits only when the visual-left
+    // trailing space hangs past the box's left edge (D363).
+    styled.frame = TextFrame::Box {
+        left: 0.0,
+        top: 0.0,
+        width: 345.0,
+        height: 200.0,
+    };
+    styled.paragraphs[0].justification = justification;
+    let layout = arabic_setter().layout(&styled).unwrap();
+    assert_eq!(layout.lines.len(), 2);
+
+    let line0 = &layout.lines[0];
+    let line1 = &layout.lines[1];
+    assert!(line0.width <= 345.0, "line0 width {}", line0.width);
+    assert!(line0.x >= -1e-6, "line0 x {}", line0.x);
+    assert!(
+        line0.x + line0.width <= 345.0 + 1e-6,
+        "line0 right edge {}",
+        line0.x + line0.width
+    );
+
+    // Every visible glyph on line 0 lies inside `[line0.x, line0.x + line0.width]`.
+    let line0_ink = layout
+        .runs
+        .iter()
+        .filter(|r| r.line == 0)
+        .flat_map(GlyphRun::inks)
+        .flatten()
+        .reduce(|a, b| a.union(b))
+        .expect("line 0 ink");
+    assert!(
+        line0_ink.x0 >= line0.x - 1.0 && line0_ink.x1 <= line0.x + line0.width + 1.0,
+        "line0 ink {line0_ink:?} vs line0 {}..{}",
+        line0.x,
+        line0.x + line0.width
+    );
+
+    if justification == Justification::Right {
+        assert!(
+            close(line0.x + line0.width, 345.0) && close(line1.x + line1.width, 345.0),
+            "right edges differ: {} vs {}",
+            line0.x + line0.width,
+            line1.x + line1.width
+        );
+    }
+}
+
+#[test]
+fn rtl_fit_wrap_does_not_shrink_or_shift_for_hanging_space() {
+    let text = "إعلان مباشر 01:24 Nakkash";
+    let mut styled = StyledText::plain(text, style(ARABIC_FACE, 48.0));
+    styled.fit = Some(crate::Fit::Wrap {
+        width: 345.0,
+        height: 200.0,
+    });
+    let layout = arabic_setter().layout(&styled).unwrap();
+    assert_eq!(layout.lines.len(), 2);
+    assert_eq!(
+        layout.scale, 1.0,
+        "visible wrapped line already fits 345 px"
+    );
+    assert!(
+        close(layout.lines[0].x, 0.0),
+        "line0.x={}",
+        layout.lines[0].x
+    );
+    assert!(layout.lines[0].width <= 345.0);
+}
+
+#[test]
+fn rtl_point_text_trailing_space_stays_out_of_line_width_and_bounds() {
+    let bare = arabic_setter()
+        .layout(&StyledText::plain("عرض مباشر", style(ARABIC_FACE, 48.0)))
+        .unwrap();
+    let spaced = arabic_setter()
+        .layout(&StyledText::plain("عرض مباشر ", style(ARABIC_FACE, 48.0)))
+        .unwrap();
+    assert!(
+        close(bare.lines[0].width, spaced.lines[0].width),
+        "visible width {} vs {}",
+        bare.lines[0].width,
+        spaced.lines[0].width
+    );
+    assert!(
+        spaced.lines[0].x > 5.0,
+        "visual-left trailing space sits left of visible line.x: {}",
+        spaced.lines[0].x
+    );
+    let ink_of = |layout: &TextLayout| {
+        layout
+            .runs
+            .iter()
+            .flat_map(GlyphRun::inks)
+            .flatten()
+            .reduce(|a, b| a.union(b))
+            .expect("ink")
+    };
+    let bare_ink = ink_of(&bare);
+    let spaced_ink = ink_of(&spaced);
+    let bare_bounds = bare.bounds();
+    let spaced_bounds = spaced.bounds();
+    // Sidebearing offsets relative to `bounds()` are identical with or without
+    // the trailing space (no phantom space width added to `bounds()`).
+    assert!(
+        close(
+            spaced_ink.x0 - spaced_bounds.x0,
+            bare_ink.x0 - bare_bounds.x0
+        ) && close(
+            spaced_ink.x1 - spaced_bounds.x1,
+            bare_ink.x1 - bare_bounds.x1
+        ),
+        "bare ink {bare_ink:?} vs {bare_bounds:?}; spaced ink {spaced_ink:?} vs {spaced_bounds:?}"
+    );
 }

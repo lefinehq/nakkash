@@ -691,7 +691,10 @@ fn layer_at(
     let fx_slice = fx_limit.map_or(node.fx.as_slice(), |n| &node.fx[..n]);
     let wrap_3d_vector = force_3d_vector_canvas
         || (node.space.is_some()
-            && matches!(node.content, ContentState::Shapes(_) | ContentState::Text { .. })
+            && matches!(
+                node.content,
+                ContentState::Shapes(_) | ContentState::Text { .. }
+            )
             && fx_slice.iter().any(|item| item.kind.name == "echo"));
     hear(
         sources,
@@ -744,10 +747,9 @@ fn layer_at(
                             EchoSample::Empty
                         } else {
                             let state_k = match ctx.at {
-                                Canvas::Root => nakkash_scene::evaluate_at(
-                                    sources.graph,
-                                    Moment::at(frame_k),
-                                ),
+                                Canvas::Root => {
+                                    nakkash_scene::evaluate_at(sources.graph, Moment::at(frame_k))
+                                }
                                 Canvas::Comp(idx) => nakkash_scene::evaluate_comp_at(
                                     sources.graph,
                                     idx,
@@ -846,7 +848,10 @@ fn layer_at(
                         }
                     }
                     _ => {
-                        let m_k = sources.moments.at(ctx.at, Moment::at(frame_k), ctx.i, Need::Draw);
+                        let m_k =
+                            sources
+                                .moments
+                                .at(ctx.at, Moment::at(frame_k), ctx.i, Need::Draw);
                         if !m_k.node.shown {
                             EchoSample::Empty
                         } else {
@@ -935,7 +940,9 @@ fn dof_blur(
     };
     let depth = if matches!(node.content, ContentState::Sphere) {
         let radius = node.number(Prop::RADIUS);
-        nakkash_scene::sphere::Ball::of(seen.view, world, radius).centre.z
+        nakkash_scene::sphere::Ball::of(seen.view, world, radius)
+            .centre
+            .z
     } else if let Some(extrude) = extruded(node) {
         nakkash_scene::solid::Slab::of(seen.view, world, node.local_bounds, extrude).depth()
     } else {
@@ -1106,12 +1113,10 @@ fn attach_inputs(
                 let from = match ctx.state {
                     Some(state) => effect_box(sources, &state.nodes[source], around),
                     None => {
-                        let m_src = sources.moments.at(
-                            ctx.at,
-                            Moment::at(ctx.frame),
-                            source,
-                            Need::Place,
-                        );
+                        let m_src =
+                            sources
+                                .moments
+                                .at(ctx.at, Moment::at(ctx.frame), source, Need::Place);
                         effect_box(sources, &m_src.node, around)
                     }
                 };
@@ -1209,10 +1214,7 @@ fn hear(
         let centre = frame / fps + offset;
         let frames = (centre - duration / 2.0) * fps..(centre + duration / 2.0) * fps;
         let routes = nakkash_scene::routes_from(sources.graph, list, source);
-        let canvas = crate::mix::Canvas {
-            nodes: list,
-            fps,
-        };
+        let canvas = crate::mix::Canvas { nodes: list, fps };
         let sound = |route: &nakkash_scene::Route| {
             (sources.sounds)(route.path())
                 .map_err(|e| e.at(AUDIO).under(Place::of_layer(route.id(sources.graph))))
@@ -1360,10 +1362,10 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 .filter_map(|frame| moment(frame).node.plane.map(homography))
                 .collect();
             // A still 3D layer keeps its frame projection without redundant
-            // samples ([D211], [D304]).
+            // samples ([D211], [D342]).
             //
             // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
-            // [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+            // [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
             if samples.len() == n as usize && samples.iter().all(|&s| s == projection.matrix) {
                 return Ok(Some(Node::Layer(drawn)));
             }
@@ -1395,10 +1397,10 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
             })
         });
         // A still moved layer skips motion-blur moves and pin moments so
-        // whole-box and widened-grid paths run as without blur ([D211], [D304]).
+        // whole-box and widened-grid paths run as without blur ([D211], [D342]).
         //
         // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
-        // [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+        // [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
         if transforms_still && pins_still {
             return Ok(Some(Node::Layer(drawn)));
         }
@@ -1612,7 +1614,7 @@ fn glyph_travel(from: &NodeMoment, to: &NodeMoment) -> f64 {
 /// The space a collapsed flat shape or text layer's effects run in (D120):
 /// the canvas it sits in, scaled about where the layer's anchor lands there
 /// by the geometric mean of the layer's own scale, never below 1, as
-/// `√|sx·sy|`. After Effects runs such a layer's effects after its
+/// `√|sx·sy|`. `.aep` projects run such a layer's effects after its
 /// transform, yet its lengths (a shadow's distance and softness, a glow's
 /// radius) grow with the layer's own magnification and do not shrink with
 /// it; neither its parents' scale nor its rotation moves them. Points stay
@@ -1654,7 +1656,10 @@ fn drawing_up_to(
     let fx_slice = fx_limit.map_or(node.fx.as_slice(), |n| &node.fx[..n]);
     let wrap_3d_vector = force_3d_vector_canvas
         || (node.space.is_some()
-            && matches!(node.content, ContentState::Shapes(_) | ContentState::Text { .. })
+            && matches!(
+                node.content,
+                ContentState::Shapes(_) | ContentState::Text { .. }
+            )
             && fx_slice.iter().any(|item| item.kind.name == "echo"));
     let mut clip = None;
     let mut isolate = false;
@@ -1716,7 +1721,9 @@ fn drawing_up_to(
             //
             // [D312]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D312-an-adjusting-layer-in-a-collapsed-composition-adjusts-what-is-below-it.md
             let isolate = !effects.is_empty() || !masks.is_empty();
-            let adjusts = children.iter().any(|n| matches!(n, Node::Layer(l) if l.adjust));
+            let adjusts = children
+                .iter()
+                .any(|n| matches!(n, Node::Layer(l) if l.adjust));
             let content = match masks.is_empty() {
                 true if adjusts => lifted(node.transform, children),
                 true => moved(node.transform, children),
@@ -1763,7 +1770,7 @@ fn drawing_up_to(
                 Ok(children)
             })?;
             shared = Some(instance);
-            // After Effects draws an uncollapsed composition as pixels on
+            // An uncollapsed composition is drawn as pixels on
             // its own grid, then resamples them where it lands ([D122]).
             rasterized = true;
             children

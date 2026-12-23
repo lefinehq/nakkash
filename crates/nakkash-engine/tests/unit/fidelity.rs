@@ -1279,7 +1279,7 @@ fn a_diff_on_a_gpu_draws_its_frames_there() {
     };
     let scene = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../examples/showcase/product-launch.json"
+        "/../../examples/advanced/ui-reveal.json"
     );
     let mut session = Session::open(scene).unwrap();
     let dir = scratch("gpu-diff");

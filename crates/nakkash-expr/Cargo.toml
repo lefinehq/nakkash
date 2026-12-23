@@ -8,6 +8,7 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [features]
 default = ["engine"]
 # The JavaScript engine that evaluates expressions. Without it the crate is
@@ -15,7 +16,7 @@ default = ["engine"]
 engine = ["dep:boa_engine", "dep:boa_parser", "dep:boa_ast", "dep:boa_interner", "dep:libm"]
 
 [dependencies]
-nakkash-format = { path = "../nakkash-format" }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
 boa_engine = { workspace = true, optional = true }
 boa_parser = { workspace = true, optional = true }
 boa_ast = { workspace = true, optional = true }

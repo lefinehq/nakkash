@@ -10,7 +10,7 @@
     0
   ],
   "signature": "relation quality",
-  "note": "found by the fuzz loop in case 323: the contours of a 15 px sphere's level, stroked, drawn `fast` are up to 71 levels from `precise`; a half level moves the traced line by a share of a px, so `quality` leaves out `contour-strokes` that reads a level (D303)",
+  "note": "found by the fuzz loop in case 323: the contours of a 15 px sphere's level, stroked, drawn `fast` are up to 71 levels from `precise`; a half level moves the traced line by a share of a px, so `quality` leaves out `contour-strokes` that reads a level (D341)",
   "reduction": {
     "tests": 44,
     "cached": 21,

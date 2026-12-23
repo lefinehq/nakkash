@@ -1,16 +1,23 @@
 [files]
 # Fixture projects and their snapshots hold the authors' own spelling;
-# the German example instance holds German copy.
+# third-party license notices reproduce upstream legal texts verbatim;
+# the German example instance holds German copy; flagship showcase scenes
+# include frame-by-frame typewriter prefixes.
 extend-exclude = [
   "crates/nakkash-import/tests/fixtures/",
   "*.snap",
   "vendor/",
+  "THIRD_PARTY_LICENSES.txt",
   "examples/instance/promo-de.json",
+  "examples/showcase/*.json",
 ]
 
 [default.extend-words]
+# The condition function of `.comp` expressions (D362).
+iif = "iif"
 # Four-character chunk and box tags and short codes, not words.
 als = "als"
+blak = "blak"
 fo = "fo"
 jod = "jod"
 pard = "pard"
@@ -25,7 +32,10 @@ flate = "flate"
 paeth = "paeth"
 # An exported graph's input names: temporal position.
 tpos = "tpos"
+# Standard HTMLMediaElement DOM event name.
+seeked = "seeked"
 
 [default]
-# The curve fitting library `curve_fit_nd` (N-dimensional).
-extend-ignore-re = ["curve[-_]fit[-_]nd"]
+# The curve fitting library `curve_fit_nd` (N-dimensional), and literal
+# sample banner text quoted in D233, and the hexadecimal names of fuzz cases.
+extend-ignore-re = ["curve[-_]fit[-_]nd", "SUSCRIBE HERE", "\\b[0-9a-f]{12}\\b"]

@@ -57,7 +57,7 @@ fn the_brief_puts_the_rules_first_and_a_row_for_every_slot() {
     );
     assert!(lines[1].starts_with("RULES "), "{text}");
     for row in [
-        "| hook | hook? | 0–2 |",
+        "| hook | opening? | 0–2 |",
         "| headline | title | Ship every market at once | ≈30 ch × 1 ln @96 (≥72: ≈40) | shrink |",
         "| cta | cta | Start free |",
         "| accent | plate | #6E56F8 | background 4:1 ≥3 |",

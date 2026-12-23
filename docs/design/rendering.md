@@ -1,8 +1,8 @@
-Status: Draft · 2026-11-13
+Status: Draft · 2026-12-20
 
 # Rendering
 
-nakkash turns a scene into video in five steps, and none of them involves a browser. Each frame is worked out independently, so frames can be rendered in parallel on every CPU core. Our target for the 5-second reference clip is under half a second.
+nakkash turns a scene into video in five steps, and none of them involves a browser. Each frame is worked out independently, so frames can be rendered in parallel on every CPU core. The 5-second 1080p title card of the comparison suite renders in 0.5 s with H.264 on the development Mac (*measured*, [D184](decisions/D184-h-264-on-linux-from-a-fetched-library.md)).
 
 ## The pipeline
 
@@ -23,7 +23,7 @@ scene.json
    │
    ▼
  5. Encode    turn frames into MP4, MOV or PNG files, and the mix into WAV
-              (WebM, and sound inside MP4 and MOV, later)
+              (WebM later)
 ```
 
 Steps 1–3 never touch pixels. Checks and edits only need these three steps, which is why they are fast and cost no image tokens.
@@ -43,13 +43,13 @@ The rasteriser sits behind a small interface, so it can be swapped later (see [D
 - Effects are a registry: a name, typed parameters and a function that draws onto the layer's isolated content. The first is `fill`, which recolours the content and keeps its alpha by painting the colour "source-atop".
 - **Blending space.** `vello_cpu` blends gamma-encoded sRGB values only. That is what projects that do not linearise expect, so imported masters match; a frame that asks for linear-light blending ([D21](decisions/D021-linear-light-float-compositing.md)) is refused with an error until the rasteriser can blend in linear light (it would need to convert paints and layer buffers to linear before compositing and back when packing pixels).
 - **Float pixels stay floats.** Pixels the rasteriser's own code makes (effects that read pixels, masks, filter layers, motion blur of a drawing made once, planes) are premultiplied floats. With `--quality precise`, the default, they are laid on a float canvas the frame's size and rounded to 8 bits once, when the frame is packed: a filter layer, a composition's effects, a matte or a plane reads what the layers below made at full precision. What the vello context draws (paths, glyphs, pictures and layers of them) goes over a clear target and is laid on the canvas, source-over, before the next float layer; source-over is associative, so that equals drawing it on the canvas. A layer that blends otherwise with what the canvas holds is drawn alone and laid with the blend mode's formula in floats ([`BLEND_MODES`](../../crates/nakkash-raster/src/blend.rs)). The modes the context has no counterpart for, `linear-light`, `subtract` and the stencils and silhouettes, are laid in floats at either quality: such a layer and every layer it sits in are drawn alone, so it is always laid on a canvas that holds what is below it, and a stencil keeps nothing of what is below where it draws nothing. A frame with no such pixels is drawn by the context alone, as before. `--quality fast` lays them into the context as 8-bit pictures, so a filter over a dim gradient bands there. *Measured* on a dim radial ramp graded four stops, 940 px of one row: 111 colours graded on its own layer, and through a filter layer or a composition 30 before (the 8-bit levels the grade spread apart, flat runs up to 45 px), 111 after (runs up to 14 px). `--dither` (`RenderOptions::dither`, off by default) rounds the float canvas through a 4 by 4 ordered dither, half a level either way, so a gradient too shallow for 8 bits breaks into a fine pattern rather than steps; it moves every such frame by up to a level, so golden frames and checks stay undithered. *Measured* on a look's dim purple field (shot 2, frame 9, 1080p): the share of px in flat plateaus 0.0084 → 0.0004, the master's 0.0018 → 0.0001.
-- **From scene to display list.** The engine maps each evaluated frame (`crates/nakkash-engine/src/render/`): a visible node becomes a layer with its canvas transform, opacity and effects; shape paints become filled or stroked outlines under their group transforms, their opacity folded into the colour; text runs become glyph runs in their paint order, and under animators each glyph takes its own transform, opacity, colours and stroke width, with a glyph that fades while it draws both a fill and a stroke drawn into a buffer of its own so the stroke does not show through. Faux bold is a stroke in the fill colour, its width 1/24 of the size at 9 px falling to 1/32 from 36 px (the curve Skia's synthetic bold uses); a stroke on the text widens by the same amount. Faux italic slants each glyph 12° about its origin. Neither changes advances, so layout stays as the font sets it. A nested composition is a layer clipped to its canvas over its background, holding its own nodes at the time the scene evaluated.
+- **From scene to display list.** The engine maps each evaluated frame (`crates/nakkash-engine/src/render/`): a visible node becomes a layer with its canvas transform, opacity and effects; shape paints become filled or stroked outlines under their group transforms, their opacity folded into the colour; text runs become glyph runs in their paint order, and under animators each glyph takes its own transform, opacity, colours and stroke width, with a glyph that fades while it draws both a fill and a stroke drawn into a buffer of its own so the stroke does not show through. Faux bold is a stroke in the fill colour, its width 1/24 of the size at 9 px falling to 1/32 from 36 px (the curve Skia's synthetic bold uses); a stroke on the text widens by the same amount. Faux italic slants each glyph 10.5° about its origin ([D196](decisions/D196-faux-italic-slants-glyphs-ten-and-a-half-degrees.md)). Neither changes advances, so layout stays as the font sets it. A nested composition is a layer clipped to its canvas over its background, holding its own nodes at the time the scene evaluated.
 - **Speed through the whole pipeline** (*measured*, M4 Max, release build): the ten-layer story scene in `crates/nakkash-engine/tests/fixtures/story.json` evaluates in 0.010 ms and maps to a display list in 0.007 ms more, then draws in 17.3 ms with float compositing on one thread, 4.8 ms with the integer pipeline and 27.6 ms with portable scalar code (medians over 40 frames); `render_frames` on all 14 threads averages 1.7 ms per frame over 100 frames (`cargo test --release -p nakkash-engine --test timing -- --ignored --nocapture`).
 - **Speed** (*measured*, M4 Max, one thread, release build): a 1080x1920 frame with ten story-template layers (a plate, two rotated squares, a clipped group, three text lines, a stroked arrow, two recoloured groups) takes 16.7 ms with float compositing, 4.5 ms with the faster integer pipeline, and 26.7 ms with portable scalar code (`cargo test --release -p nakkash-raster --test timing -- --ignored --nocapture`).
 
 **Compositing** combines the layers: effects, masks, mattes, blend modes and 2.5D depth. In v1 it runs on the CPU, written once in Rust. That gives us one implementation, bit-identical results and the same behaviour on every server. Layers with no effects skip this step entirely.
 
-**GPU acceleration** is opt-in: `nakkash render --gpu` hands the float canvas's work to a GPU through `wgpu` (Metal on macOS, Vulkan or DX12 elsewhere), for faster previews of heavy frames ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)). Paths, glyphs, pictures, spheres and solids are still drawn on the CPU. A frame with work for the GPU keeps its canvas there: layers are laid by every blend mode with their clips, masks and mattes, filter layers mixed, projected layers laid and lit ones shaded ([D162](decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md)), and every effect with a plan run (the blurs, glows, shadows, colour and channel effects, distortions and generators). The frame comes back once, at the end. An effect without a kernel runs on the CPU, its pixels copied back and forth at its boundary, and the command lists it after the render; a frame with nothing for the GPU is drawn on the CPU. The frames approximate the CPU's: each kernel is held to a measured tolerance against the CPU function it ports, and a whole frame to one 8-bit level. A machine without a hardware GPU says so and draws on the CPU; a software adapter is never used. Every check, `diff`, fidelity measurement and delivered file stays on the CPU.
+**GPU acceleration** is opt-in: `nakkash render --gpu` hands the float canvas's work to a GPU through `wgpu` (Metal on macOS, Vulkan or DX12 elsewhere), for faster previews of heavy frames ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)). Paths, glyphs, pictures, spheres and solids are still drawn on the CPU. A frame with work for the GPU keeps its canvas there: layers are laid by every blend mode with their clips, masks and mattes, filter layers mixed, projected layers laid and lit ones shaded ([D162](decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md)), and every effect with a plan run (the blurs, glows, shadows, colour and channel effects, distortions and generators). The frame comes back once, at the end. An effect without a kernel runs on the CPU, its pixels copied back and forth at its boundary, and the command lists it after the render; a frame with nothing for the GPU is drawn on the CPU. The frames approximate the CPU's: each kernel is held to a measured tolerance against the CPU function it ports, and a whole frame to one 8-bit level. Device buffers are held within a bounded pool budget ([D181](decisions/D181-gpu-memory-is-held-within-a-device-budget.md)), and any device error redraws the affected frame on the CPU and counts it rather than panicking ([D182](decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md)). `nakkash fidelity --gpu` measures GPU-drawn frames against a CPU ledger ([D183](decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md)). A machine without a hardware GPU says so and draws on the CPU; a software adapter is never used. Delivered files stay on the CPU by default.
 
 **Motion blur** blends several in-between moments of the same frame. Because nakkash can compute any moment exactly, this costs no extra work in the engine. It only multiplies the drawing work. A layer whose content and effects stay the same over the shutter (a picture, a `comp` layer, most effect stacks) is drawn once and moved to each moment; any other, particles included, is drawn at each moment ([D57](decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md)).
 
@@ -90,8 +90,9 @@ In a fast renderer, encoding is usually the slowest step.
 | H.264 | macOS | VideoToolbox, built into the OS | `.mp4`, `.mov` | on macOS |
 | HEVC | macOS | VideoToolbox | `.mp4`, `.mov` | |
 | ProRes 4444 with alpha | macOS | VideoToolbox | `.mov` | |
-| AV1 | everywhere | `rav1e`, compiled in | `.mp4` | elsewhere |
-| H.264 | Windows; Linux with a GPU; Linux on CPU | Media Foundation; NVENC or VA-API; Cisco's OpenH264, fetched on request | | *planned* |
+| AV1 | everywhere | `rav1e`, compiled in | `.mp4` | without H.264 |
+| H.264 | Linux on CPU | Cisco OpenH264, fetched by `nakkash codecs fetch` ([D184](decisions/D184-h-264-on-linux-from-a-fetched-library.md)) | `.mp4`, `.mov` | once fetched |
+| H.264 | Windows; Linux with a GPU | Media Foundation; NVENC or VA-API | | *planned* |
 | VP9, AV1 in WebM | everywhere | | `.webm` | *planned* |
 
 **How it is built** ([D46](decisions/D046-video-is-encoded-in-a-crate-of-its-own-behind-one-codec.md), [plan](../plans/2026-11-16-encode.md)):
@@ -101,7 +102,19 @@ In a fast renderer, encoding is usually the slowest step.
 - The system's encoders are reached through `nakkash-videotoolbox`, the one crate allowed unsafe code ([D48](decisions/D048-unsafe-code-lives-only-in-platform-bindings.md)).
 - `--video-quality draft|web|master` is a row in one table per codec; ProRes has `master` only.
 
-**Speed and size** (*measured*, M4 Max, release build, 60 frames of `examples/launch.json` at 1080p; PSNR of the decoded RGB against the drawn frames, which 4:2:0 chroma caps near 53 dB):
+**Size** ([D208](decisions/D208-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md)). A video is sized in one of three ways, the same in every codec but ProRes:
+
+- `--video-quality` alone: the codec's constant quality, held under a ceiling of the quality's own, 0.05, 0.15 and 0.6 bits a pixel a frame for `draft`, `web` and `master` (3.1, 9.3 and 37 Mbit/s at 1080p30). The frames may run ahead of it by one second of its bits, so cuts and bursts of motion are untouched; noise in every frame, such as grain, uses that up within a third of a second, and from the next frame the encoder aims at the ceiling on average. A video that never reaches it is the same file as without one.
+- `--video-bitrate 2.5M`: that many bits a second of video on average, never finer than the quality. `render` knows the video's length, so the encoder is steered every half second onto the bits left over the time left.
+- `--video-size 3MB`: the bitrate that fills the size, sound and the container's index counted, less 4 % for overshoot. *Measured* on 3 to 4 s scenes: 88 to 99 % of the size in H.264 and HEVC, up to 120 % for a clip whose last half second is its busiest. The line `render` prints gives the bitrate aimed at and the file's size against the one asked for.
+
+The system's encoders take either a quality or a bitrate for a session's life, so a ceiling reached starts a second session, with a keyframe, which keeps the stream's configuration (the higher of the two levels). `rav1e` aims at the ceiling or bitrate with the quality's quantizer as its finest, and so does OpenH264, the H.264 library off macOS, which cannot plan over the video's length.
+
+**Grain and noise.** Constant quality keeps grain, so it costs bits in every frame: a 1080×1920 gradient with 2 % grain took 42.3 Mbit/s at `web` before the ceiling, and 14.1 Mbit/s with it over 2 s (the first third of a second runs ahead). An x264 reference at CRF 18 took 34.3 Mbit/s for the same frames. For a smaller file, ask for a size or a bitrate: the grain softens, the gradient stays.
+
+**`web` against an x264 reference** (*measured*, luma PSNR or SSIM against the drawn frames): `web` matches CRF 17–18 on the title card and the depth scene and CRF 23 on the illustration, at 1.2 to 2.4 times its size. Quality 0.7 would save 30 to 46 % but brings back the dark-gradient blotches below, so `web` stays at 0.8.
+
+**Speed and size** (*measured*, M4 Max, release build, 60 frames of `examples/launch.json` at 1080p, as it was before 2026-12-20 (a title and a card, now `crates/nakkash-format/tests/fixtures/title-and-card.json`); PSNR of the decoded RGB against the drawn frames, which 4:2:0 chroma caps near 53 dB):
 
 | | draft | web | master | time (web) |
 |---|---|---|---|---|
@@ -146,7 +159,7 @@ A scene's sound is mixed apart from its frames ([D56](decisions/D056-audio-layer
 |---|---|
 | Remotion, warm | 3.3 s (*measured*) |
 | HyperFrames, warm | 5.3 s (*measured*) |
-| **nakkash** | **≤ 0.5 s end to end, cold start ≤ 150 ms (*target*)** |
+| **nakkash** | **0.5 s for the comparison suite's 5 s 1080p title card, with H.264 on the development Mac (*measured*, [D184](decisions/D184-h-264-on-linux-from-a-fetched-library.md)); cold start ≤ 150 ms (*target*)** |
 
 Where the time goes in browser-based tools:
 
@@ -165,9 +178,9 @@ nakkash has neither.
 
 ## Install and distribution
 
-- **One binary per platform:** macOS (Apple silicon and Intel), Linux (x64 and arm64) and Windows (x64).
-- **npm:** `npx <package> render scene.json` works without installing a browser or a compiler.
-- **Bindings and crates:** Node bindings with TypeScript types, and Rust crates on crates.io.
+- **One binary per platform:** `aarch64-apple-darwin` (macOS Apple Silicon) and `x86_64-unknown-linux-gnu` (Linux x86_64) release archives ship in `v1.0.0` via `.github/workflows/release.yml` and `cargo xtask release`, each with `.sha256` sidecars and `SHA256SUMS.txt`. macOS Intel, Linux arm64 and Windows (x64) binaries are planned.
+- *Planned:* **npm**, so that `npx <package> render scene.json` works without installing a browser or a compiler.
+- *Planned:* **bindings and crates**, Node bindings with TypeScript types, and Rust crates on crates.io.
 - **WebAssembly:** the parts that do not draw pixels (read, compile, evaluate, check, edit) stay WebAssembly-compatible, so a browser-based editor or preview can reuse them later.
 
-The package name is still open (see [Q1](decisions.md#q1-name-and-packages-deferred)).
+The name is decided ([D73](decisions/D073-the-project-is-named-nakkash.md), [Q1](decisions.md#q1-name-and-packages-answered)); publishing to npm and crates.io is planned.

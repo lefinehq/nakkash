@@ -1666,10 +1666,10 @@ fn a_composition_past_the_frame_draws_its_layers_as_it_does_inside(#[case] fx: &
 
 /// Still moved layers (pinned or off-canvas effected layers) skip redundant
 /// motion-blur moves so whole-box and widened-grid paths run as without blur
-/// ([D211], [D304]).
+/// ([D211], [D342]).
 ///
 /// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
-/// [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+/// [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
 #[rstest]
 #[case::pinned_glow_color_key(
     "308x246",
@@ -1699,9 +1699,9 @@ fn still_moved_layers_skip_motion_blur_and_draw_identically(
 }
 
 /// A still 3D layer with effects keeps its frame projection with empty
-/// `projection.samples` and draws identically with motion blur ([D304]).
+/// `projection.samples` and draws identically with motion blur ([D342]).
 ///
-/// [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+/// [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
 #[test]
 fn a_still_3d_effected_layer_skips_projection_samples() {
     let scene = |blur: &str| {
@@ -1726,9 +1726,9 @@ fn a_still_3d_effected_layer_skips_projection_samples() {
 }
 
 /// A still layer whose corner pin animates keeps identity motion moves paired
-/// with pin moments and still blurs ([D304]).
+/// with pin moments and still blurs ([D342]).
 ///
-/// [D304]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D304-still-moved-layers-skip-motion-blur.md
+/// [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
 #[test]
 fn a_still_layer_with_an_animated_corner_pin_still_blurs() {
     let scene = |blur: &str| {

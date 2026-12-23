@@ -1,0 +1,1 @@
+- Finished layers (with shadows, bevels, or gradient overlays) no longer clone their child nodes while rendering, fixing stale identity-cache hits and nondeterministic frames when reused (for example as track mattes) (D339).

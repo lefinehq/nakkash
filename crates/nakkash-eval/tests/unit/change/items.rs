@@ -218,11 +218,10 @@ fn the_repository_s_linked_and_macro_written_code_is_seen() {
         count(Reason::NestedItem),
         count(Reason::LinkedItem)
     );
-    assert!(at(Reason::LinkedItem, "crates/nakkash-cli/src/main.rs"));
+    assert!(at(Reason::LinkedItem, "crates/nakkash/src/main.rs"));
     for file in [
         "vendor/vello_cpu/src/fine/highp/blend.rs",
         "vendor/vello_cpu/src/fine/highp/compose.rs",
-        "vendor/vello_cpu/src/fine/lowp/blend.rs",
         "vendor/vello_cpu/src/fine/lowp/compose.rs",
     ] {
         assert!(at(Reason::ItemMacro, file), "{file}");

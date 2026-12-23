@@ -2,6 +2,8 @@
  * Serves the repository's `docs/media` folder at `/media/`: read in place
  * while developing, and written into the client build. The files are never
  * copied into the site's source.
+ * The site's gallery and chapters read their films from here
+ * (`src/content/media.ts`).
  */
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
@@ -14,6 +16,8 @@ const TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".mp4": "video/mp4",
   ".webp": "image/webp",
+  ".webm": "video/webm",
+  ".json": "application/json",
 };
 
 function files(dir: string): string[] {
@@ -24,7 +28,8 @@ function files(dir: string): string[] {
 }
 
 export function repoMedia(): Plugin {
-  const root = resolve(process.env.NAKKASH_REPO_ROOT ?? "..", "docs/media");
+  const repo = resolve(process.env.NAKKASH_REPO_ROOT ?? "..");
+  const root = resolve(repo, "docs/media");
   let ssr = false;
   return {
     name: "nakkash-repo-media",
@@ -33,7 +38,8 @@ export function repoMedia(): Plugin {
     },
     configureServer(server) {
       server.middlewares.use("/media", (req, res, next) => {
-        const path = resolve(root, `.${decodeURIComponent(req.url ?? "").split("?")[0]}`);
+        const url = decodeURIComponent(req.url ?? "").split("?")[0];
+        const path = resolve(root, `.${url}`);
         if (!path.startsWith(root)) return next();
         try {
           if (!statSync(path).isFile()) return next();

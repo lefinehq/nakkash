@@ -4,5 +4,5 @@
 - **Why:**
   - **Verified:** the parameter, its range 2 to 255 and its default 7, read off the effect definition the Gradient Backgrounds template keeps; that the template's posterizes sit at 255, which this mapping leaves within one 8-bit step of the layer.
   - **Measured** on frame 300 of compositions 01, 04 and 07, where design layers also posterize to 12 levels: the posterizes change 88 %, 90 % and 86 % of pixels, by 1.4, 2.5 and 2.9 levels on average.
-  - **Derived:** bands of equal width drawn evenly from black to white are how Photoshop's posterize, which the effect shares a name and range with, is documented to behave; the original's exact band edges were not measured against a reference render. A mapping that rounds (bands of half width at the ends) is the other common reading.
+  - **Derived:** bands of equal width drawn evenly from black to white are how standard raster posterize, which the effect shares a name and range with, is documented to behave; the original's exact band edges were not measured against a reference render. A mapping that rounds (bands of half width at the ends) is the other common reading.
 - **Consequences:** a project posterizing to few levels is the evidence to tell the two readings apart. The GPU path leaves the effect to the CPU (D74).

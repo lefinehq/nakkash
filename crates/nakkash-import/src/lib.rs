@@ -1,10 +1,24 @@
-//! Reads `.aep` projects. The file is a RIFX chunk tree (`rifx`) of fixed
-//! binary records (`record`); [`decode`] walks it into a typed [`Project`]
-//! and keeps whatever it cannot decode yet as an opaque value with its
-//! reason, which [`Project::report`] counts.
+//! Reads project files of several formats and maps them into scenes.
+//! [`format::open`] chooses the reader by what a file holds; each reads it
+//! into a model of its own, which [`map`] turns into a scene through the one
+//! layered [`Project`].
+//!
+//! - **`.aep`** projects and the ones inside **`.mogrt`** templates
+//!   ([`template`]). The file is a RIFX chunk tree (`rifx`) of fixed binary
+//!   records (`record`); [`decode`] walks it into the typed [`Project`] and
+//!   keeps whatever it cannot decode yet as an opaque value with its reason,
+//!   which [`Project::report`] counts.
+//! - **`.prproj`** projects ([`prproj`]): compressed XML, a flat list of
+//!   objects that refer to one another.
+//! - **`.fcpxml`** projects ([`fcpxml`]): XML, spines of clips with others
+//!   connected to them.
+//! - **`.motn`** projects and **`.moti`**, **`.moef`** and **`.motr`**
+//!   templates ([`motn`]): XML, objects inside one another.
+//! - **`.comp`** compositions of nodes and **`.setting`** files of their tools
+//!   ([`nodes`]): one table of text, read as data.
 //!
 //! It reads bytes only: it never touches files, pixels or the scene format.
-//! The layout follows the open format notes in `aep_parser`'s
+//! The layout of `.aep` follows the open format notes in `aep_parser`'s
 //! [`file_format.md`](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md).
 
 pub mod bake;
@@ -12,14 +26,23 @@ mod cos;
 mod decode;
 mod eval;
 pub mod export;
+pub mod fcpxml;
+pub mod format;
+mod layered;
 pub mod map;
 mod model;
+pub mod motn;
+pub mod nodes;
 mod parts;
+pub mod prproj;
 mod record;
 mod report;
 mod rifx;
 pub mod template;
+mod timeline;
 mod tree;
+mod unpack;
+mod xml;
 
 #[cfg(test)]
 #[path = "../tests/unit/support.rs"]

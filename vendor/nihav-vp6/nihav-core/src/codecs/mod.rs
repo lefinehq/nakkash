@@ -4,7 +4,7 @@ use crate::io::bitreader::BitReaderError;
 pub use std::str::FromStr;
 
 /// A list specifying general decoding errors.
-#[derive(Debug,Clone,Copy,PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[allow(dead_code)]
 pub enum DecoderError {
     /// No frame was provided.
@@ -40,30 +40,34 @@ impl From<BitReaderError> for DecoderError {
 }
 
 impl From<AllocatorError> for DecoderError {
-    fn from(_: AllocatorError) -> Self { DecoderError::AllocError }
+    fn from(_: AllocatorError) -> Self {
+        DecoderError::AllocError
+    }
 }
 
 /// Auxiliary structure for storing data used by decoder but also controlled by the caller.
 pub struct NADecoderSupport {
     /// Frame buffer pool for 8-bit or packed video frames.
-    pub pool_u8:        NAVideoBufferPool<u8>,
+    pub pool_u8: NAVideoBufferPool<u8>,
     /// Frame buffer pool for 16-bit video frames.
-    pub pool_u16:       NAVideoBufferPool<u16>,
+    pub pool_u16: NAVideoBufferPool<u16>,
     /// Frame buffer pool for 32-bit video frames.
-    pub pool_u32:       NAVideoBufferPool<u32>,
+    pub pool_u32: NAVideoBufferPool<u32>,
 }
 
 impl NADecoderSupport {
     /// Constructs a new instance of `NADecoderSupport`.
     pub fn new() -> Self {
         Self {
-            pool_u8:        NAVideoBufferPool::new(0),
-            pool_u16:       NAVideoBufferPool::new(0),
-            pool_u32:       NAVideoBufferPool::new(0),
+            pool_u8: NAVideoBufferPool::new(0),
+            pool_u16: NAVideoBufferPool::new(0),
+            pool_u32: NAVideoBufferPool::new(0),
         }
     }
 }
 
 impl Default for NADecoderSupport {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

@@ -1,0 +1,764 @@
+//! Putting pictures over one another and moving them: merges, transforms,
+//! dissolves and new sizes. Points of the file are fractions of the picture
+//! with y up; the model's are px with y down, and it turns clockwise where
+//! the file turns the other way.
+
+use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
+
+use super::computed::{Computed, Wants};
+use super::{Lowering, Picture, Single, transform_of};
+use crate::layered::groups;
+use crate::model::{BlendMode, Child, Layer, LayerKind, Property, Spatial, Stream, Value as Kept};
+use crate::nodes::channel::{Channel, Kind, frames, straight};
+use crate::nodes::graph::{Id, Source};
+use crate::nodes::model::{Polyline, Value};
+
+/// How closely an arc's length is measured, as a share of how far the path
+/// reaches.
+const ARC: f64 = 1e-9;
+/// How far a key on a path may lie from one of its points and still be at
+/// it, as a share of the path's length.
+const ON_POINT: f64 = 1e-3;
+/// The most layers looked for in a merge that does not state their order.
+const MOST_LAYERS: u32 = 64;
+
+/// A point over time, in fractions of the picture with y up.
+#[derive(Debug, Clone)]
+pub(super) enum Spot<'c> {
+    /// Its two sides.
+    Sides(Channel, Channel),
+    /// On a path, as far along as the channel says, 0 to 1 of its length.
+    Path(&'c Polyline, Channel),
+}
+
+impl Spot<'_> {
+    /// The middle, at all times.
+    pub(super) fn middle() -> Self {
+        Spot::Sides(Channel::Still(0.5), Channel::Still(0.5))
+    }
+}
+
+/// How a picture is moved: about `pivot`, to `spot`, both in fractions.
+pub(super) struct Move<'c> {
+    pivot: [Channel; 2],
+    spot: Spot<'c>,
+    size: [Channel; 2],
+    /// Counter-clockwise, in degrees.
+    turn: Channel,
+}
+
+impl<'c> Move<'c> {
+    /// Moved to `spot` by its middle, and nothing else.
+    pub(super) fn to(spot: Spot<'c>) -> Move<'c> {
+        Move {
+            pivot: [Channel::Still(0.5), Channel::Still(0.5)],
+            spot,
+            size: [Channel::Still(1.0), Channel::Still(1.0)],
+            turn: Channel::Still(0.0),
+        }
+    }
+
+    /// Whether it leaves a picture in the middle of another as it is.
+    fn is_rest(&self) -> bool {
+        let still = |channel: &Channel, value: f64| channel.still() == Some(value);
+        let middle = match &self.spot {
+            Spot::Sides(x, y) => still(x, 0.5) && still(y, 0.5),
+            Spot::Path(..) => false,
+        };
+        middle && self.size.iter().all(|s| still(s, 1.0)) && still(&self.turn, 0.0)
+    }
+}
+
+/// The blend mode an apply mode is, where one blends the same way.
+fn blend(mode: &str) -> Option<BlendMode> {
+    Some(match mode {
+        "Normal" => BlendMode::Normal,
+        "Screen" => BlendMode::Screen,
+        "Dissolve" => BlendMode::Dissolve,
+        "Darken" => BlendMode::Darken,
+        "Multiply" => BlendMode::Multiply,
+        "Color Burn" => BlendMode::ColorBurn,
+        "Linear Burn" => BlendMode::LinearBurn,
+        "Lighten" => BlendMode::Lighten,
+        "Color Dodge" => BlendMode::ColorDodge,
+        "Linear Dodge" => BlendMode::LinearDodge,
+        "Overlay" => BlendMode::Overlay,
+        "SoftLight" | "Soft Light" => BlendMode::SoftLight,
+        "HardLight" | "Hard Light" => BlendMode::HardLight,
+        "VividLight" | "Vivid Light" => BlendMode::VividLight,
+        "LinearLight" | "Linear Light" => BlendMode::LinearLight,
+        "PinLight" | "Pin Light" => BlendMode::PinLight,
+        "Difference" => BlendMode::Difference,
+        "Exclusion" => BlendMode::Exclusion,
+        "Hue" => BlendMode::Hue,
+        "Saturation" => BlendMode::Saturation,
+        "Color" => BlendMode::Color,
+        "Luminosity" => BlendMode::Luminosity,
+        _ => return None,
+    })
+}
+
+impl<'c> Lowering<'c> {
+    /// The foreground of `id` over its background, whose size the picture
+    /// keeps.
+    pub(super) fn merge(&mut self, id: Id) -> Option<Picture> {
+        let below = self.wired(id, "Background");
+        let above = self.wired(id, "Foreground");
+        let Some(above) = above.filter(|above| !above.layers.is_empty()) else {
+            // How it would be put over says nothing without it.
+            self.asked.remove(&id);
+            return below;
+        };
+        let to = below.as_ref().map_or(above.size, |below| below.size);
+        let mode = self.choice(id, "ApplyMode").unwrap_or("Normal".into());
+        let opacity = self.number(id, "Blend", 1.0);
+        self.unless(
+            id,
+            &[("Gain", 1.0), ("BurnIn", 0.0), ("SubtractiveAdditive", 1.0)],
+        );
+        match self.choice(id, "Operator").as_deref() {
+            None | Some("Over") => {}
+            Some(operator) => self.note(
+                id,
+                format!("the operator `{operator}` (put over its background)"),
+            ),
+        }
+        let moved = self.movement(id, false);
+        let mut above = self.whole(id, above, false);
+        above = self.moved(id, above, &moved, to);
+        above = self.masked_by(id, above);
+        if above.single.is_none() {
+            // What it is matted by would fade and blend in its place.
+            above = self.whole(id, above, false);
+        }
+        above = self.faded(id, above, &opacity, "Blend");
+        match blend(&mode) {
+            Some(BlendMode::Normal) => {}
+            Some(mode) => above.layers[0].blend_mode = mode,
+            None => self.note(id, format!("the apply mode `{mode}` (put over as Normal)")),
+        }
+        let Some(below) = below else {
+            return Some(above);
+        };
+        let single = above.single.filter(|_| below.layers.is_empty());
+        above.layers.extend(below.layers);
+        Some(Picture {
+            size: to,
+            layers: above.layers,
+            single,
+        })
+    }
+
+    /// The layers of `id` over its background, in the order it states them:
+    /// the first lies lowest. Each is shown while its switch is on.
+    pub(super) fn stacked(&mut self, id: Id) -> Option<Picture> {
+        let mut picture = self.wired(id, "Background");
+        for number in self.order(id) {
+            let input = format!("Layer{number}.Foreground");
+            let switch = format!("LayerEnabled{number}");
+            let on = self.number(id, &switch, 1.0);
+            self.seen(id, &[&input, &format!("LayerName{number}")]);
+            if on.still() == Some(0.0) {
+                continue;
+            }
+            let Some(above) = self.wired(id, &input) else {
+                continue;
+            };
+            if above.layers.is_empty() {
+                continue;
+            }
+            let to = picture.as_ref().map_or(above.size, |below| below.size);
+            let above = self.whole(id, above, false);
+            let above = self.moved(id, above, &Move::to(Spot::middle()), to);
+            let mut above = match on.still() {
+                Some(_) => above,
+                None => {
+                    if !on.is_switch() {
+                        self.note(id, format!("`{switch}` between on and off (faded)"));
+                    }
+                    self.faded(id, above, &on, &switch)
+                }
+            };
+            let single = above.single.filter(|_| picture.is_none());
+            above
+                .layers
+                .extend(picture.into_iter().flat_map(|below| below.layers));
+            picture = Some(Picture {
+                size: to,
+                layers: above.layers,
+                single,
+            });
+        }
+        picture
+    }
+
+    /// The numbers of the layers of `id`, the lowest first: as its order
+    /// says, else as they count.
+    fn order(&mut self, id: Id) -> Vec<u32> {
+        let has = |lowering: &Self, number: u32| {
+            let name = format!("Layer{number}.Foreground");
+            lowering.graph.input(id, &name).is_some()
+        };
+        let stated = match self.read(id, "LayerOrder", Wants::Other) {
+            Source::Value(Value::Point(order)) => order.clone(),
+            _ => Vec::new(),
+        };
+        let mut order: Vec<u32> = Vec::new();
+        for number in stated {
+            let number = number as u32;
+            if has(self, number) && !order.contains(&number) {
+                order.push(number);
+            }
+        }
+        if order.is_empty() {
+            order = (1..=MOST_LAYERS).filter(|n| has(self, *n)).collect();
+        }
+        order
+    }
+
+    /// The picture `id` moves within its own frame.
+    pub(super) fn transform(&mut self, id: Id) -> Option<Picture> {
+        let picture = self.passed(id)?;
+        let moved = self.movement(id, true);
+        if self.fixed(id, "Edges", 0.0) != 0.0 {
+            self.note(id, "filling past the edges (left empty)");
+        }
+        if moved.is_rest() {
+            return Some(picture);
+        }
+        let to = picture.size;
+        let mut picture = self.whole(id, picture, false);
+        picture = self.moved(id, picture, &moved, to);
+        Some(self.masked_by(id, picture))
+    }
+
+    /// The foreground of `id` faded in over its background by its mix.
+    pub(super) fn dissolve(&mut self, id: Id) -> Option<Picture> {
+        let below = self.wired(id, "Background");
+        let above = self.wired(id, "Foreground");
+        let mix = self.number(id, "Mix", 0.5);
+        if let Some(operation) = self.choice(id, "Operation")
+            && operation != "DFTDissolve"
+        {
+            self.note(id, format!("the transition `{operation}` (dissolved)"));
+        }
+        let below = match (below, &above) {
+            (Some(below), None) => {
+                let below = self.whole(id, below, false);
+                return Some(self.faded(id, below, &mix.scaled(-1.0, 1.0), ""));
+            }
+            (below, _) => below,
+        };
+        let above = self.whole(id, above?, false);
+        let to = below.as_ref().map_or(above.size, |below| below.size);
+        let rest = Move::to(Spot::middle());
+        let above = self.moved(id, above, &rest, to);
+        let above = self.masked_by(id, above);
+        let above = self.whole(id, above, false);
+        let above = self.faded(id, above, &mix, "Mix");
+        let mut layers = above.layers;
+        layers.extend(below.into_iter().flat_map(|below| below.layers));
+        Some(Picture {
+            size: to,
+            layers,
+            single: None,
+        })
+    }
+
+    /// The picture of `id` made another size, all of it stretched to it.
+    pub(super) fn resize(&mut self, id: Id) -> Option<Picture> {
+        let picture = self.passed(id)?;
+        let [width, height] = picture.size;
+        let to = match self.graph.tool(id).kind.as_str() {
+            "Scale" => {
+                let across = self.fixed(id, "XSize", 1.0);
+                let down = match self.fixed(id, "LockXY", 1.0) != 0.0 {
+                    true => across,
+                    false => self.fixed(id, "YSize", 1.0),
+                };
+                [width * across, height * down]
+            }
+            _ => [
+                self.fixed(id, "Width", width),
+                self.fixed(id, "Height", height),
+            ],
+        }
+        .map(|side| side.round().clamp(1.0, super::LARGEST));
+        if to == picture.size {
+            return Some(picture);
+        }
+        let stretch = Move {
+            pivot: [Channel::Still(0.5), Channel::Still(0.5)],
+            spot: Spot::middle(),
+            size: [
+                Channel::Still(to[0] / width),
+                Channel::Still(to[1] / height),
+            ],
+            turn: Channel::Still(0.0),
+        };
+        let picture = self.whole(id, picture, false);
+        Some(self.moved(id, picture, &stretch, to))
+    }
+
+    /// How `id` moves its picture. A transform turns and sizes about its
+    /// pivot and then shifts the picture by how far its centre is from the
+    /// middle; a merge does both about the middle of its foreground.
+    fn movement(&mut self, id: Id, pivots: bool) -> Move<'c> {
+        let spot = self.spot(id, "Center", [0.5, 0.5]);
+        let pivot = match pivots {
+            true => match self.spot(id, "Pivot", [0.5, 0.5]) {
+                Spot::Sides(x, y) => [x, y],
+                Spot::Path(..) => {
+                    self.note(id, "a path on `Pivot` (it stays in the middle)");
+                    [Channel::Still(0.5), Channel::Still(0.5)]
+                }
+            },
+            false => [Channel::Still(0.5), Channel::Still(0.5)],
+        };
+        let mut size = match pivots && self.fixed(id, "UseSizeAndAspect", 1.0) == 0.0 {
+            true => [self.number(id, "XSize", 1.0), self.number(id, "YSize", 1.0)],
+            false => {
+                self.unless(id, &[("Aspect", 1.0)]);
+                let size = self.number(id, "Size", 1.0);
+                [size.clone(), size]
+            }
+        };
+        for (side, flip) in size.iter_mut().zip(["FlipHoriz", "FlipVert"]) {
+            if self.fixed(id, flip, 0.0) != 0.0 {
+                *side = side.scaled(-1.0, 0.0);
+            }
+        }
+        Move {
+            pivot,
+            spot,
+            size,
+            turn: self.number(id, "Angle", 0.0),
+        }
+    }
+
+    /// The point the input `name` of `id` gives over time.
+    pub(super) fn spot(&mut self, id: Id, name: &str, usual: [f64; 2]) -> Spot<'c> {
+        let still = |[x, y]: [f64; 2]| Spot::Sides(Channel::Still(x), Channel::Still(y));
+        let port = match self.read(id, name, Wants::Point) {
+            Source::Computed(Computed::Point([x, y])) => return Spot::Sides(x, y),
+            Source::Value(Value::Point(point)) => {
+                return match point.as_slice() {
+                    [x, y, ..] if x.is_finite() && y.is_finite() => still([*x, *y]),
+                    _ => still(usual),
+                };
+            }
+            Source::Tool(port) => port,
+            _ => return still(usual),
+        };
+        let kind = self.graph.tool(port.tool).kind.as_str();
+        match kind {
+            "XYPath" => {
+                let x = self.number(port.tool, "X", usual[0]);
+                let y = self.number(port.tool, "Y", usual[1]);
+                self.unless(port.tool, &[("Angle", 0.0), ("Size", 1.0)]);
+                Spot::Sides(x, y)
+            }
+            "PolyPath" | "Path" => match self.read(port.tool, "PolyLine", Wants::Other) {
+                Source::Value(Value::Polyline(line)) if !line.points.is_empty() => {
+                    Spot::Path(line, self.number(port.tool, "Displacement", 0.0))
+                }
+                _ => {
+                    self.note(id, format!("a path on `{name}` that moves (left out)"));
+                    still(usual)
+                }
+            },
+            _ => {
+                self.modifier(id, name, kind);
+                still(usual)
+            }
+        }
+    }
+
+    /// `picture` moved by `by` onto a frame of the size `to`: as its one
+    /// layer, or all of its layers by a null they hang from.
+    pub(super) fn moved(
+        &mut self,
+        id: Id,
+        mut picture: Picture,
+        by: &Move<'_>,
+        to: [f64; 2],
+    ) -> Picture {
+        let from = picture.size;
+        picture.size = to;
+        if by.is_rest() && from == to {
+            return picture;
+        }
+        let free = picture.single.filter(|single| single.free);
+        // The pivot in the px of what moves: the layer's own space, or the
+        // frame the null's children are placed in.
+        let (origin, unit) = match free {
+            Some(single) => (single.origin, single.unit),
+            None => ([0.0; 2], None),
+        };
+        let unit = unit.unwrap_or([1.0; 2]);
+        let anchor = [
+            by.pivot[0].scaled(from[0] / unit[0], -origin[0] / unit[0]),
+            by.pivot[1].scaled(-from[1] / unit[1], (from[1] - origin[1]) / unit[1]),
+        ];
+        let depth = Channel::Still(0.0);
+        let anchor = self.stream(&[&anchor[0], &anchor[1], &depth], Kind::Along, vector);
+        let whole = Channel::Still(1.0);
+        let scale = self.stream(&[&by.size[0], &by.size[1], &whole], Kind::Numbers, vector);
+        let turn = by.turn.scaled(-1.0, 0.0);
+        let turn = self.stream(&[&turn], Kind::Numbers, number);
+        let mut children = vec![Property::new("ADBE Anchor Point", anchor).into()];
+        children.extend(self.positions(id, by, to));
+        children.push(self.driven(id, "Size", "ADBE Scale", scale));
+        children.push(self.driven(id, "Angle", "ADBE Rotate Z", turn));
+        if let Some(single) = free {
+            let transform = transform_of(&mut picture.layers[0]);
+            // An opacity it already has stays.
+            transform.children.splice(0..0, children);
+            picture.single = Some(Single {
+                free: false,
+                ..single
+            });
+            return picture;
+        }
+        let name = self.graph.tool(id).name.clone();
+        let mut null = self.layer(&name, LayerKind::Av, self.span());
+        null.switches.null = true;
+        transform_of(&mut null).children = children;
+        for layer in &mut picture.layers {
+            // Of one layer and its nulls this is the last.
+            if layer.parent.is_none() {
+                layer.parent = Some(null.id);
+                pinned(layer, from);
+            }
+        }
+        picture.layers.push(null);
+        picture
+    }
+
+    /// The position that puts the pivot `pivot` where `spot` moves it, in
+    /// the px of a frame of the size `to`.
+    pub(super) fn positions(&mut self, id: Id, by: &Move<'_>, to: [f64; 2]) -> Vec<Child> {
+        let Move { pivot, spot, .. } = by;
+        // How far the pivot is from the middle, which the centre states.
+        let aside = [&pivot[0], &pivot[1]].map(Channel::still);
+        match spot {
+            Spot::Sides(x, y) => {
+                let side = |lowering: &mut Self, spot: &Channel, pivot: &Channel, axis: usize| {
+                    let px = |at: f64| match axis {
+                        0 => at * to[0],
+                        _ => (1.0 - at) * to[1],
+                    };
+                    match (pivot.still(), axis) {
+                        (Some(pivot), 0) => {
+                            let spot = spot.scaled(to[0], (pivot - 0.5) * to[0]);
+                            (Some(spot), None)
+                        }
+                        (Some(pivot), _) => {
+                            let spot = spot.scaled(-to[1], (1.5 - pivot) * to[1]);
+                            (Some(spot), None)
+                        }
+                        (None, _) => {
+                            let both = lowering.stream(&[spot, pivot], Kind::Bent, |v| {
+                                Kept::Number(px(v[0] + v[1] - 0.5))
+                            });
+                            (None, Some(both))
+                        }
+                    }
+                };
+                let x = side(self, x, &pivot[0], 0);
+                let y = side(self, y, &pivot[1], 1);
+                if let ((Some(x), _), (Some(y), _)) = (&x, &y)
+                    && let (Some(x), Some(y)) = (x.still(), y.still())
+                {
+                    let at = Stream::Static(Kept::Vector3([x, y, 0.0]));
+                    return vec![self.driven(id, "Center", "ADBE Position", at)];
+                }
+                // Each side keeps its own keys.
+                let mut whole = Property::new(
+                    "ADBE Position",
+                    Stream::Static(Kept::Vector3([to[0] / 2.0, to[1] / 2.0, 0.0])),
+                );
+                whole.separated = true;
+                whole.hidden = true;
+                let mut made: Vec<Child> = vec![whole.into()];
+                for (name, (channel, sampled)) in [("ADBE Position_0", x), ("ADBE Position_1", y)] {
+                    let value = match (channel, sampled) {
+                        (Some(channel), _) => self.stream(&[&channel], Kind::Numbers, number),
+                        (None, Some(stream)) => stream,
+                        (None, None) => continue,
+                    };
+                    made.push(Property::new(name, value).into());
+                }
+                made
+            }
+            Spot::Path(line, along) => {
+                let [x, y] = aside.map(|side| side.unwrap_or(0.5) - 0.5);
+                let shift = [x * to[0], -y * to[1]];
+                let value = self.along(line, along, to, shift);
+                vec![Property::new("ADBE Position", value).into()]
+            }
+        }
+    }
+
+    /// The position on `line` as far along as `along` says, in px of a
+    /// frame of the size `to`, moved by `shift`.
+    fn along(&mut self, line: &Polyline, along: &Channel, to: [f64; 2], shift: [f64; 2]) -> Stream {
+        let clock = self.clock;
+        let path = Track::new(line, to, shift);
+        let at = |part: f64| {
+            let point = path.at(part);
+            Kept::Vector3([point[0], point[1], 0.0])
+        };
+        if let Some(part) = along.still() {
+            return Stream::Static(at(part));
+        }
+        // The file keys how far along the picture is at the points of the
+        // path, so each key is at the next point, and the model has the
+        // same: points joined by curves, at a speed along them.
+        let px = along.scaled(path.length(), 0.0);
+        let speeds = self.stream(&[&px], Kind::Numbers, number);
+        if let Stream::Animated(keys) = &speeds
+            && let Some(points) = path.points_at(along)
+            && keys.len() == points.len()
+        {
+            let keys = keys
+                .iter()
+                .zip(points)
+                .map(|(key, point)| {
+                    let mut key = key.clone();
+                    let [here, into, out] = path.handles(point);
+                    key.value = Kept::Vector3([here[0], here[1], 0.0]);
+                    key.spatial = Some(Spatial {
+                        in_tangent: vec![into[0], into[1], 0.0],
+                        out_tangent: vec![out[0], out[1], 0.0],
+                        continuous: false,
+                        auto_bezier: false,
+                    });
+                    key
+                })
+                .collect();
+            return Stream::Animated(keys);
+        }
+        let (Some((first, _)), Some((last, _))) = (along.keys().next(), along.keys().last()) else {
+            return Stream::Static(at(along.at(clock.start)));
+        };
+        let first = first.max(clock.start - 1.0);
+        let last = last.min(clock.end + 1.0);
+        if last <= first {
+            return Stream::Static(at(along.at(clock.start)));
+        }
+        let keys = frames(first, last, &mut self.budget)
+            .into_iter()
+            .map(|frame| straight(clock.seconds(frame), at(along.at(frame))))
+            .collect();
+        Stream::Animated(keys)
+    }
+
+    /// `picture`, one layer, as opaque as `opacity` says, which the input
+    /// `name` of `id` gives.
+    pub(super) fn faded(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        opacity: &Channel,
+        name: &str,
+    ) -> Picture {
+        const OPACITY: &str = "ADBE Opacity";
+        if opacity.still() == Some(1.0) && !self.slots.sets(id, name) {
+            return picture;
+        }
+        let has = |child: &Child| matches!(child, Child::Property(p) if p.match_name == OPACITY);
+        let faded = picture.layers.first().is_some_and(|layer| {
+            layer.properties.children.iter().any(|child| {
+                matches!(child, Child::Group(g) if g.match_name == groups::TRANSFORM
+                    && g.children.iter().any(has))
+            })
+        });
+        let blended = picture
+            .layers
+            .first()
+            .is_some_and(|layer| layer.blend_mode != BlendMode::Normal);
+        // A layer fades once and blends once: the second time it is one of
+        // a composition.
+        let mut picture = match faded || blended {
+            true => {
+                let size = picture.size;
+                let whole = Picture {
+                    single: None,
+                    ..picture
+                };
+                let made = self.whole(id, whole, false);
+                Picture { size, ..made }
+            }
+            false => picture,
+        };
+        let value = self.stream(&[opacity], Kind::Numbers, number);
+        let value = self.driven(id, name, OPACITY, value);
+        if let Some(layer) = picture.layers.first_mut() {
+            transform_of(layer).children.push(value);
+        }
+        picture
+    }
+}
+
+/// States the position of `layer` where it has none: it is in the middle of
+/// its frame, of the size `frame`, and would follow that of another.
+fn pinned(layer: &mut Layer, frame: [f64; 2]) {
+    const POSITION: &str = "ADBE Position";
+    let transform = transform_of(layer);
+    let has = |child: &Child| matches!(child, Child::Property(p) if p.match_name == POSITION);
+    if !transform.children.iter().any(has) {
+        let middle = Kept::Vector3([frame[0] / 2.0, frame[1] / 2.0, 0.0]);
+        let position = Property::new(POSITION, Stream::Static(middle));
+        transform.children.insert(0, position.into());
+    }
+}
+
+/// The one number of a channel.
+pub(super) fn number(v: &[f64]) -> Kept {
+    Kept::Number(v.first().copied().unwrap_or_default())
+}
+
+/// The three numbers of three channels.
+pub(super) fn vector(v: &[f64]) -> Kept {
+    let at = |i: usize| v.get(i).copied().unwrap_or_default();
+    Kept::Vector3([at(0), at(1), at(2)])
+}
+
+/// A path in px, with how long it is up to each of its points.
+struct Track {
+    /// The curves, `reach` times as small, so that how closely they are
+    /// measured does not hang on their size.
+    curves: Vec<CubicBez>,
+    /// How far the path goes from the corner of the picture, in px.
+    reach: f64,
+    /// The length up to each point, as small; the first is 0.
+    lengths: Vec<f64>,
+}
+
+/// How far from the corner of the picture a path may go, in px.
+const FARTHEST: f64 = 1e9;
+
+impl Track {
+    fn new(line: &Polyline, to: [f64; 2], shift: [f64; 2]) -> Track {
+        // The points are measured from the middle.
+        let near = |px: f64| match px.is_finite() {
+            true => px.clamp(-FARTHEST, FARTHEST),
+            false => 0.0,
+        };
+        let px = |[x, y]: [f64; 2]| {
+            kurbo::Point::new(
+                near((x + 0.5) * to[0] + shift[0]),
+                near((0.5 - y) * to[1] + shift[1]),
+            )
+        };
+        let ends = |i: usize, j: usize| {
+            let (a, b) = (&line.points[i], &line.points[j]);
+            let add = |p: [f64; 2], h: [f64; 2]| [p[0] + h[0], p[1] + h[1]];
+            CubicBez::new(
+                px(a.at),
+                px(add(a.at, a.right)),
+                px(add(b.at, b.left)),
+                px(b.at),
+            )
+        };
+        let count = line.points.len();
+        let mut curves: Vec<CubicBez> = (1..count).map(|i| ends(i - 1, i)).collect();
+        if line.closed && count > 1 {
+            curves.push(ends(count - 1, 0));
+        }
+        if curves.is_empty() {
+            let only = px(line.points.first().map(|p| p.at).unwrap_or_default());
+            curves.push(CubicBez::new(only, only, only, only));
+        }
+        let reach = curves
+            .iter()
+            .flat_map(|curve| [curve.p0, curve.p1, curve.p2, curve.p3])
+            .fold(1.0, |reach: f64, point| {
+                reach.max(point.x.abs()).max(point.y.abs())
+            });
+        let mut lengths = vec![0.0];
+        let mut total = 0.0;
+        for curve in &mut curves {
+            *curve = kurbo::Affine::scale(1.0 / reach) * *curve;
+            total += curve.arclen(ARC);
+            lengths.push(total);
+        }
+        Track {
+            curves,
+            reach,
+            lengths,
+        }
+    }
+
+    /// How long the path is, in px.
+    fn length(&self) -> f64 {
+        self.lengths.last().copied().unwrap_or_default() * self.reach
+    }
+
+    /// The point `part` of the way along.
+    fn at(&self, part: f64) -> [f64; 2] {
+        let length = part.clamp(0.0, 1.0) * self.length() / self.reach;
+        let i = self
+            .lengths
+            .partition_point(|l| *l <= length)
+            .saturating_sub(1)
+            .min(self.curves.len() - 1);
+        let curve = self.curves[i];
+        let rest = length - self.lengths[i];
+        let whole = self.lengths[i + 1] - self.lengths[i];
+        let t = match rest <= 0.0 || whole <= 0.0 {
+            true => 0.0,
+            false if rest >= whole => 1.0,
+            false => curve.inv_arclen(rest, ARC),
+        };
+        let point = curve.eval(t);
+        [point.x * self.reach, point.y * self.reach]
+    }
+
+    /// The points of the path the keys of `along` are at, one after
+    /// another; `None` where one is at none.
+    fn points_at(&self, along: &Channel) -> Option<Vec<usize>> {
+        let whole = self.length();
+        if whole <= 0.0 {
+            return None;
+        }
+        let near =
+            |i: usize, part: f64| (self.lengths[i] * self.reach / whole - part).abs() < ON_POINT;
+        let mut points: Vec<usize> = Vec::new();
+        for (_, part) in along.keys() {
+            let next = match points.last() {
+                None => (0..self.lengths.len()).find(|i| near(*i, part))?,
+                // It stays, or goes on to the next point.
+                Some(&last) if near(last, part) => last,
+                Some(&last) if last + 1 < self.lengths.len() && near(last + 1, part) => last + 1,
+                Some(_) => return None,
+            };
+            points.push(next);
+        }
+        Some(points)
+    }
+
+    /// A point of the path with its handles, as offsets from it.
+    fn handles(&self, i: usize) -> [[f64; 2]; 3] {
+        let before = i.checked_sub(1).and_then(|i| self.curves.get(i));
+        let after = self.curves.get(i);
+        let here = after
+            .map(|curve| curve.p0)
+            .or(before.map(|curve| curve.p3))
+            .unwrap_or_default();
+        let offset = |point: Option<kurbo::Point>| {
+            let point = point.unwrap_or(here);
+            [point.x - here.x, point.y - here.y].map(|side| side * self.reach)
+        };
+        [
+            [here.x * self.reach, here.y * self.reach],
+            offset(before.map(|curve| curve.p2)),
+            offset(after.map(|curve| curve.p1)),
+        ]
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/nodes/layers/place.rs"]
+mod tests;

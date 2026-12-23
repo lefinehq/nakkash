@@ -30,13 +30,15 @@ const SETTINGS: [(&str, Reader); 8] = [
     ("taper-units", |name| TaperUnits::named(name).map(drop)),
     ("wave-units", |name| WaveUnits::named(name).map(drop)),
     ("width-space", |name| WidthSpace::named(name).map(drop)),
-    ("composite", |name| match matches!(name, "below" | "above") {
-        true => Ok(()),
-        false => Err(nakkash_format::Diagnostic::unknown(
-            "composite",
-            name,
-            ["below", "above"],
-        )),
+    ("composite", |name| {
+        match matches!(name, "below" | "above") {
+            true => Ok(()),
+            false => Err(nakkash_format::Diagnostic::unknown(
+                "composite",
+                name,
+                ["below", "above"],
+            )),
+        }
     }),
 ];
 

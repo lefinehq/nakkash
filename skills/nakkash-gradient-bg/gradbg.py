@@ -272,7 +272,7 @@ def apply_brand(scene, hx):
 # --- time and motion --------------------------------------------------------------------------------------------
 def loop_noise(frames, rate_hz, fps, amp, rng, step=2):
     """A smooth wander with period `frames`: three harmonics near `rate_hz`, each a whole number of cycles.
-    Amplitude matches the AE wiggle of the same size (its std is about amp/2.2)."""
+    Amplitude matches a classic `.aep` wiggle of the same size (its std is about amp/2.2)."""
     base = max(1, round(rate_hz * frames / fps))
     parts = [(base, 0.6), (max(1, base // 2 + 1), 0.3), (base * 2 + 1, 0.1)]
     ph = [rng.uniform(0, math.tau) for _ in parts]

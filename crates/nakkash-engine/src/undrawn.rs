@@ -1,6 +1,7 @@
 //! What a scene holds that this build reads and keeps but does not draw
 //! yet: the items of a layer's `finish` ([D99]) other than a `shadow`
-//! ([D171]) or a colour `overlay` laid by `normal`, which the renderer draws
+//! ([D171]), an `outer-glow`, `inset-shadow`, `inner-glow` or `outline`
+//! ([D226]), or a colour `overlay` laid by `normal`, which the renderer draws
 //! as the layer's last effect. The format reads every finish, the scene
 //! compiles and evaluates it, and the renderer leaves the others out. A
 //! session says so once, when it opens, through the [`TARGET`] log target,
@@ -8,6 +9,7 @@
 //!
 //! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 //! [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
+//! [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
 
 use std::fmt;
 
@@ -55,15 +57,23 @@ impl Undrawn {
     }
 }
 
-/// Whether this build draws the finish item `item`: a `shadow` ([D171]) or
+/// Whether this build draws the finish item `item`: a `shadow` ([D171]),
+/// an `outer-glow`, `inset-shadow`, `inner-glow` or `outline` ([D226]), or
 /// a colour `overlay` laid by `normal` ([D112]).
 ///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
 /// [D112]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layer-last.md
 /// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
 pub fn drawn(item: &Item) -> bool {
     matches!(
         item.kind.name,
-        "shadow" | "bevel-emboss" | "gradient-overlay"
+        "shadow"
+            | "outer-glow"
+            | "inset-shadow"
+            | "inner-glow"
+            | "outline"
+            | "bevel-emboss"
+            | "gradient-overlay"
     ) || (item.kind.name == "overlay" && item.setting("mode") == "normal")
 }
 

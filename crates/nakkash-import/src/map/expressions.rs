@@ -511,7 +511,7 @@ fn with_text(document: &TextDocument, text: &str) -> TextDocument {
 /// composition the layer sits in when the layer collapses it and the
 /// expression makes the time from other things than its own keys, such as
 /// `time` and sliders through `linear()`; else none. Inferred from the
-/// corpus's references, not from After Effects' documentation.
+/// corpus's references, not from the reference renderer's documentation.
 ///
 /// [D165]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D165-a-collapsed-composition-shows-a-time-its-remap-expression-makes-one-frame-late.md
 pub(super) fn remap_lag(property: &Property, samples: &Samples, place: &Place<'_>) -> f64 {

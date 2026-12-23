@@ -1,0 +1,111 @@
+name: Release
+
+# Builds, smoke-tests, packages, checksums, and verifies release archives for
+# macOS Apple Silicon (aarch64-apple-darwin) and Linux x86_64
+# (x86_64-unknown-linux-gnu). Pushed `v*` tags publish a GitHub Release;
+# manual dispatches produce verified downloadable artifacts only.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version override (without leading v); defaults to Cargo.toml"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - name: Add target
+        run: rustup target add ${{ matrix.target }}
+      - name: Resolve version
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }} --bin nakkash
+      - name: Smoke test binary
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          BIN="target/${{ matrix.target }}/release/nakkash"
+          ACTUAL="$("$BIN" --version)"
+          echo "$ACTUAL"
+          test "$ACTUAL" = "nakkash $VERSION"
+          "$BIN" check examples/launch.json
+          "$BIN" render examples/launch.json --frame 30 --out /tmp/smoke
+      - name: Package and verify archive
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          cargo xtask release package \
+            --version "$VERSION" \
+            --target "${{ matrix.target }}" \
+            --bin "target/${{ matrix.target }}/release/nakkash" \
+            --out dist
+          cargo xtask release verify --dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Generate and verify combined checksums
+        run: |
+          cargo xtask release checksums --dir dist
+          cargo xtask release verify --dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes

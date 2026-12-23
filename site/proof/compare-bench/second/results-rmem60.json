@@ -1,0 +1,6271 @@
+{
+ "series": "pmem60.json",
+ "quiet": {
+  "load": [
+   4.35,
+   6.21,
+   6.92
+  ],
+  "waited_s": 90,
+  "quiet": true,
+  "top": [
+   "51.8 WindowServer",
+   "38.4 Google Chrome Helper (Aperitif)",
+   "23.7 Antigravity Helper (Renderer)",
+   "20.2 com.apple.WebKit.GPU",
+   "16.7 Google Chrome Helper (Aperitif Renderer)"
+  ]
+ },
+ "start": "2026-12-21 01:06:48",
+ "runs": [
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 3.993,
+   "load1": 4.35,
+   "procs": 1,
+   "fp_sum_mib": 205.3,
+   "rss_sum_mib": 236.5,
+   "fp_dedup_mib": 205.2,
+   "fp_dedup_samples": 67,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25592456,
+     "sum": 25739912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 33505976,
+     "sum": 33571512,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 179585840,
+     "sum": 173900592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198230856,
+     "sum": 198280008,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198263624,
+     "sum": 198394696,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198378312,
+     "sum": 198345544,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198378312,
+     "sum": 198361928,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198443848,
+     "sum": 198493000,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198361928,
+     "sum": 198411080,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198361928,
+     "sum": 198411080,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198443848,
+     "sum": 198493000,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198493000,
+     "sum": 198542152,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198558536,
+     "sum": 201753416,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 210027336,
+     "sum": 201802568,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 201769800,
+     "sum": 201868104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203211592,
+     "sum": 203211592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203244360,
+     "sum": 203211592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203244360,
+     "sum": 203293512,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203162440,
+     "sum": 203293512,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203473736,
+     "sum": 203522888,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203473736,
+     "sum": 203473736,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203686728,
+     "sum": 203817800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 215139144,
+     "sum": 215188296,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206914376,
+     "sum": 206963528,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206832456,
+     "sum": 206963528,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206832456,
+     "sum": 206881608,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206930760,
+     "sum": 206979912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206930760,
+     "sum": 206979912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206930760,
+     "sum": 206979912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206848840,
+     "sum": 206897992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206848840,
+     "sum": 206979912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206848840,
+     "sum": 206897992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206848840,
+     "sum": 215204680,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206848840,
+     "sum": 206897992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206848840,
+     "sum": 206979912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206930760,
+     "sum": 206914376,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206947144,
+     "sum": 207012680,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206979912,
+     "sum": 207029064,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 206979912,
+     "sum": 207029064,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203834184,
+     "sum": 203817800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203834184,
+     "sum": 203883336,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203752264,
+     "sum": 203817800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768648,
+     "sum": 203817800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 212157256,
+     "sum": 203899720,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850568,
+     "sum": 203899720,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850568,
+     "sum": 203899720,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850568,
+     "sum": 203899720,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850568,
+     "sum": 203817800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768648,
+     "sum": 203817800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768648,
+     "sum": 203817800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768648,
+     "sum": 203899720,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768648,
+     "sum": 203817800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203834184,
+     "sum": 203834184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203785032,
+     "sum": 203834184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203866952,
+     "sum": 203834184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203866952,
+     "sum": 203850568,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203866952,
+     "sum": 203916104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203866952,
+     "sum": 203916104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203785032,
+     "sum": 203834184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203785032,
+     "sum": 203834184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203866952,
+     "sum": 203916104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203899720,
+     "sum": 203866952,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203817800,
+     "sum": 203866952,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850568,
+     "sum": 203948872,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 212222792,
+     "sum": 85476120,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 66241304,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 66241304,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 66241304,
+     "sum": 0,
+     "errors": 1
+    }
+   ],
+   "round": 1
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 15.941,
+   "load1": 4.65,
+   "procs": 30,
+   "fp_sum_mib": 3256.0,
+   "rss_sum_mib": 3015.2,
+   "fp_dedup_mib": 3167.0,
+   "fp_dedup_samples": 53,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4751912,
+     "sum": 6947752,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 37113024,
+     "sum": 43798752,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 77061128,
+     "sum": 80469336,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 94776000,
+     "sum": 94956224,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 96529472,
+     "sum": 96578624,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 155518136,
+     "sum": 159747080,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 114134048,
+     "sum": 109867800,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 113640128,
+     "sum": 111391632,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 117617600,
+     "sum": 117781440,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 160285856,
+     "sum": 160515232,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 3,
+     "total": 120816800,
+     "sum": 117978048,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 127710264,
+     "sum": 130692272,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 134297256,
+     "sum": 135312896,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 136803960,
+     "sum": 136935032,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 153696968,
+     "sum": 137672456,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 139654944,
+     "sum": 139786016,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 173948552,
+     "sum": 180682472,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 672162944,
+     "sum": 715220672,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 3298081184,
+     "sum": 3340450040,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 3320887784,
+     "sum": 748108856,
+     "errors": 3
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 748174416,
+     "sum": 748387408,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 748174416,
+     "sum": 748403792,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 748436560,
+     "sum": 748813392,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749337680,
+     "sum": 749665360,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749648976,
+     "sum": 749861968,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749747280,
+     "sum": 749960272,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749829200,
+     "sum": 750042192,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749829200,
+     "sum": 750042192,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749845584,
+     "sum": 750058576,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749845584,
+     "sum": 750058576,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749845584,
+     "sum": 750058576,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749845584,
+     "sum": 750058576,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749845584,
+     "sum": 750058576,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749845584,
+     "sum": 750058576,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749845584,
+     "sum": 750058576,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749845584,
+     "sum": 750058576,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749861968,
+     "sum": 750074960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 749878352,
+     "sum": 749993016,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 253230136,
+     "sum": 252672096,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 252541024,
+     "sum": 252672096,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 252557408,
+     "sum": 252688480,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 252639328,
+     "sum": 252770400,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 252639328,
+     "sum": 252770400,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 21100640,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 1
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 19.424,
+   "load1": 9.34,
+   "procs": 12,
+   "fp_sum_mib": 1738.9,
+   "rss_sum_mib": 2572.0,
+   "fp_dedup_mib": 1620.7,
+   "fp_dedup_samples": 32,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 2130328,
+     "sum": 5472808,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 19352048,
+     "sum": 20318800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23366416,
+     "sum": 23595792,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 29921168,
+     "sum": 30511016,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 34181248,
+     "sum": 36295072,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 39852080,
+     "sum": 40032304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 53516432,
+     "sum": 60430504,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 72558192,
+     "sum": 72689264,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 73623248,
+     "sum": 74442544,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 80685040,
+     "sum": 82946080,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 92006576,
+     "sum": 93284528,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 98085208,
+     "sum": 98789768,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 108981768,
+     "sum": 109391392,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 110259792,
+     "sum": 110505648,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 122389952,
+     "sum": 122439104,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 134236400,
+     "sum": 135432456,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 147573168,
+     "sum": 148605360,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 297143736,
+     "sum": 323554864,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 357371536,
+     "sum": 400641872,
+     "errors": 0
+    },
+    {
+     "asked": 5,
+     "got": 5,
+     "total": 439834800,
+     "sum": 437950688,
+     "errors": 0
+    },
+    {
+     "asked": 7,
+     "got": 7,
+     "total": 578921048,
+     "sum": 588914112,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1569602592,
+     "sum": 1724153392,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1621917184,
+     "sum": 1724415488,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1646362160,
+     "sum": 1748008496,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1682128384,
+     "sum": 1763851920,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1689550480,
+     "sum": 1795243712,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1699413744,
+     "sum": 1777188640,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1692794704,
+     "sum": 1662222184,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1573191480,
+     "sum": 1649819568,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1551646640,
+     "sum": 1651097520,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1569750960,
+     "sum": 1654308784,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1576468352,
+     "sum": 1651277744,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 22544304,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 1
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 13.598,
+   "load1": 12.36,
+   "procs": 31,
+   "fp_sum_mib": 3268.8,
+   "rss_sum_mib": 3029.4,
+   "fp_dedup_mib": 3140.4,
+   "fp_dedup_samples": 51,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4768296,
+     "sum": 6095640,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 30591688,
+     "sum": 32967680,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 56791528,
+     "sum": 59167448,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 69032584,
+     "sum": 71457608,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 80928064,
+     "sum": 81599856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 92482360,
+     "sum": 92613432,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 94153816,
+     "sum": 94202968,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 153158864,
+     "sum": 157338440,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 110823160,
+     "sum": 107442968,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 110297648,
+     "sum": 108262216,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 109081488,
+     "sum": 109327248,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 111424448,
+     "sum": 111555520,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 116277376,
+     "sum": 111670208,
+     "errors": 1
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 111621056,
+     "sum": 111768512,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 121648184,
+     "sum": 124007552,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 128742864,
+     "sum": 129349240,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 130938512,
+     "sum": 131217040,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 132036336,
+     "sum": 132167408,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 137804632,
+     "sum": 132953984,
+     "errors": 1
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 135165872,
+     "sum": 135296944,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 170835616,
+     "sum": 171234256,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 677716976,
+     "sum": 745088560,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 3292903600,
+     "sum": 3358505664,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 24,
+     "total": 2376634688,
+     "sum": 763493408,
+     "errors": 1
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 763427896,
+     "sum": 763640888,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 763460664,
+     "sum": 763673656,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 764656696,
+     "sum": 765000760,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 766131256,
+     "sum": 766639160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768343096,
+     "sum": 768670776,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768474168,
+     "sum": 768687160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768474168,
+     "sum": 768687160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768474168,
+     "sum": 768687160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768474168,
+     "sum": 768687160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768474168,
+     "sum": 768687160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768474168,
+     "sum": 768687160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768474168,
+     "sum": 768687160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 768490552,
+     "sum": 768703544,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 767786040,
+     "sum": 270874720,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 270743648,
+     "sum": 270874720,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 270776416,
+     "sum": 270907488,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 270858336,
+     "sum": 270989408,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 188201056,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 188201056,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 188201056,
+     "sum": 0,
+     "errors": 1
+    }
+   ],
+   "round": 2
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 18.642,
+   "load1": 15.38,
+   "procs": 12,
+   "fp_sum_mib": 1729.1,
+   "rss_sum_mib": 2556.5,
+   "fp_dedup_mib": 1619.4,
+   "fp_dedup_samples": 24,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4080072,
+     "sum": 5456424,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 19188160,
+     "sum": 20154960,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23563072,
+     "sum": 27676560,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 31510584,
+     "sum": 31674424,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 36639208,
+     "sum": 36852200,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 42244192,
+     "sum": 42948704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 68082168,
+     "sum": 72689576,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 73394136,
+     "sum": 73590744,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 79947928,
+     "sum": 81357000,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 92186968,
+     "sum": 93628856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 98724400,
+     "sum": 99445344,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 109620912,
+     "sum": 109866672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 110784296,
+     "sum": 111128384,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 129009544,
+     "sum": 129353680,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 281611080,
+     "sum": 286116704,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 362352656,
+     "sum": 365891624,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 494558728,
+     "sum": 605298400,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1500527864,
+     "sum": 1696022232,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1626685216,
+     "sum": 1744584552,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1659944928,
+     "sum": 1772126200,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1690402808,
+     "sum": 1793294376,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1698054328,
+     "sum": 1629749432,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1565098240,
+     "sum": 1642217896,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1557676408,
+     "sum": 1640350072,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1559609768,
+     "sum": 1645609336,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1232732584,
+     "sum": 0,
+     "errors": 1
+    }
+   ],
+   "round": 2
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 4.15,
+   "load1": 16.13,
+   "procs": 1,
+   "fp_sum_mib": 202.5,
+   "rss_sum_mib": 233.8,
+   "fp_dedup_mib": 199.5,
+   "fp_dedup_samples": 70,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4899176,
+     "sum": 5538152,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 24625728,
+     "sum": 25264728,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 27017840,
+     "sum": 32539248,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 165462808,
+     "sum": 175588120,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199443248,
+     "sum": 199492400,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199459632,
+     "sum": 199426864,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199459632,
+     "sum": 199508784,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199459632,
+     "sum": 199607088,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199508784,
+     "sum": 199541552,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199492400,
+     "sum": 199541552,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199492400,
+     "sum": 199541552,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199492400,
+     "sum": 199541552,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199672624,
+     "sum": 199803696,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 208077616,
+     "sum": 208143152,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199738160,
+     "sum": 199787312,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199803696,
+     "sum": 199852848,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199836464,
+     "sum": 199967536,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199934768,
+     "sum": 199983920,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 208274224,
+     "sum": 208323376,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199951152,
+     "sum": 200033072,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199983920,
+     "sum": 199983920,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199934768,
+     "sum": 200000304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200033072,
+     "sum": 200000304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199951152,
+     "sum": 200000304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199951152,
+     "sum": 200000304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199951152,
+     "sum": 200000304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199967536,
+     "sum": 200016688,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199967536,
+     "sum": 200016688,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200049456,
+     "sum": 200098608,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200049456,
+     "sum": 200098608,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200049456,
+     "sum": 200098608,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199983920,
+     "sum": 200114992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200344368,
+     "sum": 200393520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200540976,
+     "sum": 200688432,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 208896816,
+     "sum": 209027888,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200672048,
+     "sum": 200721200,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200672048,
+     "sum": 200721200,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200672048,
+     "sum": 200737584,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200606512,
+     "sum": 200753968,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200622896,
+     "sum": 200753968,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200704816,
+     "sum": 200753968,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200639280,
+     "sum": 200688432,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200639280,
+     "sum": 200688432,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200639280,
+     "sum": 200688432,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200639280,
+     "sum": 200688432,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 208945968,
+     "sum": 200688432,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200721200,
+     "sum": 200704816,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200639280,
+     "sum": 200688432,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200737584,
+     "sum": 200786736,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200655664,
+     "sum": 200704816,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200737584,
+     "sum": 200704816,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200655664,
+     "sum": 200704816,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200655664,
+     "sum": 200704816,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200655664,
+     "sum": 200786736,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200655664,
+     "sum": 200786736,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200655664,
+     "sum": 209011504,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200655664,
+     "sum": 200704816,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200672048,
+     "sum": 200721200,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200753968,
+     "sum": 200803120,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200852272,
+     "sum": 200901424,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200819504,
+     "sum": 200868656,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200819504,
+     "sum": 200868656,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200819504,
+     "sum": 200885040,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 209240880,
+     "sum": 200983344,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200950576,
+     "sum": 200999728,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200950576,
+     "sum": 200999728,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 93946672,
+     "sum": 85639936,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 85656320,
+     "sum": 85705472,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 85656320,
+     "sum": 85705472,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 85656320,
+     "sum": 85705472,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 541440,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 2
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 18.091,
+   "load1": 16.13,
+   "procs": 12,
+   "fp_sum_mib": 1756.6,
+   "rss_sum_mib": 2576.0,
+   "fp_dedup_mib": 1657.3,
+   "fp_dedup_samples": 18,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4784680,
+     "sum": 9274544,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23218936,
+     "sum": 27381432,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 38147952,
+     "sum": 38672240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 62183640,
+     "sum": 65788144,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 76146600,
+     "sum": 76589016,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 90876176,
+     "sum": 93120880,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 108718688,
+     "sum": 109702784,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 122750592,
+     "sum": 122914432,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 223496840,
+     "sum": 257887024,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 344281008,
+     "sum": 384798712,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 524410352,
+     "sum": 571317840,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1576926312,
+     "sum": 1720499928,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1661910888,
+     "sum": 1753169672,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1689681768,
+     "sum": 1791000472,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1717043072,
+     "sum": 1780744040,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1737785384,
+     "sum": 1685520544,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1605140736,
+     "sum": 1694777648,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1591918872,
+     "sum": 1676738840,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1606254848,
+     "sum": 1675411736,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1255145704,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 3
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 3.995,
+   "load1": 16.2,
+   "procs": 1,
+   "fp_sum_mib": 202.4,
+   "rss_sum_mib": 233.6,
+   "fp_dedup_mib": 202.3,
+   "fp_dedup_samples": 67,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25526896,
+     "sum": 25674352,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 33178248,
+     "sum": 33260168,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 176194328,
+     "sum": 183665456,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198214424,
+     "sum": 198181656,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198247192,
+     "sum": 198329136,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198214448,
+     "sum": 198247192,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198296368,
+     "sum": 198345520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198312728,
+     "sum": 198378288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198230808,
+     "sum": 198279960,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198312728,
+     "sum": 198279960,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199312152,
+     "sum": 199361304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199443224,
+     "sum": 199508784,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199476016,
+     "sum": 199508760,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199459608,
+     "sum": 199508760,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199443224,
+     "sum": 199492376,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199639832,
+     "sum": 199607064,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199574320,
+     "sum": 199607064,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199574320,
+     "sum": 199705392,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199574320,
+     "sum": 199672600,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199656216,
+     "sum": 199705368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199672600,
+     "sum": 199803696,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199672624,
+     "sum": 199705368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 208061232,
+     "sum": 199803696,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199738136,
+     "sum": 199705368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199656216,
+     "sum": 199705368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199869232,
+     "sum": 199918384,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200049456,
+     "sum": 200114968,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200606512,
+     "sum": 200655664,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 200508184,
+     "sum": 200557336,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203703088,
+     "sum": 203735832,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768600,
+     "sum": 203834160,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768600,
+     "sum": 203834160,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 212075288,
+     "sum": 212042520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203719472,
+     "sum": 203817776,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768600,
+     "sum": 203768624,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203735856,
+     "sum": 203866928,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203801368,
+     "sum": 203768600,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768624,
+     "sum": 203866928,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203817752,
+     "sum": 203784984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203752240,
+     "sum": 203784984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203735832,
+     "sum": 203784984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203735832,
+     "sum": 203784984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203735832,
+     "sum": 203784984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203752216,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768624,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768624,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768624,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203768624,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203834136,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203834136,
+     "sum": 203899696,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203752216,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203834136,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203752216,
+     "sum": 203801368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203834136,
+     "sum": 212108056,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850520,
+     "sum": 203916080,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850520,
+     "sum": 203817752,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203785008,
+     "sum": 203817752,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203785008,
+     "sum": 203817752,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203784984,
+     "sum": 203932464,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203784984,
+     "sum": 203932464,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203883288,
+     "sum": 203850520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850544,
+     "sum": 203883288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203850544,
+     "sum": 203883288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203916056,
+     "sum": 203981616,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 85459736,
+     "sum": 85508888,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 557848,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 557848,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 557848,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 3
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 13.057,
+   "load1": 15.54,
+   "procs": 30,
+   "fp_sum_mib": 3262.8,
+   "rss_sum_mib": 3024.4,
+   "fp_dedup_mib": 3170.5,
+   "fp_dedup_samples": 51,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4833832,
+     "sum": 8455296,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 20794008,
+     "sum": 28101416,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 53039304,
+     "sum": 56267264,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 68835904,
+     "sum": 70687392,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 80485648,
+     "sum": 81091856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 92170872,
+     "sum": 92465808,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 94022576,
+     "sum": 94071728,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 151503816,
+     "sum": 156420888,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 111594312,
+     "sum": 107360880,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 110100848,
+     "sum": 108245664,
+     "errors": 1
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 108983040,
+     "sum": 109146880,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 111227648,
+     "sum": 111358720,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 118228056,
+     "sum": 111424256,
+     "errors": 1
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 112522152,
+     "sum": 113652480,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 122844000,
+     "sum": 124253120,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 127415496,
+     "sum": 127759656,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 129053992,
+     "sum": 129463640,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 129725832,
+     "sum": 129856904,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 146586048,
+     "sum": 130758096,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 132789760,
+     "sum": 132920832,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 168115656,
+     "sum": 173981200,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 674177624,
+     "sum": 878355968,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 3324491616,
+     "sum": 3362387808,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 2763077664,
+     "sum": 744903632,
+     "errors": 2
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744723408,
+     "sum": 744936400,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744739792,
+     "sum": 744952784,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744739792,
+     "sum": 744952784,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744739792,
+     "sum": 744952784,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744739792,
+     "sum": 744952784,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744739792,
+     "sum": 744952784,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744739792,
+     "sum": 744952784,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744739792,
+     "sum": 744952784,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744756176,
+     "sum": 744969168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 744772560,
+     "sum": 744985552,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 247157712,
+     "sum": 246599672,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 246468600,
+     "sum": 246599672,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 246763920,
+     "sum": 246599672,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 246468600,
+     "sum": 246616056,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 246468600,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 246468600,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 246468600,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 3
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 3.975,
+   "load1": 17.84,
+   "procs": 1,
+   "fp_sum_mib": 209.5,
+   "rss_sum_mib": 240.8,
+   "fp_dedup_mib": 209.5,
+   "fp_dedup_samples": 63,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25690736,
+     "sum": 25838192,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 33211016,
+     "sum": 33276552,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 158663472,
+     "sum": 174605104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197624648,
+     "sum": 197673800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197690184,
+     "sum": 197739336,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197722952,
+     "sum": 197690184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197641032,
+     "sum": 197690184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197641032,
+     "sum": 197690184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197673800,
+     "sum": 197690184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197739336,
+     "sum": 197788488,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197706568,
+     "sum": 197755720,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198247240,
+     "sum": 206619464,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198378312,
+     "sum": 198820680,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198755144,
+     "sum": 198886216,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198804296,
+     "sum": 198902600,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198968136,
+     "sum": 199017288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198968136,
+     "sum": 199017288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198886216,
+     "sum": 198935368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198886216,
+     "sum": 198968136,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198918984,
+     "sum": 198968136,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198968136,
+     "sum": 198984520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199050056,
+     "sum": 199017288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199050056,
+     "sum": 199017288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199050056,
+     "sum": 199099208,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198968136,
+     "sum": 207405896,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199066440,
+     "sum": 199115592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199066440,
+     "sum": 199115592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199066440,
+     "sum": 199115592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198984520,
+     "sum": 199033672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199066440,
+     "sum": 199033672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199082824,
+     "sum": 199131976,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199000904,
+     "sum": 199066440,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 207340360,
+     "sum": 199082824,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199115592,
+     "sum": 199164744,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199131976,
+     "sum": 202326856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203064136,
+     "sum": 203113288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203064136,
+     "sum": 203113288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202982216,
+     "sum": 203031368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202965832,
+     "sum": 203014984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202982216,
+     "sum": 203031368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202965832,
+     "sum": 203014984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202965832,
+     "sum": 203096904,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 219579208,
+     "sum": 203014984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202965832,
+     "sum": 211403592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203047752,
+     "sum": 203096904,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203047752,
+     "sum": 203129672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203080520,
+     "sum": 203129672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203096904,
+     "sum": 203146056,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203096904,
+     "sum": 203146056,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203014984,
+     "sum": 203146056,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203096904,
+     "sum": 203146056,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203096904,
+     "sum": 203146056,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203096904,
+     "sum": 203129672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 219710280,
+     "sum": 219743048,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203080520,
+     "sum": 203211592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203080520,
+     "sum": 203129672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203178824,
+     "sum": 203227976,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203178824,
+     "sum": 203227976,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 211485512,
+     "sum": 203227976,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203211592,
+     "sum": 203260744,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203211592,
+     "sum": 203178824,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203129672,
+     "sum": 203178824,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 84706048,
+     "sum": 84755200,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 541440,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 4
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 13.525,
+   "load1": 17.84,
+   "procs": 30,
+   "fp_sum_mib": 3299.4,
+   "rss_sum_mib": 3022.0,
+   "fp_dedup_mib": 3134.6,
+   "fp_dedup_samples": 44,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 5702184,
+     "sum": 10093912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 39211112,
+     "sum": 55874000,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 79043472,
+     "sum": 86681728,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 91941448,
+     "sum": 92023368,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 93580040,
+     "sum": 93629192,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 151225024,
+     "sum": 153191344,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 111495744,
+     "sum": 107344352,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 111444240,
+     "sum": 109163096,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 111850168,
+     "sum": 112030392,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 152716040,
+     "sum": 154272760,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 3,
+     "total": 115033080,
+     "sum": 112128696,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 119813224,
+     "sum": 120845080,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 131691648,
+     "sum": 133215408,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 132019592,
+     "sum": 132150664,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 148896240,
+     "sum": 132855320,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 135099928,
+     "sum": 135231000,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 172473704,
+     "sum": 171070296,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 666690328,
+     "sum": 902473576,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 3286907104,
+     "sum": 3363567936,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 2862439888,
+     "sum": 757987760,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 757922224,
+     "sum": 758135216,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758004144,
+     "sum": 758217136,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758217136,
+     "sum": 758430128,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758233520,
+     "sum": 758446512,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758249904,
+     "sum": 758462896,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758249904,
+     "sum": 758462896,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758282672,
+     "sum": 758495664,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758299056,
+     "sum": 758512048,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758299056,
+     "sum": 758512048,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758315440,
+     "sum": 758528432,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758331824,
+     "sum": 758544816,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758348208,
+     "sum": 758561200,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758348208,
+     "sum": 758561200,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758348208,
+     "sum": 758561200,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758348208,
+     "sum": 758561200,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758348208,
+     "sum": 758561200,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758364592,
+     "sum": 758577584,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758397360,
+     "sum": 758610352,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758397360,
+     "sum": 758610352,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758397360,
+     "sum": 758610352,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758266264,
+     "sum": 758479256,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758266264,
+     "sum": 758479256,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758266264,
+     "sum": 758479256,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 757610904,
+     "sum": 757758360,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 259798464,
+     "sum": 259929536,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 259814848,
+     "sum": 259945920,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 259880384,
+     "sum": 260011456,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 259913152,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 259913152,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 259913152,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 4
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 18.431,
+   "load1": 18.94,
+   "procs": 12,
+   "fp_sum_mib": 1741.2,
+   "rss_sum_mib": 2574.6,
+   "fp_dedup_mib": 1629.4,
+   "fp_dedup_samples": 22,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 2343344,
+     "sum": 5423656,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 19647032,
+     "sum": 20662888,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 27020168,
+     "sum": 27905984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 32395488,
+     "sum": 33280224,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 36983248,
+     "sum": 39704672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 49518688,
+     "sum": 51796112,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 72279616,
+     "sum": 72459840,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 80619504,
+     "sum": 83241040,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 97626480,
+     "sum": 99101136,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 110489240,
+     "sum": 110898936,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 124815024,
+     "sum": 128698320,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 282987384,
+     "sum": 288246672,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 365613096,
+     "sum": 386158608,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 528490088,
+     "sum": 586653432,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1572830480,
+     "sum": 1727151976,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1650704280,
+     "sum": 1757790152,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1672773600,
+     "sum": 1794097192,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1708556328,
+     "sum": 1789050992,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1703903392,
+     "sum": 1664090296,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1578303768,
+     "sum": 1651786032,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1594278216,
+     "sum": 1658356064,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1593016720,
+     "sum": 1564295304,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 301973808,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 4
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 12.895,
+   "load1": 17.74,
+   "procs": 30,
+   "fp_sum_mib": 3271.1,
+   "rss_sum_mib": 3034.6,
+   "fp_dedup_mib": 3190.7,
+   "fp_dedup_samples": 43,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 8504328,
+     "sum": 12060184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 41226368,
+     "sum": 57905568,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 81566608,
+     "sum": 89647256,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 95857152,
+     "sum": 96037424,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 98003768,
+     "sum": 98052920,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 157008888,
+     "sum": 160762504,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 115657352,
+     "sum": 111489552,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 115081728,
+     "sum": 112898672,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 114291408,
+     "sum": 115192528,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 158729040,
+     "sum": 159073224,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 3,
+     "total": 118178760,
+     "sum": 115339984,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 122926016,
+     "sum": 123106096,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 135214328,
+     "sum": 135394552,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 135771888,
+     "sum": 135902960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 152288064,
+     "sum": 153238480,
+     "errors": 0
+    },
+    {
+     "asked": 7,
+     "got": 2,
+     "total": 137328560,
+     "sum": 137459632,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 173227848,
+     "sum": 173888776,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 670622920,
+     "sum": 841836584,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 3345643576,
+     "sum": 3391141944,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 2797222184,
+     "sum": 754701960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 754521736,
+     "sum": 754734728,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 754554504,
+     "sum": 754783880,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 754587272,
+     "sum": 754800264,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 754620040,
+     "sum": 754833032,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 755046024,
+     "sum": 755390088,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 757323400,
+     "sum": 758257288,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 761796232,
+     "sum": 757421632,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758289984,
+     "sum": 758502976,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758289984,
+     "sum": 758535744,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758322752,
+     "sum": 758535744,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758322752,
+     "sum": 758535744,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758322752,
+     "sum": 758535744,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758355520,
+     "sum": 758568512,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758371904,
+     "sum": 758584896,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758388288,
+     "sum": 758601280,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758388288,
+     "sum": 758601280,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758388288,
+     "sum": 758601280,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758388288,
+     "sum": 758601280,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758388288,
+     "sum": 758601280,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758388288,
+     "sum": 758601280,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 758404672,
+     "sum": 758617664,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 261248576,
+     "sum": 260690536,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 260559464,
+     "sum": 260690536,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 260575848,
+     "sum": 260706920,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 260805392,
+     "sum": 260805224,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 3,
+     "total": 260805392,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 3,
+     "total": 260805392,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 5
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 18.425,
+   "load1": 18.49,
+   "procs": 12,
+   "fp_sum_mib": 1745.5,
+   "rss_sum_mib": 2570.1,
+   "fp_dedup_mib": 1641.6,
+   "fp_dedup_samples": 18,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4981288,
+     "sum": 8750208,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23710480,
+     "sum": 27250360,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 38639448,
+     "sum": 39343960,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 63199448,
+     "sum": 66312456,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 76523288,
+     "sum": 77047624,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 91056328,
+     "sum": 93317344,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 102967808,
+     "sum": 110112360,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 122996184,
+     "sum": 123291096,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 236161624,
+     "sum": 263621352,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 354635672,
+     "sum": 382930840,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 521280984,
+     "sum": 568925752,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1640463488,
+     "sum": 1716485848,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1671118576,
+     "sum": 1738784472,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1677524864,
+     "sum": 1777319760,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1706278832,
+     "sum": 1792000088,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1721335872,
+     "sum": 1669382280,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1562771664,
+     "sum": 1655079048,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1570472168,
+     "sum": 1691517136,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1602453688,
+     "sum": 1661894840,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 305086624,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 5
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 3.976,
+   "load1": 18.92,
+   "procs": 1,
+   "fp_sum_mib": 202.8,
+   "rss_sum_mib": 234.0,
+   "fp_dedup_mib": 202.7,
+   "fp_dedup_samples": 63,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25494128,
+     "sum": 25641584,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 32981640,
+     "sum": 33342088,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 168575768,
+     "sum": 180175640,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198148912,
+     "sum": 198279984,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198263600,
+     "sum": 198312752,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198296368,
+     "sum": 198345520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198296368,
+     "sum": 198263600,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198214448,
+     "sum": 198263600,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198247216,
+     "sum": 198296368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198279984,
+     "sum": 198411056,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198968112,
+     "sum": 198935344,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199230256,
+     "sum": 199279408,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 207471408,
+     "sum": 199295792,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199459632,
+     "sum": 199508784,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199443248,
+     "sum": 199410480,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199476016,
+     "sum": 199525168,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199476016,
+     "sum": 199525168,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199476016,
+     "sum": 199525168,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199557936,
+     "sum": 199607088,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199476016,
+     "sum": 199557936,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199525168,
+     "sum": 199656240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199623472,
+     "sum": 199639856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199541552,
+     "sum": 207946544,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 207913776,
+     "sum": 199738160,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199607088,
+     "sum": 199656240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199607088,
+     "sum": 199656240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199607088,
+     "sum": 199656240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199607088,
+     "sum": 199656240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199607088,
+     "sum": 199721776,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199607088,
+     "sum": 199656240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203572016,
+     "sum": 203621168,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203653936,
+     "sum": 203735856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203604784,
+     "sum": 203735856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 211911472,
+     "sum": 211960624,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203604784,
+     "sum": 203653936,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203686704,
+     "sum": 203735856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204096304,
+     "sum": 204145456,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 212321072,
+     "sum": 212452144,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 212337456,
+     "sum": 212386608,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204129072,
+     "sum": 204096304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204047152,
+     "sum": 212402992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204145456,
+     "sum": 204112688,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204063536,
+     "sum": 212501296,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204145456,
+     "sum": 204112688,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 209716016,
+     "sum": 212484912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204210992,
+     "sum": 204260144,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 212517680,
+     "sum": 212484912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204210992,
+     "sum": 204178224,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204145456,
+     "sum": 204194608,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204145456,
+     "sum": 204210992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204161840,
+     "sum": 204292912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204243760,
+     "sum": 204210992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204161840,
+     "sum": 204210992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204161840,
+     "sum": 204292912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204243760,
+     "sum": 204210992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204161840,
+     "sum": 204210992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204161840,
+     "sum": 204210992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204243760,
+     "sum": 204292912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204243760,
+     "sum": 204260144,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204276528,
+     "sum": 204342064,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204292912,
+     "sum": 204342064,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204210992,
+     "sum": 204260144,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 85820184,
+     "sum": 85902104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 557848,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 5
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 18.465,
+   "load1": 17.96,
+   "procs": 12,
+   "fp_sum_mib": 1747.1,
+   "rss_sum_mib": 2578.4,
+   "fp_dedup_mib": 1652.0,
+   "fp_dedup_samples": 19,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4735528,
+     "sum": 6570824,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23186216,
+     "sum": 24693592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 36426216,
+     "sum": 36770280,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 59136240,
+     "sum": 63199520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 73377680,
+     "sum": 73869224,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 90237152,
+     "sum": 91334928,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 102148680,
+     "sum": 109637200,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 118747352,
+     "sum": 122766856,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 138037776,
+     "sum": 168643208,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 327749504,
+     "sum": 351457248,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 500915672,
+     "sum": 607968968,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1558723808,
+     "sum": 1731149456,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1662467680,
+     "sum": 1749614272,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1685307096,
+     "sum": 1775533856,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1708736336,
+     "sum": 1793457976,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1732280360,
+     "sum": 1657552936,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1585234032,
+     "sum": 1654685928,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1570783464,
+     "sum": 1664565552,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1584857440,
+     "sum": 1669611824,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1244332360,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 6
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 3.978,
+   "load1": 20.72,
+   "procs": 1,
+   "fp_sum_mib": 202.2,
+   "rss_sum_mib": 233.4,
+   "fp_dedup_mib": 202.3,
+   "fp_dedup_samples": 68,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25576048,
+     "sum": 25723504,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 33112712,
+     "sum": 50315936,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 162415384,
+     "sum": 189612848,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 197919536,
+     "sum": 197886768,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198198064,
+     "sum": 198198064,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198165296,
+     "sum": 198214448,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198198064,
+     "sum": 198329136,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198361904,
+     "sum": 198378288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198247216,
+     "sum": 198296368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198247216,
+     "sum": 198296368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198247216,
+     "sum": 198296368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 198640432,
+     "sum": 198689584,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199164720,
+     "sum": 199213872,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199082800,
+     "sum": 207536944,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199082800,
+     "sum": 199148336,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199197488,
+     "sum": 199246640,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199197488,
+     "sum": 199246640,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199197488,
+     "sum": 199246640,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199197488,
+     "sum": 199246640,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199230256,
+     "sum": 199279408,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199230256,
+     "sum": 199361328,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199230256,
+     "sum": 199279408,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199328560,
+     "sum": 207602480,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199328560,
+     "sum": 199377712,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 199328560,
+     "sum": 199377712,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202474288,
+     "sum": 202523440,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202490672,
+     "sum": 202539824,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202490672,
+     "sum": 202457904,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202490672,
+     "sum": 202539824,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202425136,
+     "sum": 202474288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202425136,
+     "sum": 202556208,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202474288,
+     "sum": 202556208,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 210731824,
+     "sum": 202474288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 210748232,
+     "sum": 210797384,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203621168,
+     "sum": 203719472,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203588400,
+     "sum": 203637552,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203604784,
+     "sum": 203653936,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203686704,
+     "sum": 203735856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203703088,
+     "sum": 203752240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203703088,
+     "sum": 203768624,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203719472,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203637552,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203637552,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203637552,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203719472,
+     "sum": 203768624,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203637552,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203637552,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203637552,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203719472,
+     "sum": 203768624,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203719472,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203637552,
+     "sum": 203686704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203653936,
+     "sum": 203703088,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203653936,
+     "sum": 203785008,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203703088,
+     "sum": 203785008,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203735856,
+     "sum": 212108104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203735856,
+     "sum": 203785008,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203735856,
+     "sum": 203785008,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203735856,
+     "sum": 203785008,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203653936,
+     "sum": 203703088,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203670320,
+     "sum": 203719472,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203752240,
+     "sum": 203719472,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203670320,
+     "sum": 203719472,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203703088,
+     "sum": 203752240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203703088,
+     "sum": 203752240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203703088,
+     "sum": 203752240,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 212108104,
+     "sum": 85377840,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 48513816,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 48513816,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 48513816,
+     "sum": 0,
+     "errors": 1
+    }
+   ],
+   "round": 6
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 14.005,
+   "load1": 19.46,
+   "procs": 31,
+   "fp_sum_mib": 3271.1,
+   "rss_sum_mib": 3025.5,
+   "fp_dedup_mib": 3173.9,
+   "fp_dedup_samples": 43,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 7013192,
+     "sum": 11273680,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 39030912,
+     "sum": 55251384,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 78683048,
+     "sum": 87943296,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 94218776,
+     "sum": 94546504,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 96201480,
+     "sum": 96250632,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 157254672,
+     "sum": 159058496,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 113789552,
+     "sum": 109605344,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 112147768,
+     "sum": 110785208,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 112964280,
+     "sum": 113341112,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 153518712,
+     "sum": 155288448,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 3,
+     "total": 116294528,
+     "sum": 113488568,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 123466784,
+     "sum": 124941368,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 133805400,
+     "sum": 131217064,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 133052120,
+     "sum": 133183192,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 149125928,
+     "sum": 134133632,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 135247792,
+     "sum": 135378864,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 172490568,
+     "sum": 173528496,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 687367680,
+     "sum": 825862376,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 3328113176,
+     "sum": 3360930520,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 1897216920,
+     "sum": 747149104,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 746952496,
+     "sum": 747181872,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 747001648,
+     "sum": 747214640,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 747001648,
+     "sum": 747214640,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 747050800,
+     "sum": 747263792,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 747083568,
+     "sum": 747296560,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 748361520,
+     "sum": 748574512,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 750573360,
+     "sum": 751671088,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 755423024,
+     "sum": 756897584,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 761091888,
+     "sum": 761993008,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 766711600,
+     "sum": 767743792,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 767170304,
+     "sum": 767383296,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 767170304,
+     "sum": 767383296,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 769087232,
+     "sum": 769365760,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 769152768,
+     "sum": 769365760,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 769169152,
+     "sum": 769709824,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 770348800,
+     "sum": 770561792,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 770627328,
+     "sum": 771004160,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 770823936,
+     "sum": 771036928,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 770840320,
+     "sum": 771053312,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 770840320,
+     "sum": 771053312,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 770840320,
+     "sum": 771053312,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 277288704,
+     "sum": 272700200,
+     "errors": 1
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 272569128,
+     "sum": 272700200,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 272569128,
+     "sum": 272700200,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 272700368,
+     "sum": 272700200,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 14586664,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 6
+  }
+ ],
+ "end_load": [
+  24.48,
+  14.57,
+  10.34
+ ]
+}

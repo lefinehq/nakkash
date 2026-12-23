@@ -19,10 +19,27 @@ export const site = {
   tagline:
     "An open-source, AI-native engine for programmable motion graphics and video.",
   /** Scheme and host only; the canonical links and the sitemap use it. */
-  origin: process.env.SITE_ORIGIN || "https://nakkash.pages.dev",
+  origin: process.env.SITE_ORIGIN || "https://nakkash.lefine.ai",
   repo: "https://github.com/lefinehq/nakkash",
   /** The branch the site is built from, and the one source links point at. */
   branch: "development",
+  /**
+   * The share card of every page (Open Graph, the large summary card and the structured data's image): one
+   * image for the whole site, which has one dark look. The file is served as made, under `public/media/`, so
+   * pages ask for it with its content version (`asset()`): a new card is a new URL. The type and the size are
+   * the file's own; `scripts/check-seo.mjs` fails the build when they stop matching it.
+   */
+  ogImage: {
+    path: "/media/og.jpg",
+    type: "image/jpeg",
+    width: 1200,
+    height: 630,
+    alt: "\"Write a scene.\" in white over a band of light on a black horizon, with the nakkash wordmark below.",
+  },
+  author: {
+    name: "Lefine",
+    url: "https://lefine.ai",
+  },
 };
 
 /** A generated page, keyed by its route under `/docs/`. */
@@ -56,7 +73,7 @@ export const sidebar: Group[] = [
   {
     title: "Guide",
     entries: [
-      "docs/README.md",
+      { path: "docs/README.md", title: "Overview" },
       "docs/guide/install.md",
       "docs/guide/first-render.md",
       "docs/guide/getting-started.md",
@@ -65,9 +82,6 @@ export const sidebar: Group[] = [
       "docs/guide/fill-a-template.md",
       "docs/guide/trace.md",
       "docs/guide/gallery.md",
-      // Its heading is "Examples", as the gallery's films are too.
-      { path: "examples/README.md", title: "Basic examples" },
-      "examples/advanced/README.md",
       "examples/showcase/README.md",
       "docs/guide/faq.md",
       "docs/guide/troubleshooting.md",
@@ -99,6 +113,10 @@ export const sidebar: Group[] = [
       "docs/design/decisions.md",
       "docs/design/aep-import.md",
       "docs/design/aep-evidence.md",
+      "docs/design/prproj-import.md",
+      "docs/design/fcpxml-import.md",
+      "docs/design/motn-import.md",
+      "docs/design/comp-import.md",
     ],
   },
   {
@@ -151,7 +169,5 @@ export const records: Record<string, { owner: string; marker: string }> = {
  * example READMEs, which hold the examples' descriptions.
  */
 export const extraPages = [
-  "examples/README.md",
-  "examples/advanced/README.md",
   "examples/showcase/README.md",
 ];

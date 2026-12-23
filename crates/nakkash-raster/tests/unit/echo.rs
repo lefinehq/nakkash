@@ -230,15 +230,51 @@ fn empty_samples_count_zero_current_and_mix_behave_as_specified() {
     assert_eq!(px_at(&cur_sample, 10, 10), [255, 128, 0, 204]);
 
     // EchoSample::Empty dilutes Blend (count=1 -> divide by 2) and zeroes Minimum.
-    let empty_blend = render_echo(cur_rect, red, vec![EchoSample::Empty], 1.0, 1.0, 1.0, 6, 1.0);
+    let empty_blend = render_echo(
+        cur_rect,
+        red,
+        vec![EchoSample::Empty],
+        1.0,
+        1.0,
+        1.0,
+        6,
+        1.0,
+    );
     assert_eq!(px_at(&empty_blend, 10, 10), [255, 0, 0, 128]);
-    let empty_min = render_echo(cur_rect, red, vec![EchoSample::Empty], 1.0, 1.0, 1.0, 2, 1.0);
+    let empty_min = render_echo(
+        cur_rect,
+        red,
+        vec![EchoSample::Empty],
+        1.0,
+        1.0,
+        1.0,
+        2,
+        1.0,
+    );
     assert_eq!(px_at(&empty_min, 10, 10), [0, 0, 0, 0]);
 
     // mix = 0 leaves the layer untouched, mix = 0.5 blends 50%.
-    let mix_zero = render_echo(cur_rect, red, vec![EchoSample::Empty], 1.0, 1.0, 1.0, 2, 0.0);
+    let mix_zero = render_echo(
+        cur_rect,
+        red,
+        vec![EchoSample::Empty],
+        1.0,
+        1.0,
+        1.0,
+        2,
+        0.0,
+    );
     assert_eq!(px_at(&mix_zero, 10, 10), [255, 0, 0, 255]);
-    let mix_half = render_echo(cur_rect, red, vec![EchoSample::Empty], 1.0, 1.0, 1.0, 2, 0.5);
+    let mix_half = render_echo(
+        cur_rect,
+        red,
+        vec![EchoSample::Empty],
+        1.0,
+        1.0,
+        1.0,
+        2,
+        0.5,
+    );
     assert_eq!(px_at(&mix_half, 10, 10), [255, 0, 0, 128]);
 }
 

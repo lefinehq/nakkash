@@ -59,18 +59,38 @@ struct Commit<'a> {
     files: Vec<(&'a str, Vec<u8>)>,
 }
 
+/// A temporary cache removed when dropped, even if a test panics.
+struct TempCache(Cache);
+
+impl std::ops::Deref for TempCache {
+    type Target = Cache;
+
+    fn deref(&self) -> &Cache {
+        &self.0
+    }
+}
+
+impl Drop for TempCache {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.0.root());
+    }
+}
+
 /// A cache that keeps, for each family `(prefix, folder, commits)`, the
 /// listing of the folder's commits (newest first), each commit's
 /// `METADATA.pb`, and its files: what a fetch reads, so it reads it all
 /// from the cache. The sources name each family's folder.
-fn offline(name: &str, families: &[(&str, &str, Vec<Commit<'_>>)]) -> (Cache, Sources) {
+fn offline(name: &str, families: &[(&str, &str, Vec<Commit<'_>>)]) -> (TempCache, Sources) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let seq = NEXT.fetch_add(1, Ordering::Relaxed);
     let root = std::env::temp_dir().join(format!(
-        "nakkash-fonts-resolve-{name}-{}",
+        "nakkash-fonts-resolve-{name}-{}-{seq}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&root);
-    let cache = Cache::new(root);
-    let http = Http::new(cache.clone());
+    let cache = TempCache(Cache::new(root));
+    let http = Http::new(cache.0.clone());
     let keep = |url: &str, body: &[u8]| write_whole(&http.kept("GET", url), body).unwrap();
     let mut listed = Vec::new();
     for (prefix, folder, commits) in families {
@@ -116,7 +136,7 @@ fn offline(name: &str, families: &[(&str, &str, Vec<Commit<'_>>)]) -> (Cache, So
 
 /// A static family of two faces, Black and Light, and a variable one, upright
 /// and italic, each in one commit of its own folder.
-fn families(name: &str) -> (Cache, Sources) {
+fn families(name: &str) -> (TempCache, Sources) {
     offline(
         name,
         &[

@@ -381,7 +381,7 @@ fn non_rectangular_alpha_silhouette_extrudes_its_contour_not_its_bounding_box() 
 }
 
 /// A layer with no box of its own (text) meets the canvas it sits on
-/// (D305): drawn 3 px across and 2 down on a grid that cuts its ink, its
+/// (D343): drawn 3 px across and 2 down on a grid that cuts its ink, its
 /// solid moves with it, as the camera looks at the canvas, not at the ink
 /// the grid left.
 #[test]

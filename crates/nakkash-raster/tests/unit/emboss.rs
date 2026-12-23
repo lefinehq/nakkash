@@ -174,7 +174,14 @@ fn emboss_operates_independently_per_channel_and_respects_transform() {
             [0.0, 0.0, 1.0, 1.0]
         }
     });
-    apply(&mut mirrored, 1.0, 90.0, 0.25, 0.0, Affine::scale_non_uniform(-1.0, 1.0));
+    apply(
+        &mut mirrored,
+        1.0,
+        90.0,
+        0.25,
+        0.0,
+        Affine::scale_non_uniform(-1.0, 1.0),
+    );
     approx(mirrored.get(4, 2), [0.75, 0.5, 0.25, 1.0], 1e-6);
 
     // Scale 2x stretches relief=1 to 2 grid px, widening band to x = 2..=5.

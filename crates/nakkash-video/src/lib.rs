@@ -4,7 +4,7 @@
 //! it, keeping its decoder and the frames it decoded last so playing
 //! forward decodes each frame once.
 //!
-//! FLV files are read too ([`flv`]), for their VP6 video, which decodes
+//! FLV files are read too (`flv`), for their VP6 video, which decodes
 //! through NihAV's VP6 decoder, vendored under MIT ([D313]).
 //!
 //! QuickTime Animation and Photo JPEG decode in this crate. H.264 decodes

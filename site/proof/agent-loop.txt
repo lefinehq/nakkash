@@ -1,0 +1,13 @@
+# Captured 2026-12-19 with: nakkash 0.0.0
+# Scene: examples/launch.json (a copy, edited in a temp folder)
+$ nakkash check launch.json
+OK 20
+$ nakkash edit launch.json 'sub at="center 1100"'
+E offscreen sub 0-119f +63px; fix: sub at="center 983"
+OK 14
+$ nakkash edit launch.json 'sub at="center 983"'
+OK 16
+$ nakkash at launch.json 1s sub
+sub x=960 y=983 w=508.77 h=53.24
+$ nakkash render launch.json --out launch.mp4
+120 frames written to launch.mp4 (H.264, web, 1920x1080, 30 fps, 4 s)
