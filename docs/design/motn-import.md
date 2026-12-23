@@ -50,6 +50,11 @@ Group "Boxes" #21, 0s-1.96s
 | Transform | `position`, `scale`, `rotate`, `anchor` and their keys, each side by itself; in depth where the file has it |
 | Opacity, blend mode, shadow | `opacity`, `blend`, a shadow effect |
 | Times | When a layer shows. A group's bounds what is in it |
+| Rig: checkbox, menu, slider | The values it keeps for the state it is in; for a slider between two, the stored value ([D382](decisions/D382-links-controls-and-behaviours-of-a-motn-become-keys.md)) |
+| Link | The value or the keys it makes, of a parameter or of the size of an object |
+| Fade, ramp, rate, spin, swing, stop, straight path | Keys |
+| Object beside another, box around a text | Measured once the text is laid out |
+| Published parameter | A slot of that name, for all that repeats it ([D383](decisions/D383-what-a-motn-publishes-becomes-slots.md)) |
 
 ## What the file does not say
 
@@ -67,9 +72,19 @@ Each of these is a choice of ours, which no source or render confirms. The repor
 - **A clone** shows its object without the place, opacity and blend mode that has.
 - **A mask's mode.** Only 0, which adds, is in the files at hand; another is named and adds.
 
+- **Links.** The source is bounded, shifted, multiplied, then put in place of the value, added to it or multiplied with it. Places count in frames, sizes and round corners in thousands of px. Where a link between units gives another value than the file stores\*, the stored one stays.
+- **Sliders\*** go evenly between two states only where the stored value agrees. Most do not, so what those set is as the file stores it.
+- **Several that set one parameter** apply from the last in the file to the first.
+- **A swing** is a sine, so often a minute; where it starts\* is in radians.
+- **A path** of one straight line is slow at both ends\*, whatever its pace is called.
+- **An object beside another\*** has its own place on the middle of that side.
+
 ## What is reported and left out
 
-- **Behaviours, rigs and links.** A parameter one sets has the value stored beside it.
+- **Behaviours without a closed form:** springs, drag, overshoot, moves with a random part, letters that appear one by one, tracked points. The parameter has the value stored beside it.
+- **Links and controls** that set something the scene lacks, such as a filter, or that read what the file does not state.
+- **What a slot does not reach,** because a sum or a measure stands between: it stays as it is in the file.
+- **Controls without a slot:** checkboxes, menus, and sliders that set several parameters.
 - **Replicators, emitters, cameras, text a program writes** (counters, timecodes), **filters and generators** other than one colour, by name.
 - **Sounds.**
 - **Texts.** Glows, letters with depth, letters along a path, a colour that changes inside a style, letters that appear one by one; a slant is that of a made-up italic.
@@ -89,4 +104,5 @@ Each of these is a choice of ours, which no source or render confirms. The repor
 | Groups, order, times, and what is named | `motn/layers.rs`, `motn/layers/unseen.rs` |
 | Transform, opacity, blend, shadow | `motn/layers/place.rs` |
 | Shapes; masks and mattes; texts; pictures | `motn/layers/shape.rs`, `mask.rs`, `text.rs`, `media.rs` |
+| Links, controls, behaviours; what is published | `motn/layers/drive.rs`, `motn/layers/slots.rs`, `marks.rs` |
 | Numbers over time, outlines | `channel.rs`, `outline.rs` |

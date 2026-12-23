@@ -170,7 +170,7 @@ impl<'p> Lowering<'p> {
         let fill = Group::new(
             "ADBE Vector Graphic - Fill",
             vec![
-                Property::new("ADBE Vector Fill Color", color).into(),
+                self.marked(node, &COLOR, Property::new("ADBE Vector Fill Color", color)),
                 property("ADBE Vector Fill Opacity", Value::Number(100.0)),
             ],
         );

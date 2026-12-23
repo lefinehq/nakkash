@@ -47,6 +47,25 @@ pub(super) struct Moved {
     pub(super) deep: bool,
 }
 
+/// Whether the group `node` states a blend mode, which makes it a picture by
+/// itself, and something in it has one that must not reach past that. A
+/// group that states none lets it through.
+pub(super) fn is_apart(node: &Node) -> bool {
+    fn mixes(node: &Node) -> bool {
+        node.children.iter().any(|inner| {
+            let mode = inner.param(&BLEND).map(|param| {
+                let mode = param.value.as_ref().and_then(|track| track.fixed());
+                mode.or(param.default).unwrap_or(0.0)
+            });
+            match mode {
+                Some(mode) => mode != 0.0,
+                None => mixes(inner),
+            }
+        })
+    }
+    node.param(&BLEND).is_some() && mixes(node)
+}
+
 impl<'p> Lowering<'p> {
     /// The three sides of the parameter `path` of `node`.
     fn sides(&mut self, node: &'p Node, path: &[u64; 3], usual: f64) -> [Channel; 3] {
@@ -74,8 +93,20 @@ impl<'p> Lowering<'p> {
             false => (at, scale, turn, anchor),
         };
         let [home_x, home_y] = stage.home;
-        let is_rest =
-            still(&at, 0.0) && still(&scale, 1.0) && still(&turn, 0.0) && still(&anchor, 0.0);
+        let aligned = match stage.bare {
+            true => None,
+            false => self.aligned(node),
+        };
+        let follows = [1, 2].iter().any(|side| {
+            self.measured
+                .contains_key(&(node.place, under(&POSITION, *side)))
+        });
+        let is_rest = aligned.is_none()
+            && !follows
+            && still(&at, 0.0)
+            && still(&scale, 1.0)
+            && still(&turn, 0.0)
+            && still(&anchor, 0.0);
         let (unit, middle) = match own {
             Own::Origin => ([1.0; 2], 0.0),
             Own::Middle(size) => (size, 0.5),
@@ -92,10 +123,31 @@ impl<'p> Lowering<'p> {
             at[1].scaled(-1.0, home_y),
             at[2].scaled(-1.0, 0.0),
         ];
-        children.extend(self.position(&at, deep));
+        let mut position = self.position(&at, deep);
+        if let Some(whole) = position.first_mut()
+            && !stage.bare
+        {
+            let parts = [
+                (under(&POSITION, 1), [1.0, home_x]),
+                (under(&POSITION, 2), [-1.0, home_y]),
+            ];
+            let mut joined = whole.clone();
+            if self.measure(node, &parts, &mut joined) || aligned.is_some() {
+                if let Child::Property(property) = &mut joined {
+                    property.expression = aligned.or(property.expression.take());
+                    property.separated = false;
+                    property.hidden = false;
+                }
+                // The sides are worked out together.
+                position = vec![joined];
+            } else {
+                *whole = self.marked(node, &POSITION, joined);
+            }
+        }
+        children.extend(position);
         if !still(&scale, 1.0) {
             let scale = self.stream(&[&scale[0], &scale[1], &scale[2]], Moves::Numbers, vector);
-            children.push(Property::new("ADBE Scale", scale).into());
+            children.push(self.marked(node, &SCALE, Property::new("ADBE Scale", scale)));
         }
         // Seen from behind and upside down, a turn about the x axis stays
         // what it is and the others go the other way.
@@ -195,9 +247,14 @@ impl<'p> Lowering<'p> {
         };
         let transform = group_of(&mut layer, groups::TRANSFORM);
         transform.children = moved.children;
-        if opacity.still() != Some(1.0) {
+        let is_set = !stage.bare && self.slots.sets(&(node.place, OPACITY.to_vec()));
+        if opacity.still() != Some(1.0) || is_set {
             let shown = self.stream(&[&opacity], Moves::Numbers, number);
-            transform.children.push(timeline::shown_at(shown));
+            let shown = timeline::shown_at(shown);
+            transform.children.push(match is_set {
+                true => self.marked(node, &OPACITY, shown),
+                false => shown,
+            });
         }
         layer.blend_mode = blend;
         let masks = self.masks(node, own);
