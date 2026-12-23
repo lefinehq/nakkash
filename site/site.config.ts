@@ -115,6 +115,7 @@ export const sidebar: Group[] = [
       "docs/design/aep-evidence.md",
       "docs/design/prproj-import.md",
       "docs/design/fcpxml-import.md",
+      "docs/design/motn-import.md",
       "docs/design/comp-import.md",
     ],
   },
