@@ -1006,7 +1006,7 @@ fn export_writes_an_unedited_scene_back_unchanged_and_an_edit_into_the_project()
 fn a_mogrt_is_opened_as_a_template_and_cannot_be_exported_into() {
     let dir = scratch("mogrt");
     let template = dir.join("bad.mogrt");
-    fs::write(&template, b"RIFX, not an archive").unwrap();
+    fs::write(&template, b"PK\x03\x04, cut short").unwrap();
     let scene = dir.join("scene.json");
     let out = nakkash(&[
         "import",

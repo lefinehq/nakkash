@@ -5,6 +5,8 @@
 //!
 //! [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
 
+use std::borrow::Cow;
+use std::fmt;
 use std::io::{Cursor, Read, Seek};
 
 use nakkash_format::{Diagnostic, Kind, Result};
@@ -12,13 +14,17 @@ use serde::Deserialize;
 use serde_json::Value as Json;
 use zip::ZipArchive;
 
-use crate::model::ControlKind;
+use crate::format::{Format, Layered, Opened};
+use crate::model::{ControlKind, Project};
+use crate::report::Report;
 
 /// The most bytes one entry may inflate to, checked against the size the
 /// archive claims and against what it gives, so a crafted archive cannot
 /// fill memory.
 pub const MAX_ENTRY: u64 = 1 << 30;
 
+/// The first bytes of a zip archive.
+const ZIP: &[u8] = b"PK\x03\x04";
 /// The panel's file.
 const DEFINITION: &str = "definition.json";
 /// The ending of the nested archive that holds a project.
@@ -89,6 +95,58 @@ struct Localized {
 struct LocalString {
     #[serde(rename = "str")]
     text: String,
+}
+
+/// The `.mogrt` format.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Mogrt;
+
+impl Format for Mogrt {
+    fn extension(&self) -> &'static str {
+        ".mogrt"
+    }
+
+    fn recognises(&self, file: &[u8]) -> bool {
+        file.starts_with(ZIP)
+    }
+
+    fn open(&self, file: &[u8]) -> Result<Box<dyn Opened>> {
+        let template = open(file)?;
+        Ok(Box::new(Filled {
+            project: crate::decode(&template.project)?,
+            panel: template.panel,
+        }))
+    }
+}
+
+/// A template with its project read: it prints as that project.
+#[derive(Debug)]
+struct Filled {
+    project: Project,
+    panel: Vec<Control>,
+}
+
+impl fmt::Display for Filled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.project.fmt(f)
+    }
+}
+
+impl Opened for Filled {
+    fn model(&self) -> Result<Json> {
+        crate::format::json(&self.project)
+    }
+
+    fn report(&self) -> Report {
+        self.project.report()
+    }
+
+    fn layered(&self) -> Layered<'_> {
+        Layered {
+            panel: Cow::Borrowed(&self.panel),
+            ..Layered::of(&self.project)
+        }
+    }
 }
 
 /// Reads a `.mogrt` archive into its panel and its project's bytes.
