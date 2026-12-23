@@ -564,7 +564,7 @@ impl<'c> Lowering<'c> {
         name: &str,
     ) -> Picture {
         const OPACITY: &str = "ADBE Opacity";
-        if opacity.still() == Some(1.0) && !self.slots.sets(id, name) {
+        if opacity.still() == Some(1.0) && !self.slots.sets(&(id, name.to_owned())) {
             return picture;
         }
         let has = |child: &Child| matches!(child, Child::Property(p) if p.match_name == OPACITY);

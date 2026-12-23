@@ -14,19 +14,25 @@ use std::collections::{HashMap, HashSet};
 use crate::channel::{Budget, Channel, Clock, Kind as Moves, stream};
 use crate::format::Note;
 use crate::layered::{Numbers, groups};
+use crate::marks::Marks;
 use crate::model::{
     Child, Composition, Group, Item, ItemKind, Layer, LayerKind, Project as Kept, Span, Stream,
     Value,
 };
+use crate::template::Control;
 use crate::timeline::whole;
+
+use drive::{Drivers, Key, LAYER, Measured};
 
 use super::LINEAR;
 use super::model::{Extra, Kind, Node, Param, Project, Track, find};
 
+mod drive;
 mod mask;
 mod media;
 mod place;
 mod shape;
+mod slots;
 mod text;
 mod unseen;
 
@@ -43,6 +49,8 @@ const FRAMES: f64 = 300.0;
 pub(super) struct Lowered {
     pub(super) project: Kept,
     pub(super) notes: Vec<Note>,
+    /// What it publishes.
+    pub(super) panel: Vec<Control>,
 }
 
 /// `file` as a composition of layers, with those of its groups that are
@@ -70,12 +78,17 @@ pub(super) fn lower(file: &Project) -> Lowered {
     {
         composition.background = file.background;
     }
+    lowering.placed();
+    lowering.unmoved();
     lowering.unread();
     // The project's own composition comes first.
     lowering.items.sort_by_key(|item| item.id != root);
+    let slots = std::mem::take(&mut lowering.slots);
+    let panel = slots.panel(&mut lowering.items, &[root]);
     Lowered {
         project: Kept::of(lowering.items),
         notes: lowering.notes,
+        panel,
     }
 }
 
@@ -121,10 +134,29 @@ struct Lowering<'p> {
     /// The nulls and stages of the groups around, by the place of each: a
     /// matte is put where its object is.
     stages: HashMap<usize, Stage>,
+    /// The layers each object became, by its place.
+    made: HashMap<usize, Vec<u32>>,
     /// The compositions of objects that others show.
     shared: HashMap<usize, u32>,
     /// The objects that are being shown, against those that show themselves.
     open: HashSet<usize>,
+    /// What sets the parameters of objects from outside.
+    drivers: Drivers<'p>,
+    /// The parameters that are set so, as they were worked out.
+    known: HashMap<Key, Channel>,
+    /// Those that follow the size of a text.
+    measured: HashMap<Key, Measured>,
+    /// Those being worked out, against those that set themselves.
+    following: HashSet<Key>,
+    /// The behaviours something was made of, by their places.
+    used: HashSet<usize>,
+    /// What the file publishes.
+    slots: Marks<Key>,
+    /// The parameters whose property a slot sets.
+    live: HashSet<Key>,
+    /// The published parameters others were worked out from: the parameter,
+    /// and the object and the parameter that follow it.
+    followed: Vec<(Key, &'p Node, Vec<u64>)>,
     budget: Budget,
     /// How many more layers may be made.
     layers: usize,
@@ -148,6 +180,15 @@ impl<'p> Lowering<'p> {
             FRAMES
         };
         Lowering {
+            drivers: Drivers::new(file, &by_id, &above),
+            known: HashMap::new(),
+            measured: HashMap::new(),
+            following: HashSet::new(),
+            used: HashSet::new(),
+            slots: slots::published(file, &by_id, &above),
+            live: HashSet::new(),
+            followed: Vec::new(),
+            made: HashMap::new(),
             file,
             by_id,
             above,
@@ -233,6 +274,11 @@ impl<'p> Lowering<'p> {
     /// asked for, of the objects that became something.
     fn unread(&mut self) {
         for node in std::mem::take(&mut self.drawn) {
+            for on in node.behaviors.iter().filter(|on| on.enabled) {
+                if !self.used.contains(&on.place) {
+                    self.note(node, format!("the behaviour `{}` (left out)", on.kind));
+                }
+            }
             let styles = match &node.extra {
                 Extra::Text(text) => [&text.styles, &text.paragraphs].map(Vec::as_slice),
                 _ => [&[][..]; 2],
@@ -264,6 +310,50 @@ impl<'p> Lowering<'p> {
         }
     }
 
+    /// Has each expression that measures the layer of an object name that
+    /// layer, now that all have their places. One whose layer is in another
+    /// composition is taken away and noted.
+    fn placed(&mut self) {
+        let mut lost: Vec<(usize, String)> = Vec::new();
+        for item in &mut self.items {
+            let ItemKind::Composition(composition) = &mut item.kind else {
+                continue;
+            };
+            let ids = composition.layers.iter().map(|layer| layer.id);
+            let at: HashMap<u32, usize> = ids.zip(1..).collect();
+            for layer in &mut composition.layers {
+                let name = &layer.name;
+                each(&mut layer.properties, &mut |property| {
+                    let Some(expression) = &mut property.expression else {
+                        return;
+                    };
+                    let mut text = String::new();
+                    for (i, part) in expression.text.split(LAYER).enumerate() {
+                        if i % 2 == 0 {
+                            text.push_str(part);
+                            continue;
+                        }
+                        let place: usize = part.parse().unwrap_or(ROOT);
+                        let layers = self.made.get(&place).into_iter().flatten();
+                        let Some(at) = layers.filter_map(|id| at.get(id)).next() else {
+                            lost.push((place, name.clone()));
+                            property.expression = None;
+                            return;
+                        };
+                        text.push_str(&format!("thisComp.layer({at})"));
+                    }
+                    expression.text = text;
+                });
+            }
+        }
+        for (place, name) in lost {
+            if let Some(node) = self.file.all().find(|node| node.place == place) {
+                let what = "which follows it from another composition (as stored)";
+                self.note(node, format!("`{name}`, {what}"));
+            }
+        }
+    }
+
     // --- values ----------------------------------------------------------
 
     /// The parameter of `node` that `path` leads to, which counts as read.
@@ -282,7 +372,8 @@ impl<'p> Lowering<'p> {
     /// where the file does not state it.
     fn number(&mut self, node: &'p Node, path: &[u64], usual: f64) -> Channel {
         let offset = node.timing.map_or(0.0, |timing| timing.offset);
-        self.number_in(node, &node.params, path, offset, usual)
+        let own = self.number_in(node, &node.params, path, offset, usual);
+        self.driven(node, path, own)
     }
 
     /// The parameter in `params`, of `node`, that `path` leads to, whose
@@ -457,9 +548,6 @@ impl<'p> Lowering<'p> {
         };
         self.drawn.push(node);
         self.stages.insert(node.place, stage);
-        for on in node.behaviors.iter().filter(|on| on.enabled) {
-            self.note(node, format!("the behaviour `{}` (left out)", on.kind));
-        }
         for on in node.filters.iter().filter(|on| on.enabled) {
             self.note(
                 node,
@@ -482,13 +570,15 @@ impl<'p> Lowering<'p> {
 
     /// The layer that draws the one thing `node` is.
     fn leaf(&mut self, node: &'p Node, stage: Stage) -> Option<Layer> {
-        match node.kind {
+        let layer = match node.kind {
             Kind::Shape => self.shape(node, stage),
             Kind::Text => self.text(node, stage),
             Kind::Image => self.image(node, stage),
             Kind::Generator => self.generator(node, stage),
             _ => self.clone_layer(node, stage),
-        }
+        }?;
+        self.made.entry(node.place).or_default().push(layer.id);
+        Some(layer)
     }
 
     /// The layers of the group `node`: those in it, hung from a null where
@@ -537,8 +627,9 @@ impl<'p> Lowering<'p> {
         let mut layer = self.layer(&node.name, LayerKind::Av, &stage);
         layer.source = Some(item);
         // What is outside of the frame shows, unless the group is cut to its
-        // own.
-        layer.switches.collapse = cut.is_none();
+        // own, or is a picture by itself in which something mixes with, or
+        // cuts, what is under it.
+        layer.switches.collapse = cut.is_none() && !place::is_apart(node);
         let layer = self.finished(node, layer, &stage, place::Own::Middle(size));
         self.matted(node, layer, stage.within)
     }
@@ -573,6 +664,16 @@ impl<'p> Lowering<'p> {
     }
 }
 
+/// Does `change` to each property below `group`.
+fn each(group: &mut Group, change: &mut impl FnMut(&mut crate::model::Property)) {
+    for child in &mut group.children {
+        match child {
+            Child::Group(inner) => each(inner, change),
+            Child::Property(property) => change(property),
+        }
+    }
+}
+
 /// Whether `param` states something other than its default.
 fn differs(param: &Param) -> bool {
     let changed = param.value.as_ref().is_some_and(|track| {
@@ -600,4 +701,4 @@ fn group_of<'l>(layer: &'l mut Layer, name: &str) -> &'l mut Group {
 
 #[cfg(test)]
 #[path = "../../tests/unit/motn/layers.rs"]
-mod tests;
+pub(crate) mod tests;

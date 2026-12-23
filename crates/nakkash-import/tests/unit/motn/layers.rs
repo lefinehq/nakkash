@@ -14,7 +14,7 @@ use crate::motn::test_support::{
 };
 
 /// What a file whose scene holds `scene` becomes.
-fn made(scene: &str) -> (Kept, Vec<String>) {
+pub(crate) fn made(scene: &str) -> (Kept, Vec<String>) {
     let lowered = lower(&crate::motn::test_support::project(scene));
     let notes = lowered.notes.into_iter();
     (
@@ -36,18 +36,18 @@ fn composition<'p>(project: &'p Kept, name: &str) -> &'p Composition {
 
 /// The layers of a file whose scene holds `scene`, the first on top, and
 /// the notes.
-fn layers(scene: &str) -> (Vec<Layer>, Vec<String>) {
+pub(crate) fn layers(scene: &str) -> (Vec<Layer>, Vec<String>) {
     let (project, notes) = made(scene);
     (composition(&project, "Project").layers.clone(), notes)
 }
 
-fn named<'l>(layers: &'l [Layer], name: &str) -> &'l Layer {
+pub(crate) fn named<'l>(layers: &'l [Layer], name: &str) -> &'l Layer {
     let found = layers.iter().find(|layer| layer.name == name);
     found.unwrap_or_else(|| panic!("a layer {name}"))
 }
 
 /// The property called `name` of `layer`, at any depth.
-fn property<'l>(layer: &'l Layer, name: &str) -> Option<&'l crate::model::Property> {
+pub(crate) fn property<'l>(layer: &'l Layer, name: &str) -> Option<&'l crate::model::Property> {
     layer
         .properties
         .properties()
@@ -55,19 +55,19 @@ fn property<'l>(layer: &'l Layer, name: &str) -> Option<&'l crate::model::Proper
 }
 
 /// The value of the property `name` of `layer` at `time`.
-fn at(layer: &Layer, name: &str, time: f64) -> Value {
+pub(crate) fn at(layer: &Layer, name: &str, time: f64) -> Value {
     let property = property(layer, name).unwrap_or_else(|| panic!("a property {name}"));
     property.value.value_at(time)
 }
 
 /// The two sides of the parameter `id`.
-fn sides(id: u32, [x, y]: [f64; 2]) -> String {
+pub(crate) fn sides(id: u32, [x, y]: [f64; 2]) -> String {
     under("Sides", id, &(value("X", 1, x) + &value("Y", 2, y)))
 }
 
 const EVEN: [[f64; 2]; 2] = [[0.0; 2]; 2];
 
-fn even(name: &str, id: u32, keys: [(i32, f64); 2]) -> String {
+pub(crate) fn even(name: &str, id: u32, keys: [(i32, f64); 2]) -> String {
     let keys: Vec<Key> = keys
         .iter()
         .map(|(frame, value)| (*frame, *value, Some(1), EVEN))
@@ -633,6 +633,25 @@ fn a_clone_that_shows_itself_ends() {
     assert!(notes[0].contains("cannot be shown again"));
 }
 
+/// A group that states the blend mode `own`, if any, and holds a stencil.
+#[rstest]
+#[case::by_itself("0", false)]
+#[case::let_through("", true)]
+fn a_stencil_cuts_what_its_group_holds(#[case] own: &str, #[case] through: bool) {
+    let mode = |mode: &str| value("Blend Mode", 203, mode.parse().expect("a number"));
+    let own = if own.is_empty() {
+        value("Opacity", 202, 0.5)
+    } else {
+        mode(own)
+    };
+    let cuts =
+        always() + &properties("", &under("Blending", 200, &mode("25"))) + &rectangle([4.0, 4.0]);
+    let inner = properties("", &under("Blending", 200, &own)) + &node("Shape", "Cuts", 10, &cuts);
+    let (project, _) = made(&group("G", 1, &inner));
+    let layers = &composition(&project, "Project").layers;
+    assert_eq!(named(layers, "G").switches.collapse, through);
+}
+
 // --- the rest ----------------------------------------------------------------
 
 #[test]
@@ -651,10 +670,10 @@ fn what_has_no_counterpart_is_named() {
     assert_eq!(
         notes,
         [
-            "Box: the behaviour `Spring` (left out)",
             "Box: the filter `Bloom` (left out)",
             "Many: `Replicator` (left out)",
             "New: `Novelty` (left out)",
+            "Box: the behaviour `Spring` (left out)",
             "Box: `Crop/Softness`",
         ]
     );

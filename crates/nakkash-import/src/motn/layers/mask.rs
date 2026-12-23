@@ -40,9 +40,6 @@ impl<'p> Lowering<'p> {
                 }
             }
             self.drawn.push(mask);
-            for on in mask.behaviors.iter().filter(|on| on.enabled) {
-                self.note(mask, format!("the behaviour `{}` (left out)", on.kind));
-            }
             let Some(edge) = self.edge(mask) else {
                 continue;
             };

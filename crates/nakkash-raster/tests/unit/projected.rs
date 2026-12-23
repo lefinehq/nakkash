@@ -344,6 +344,7 @@ fn masked_blurred() -> Layer {
             opacity: 1.0,
             feather: [4.0, 4.0],
             expand: 0.0,
+            layer: None,
         }],
         effects: vec![
             Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(10.0))]).unwrap(),

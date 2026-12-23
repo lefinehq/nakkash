@@ -69,6 +69,8 @@ pub(super) struct Edge {
     /// The sides of the rectangle or the circle it is, and how round its
     /// corners are.
     sides: Option<([Channel; 2], Option<Channel>)>,
+    /// It is a circle, whose radii the file states.
+    is_round: bool,
 }
 
 impl<'p> Lowering<'p> {
@@ -99,7 +101,21 @@ impl<'p> Lowering<'p> {
             let mask = self.softened(&edge, feather);
             group_of(&mut layer, groups::MASKS).children = vec![mask];
         } else {
-            contents.push(self.drawn(&edge, lined).into());
+            let trimmed = lined
+                && [(FIRST, 0.0), (LAST, 1.0)].into_iter().any(|(id, usual)| {
+                    let part = self.number(node, &under(&LINE, id), usual);
+                    part.still() != Some(usual)
+                });
+            let mut drawn = self.drawn(&edge, trimmed);
+            if let Some(size) = drawn.children.first_mut()
+                && edge.sides.is_some()
+                && !trimmed
+            {
+                let factor = if edge.is_round { 2.0 } else { 1.0 };
+                let parts = [1, 2].map(|side| (under(&SIZE, side), [factor, 0.0]));
+                self.measure(node, &parts, size);
+            }
+            contents.push(drawn.into());
         }
         let mut heads = Vec::new();
         if lined {
@@ -142,6 +158,7 @@ impl<'p> Lowering<'p> {
                     make: Box::new(|v| ellipse(v[0], v[1])),
                     closed: true,
                     sides: Some((sides, None)),
+                    is_round: true,
                 });
             }
             let round = self.number(node, &ROUNDNESS, 0.0);
@@ -160,6 +177,7 @@ impl<'p> Lowering<'p> {
                 make: Box::new(|v| rounded(v[0], v[1], v[2].min(v[0].min(v[1]) / 2.0))),
                 closed: true,
                 sides: Some(([a, b], Some(round))),
+                is_round: false,
             });
         }
         let outline = self
@@ -208,6 +226,7 @@ impl<'p> Lowering<'p> {
             }),
             closed,
             sides: None,
+            is_round: false,
         })
     }
 
@@ -333,11 +352,13 @@ impl<'p> Lowering<'p> {
                 "a picture that fills a shape (filled with its colour)",
             );
         }
-        let color = self.paint(node, &under(&FILL, FILL_COLOR), WHITE);
+        let path = under(&FILL, FILL_COLOR);
+        let color = self.paint(node, &path, WHITE);
+        let color = self.marked(node, &path, Property::new("ADBE Vector Fill Color", color));
         Group::new(
             "ADBE Vector Graphic - Fill",
             vec![
-                Property::new("ADBE Vector Fill Color", color).into(),
+                color,
                 Property::new("ADBE Vector Fill Opacity", opacity).into(),
             ],
         )
@@ -469,9 +490,17 @@ impl<'p> Lowering<'p> {
             Group::new(
                 "ADBE Vector Graphic - Stroke",
                 vec![
-                    Property::new("ADBE Vector Stroke Color", color.clone()).into(),
+                    self.marked(
+                        node,
+                        &at(COLOR),
+                        Property::new("ADBE Vector Stroke Color", color.clone()),
+                    ),
                     Property::new("ADBE Vector Stroke Opacity", opacity.clone()).into(),
-                    Property::new("ADBE Vector Stroke Width", wide).into(),
+                    self.marked(
+                        node,
+                        &at(WIDTH),
+                        Property::new("ADBE Vector Stroke Width", wide),
+                    ),
                     crate::timeline::property("ADBE Vector Stroke Line Cap", Value::Number(cap)),
                     crate::timeline::property("ADBE Vector Stroke Line Join", Value::Number(joint)),
                 ],

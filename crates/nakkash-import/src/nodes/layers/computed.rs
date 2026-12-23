@@ -744,7 +744,7 @@ impl Lowering<'_> {
                     }
                 }
                 // A published input that is wired sets what it is wired to.
-                Spring::Same(next) if !self.slots.sets(place.id, &place.name) => *next,
+                Spring::Same(next) if !self.slots.sets(&(place.id, place.name.clone())) => *next,
                 _ => break,
             };
             at = next;
