@@ -15,8 +15,8 @@ use nakkash_format::{Diagnostic, Document, Kind, Result, canon, parse_document};
 use serde_json::Value as Json;
 
 pub use nakkash_edit::instance::{
-    HIDE, Instance, Level, Merged, Pin, Problem, RawSet, SCHEMA, STORY_ROLES, UNSET, elide,
-    has_errors, is_instance, sections_of,
+    HIDE, Instance, Level, Merged, Pin, Problem, RawSet, SCHEMA, SECTION_ROLES, STORY_ROLES, UNSET,
+    elide, has_errors, is_instance, sections_of,
 };
 
 use crate::Session;
