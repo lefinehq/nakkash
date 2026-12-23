@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "stencil-alpha shadow finish leaves translucent masked edge pixels at alpha 4/255 differing by 1 premultiplied level (34 straight levels) between fast and precise, resolved by premultiplied comparison in quality (D364)",
+  "reduction": {
+    "tests": 59,
+    "cached": 31,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 3,
+    "before": {
+      "nodes": 90,
+      "fields": 65,
+      "bytes": 3916
+    },
+    "after": {
+      "nodes": 4,
+      "fields": 2,
+      "bytes": 257
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 7.341837771
+  }
+}
