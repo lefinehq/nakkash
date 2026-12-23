@@ -15,6 +15,7 @@ autobins = false
 [[bin]]
 name = "nakkash"
 path = "src/main.rs"
+doc = false
 
 [features]
 # Learned models (D80): `nakkash ml`, which fetches models, previews and
