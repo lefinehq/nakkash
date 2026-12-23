@@ -38,7 +38,17 @@ pub(super) struct Move<'c> {
     turn: Channel,
 }
 
-impl Move<'_> {
+impl<'c> Move<'c> {
+    /// Moved to `spot` by its middle, and nothing else.
+    pub(super) fn to(spot: Spot<'c>) -> Move<'c> {
+        Move {
+            pivot: [Channel::Still(0.5), Channel::Still(0.5)],
+            spot,
+            size: [Channel::Still(1.0), Channel::Still(1.0)],
+            turn: Channel::Still(0.0),
+        }
+    }
+
     /// Whether it leaves a picture in the middle of another as it is.
     fn is_rest(&self) -> bool {
         let still = |channel: &Channel, value: f64| channel.still() == Some(value);
@@ -107,13 +117,13 @@ impl<'c> Lowering<'c> {
         let moved = self.movement(id, false);
         let mut above = self.whole(id, above, false);
         above = self.moved(id, above, &moved, to);
+        above = self.masked_by(id, above);
         above = self.faded(id, above, &opacity, "Blend");
         match blend(&mode) {
             Some(BlendMode::Normal) => {}
             Some(mode) => above.layers[0].blend_mode = mode,
             None => self.note(id, format!("the apply mode `{mode}` (put over as Normal)")),
         }
-        above = self.masked_by(id, above);
         let Some(below) = below else {
             return Some(above);
         };
@@ -161,15 +171,10 @@ impl<'c> Lowering<'c> {
         };
         let above = self.whole(id, above?, false);
         let to = below.as_ref().map_or(above.size, |below| below.size);
-        let rest = Move {
-            pivot: [Channel::Still(0.5), Channel::Still(0.5)],
-            spot: Spot::Sides(Channel::Still(0.5), Channel::Still(0.5)),
-            size: [Channel::Still(1.0), Channel::Still(1.0)],
-            turn: Channel::Still(0.0),
-        };
+        let rest = Move::to(Spot::Sides(Channel::Still(0.5), Channel::Still(0.5)));
         let above = self.moved(id, above, &rest, to);
-        let above = self.faded(id, above, &mix, "Mix");
         let above = self.masked_by(id, above);
+        let above = self.faded(id, above, &mix, "Mix");
         let mut layers = above.layers;
         layers.extend(below.into_iter().flat_map(|below| below.layers));
         Some(Picture {
@@ -348,7 +353,7 @@ impl<'c> Lowering<'c> {
 
     /// The position that puts the pivot `pivot` where `spot` moves it, in
     /// the px of a frame of the size `to`.
-    fn positions(&mut self, id: Id, by: &Move<'_>, to: [f64; 2]) -> Vec<Child> {
+    pub(super) fn positions(&mut self, id: Id, by: &Move<'_>, to: [f64; 2]) -> Vec<Child> {
         let Move { pivot, spot, .. } = by;
         // How far the pivot is from the middle, which the centre states.
         let aside = [&pivot[0], &pivot[1]].map(Channel::still);
@@ -507,15 +512,6 @@ impl<'c> Lowering<'c> {
         let value = self.driven(id, name, OPACITY, value);
         if let Some(layer) = picture.layers.first_mut() {
             transform_of(layer).children.push(value);
-        }
-        picture
-    }
-
-    /// `picture` cut to the mask on `id`.
-    pub(super) fn masked_by(&mut self, id: Id, picture: Picture) -> Picture {
-        if let Source::Tool(port) = self.read(id, "EffectMask", Wants::Other) {
-            let kind = &self.graph.tool(port.tool).kind;
-            self.note(id, format!("a `{kind}` as its mask (drawn whole)"));
         }
         picture
     }

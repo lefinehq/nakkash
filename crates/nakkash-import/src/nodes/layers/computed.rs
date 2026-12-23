@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::{CREATORS, DEEPEST, Lowering, PICTURES};
+use super::{CREATORS, DEEPEST, Lowering, pictures};
 use crate::map::{ExpressionReport, Outcome};
 use crate::nodes::channel::{Channel, Clock};
 use crate::nodes::formula::{Formula, Name, Refusal, Scope, Val};
@@ -30,6 +30,8 @@ const MAX_STEPS: usize = 50_000_000;
 const MAX_FRAMES: usize = 100_000;
 /// The most frames all of a file's are evaluated at.
 const MAX_SAMPLED: usize = 2_000_000;
+/// The most bytes all texts of one expression may have.
+const MAX_LETTERS: usize = 1_000_000;
 /// How far, in px, the keys may put something from where an expression has
 /// it, as for an `.aep`'s.
 const CLOSE: f64 = 0.01;
@@ -50,7 +52,8 @@ pub(in crate::nodes) enum Computed {
     Number(Channel),
     /// In fractions of the picture with y up.
     Point([Channel; 2]),
-    Text(Rc<str>),
+    /// Each text with the frame it starts at; never none.
+    Text(Vec<(f64, Rc<str>)>),
 }
 
 /// What an input holds, as who asks for it takes it.
@@ -58,8 +61,10 @@ pub(in crate::nodes) enum Computed {
 pub(super) enum Wants {
     Number,
     Point,
-    /// A text or a choice.
+    /// A choice, or a text that stays.
     Text,
+    /// A text, which may change.
+    Words,
     /// A picture, or something else no expression gives.
     Other,
 }
@@ -464,15 +469,13 @@ impl Formulas {
                 };
             }
             // Every other tool gives a picture of the size it takes.
-            let linked = PICTURES
-                .iter()
-                .find_map(|name| match graph.source(id, name) {
-                    Source::Tool(port) => Some(port.tool),
-                    _ => None,
-                });
+            let linked = pictures(kind).find_map(|name| match graph.source(id, name) {
+                Source::Tool(port) => Some(port.tool),
+                _ => None,
+            });
             match linked {
                 Some(next) => id = next,
-                None if PICTURES.iter().any(|name| graph.publishes(id, name)) => {
+                None if pictures(kind).any(|name| graph.publishes(id, name)) => {
                     return Ok(around.frame[axis]);
                 }
                 None => return Err(unknown()),
@@ -496,7 +499,7 @@ impl Formulas {
             return Err(Refusal::new("for what is no number, point or text"));
         }
         self.moving = false;
-        let first = self.value(around, at, clock.start)?;
+        self.value(around, at, clock.start)?;
         let count = match self.moving {
             true => (clock.end - clock.start).ceil().max(1.0),
             false => 1.0,
@@ -506,15 +509,29 @@ impl Formulas {
         }
         self.frames = self.frames.checked_sub(count as usize).ok_or_else(spent)?;
         let mut sides: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
+        let mut texts: Vec<(f64, Rc<str>)> = Vec::new();
+        let mut letters = 0;
         for i in 0..count as usize {
             let frame = clock.start + i as f64;
             let numbers = match (wants, self.value(around, at, frame)?) {
                 (Wants::Number, Val::Number(n)) => [n, 0.0],
                 (Wants::Point, Val::Point(point)) => point,
-                (Wants::Text, Val::Text(text)) => match Val::Text(text) == first {
-                    true => continue,
-                    false => return Err(Refusal::new("that gives a text that changes")),
-                },
+                (Wants::Text | Wants::Words, Val::Text(text)) => {
+                    if texts.last().is_some_and(|(_, last)| *last == text) {
+                        continue;
+                    }
+                    letters += text.len();
+                    if letters > MAX_LETTERS {
+                        return Err(Refusal::new(format!(
+                            "that gives more than {MAX_LETTERS} bytes of texts"
+                        )));
+                    }
+                    if wants == Wants::Text && !texts.is_empty() {
+                        return Err(Refusal::new("that gives a text that changes"));
+                    }
+                    texts.push((frame, text));
+                    continue;
+                }
                 (_, value) => {
                     return Err(Refusal::new(match value {
                         Val::Number(_) => "that gives a number where none belongs",
@@ -531,8 +548,8 @@ impl Formulas {
                 side.push(n);
             }
         }
-        if let (Wants::Text, Val::Text(text)) = (wants, first) {
-            return Ok((Computed::Text(text), Vec::new()));
+        if !texts.is_empty() {
+            return Ok((Computed::Text(texts), Vec::new()));
         }
         let close = CLOSE / around.frame[0].max(around.frame[1]);
         let [x, y] = sides.map(|side| Channel::sampled(clock.start, &side, close));
@@ -583,7 +600,11 @@ fn usual(around: &Around<'_, '_>, id: Id, name: &str) -> Option<Val> {
     }
     let middle = Val::Point([0.5, 0.5]);
     Some(match (tool.kind.as_str(), name) {
-        ("Transform" | "Merge", "Center") | ("Transform", "Pivot") => middle,
+        ("Transform" | "Merge" | "TextPlus", "Center") | ("Transform", "Pivot") => middle,
+        ("RectangleMask" | "EllipseMask" | "PolylineMask", "Center") => middle,
+        ("RectangleMask" | "EllipseMask", "Width" | "Height") => Val::Number(0.5),
+        ("RectangleMask" | "EllipseMask", "Angle") => Val::Number(0.0),
+        ("BrightnessContrast", "Gain") => Val::Number(1.0),
         ("Transform" | "Merge", "Size") => Val::Number(1.0),
         ("Transform" | "Merge", "Angle") => Val::Number(0.0),
         ("Transform", "XSize" | "YSize" | "Aspect") => Val::Number(1.0),
@@ -648,12 +669,12 @@ impl Lowering<'_> {
         let frames = (self.clock.end - self.clock.start).ceil() as usize;
         let (frames, outcome) = match &made {
             Ok((computed, max_error)) => {
-                let sides: &[Channel] = match computed {
-                    Computed::Number(channel) => std::slice::from_ref(channel),
-                    Computed::Point(sides) => sides,
-                    Computed::Text(_) => &[],
+                let keys = match computed {
+                    Computed::Number(channel) => channel.keys().count(),
+                    Computed::Point(sides) => sides.iter().map(|side| side.keys().count()).sum(),
+                    Computed::Text(texts) if texts.len() > 1 => texts.len(),
+                    Computed::Text(_) => 0,
                 };
-                let keys = sides.iter().map(|side| side.keys().count()).sum();
                 let baked = Outcome::Baked {
                     approximate: false,
                     keys_before: 0,
