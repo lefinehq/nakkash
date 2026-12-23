@@ -83,14 +83,29 @@ struct Around<'a, 'c> {
 pub(super) struct Formulas {
     places: Vec<Place>,
     known: HashMap<(Id, String), usize>,
-    /// How many more steps may be taken.
-    steps: usize,
-    /// At how many more frames expressions may be evaluated.
-    frames: usize,
+    left: Work,
     /// How many inputs are being read, each for the one before it.
     depth: usize,
     /// What was read since this was last cleared changes over time.
     moving: bool,
+}
+
+/// How much more the expressions of a file may compute.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Work {
+    /// How many more steps may be taken.
+    steps: usize,
+    /// At how many more frames expressions may be evaluated.
+    frames: usize,
+}
+
+impl Default for Work {
+    fn default() -> Work {
+        Work {
+            steps: MAX_STEPS,
+            frames: MAX_SAMPLED,
+        }
+    }
 }
 
 /// One input.
@@ -186,22 +201,25 @@ impl Scope for Run<'_, '_, '_> {
     }
 }
 
-impl Default for Formulas {
-    fn default() -> Formulas {
+impl Formulas {
+    /// None yet, which may compute what is `left`.
+    pub(super) fn within(left: Work) -> Formulas {
         Formulas {
             places: Vec::new(),
             known: HashMap::new(),
-            steps: MAX_STEPS,
-            frames: MAX_SAMPLED,
+            left,
             depth: 0,
             moving: false,
         }
     }
-}
 
-impl Formulas {
+    /// How much more may be computed.
+    pub(super) fn left(&self) -> Work {
+        self.left
+    }
+
     fn step(&mut self) -> Result<(), Refusal> {
-        self.steps = self.steps.checked_sub(1).ok_or_else(spent)?;
+        self.left.steps = self.left.steps.checked_sub(1).ok_or_else(spent)?;
         Ok(())
     }
 
@@ -507,7 +525,11 @@ impl Formulas {
         if count > MAX_FRAMES as f64 {
             return Err(Refusal::new(format!("over more than {MAX_FRAMES} frames")));
         }
-        self.frames = self.frames.checked_sub(count as usize).ok_or_else(spent)?;
+        self.left.frames = self
+            .left
+            .frames
+            .checked_sub(count as usize)
+            .ok_or_else(spent)?;
         let mut sides: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
         let mut texts: Vec<(f64, Rc<str>)> = Vec::new();
         let mut letters = 0;
@@ -609,6 +631,7 @@ fn usual(around: &Around<'_, '_>, id: Id, name: &str) -> Option<Val> {
         ("Transform" | "Merge", "Angle") => Val::Number(0.0),
         ("Transform", "XSize" | "YSize" | "Aspect") => Val::Number(1.0),
         ("Merge", "Blend") => Val::Number(1.0),
+        ("TextPlus", "LineSpacing" | "CharacterSpacing") => Val::Number(1.0),
         ("XYPath", "X" | "Y") => Val::Number(0.5),
         ("Background" | "TextPlus" | "sRender" | "Renderer3D", "Width") => {
             Val::Number(around.frame[0])

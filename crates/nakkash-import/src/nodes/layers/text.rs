@@ -1,10 +1,12 @@
 //! Texts, which stay text: their words, font and colour, and where their
 //! lines stand about their centre.
 //!
-//! The file measures a letter in widths of the picture. No sample at hand
-//! has the frame its application drew of a text, so that its size is that of
-//! the font's em, and how far apart and how high its lines stand, is our
-//! reading, which the report says of each text.
+//! The file states the height of a line in widths of the picture, times
+//! 1.25 ([D388]): the font's ascent and descent together fill it, so how
+//! large its letters are is known with the font, once the import has it
+//! ([`TextSize::Line`](crate::format::TextSize::Line)).
+//!
+//! [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
 
 use super::computed::{Computed, Wants};
 use super::place::{Move, vector};
@@ -22,20 +24,22 @@ use crate::nodes::model::Value;
 const SIZE: f64 = 0.08;
 /// The font of a text that states none.
 const FONT: [&str; 2] = ["Open Sans", "Bold"];
-/// From one line to the next, in ems, times the text's own line spacing.
-const LINE: f64 = 1.2;
-/// How high a capital stands, in ems.
-const CAPITAL: f64 = 0.7;
+/// How high a line is, in widths of the picture times the text's size.
+const LINE: f64 = 0.8;
+/// How high a capital stands, in lines: 0.7 em in a line of 1.2.
+const CAPITAL: f64 = 0.7 / 1.2;
 /// The most modifiers a text's words are followed through.
 const MAX_MODIFIERS: usize = 16;
 /// How many shading elements a text has; the first is its letters.
 const ELEMENTS: std::ops::RangeInclusive<usize> = 2..=8;
 
 /// The inputs that only say which part of its panel is open.
-const PANEL: [&str; 11] = [
+const PANEL: [&str; 13] = [
     "AdvancedFontControls",
+    "CharacterSpacingClone",
     "HorizontalJustificationNew",
     "LayoutRotation",
+    "LineSpacingClone",
     "ManualFontKerningPlacement",
     "Select",
     "SelectElement",
@@ -67,19 +71,31 @@ impl Lowering<'_> {
             self.asked.remove(&id);
             return None;
         }
-        self.note(id, "the size and place of a text (as its font's em)");
-        let em = self.number(id, "Size", SIZE).scaled(size[0], 0.0);
+        let tall = self.number(id, "Size", SIZE);
+        let tall = tall.scaled(size[0] * LINE, 0.0);
         // Letters are set once, as large as they start, and scaled.
-        let base = em
+        let base = tall
             .still()
-            .or(em.keys().map(|(_, value)| value).find(|value| *value > 0.0))
-            .filter(|em| *em > 0.0)
+            .or(tall
+                .keys()
+                .map(|(_, value)| value)
+                .find(|value| *value > 0.0))
+            .filter(|tall| *tall > 0.0)
             .unwrap_or(1.0);
-        let spacing = self.fixed(id, "LineSpacing", 1.0) * LINE;
+        let spacing = self.fixed(id, "LineSpacing", 1.0);
+        // Between letters, a share of `Size`; the scene's is of the letters'
+        // size, in thousandths.
+        let apart = (self.fixed(id, "CharacterSpacing", 1.0) - 1.0) / LINE * 1000.0;
         let font = self.font(id);
         let paint = self.letters(id);
         let across = self.fixed(id, "HorizontalLeftCenterRight", 0.0);
         let up = self.fixed(id, "VerticalTopCenterBottom", 0.0);
+        if up < 1.0 {
+            self.note(
+                id,
+                "how high a text stands that hangs from its top or middle (by its capitals)",
+            );
+        }
         let justification = match across {
             side if side < -0.5 => Justification::Left,
             side if side > 0.5 => Justification::Right,
@@ -88,6 +104,7 @@ impl Lowering<'_> {
         let style = CharacterStyle {
             auto_leading: false,
             leading: base * spacing,
+            tracking: apart,
             fill: paint,
             ..CharacterStyle::plain(font, base)
         };
@@ -130,7 +147,8 @@ impl Lowering<'_> {
             .properties
             .children
             .push(Group::new(groups::TEXT, vec![words]).into());
-        // The block of lines about its centre, from the first line's foot.
+        // The block of lines about its centre, from the first line's foot. A
+        // text that hangs from its bottom stands on its last line's foot.
         let (top, bottom) = (-CAPITAL * base, (lines - 1) as f64 * base * spacing);
         let anchor = f64::midpoint(top, bottom) + up.clamp(-1.0, 1.0) * (bottom - top) / 2.0;
         let by = Move::to(self.spot(id, "Center", [0.5, 0.5]));
@@ -142,8 +160,8 @@ impl Lowering<'_> {
             .into(),
         ];
         children.extend(self.positions(id, &by, size));
-        if em.still().is_none() {
-            let scale = em.scaled(1.0 / base, 0.0);
+        if tall.still().is_none() {
+            let scale = tall.scaled(1.0 / base, 0.0);
             let one = Channel::Still(1.0);
             let scale = self.stream(&[&scale, &scale, &one], Kind::Numbers, vector);
             children.push(Property::new("ADBE Scale", scale).into());

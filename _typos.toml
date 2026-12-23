@@ -12,6 +12,10 @@ extend-exclude = [
   "examples/showcase/*.json",
 ]
 
+[default.extend-identifiers]
+# The element of a `.drp` that keeps a clip's compositions (D401).
+CompositionBA = "CompositionBA"
+
 [default.extend-words]
 # The condition function of `.comp` expressions (D362).
 iif = "iif"

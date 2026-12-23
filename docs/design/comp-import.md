@@ -1,6 +1,6 @@
 Status: Draft · 2026-12-23
 
-# `.comp` and `.setting` import
+# `.comp`, `.setting`, `.drfx` and `.drp` import
 
 `nakkash inspect title.comp` prints a composition of nodes as its file has it: every tool with the inputs it states, what each is wired to, the keys of its splines, and the inputs a macro publishes ([D360](decisions/D360-node-compositions-are-read-as-data.md)). A `.setting` holds some tools without a composition around them, such as a title made to be reused, and reads the same way. `nakkash import title.comp --out scene.json` turns it into a scene of layers ([D361](decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md)). The mapping from layers to a scene, its report and its slots are those of the [`.aep` import](aep-import.md#importing-as-a-scene), through one shared model ([D350](decisions/D350-every-format-reads-into-its-own-model-and-maps-through-one.md)).
 
@@ -31,6 +31,19 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 
 - Defaults and units, and how each was found, are in [D361](decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md).
 
+## In a `.drfx` bundle
+
+A `.drfx` is a zip archive of `.setting` files. Each is a composition under its file's name, which `--comp` chooses by where there are several ([D402](decisions/D402-an-archive-is-known-by-what-is-in-it.md)).
+
+## In a `.drp` project
+
+A `.drp` is a zip archive of XML: a file for each timeline and for each folder of its media. A title, generator, effect or transition made of nodes keeps its composition there, packed. `nakkash inspect cut.drp` lists the clips that have one, and each imports as a `.comp` with the same content does ([D401](decisions/D401-the-compositions-of-a-project-of-timelines-import.md)):
+
+- **`--comp` names the clip.** Where several clips have a composition the import asks for one and lists them; where two are called the same, their ids tell them apart.
+- **A clip that keeps several versions** imports as the one it shows. The others are counted in the report.
+- **A folder with a `project.drp` and its media** opens as that project.
+- **The timelines are not read**: which clips there are, how they follow, cover and fade into one another. Every report says so, and a project without a composition of nodes is refused with that reason.
+
 ## What becomes of each part
 
 | Part of the composition | In the scene |
@@ -46,17 +59,20 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `Background` | A solid, or a shape with a linear or radial gradient |
 | `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
-| `TextPlus` | A text layer: its words, keyed ones too, font, colour, alignment and line spacing |
-| `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say; one that is a line is a matte |
+| `sDuplicate` | A `repeater` on the shape: `Copies` more of it, each a step of `XOffset`, `YOffset`, `XSize`, `YSize` and `ZRotation` further ([D400](decisions/D400-copies-of-shapes-and-texts-that-are-counted.md)) |
+| `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)) |
+| `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather`; one that is a line is a matte |
 | A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
 | `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
 | `AlphaMultiply` after a `ChannelBoolean` that set another alpha | The picture over black, cut to that alpha |
 | `MatteControl`: a garbage matte, a cleared or solid matte, the foreground's alpha | A matte or a mask, or the picture over black |
 | `BrightnessContrast`, `ColorCorrector` | Gain and brightness, as `levels` |
+| `Blur` | `gaussian-blur` of the picture ([D389](decisions/D389-blurs-and-soft-edges-of-a-composition-of-nodes.md)) |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
 | `MediaIn`, a picture a macro takes from outside | A placeholder |
 | `TimeStretcher` | `remap` |
 | `BezierSpline`, `PolyPath`, `XYPath` | Keys with their eases; a position along a path, or with keys for each side |
+| `KeyStretcher` on a picture | Its input as it is, which the report names |
 | `PipeRouter`, `ChangeDepth`, a tool that is switched off | Its input as it is |
 | Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input, itself or through expressions that only name it |
 | An expression | Its value, or keys that hold it at every frame ([D362](decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md)) |
@@ -66,19 +82,34 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 - **Expressions that are not evaluated**, each with its input and why; the value stored beside it is used. The report counts those that are.
 - **Tools without a counterpart.** Their input goes through as it is; one that draws from nothing draws nothing.
 - **Inputs a drawn tool states that the import does not read**, by name.
-- **How large a text is and where its lines stand.** No sample has an original frame of one, so `Size` is taken as the font's em in widths of the picture, and each text is named in the report ([D366](decisions/D366-texts-masks-and-colours-of-a-composition-of-nodes.md)).
-- **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters, spacing between characters.
+- **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters.
 - **Channels and mattes** in any other form: sums, products and differences of two pictures, an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
 - **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
-- **Of a mask**: its soft edge, and masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
-- **Blurs and glows**, whose sizes no sample measures, and what a colour tool does besides gain and brightness.
+- **Of a mask**: masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
+- **Glows**, a blur of some channels alone, and what a colour tool does besides gain and brightness.
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
+
+## Sizes, and what confirms them
+
+| What the file states | What it is, `w` being the picture's width in px | Confirmed by |
+|---|---|---|
+| `Size` of a text | A line, the font's ascent and descent, is `0.8 * Size * w` px high | A recording of the original: seven fonts, five sizes |
+| `LineSpacing` | Lines are that many of those apart | Five spacings |
+| `CharacterSpacing` | `(CharacterSpacing - 1) * Size * w` px between letters | Seven settings |
+| A text that hangs from its bottom | The foot of its last line is on its centre | Every frame measured |
+| A text that hangs from its right | Its last letter ends on its centre | Seven trackings |
+| `Copies` of an `sDuplicate` | How many are drawn besides the shape itself | Dashes along the sides of boxes, which only then reach the dashes of the corners evenly |
+| `SoftEdge` of a mask | A Gaussian of `0.435 * SoftEdge * w` px standard deviation | One edge, in one frame |
+| `XBlurSize` of a `Blur` | The same, of `XBlurSize / 720` | The 720 by the application's guide; the rest by two texts in one frame |
 
 ## What the file does not say
 
 Each of these is a choice of ours, which no source or original frame confirms:
 
+- **A text that hangs from its middle or top** is placed by its capitals. Each is named in the report.
+- **Filters of a blur** other than a Gaussian are drawn as one of the same size. Each is named in the report.
+- **Copies of a shape that move and turn or grow at once**: copy `n` takes `n` times the move and `n` times the turn, both from the first. Each is named in the report.
 - **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
 - **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
 
@@ -94,9 +125,9 @@ An expression is one line that computes an input from the frame, numbers and oth
 | Other inputs | `Title.Center.Y`, `self.Size`, `Width`, `Title.Size[time - 5]`, `Title:GetValue("Size", time - 5)` |
 | The size of a picture | `Title.Output.Width`, `Over.Background.OriginalHeight` |
 | Functions, with or without `math.` | `sin cos tan asin acos atan atan2 deg rad exp log log10 pow sqrt abs floor ceil min max fmod`, and `pi` |
-| Texts | `Text("Take " .. Take.Value)`, `tonumber("3")` |
+| Texts | `Text("Take " .. Take.Value)`, `tonumber("3")`, `#Title.StyledText.Value`, `Title.StyledText.Value:gsub("\n", "")` |
 
-Angles are in radians. What the form does not have, such as `random`, a method of a text, or a script that starts with a colon, is not evaluated.
+Angles are in radians. `gsub` takes plain characters, not patterns that stand for others. What the form does not have, such as `random`, another method of a text, or a script that starts with a colon, is not evaluated.
 
 ## Where it is
 
@@ -109,4 +140,7 @@ Angles are in radians. What the form does not have, such as `random`, a method o
 | Splines into streams with eases | `channel.rs` |
 | One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
 | Outputs into compositions, and the report | `nodes/layers.rs` |
+| The archive of a `.drp`, its clips and what they keep packed | `drp.rs`, `drp/kept.rs` |
+| The files of a `.drfx` | `drfx.rs` |
+| Several compositions as one project | `nodes/several.rs` |
 | Merges and transforms, windows, colours and files, shapes, texts, masks, mattes and channels, effects, time, slots | `nodes/layers/` |

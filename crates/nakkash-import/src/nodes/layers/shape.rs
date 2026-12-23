@@ -1,6 +1,8 @@
 //! Shapes: the tools that draw outlines, and those that join and move them,
 //! as the contents of a shape layer. A shape measures both axes in widths
 //! of the picture, from its middle, with y up.
+//!
+//! [D400]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D400-copies-of-shapes-and-texts-that-are-counted.md
 
 use super::computed::Wants;
 use super::place::{Spot, number};
@@ -15,6 +17,8 @@ use crate::outline::{Outline, corner, ellipse, in_px, rounded};
 const MAX_CORNERS: f64 = 1000.0;
 /// The most inputs of a merge of shapes that are followed.
 const MAX_INPUTS: usize = 256;
+/// The most copies of a shape.
+const MAX_COPIES: f64 = 10_000.0;
 /// How much of an outline is drawn, in percent, where a file draws none of
 /// it but its caps: the dot they make has no counterpart at no length.
 const SLIVER: f64 = 0.01;
@@ -52,6 +56,7 @@ impl Lowering<'_> {
         let shape = match (tool.kind.as_str(), tool.off) {
             ("sMerge", false) => Some(self.joined(id, width)),
             ("sTransform", false) => self.turned(id, width),
+            ("sDuplicate", false) => self.repeated(id, width),
             ("sPolygon", false) => self.polygon(id, width),
             ("sRectangle" | "sEllipse" | "sNGon" | "sStar", false) => {
                 Some(self.primitive(id, width))
@@ -108,6 +113,56 @@ impl Lowering<'_> {
             self.angle(id, "ZRotation", &turn),
         ];
         Some(self.grouped(id, vec![shape], transform))
+    }
+
+    /// The shape wired to `id` with its copies, each a step further along
+    /// than the one before ([D400]).
+    fn repeated(&mut self, id: Id, width: f64) -> Option<Child> {
+        let shape = self.shape_on(id, "Input", width)?;
+        // The shape itself is not among those the file counts.
+        let copies = self.number(id, "Copies", 1.0);
+        let [x, y] = ["XOffset", "YOffset"].map(|name| self.number(id, name, 0.0));
+        let size = ["XSize", "YSize"].map(|name| self.number(id, name, 1.0).scaled(100.0, 0.0));
+        let turn = self.number(id, "ZRotation", 0.0);
+        let moves = [&x, &y].iter().any(|side| side.still() != Some(0.0));
+        let turns = turn.still() != Some(0.0);
+        let grows = size.iter().any(|side| side.still() != Some(100.0));
+        if moves && (turns || grows) {
+            self.note(
+                id,
+                "copies that move and turn or grow (each by its number of steps, from the first)",
+            );
+        }
+        let (x, y) = (x.scaled(width, 0.0), y.scaled(-width, 0.0));
+        let steps = vec![
+            Property::new(
+                "ADBE Vector Repeater Position",
+                self.stream(&[&x, &y], Kind::Straight, vector),
+            )
+            .into(),
+            Property::new(
+                "ADBE Vector Repeater Scale",
+                self.stream(&[&size[0], &size[1]], Kind::Numbers, vector),
+            )
+            .into(),
+            Property::new(
+                "ADBE Vector Repeater Rotation",
+                self.stream(&[&turn.scaled(-1.0, 0.0)], Kind::Numbers, number),
+            )
+            .into(),
+        ];
+        let copies = self.stream(&[&copies], Kind::Numbers, |v| {
+            let copies = v.first().copied().unwrap_or_default();
+            number(&[copies.round().clamp(0.0, MAX_COPIES) + 1.0])
+        });
+        let repeater = Group::new(
+            "ADBE Vector Filter - Repeater",
+            vec![
+                Property::new("ADBE Vector Repeater Copies", copies).into(),
+                Group::new("ADBE Vector Repeater Transform", steps).into(),
+            ],
+        );
+        Some(self.grouped(id, vec![shape, repeater.into()], Vec::new()))
     }
 
     /// A rectangle, an ellipse or an outline with corners.

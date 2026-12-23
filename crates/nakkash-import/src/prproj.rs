@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use nakkash_format::{Diagnostic, Kind, Result};
 use serde_json::Value as Json;
 
-use crate::format::{Format, Layered, Opened};
+use crate::format::{Format, Layered, Opened, TextSize};
 use crate::report::Report;
 use crate::{unpack, xml};
 
@@ -113,9 +113,11 @@ impl Opened for Project {
         Layered {
             project: Cow::Owned(project),
             panel: Cow::Borrowed(&[]),
+            panels: Vec::new(),
             notes,
             expressions: Vec::new(),
             stores_lines: false,
+            text_size: TextSize::Em,
         }
     }
 }

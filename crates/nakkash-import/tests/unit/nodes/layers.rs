@@ -12,7 +12,7 @@ use crate::nodes::read;
 /// What the file with `tools` in it becomes: a composition of 200x100 at 10
 /// frames a second, from frame 0 to 19.
 pub(super) fn lowered(tools: &str) -> Lowered {
-    lower(&composition(tools))
+    lower(&composition(tools), &mut Allowance::default())
 }
 
 /// The composition [`lowered`] lowers.
@@ -234,6 +234,30 @@ fn an_expression_not_evaluated_is_named_once_and_its_stored_value_used() {
 }
 
 #[test]
+fn a_picture_goes_through_the_tool_that_stretches_its_keys() {
+    let made = lowered(
+        &[
+            tool("A", "Background", ""),
+            tool(
+                "Keys",
+                "KeyStretcher",
+                &format!(
+                    "Keyframes = {}, SourceEnd = Input {{ Value = 9 }}",
+                    wire("A")
+                ),
+            ),
+            tool("Out", "Saver", &format!("Input = {}", wire("Keys"))),
+        ]
+        .concat(),
+    );
+    assert_eq!(top(&made).len(), 1);
+    assert_eq!(
+        notes(&made),
+        ["Keys: `KeyStretcher` (its input goes through as it is)"]
+    );
+}
+
+#[test]
 fn a_modifier_other_than_keys_is_named() {
     let made = lowered(
         &[
@@ -299,7 +323,7 @@ fn a_setting_says_what_it_leaves_open() {
         TopLeftRed = Input { SourceOp = "Keys", Source = "Value" }, } },
         Keys = BezierSpline { KeyFrames = { [0] = { 0 }, [89] = { 1 } } },
     } }"#;
-    let made = lower(&read(file).expect("reads"));
+    let made = lower(&read(file).expect("reads"), &mut Allowance::default());
     let (_, stack) = stacks(&made)[0];
     assert_eq!((stack.width, stack.height), (1920, 1080));
     assert_eq!((stack.frame_rate, stack.duration), (30.0, 3.0));

@@ -162,18 +162,21 @@ fn names_where_the_panel_does_not_read() {
 fn refuses_an_entry_that_inflates_past_its_limit() {
     let bytes = archive(&[("big.aep", &[0; 64])]);
     let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).expect("an archive");
-    let error = entry(&mut zip, "big.aep", 10).expect_err("too large");
+    let error = unpack::entry(&mut zip, "big.aep", 10, WITHIN).expect_err("too large");
     assert_eq!(
         error.message,
         "`big.aep` in the template inflates past 10 bytes"
     );
     assert_eq!(
-        entry(&mut zip, "big.aep", 64)
+        unpack::entry(&mut zip, "big.aep", 64, WITHIN)
             .expect("small enough")
             .map(|b| b.len()),
         Some(64)
     );
-    assert_eq!(entry(&mut zip, "none", 64).expect("absent"), None);
+    assert_eq!(
+        unpack::entry(&mut zip, "none", 64, WITHIN).expect("absent"),
+        None
+    );
 }
 
 /// Every `.mogrt` under `dir`, at any depth.

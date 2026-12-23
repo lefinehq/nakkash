@@ -17,7 +17,7 @@ use nakkash_format::{Diagnostic, Result};
 use nakkash_import::Project;
 use nakkash_import::format::{self, FORMATS, Layered, Opened};
 use nakkash_import::map::{Import, Options, Unmeasured};
-use nakkash_text::{FontSet, Typesetter};
+use nakkash_text::{Face, FontSet, Typesetter};
 
 use crate::fonts::has_face;
 use crate::footage;
@@ -266,6 +266,9 @@ fn measure(
 ///   of the same family, else the built-in Inter, at the same slant and the
 ///   nearest weight ([D40]). Each use is in the import's report.
 ///
+/// Text whose size the project gives by the height of its line is then
+/// sized by the fonts it has ([`Import::size_by_line`]), a stand-in's too.
+///
 /// `fonts` are the fonts the scene will have: the built-in ones, those the
 /// import was given, and any fetched for it.
 ///
@@ -287,7 +290,8 @@ pub fn substitute_fonts(import: &mut Import, fonts: &FontSet) -> Result<()> {
             }
         }
         import.rename_fonts(&renames)?;
-        import.substitute_fonts(&substitutes)
+        import.substitute_fonts(&substitutes)?;
+        import.size_by_line(|name| fonts.named(name).and_then(Face::line_height))
     })
 }
 

@@ -25,7 +25,7 @@ use crate::map::{ExpressionReport, Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
 use crate::template::Control;
-use crate::{decode, fcpxml, motn, nodes, prproj, template};
+use crate::{decode, drfx, drp, fcpxml, motn, nodes, prproj, template};
 
 /// One file format the import reads.
 pub trait Format: fmt::Debug + Sync {
@@ -84,6 +84,10 @@ pub struct Layered<'a> {
     ///
     /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
     pub panel: Cow<'a, [Control]>,
+    /// The panels of compositions, by their item ids, in a file where each
+    /// may have one of its own: that of the composition imported stands for
+    /// [`Layered::panel`].
+    pub panels: Vec<(u32, Vec<Control>)>,
     /// What the format already has to report: what its model holds that the
     /// project cannot. The report of an import opens with those of what it
     /// draws.
@@ -94,6 +98,22 @@ pub struct Layered<'a> {
     /// Its texts store the lines they were laid out in, which an import
     /// compares its own with.
     pub stores_lines: bool,
+    /// What the sizes of its texts measure.
+    pub text_size: TextSize,
+}
+
+/// What the size a format gives a text measures ([D388]).
+///
+/// [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextSize {
+    /// The font's em, as a scene's does.
+    #[default]
+    Em,
+    /// A line of the font: its ascent and descent together. How large the
+    /// letters are then depends on the font, so the import sets them once
+    /// it knows the fonts ([`Import::size_by_line`]).
+    Line,
 }
 
 /// Something of a file its [`Layered`] project does not carry over.
@@ -123,9 +143,11 @@ impl<'a> Layered<'a> {
         Layered {
             project: Cow::Borrowed(project),
             panel: Cow::Borrowed(&[]),
+            panels: Vec::new(),
             notes: Vec::new(),
             expressions: Vec::new(),
             stores_lines: true,
+            text_size: TextSize::Em,
         }
     }
 
@@ -141,8 +163,10 @@ impl<'a> Layered<'a> {
 
 /// Every format, in the order they are asked. One whose files are another's
 /// container with something particular inside comes before that other.
-pub static FORMATS: [&dyn Format; 7] = [
+pub static FORMATS: [&dyn Format; 9] = [
     &decode::Aep,
+    &drp::Drp,
+    &drfx::Drfx,
     &template::Mogrt,
     &prproj::Prproj,
     &fcpxml::Fcpxml,
