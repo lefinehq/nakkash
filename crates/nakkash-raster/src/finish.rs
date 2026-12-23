@@ -236,6 +236,17 @@ pub(crate) fn crop_pixels(pixels: Pixels, [left, top, out_w, out_h]: [u16; 4]) -
     })
 }
 
+/// What a shadow's blurred coverage is multiplied by before it is capped at
+/// 1: the inverse of its `range` ([D316]), which is held to 1 % at least.
+///
+/// [D316]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D316-a-glow-s-range-lays-its-blur-stronger.md
+pub(crate) fn range_stretch(range: f32) -> f32 {
+    match range.is_finite() {
+        true => 1.0 / range.clamp(0.01, 1.0),
+        false => 1.0,
+    }
+}
+
 /// Renders one `shadow` finish from `landed` (the layer's pixels drawn at full
 /// opacity on the widened buffer, before finishes), returning the cropped
 /// `out_w × out_h` shadow buffer ready to composite onto the target canvas.
@@ -286,6 +297,7 @@ pub(crate) fn render_shadow(
     };
 
     let noise = shadow.noise.clamp(0.0, 1.0);
+    let stretch = range_stretch(shadow.range);
     let parent_inv = parent.inverse();
     let parent_inv = if parent.determinant().abs() > 1e-12
         && parent_inv.as_coeffs().iter().all(|v| v.is_finite())
@@ -306,7 +318,7 @@ pub(crate) fn render_shadow(
         let ox = i % out_w_u;
         let oy = i / out_w_u;
         let src_i = (oy + top_u) * wide + (ox + left_u);
-        let mut a = blurred_alpha[src_i].clamp(0.0, 1.0);
+        let mut a = (blurred_alpha[src_i] * stretch).clamp(0.0, 1.0);
         if a <= 0.0 {
             return [0.0; 4];
         }

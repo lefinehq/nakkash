@@ -20,6 +20,13 @@
 //! Glyphs next to each other in a run whose states are equal, such as the
 //! glyphs of a line that an animator moves by line, are drawn as one run.
 //!
+//! # Stroke
+//!
+//! A stroke follows the glyph's outline as it is drawn, after the vertical
+//! stretch and the faux italic slant, so it is as wide across a stem as
+//! along a bar. Its corners are mitred up to [`STROKE_MITER_LIMIT`] and
+//! bevelled past it (D326).
+//!
 //! # Depth
 //!
 //! On a 3D layer, a glyph an animator moves in depth (per-character 3D) is
@@ -48,8 +55,9 @@
 //!   thickening stroke are drawn into one buffer at full strength that
 //!   takes the colour's alpha, so their overlap is not painted twice.
 //! - **Faux italic** slants every glyph about its own origin on the baseline
-//!   by [`ITALIC_SLANT_DEGREES`], 10.5°, the slant measured on the corpus
-//!   references (D196): tops lean right, the baseline stays put.
+//!   by the style's angle, 10.5° unless the scene gives one (D196, D327):
+//!   tops lean right, the baseline stays put. The slant comes before the
+//!   horizontal and vertical scales, which change the angle seen.
 
 use nakkash_format::text::{CharacterStyle, PaintAcross, PaintOrder};
 use nakkash_raster::kurbo::Affine;
@@ -63,8 +71,11 @@ use nakkash_text::GlyphRun;
 
 use super::{color, moved, opaque_enough};
 
-/// How far faux italic slants glyphs from upright, in degrees.
-pub(crate) const ITALIC_SLANT_DEGREES: f64 = 10.5;
+/// How far a corner of a text stroke reaches, in stroke widths, before it is
+/// cut off: corners sharper than about 49° are bevelled. Measured on the
+/// corpus references (D326), which keep corners up to 2.29 and cut those
+/// from 2.53.
+pub(crate) const STROKE_MITER_LIMIT: f64 = 2.4;
 
 /// The width of the stroke that thickens glyphs of `size` px for faux bold:
 /// 1/24 of the size at 9 px and below, 1/32 at 36 px and above, and linear
@@ -76,19 +87,25 @@ pub(crate) fn bold_width(size: f64) -> f64 {
     size * (SMALL.1 + t * (LARGE.1 - SMALL.1))
 }
 
-/// How each glyph of `run` in `style` is drawn about its origin: stretched
-/// up by the run's stretch, its vertical scale over its horizontal one (the
-/// layout has already set it at its horizontally scaled size), then slanted
-/// for faux italic; `None` when neither changes it.
+/// How each glyph of `run` in `style` is drawn about its origin: slanted for
+/// faux italic, then grown by its font's outline scale
+/// ([`GlyphRun::outline_scale`], D325) and stretched up by the run's stretch,
+/// its vertical scale over its horizontal one (the layout has already set it
+/// at its horizontally scaled size); `None` when nothing changes it.
 fn glyph_shape(run: &GlyphRun, style: &CharacterStyle) -> Option<Affine> {
-    let stretch = (run.stretch != 1.0).then(|| Affine::scale_non_uniform(1.0, run.stretch));
+    shape_of(run.outline_scale(), run.stretch, style.faux_italic)
+}
+
+/// [`glyph_shape`] for a font slanted by `slant` degrees, drawn `grown` times
+/// its design and stretched up by `stretch`.
+fn shape_of(grown: f64, stretch: f64, slant: f64) -> Option<Affine> {
+    let up = grown * stretch;
+    let stretch = (grown != 1.0 || up != 1.0).then(|| Affine::scale_non_uniform(grown, up));
     // Kurbo's skew moves x by `skew_x * y`; y grows downwards, so a negative
     // factor leans the glyphs' tops to the right.
-    let slant = style
-        .faux_italic
-        .then(|| Affine::skew(-ITALIC_SLANT_DEGREES.to_radians().tan(), 0.0));
+    let slant = (slant != 0.0).then(|| Affine::skew(-slant.to_radians().tan(), 0.0));
     match (slant, stretch) {
-        (Some(slant), Some(stretch)) => Some(slant * stretch),
+        (Some(slant), Some(stretch)) => Some(stretch * slant),
         (one, other) => one.or(other),
     }
 }
@@ -392,9 +409,10 @@ impl<'a> Face<'a> {
         let stroke = (opaque_enough(state.stroke) && state.stroke_width > 0.0).then(|| Ink {
             paint: Paints::Stroke,
             color: state.stroke,
-            styles: vec![DrawStyle::Stroke(StrokeStyle::new(
-                state.stroke_width + self.bold,
-            ))],
+            styles: vec![DrawStyle::Stroke(StrokeStyle {
+                miter_limit: STROKE_MITER_LIMIT,
+                ..StrokeStyle::new(state.stroke_width + self.bold)
+            })],
         });
         let (bottom, top) = match self.order {
             PaintOrder::FillOver => (stroke, fill),

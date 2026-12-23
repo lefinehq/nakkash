@@ -61,7 +61,7 @@ pub(crate) fn mosaic_plan(values: &[ParamValue], space: &Space) -> Mosaic {
     let count = |i| (number(values, i).round().clamp(1.0, MOST_BLOCKS as f32)) as u32;
     Mosaic {
         back: space.transform.inverse(),
-        bounds: space.bounds,
+        bounds: space.layer_box(),
         blocks: [count(0), count(1)],
         color: match choice(values, 2) {
             0 => BlockColor::Mean,

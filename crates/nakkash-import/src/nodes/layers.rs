@@ -1,0 +1,795 @@
+//! A composition of nodes as the layered project every format maps through
+//! ([D361]). Each output becomes a composition. From it the wires are
+//! followed back: a merge puts its foreground over the layers of its
+//! background, so a chain of merges is a stack of layers, and a transform
+//! moves the layer it is on, or a null that layer hangs from, so a chain of
+//! them stays exact. A picture of several layers that something is done to
+//! as a whole, or that several tools use, is a composition of its own.
+//!
+//! What a tool does that has no counterpart is a note with the tool's place:
+//! nothing is left out in silence.
+//!
+//! [D361]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md
+
+use std::collections::{HashMap, HashSet};
+
+use crate::format::Note;
+use crate::layered::{Numbers, groups};
+use crate::model::{
+    Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, Project, Property, Span,
+    Stream, Value as Kept,
+};
+use crate::template::Control;
+
+use super::channel::{Budget, Channel, Clock, Kind, stream};
+use super::graph::{Graph, Id, Port, Source};
+use super::model::{Composition, Value};
+use slots::Slots;
+
+mod fill;
+mod place;
+mod shape;
+mod slots;
+mod time;
+
+/// How far wires are followed from an output, in tools.
+const DEEPEST: usize = 300;
+/// The most layers a file may become.
+const MAX_LAYERS: usize = 100_000;
+/// The most frames keyed one by one.
+const MAX_FRAMES: usize = 1_000_000;
+/// The most notes kept.
+const MAX_NOTES: usize = 10_000;
+/// The longest a composition may be, in frames.
+const LONGEST: f64 = 10_000_000.0;
+/// The largest side of a picture, in px.
+const LARGEST: f64 = 30_000.0;
+
+/// The picture and rate of a composition that states none. No file at hand
+/// states these values, while it states others, and a file leaves out what
+/// is as by default.
+const FRAME: [f64; 2] = [1920.0, 1080.0];
+const RATE: f64 = 30.0;
+/// How long tools without a composition last when none of them says, in
+/// seconds.
+const LENGTH: f64 = 5.0;
+
+/// The tools a composition ends in.
+const OUTPUTS: [&str; 2] = ["Saver", "MediaOut"];
+/// The tools that hand their picture on as it is: wires, outputs, and the
+/// number of bits it is kept in.
+const PASSING: [&str; 4] = ["Saver", "MediaOut", "PipeRouter", "ChangeDepth"];
+/// The inputs a tool takes its picture from, the main one first.
+const PICTURES: [&str; 6] = [
+    "Input",
+    "Background",
+    "Input1",
+    "Image1",
+    "Foreground",
+    "MainInput1",
+];
+/// The tools that draw a picture of their own.
+const CREATORS: [&str; 6] = [
+    "Background",
+    "TextPlus",
+    "Loader",
+    "MediaIn",
+    "sRender",
+    "FastNoise",
+];
+
+/// The inputs that change nothing of a picture: how it is kept and
+/// computed, the pages of a panel, and scripts, which are never run.
+const UNSEEN: [&str; 22] = [
+    "AudioTrack",
+    "Clip",
+    "ClipTimeEnd",
+    "ClipTimeStart",
+    "Comments",
+    "CreateDir",
+    "Depth",
+    "FilterMethod",
+    "FlattenTransform",
+    "HiQOnly",
+    "HoldFrames",
+    "Index",
+    "LeftAudio",
+    "MediaID",
+    "MissingFrames",
+    "OutputFormat",
+    "PerformDepthMerge",
+    "PixelAspect",
+    "ProcessWhenBlendIs00",
+    "ReferenceSize",
+    "ResetSize",
+    "RightAudio",
+];
+/// What starts the settings of the file format a loader reads.
+const FILE_SETTINGS: &str = "Clip1.";
+/// The endings of more of them.
+const UNSEEN_ENDS: [&str; 5] = ["Nest", "Script", "Scripts", "LogVersion", "Separator"];
+
+/// Something of the file that is not carried over, and the tool it is in.
+struct Finding {
+    tool: Option<Id>,
+    what: String,
+}
+
+/// A picture as layers of a composition of `size`, the first on top.
+struct Picture {
+    size: [f64; 2],
+    layers: Vec<Layer>,
+    /// What may still be done to it as one layer, the first; those after it
+    /// are the nulls it hangs from.
+    single: Option<Single>,
+}
+
+/// A picture that is one layer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Single {
+    /// Where the top left of the picture is in the layer's own space, and
+    /// how its anchor is stored.
+    origin: [f64; 2],
+    /// The size its anchor is stored in fractions of, or none for px.
+    unit: Option<[f64; 2]>,
+    /// Its transform is at rest, so it can still take one.
+    free: bool,
+}
+
+/// What a file becomes.
+pub(super) struct Lowered {
+    pub(super) project: Project,
+    pub(super) panel: Vec<Control>,
+    pub(super) notes: Vec<Note>,
+}
+
+/// `composition` as compositions of layers, one for each of its outputs.
+pub(super) fn lower(composition: &Composition) -> Lowered {
+    let graph = Graph::new(composition);
+    let mut lowering = Lowering::new(composition, graph);
+    let roots = lowering.roots();
+    let mut made: Vec<(u32, Id)> = Vec::new();
+    for root in roots {
+        let picture = lowering.output(root);
+        let name = lowering.graph.tool(root).name.clone();
+        made.push((lowering.item(&name, picture), root));
+    }
+    lowering.unread();
+    let mut notes: Vec<Note> = lowering
+        .stated
+        .drain(..)
+        .map(|what| Note {
+            item: None,
+            at: "composition".to_owned(),
+            what,
+        })
+        .collect();
+    let findings = std::mem::take(&mut lowering.findings);
+    for (item, root) in &made {
+        let drawn = match made.len() {
+            1 => None,
+            _ => Some(lowering.reached(*root)),
+        };
+        for finding in &findings {
+            let here = match (&drawn, finding.tool) {
+                (Some(drawn), Some(tool)) => drawn.contains(&tool),
+                _ => true,
+            };
+            if here && notes.len() < MAX_NOTES {
+                notes.push(Note {
+                    item: Some(*item),
+                    at: finding
+                        .tool
+                        .map_or_else(|| "composition".to_owned(), |tool| lowering.path(tool)),
+                    what: finding.what.clone(),
+                });
+            }
+        }
+    }
+    let shown: Vec<u32> = made.iter().map(|(item, _)| *item).collect();
+    let mut items = lowering.items;
+    let panel = lowering.slots.panel(&mut items, &shown);
+    Lowered {
+        project: Project::of(items),
+        panel,
+        notes,
+    }
+}
+
+/// The walk over one composition.
+struct Lowering<'c> {
+    graph: Graph<'c>,
+    clock: Clock,
+    /// The composition's own picture.
+    frame: [f64; 2],
+    numbers: Numbers,
+    items: Vec<Item>,
+    /// What the file leaves open for all of it.
+    stated: Vec<String>,
+    findings: Vec<Finding>,
+    /// The findings made, each once.
+    told: HashSet<(Option<Id>, String)>,
+    /// How many inputs take each tool's picture.
+    uses: HashMap<Id, usize>,
+    /// The compositions of the tools several inputs use.
+    shared: HashMap<Id, Option<(u32, [f64; 2])>>,
+    /// The tools being followed, against wires in a circle.
+    open: HashSet<Id>,
+    budget: Budget,
+    /// How many more layers may be made.
+    layers: usize,
+    /// The inputs asked for of each tool that was drawn.
+    asked: HashMap<Id, HashSet<String>>,
+    /// The inputs published for others to set.
+    slots: Slots,
+}
+
+impl<'c> Lowering<'c> {
+    fn new(composition: &'c Composition, graph: Graph<'c>) -> Lowering<'c> {
+        let side = |stated: Option<f64>, usual: f64| {
+            stated
+                .filter(|side| side.is_finite() && *side >= 1.0)
+                .map_or(usual, |side| side.round().min(LARGEST))
+        };
+        let frame = [
+            side(composition.frame.width, FRAME[0]),
+            side(composition.frame.height, FRAME[1]),
+        ];
+        let mut stated = Vec::new();
+        let rate = composition
+            .frame
+            .rate
+            .filter(|r| (0.01..=1000.0).contains(r));
+        if rate.is_none() {
+            stated.push(format!(
+                "the frame rate, which the file does not state (taken as {RATE} a second)"
+            ));
+        }
+        let rate = rate.unwrap_or(RATE);
+        let [start, last] = composition
+            .global_range
+            .filter(|[first, last]| first.is_finite() && last.is_finite() && last >= first)
+            .unwrap_or_else(|| {
+                let length = length(&graph).unwrap_or_else(|| {
+                    stated.push(format!(
+                        "the length, which the file does not state (taken as {LENGTH} seconds)"
+                    ));
+                    LENGTH * rate
+                });
+                [0.0, length - 1.0]
+            });
+        let mut uses: HashMap<Id, usize> = HashMap::new();
+        for id in graph.ids() {
+            for input in &graph.tool(id).inputs {
+                if let Source::Tool(port) = graph.source(id, &input.name) {
+                    *uses.entry(port.tool).or_default() += 1;
+                }
+            }
+        }
+        Lowering {
+            slots: Slots::new(&graph),
+            asked: HashMap::new(),
+            graph,
+            clock: Clock {
+                start,
+                rate,
+                end: start + (last - start + 1.0).min(LONGEST),
+            },
+            frame,
+            numbers: Numbers::default(),
+            items: Vec::new(),
+            stated,
+            findings: Vec::new(),
+            told: HashSet::new(),
+            uses,
+            shared: HashMap::new(),
+            open: HashSet::new(),
+            budget: Budget(MAX_FRAMES),
+            layers: MAX_LAYERS,
+        }
+    }
+
+    /// The tools the compositions are made from: the outputs that are on,
+    /// one for each picture; without any, the last tool that nothing uses.
+    fn roots(&mut self) -> Vec<Id> {
+        let mut shown: HashSet<Port> = HashSet::new();
+        let outputs: Vec<Id> = self
+            .graph
+            .ids()
+            .filter(|id| {
+                let tool = self.graph.tool(*id);
+                OUTPUTS.contains(&tool.kind.as_str()) && !tool.off
+            })
+            .filter(|id| match self.graph.source(*id, "Input") {
+                Source::Tool(port) => shown.insert(port),
+                _ => false,
+            })
+            .collect();
+        if !outputs.is_empty() {
+            return outputs;
+        }
+        let used = self.graph.used();
+        let ends: Vec<Id> = self
+            .graph
+            .ids()
+            .filter(|id| self.graph.groups(*id).next().is_none())
+            .filter(|id| !used.contains(id) && self.draws(*id))
+            .collect();
+        if ends.len() > 1 {
+            self.stated.push(format!(
+                "{} other tools wired to no output (left out)",
+                ends.len() - 1
+            ));
+        }
+        ends.last().copied().into_iter().collect()
+    }
+
+    /// Whether `id` gives a picture: a tool that draws one, or takes one.
+    fn draws(&self, id: Id) -> bool {
+        let tool = self.graph.tool(id);
+        if self.graph.group(id).is_some() {
+            return self.graph.shown_by(id).is_some_and(|port| {
+                self.graph.group(port.tool).is_none() && self.draws(port.tool)
+            });
+        }
+        CREATORS.contains(&tool.kind.as_str())
+            || PICTURES.iter().any(|name| {
+                self.graph.input(id, name).is_some_and(|i| i.link.is_some())
+                    || self.graph.publishes(id, name)
+            })
+    }
+
+    /// The tools `root` is made from.
+    fn reached(&self, root: Id) -> HashSet<Id> {
+        let mut reached = HashSet::from([root]);
+        let mut open = vec![root];
+        while let Some(id) = open.pop() {
+            let tool = self.graph.tool(id);
+            let shown = self.graph.shown_by(id).map(|port| port.tool);
+            let wired =
+                tool.inputs
+                    .iter()
+                    .filter_map(|input| match self.graph.source(id, &input.name) {
+                        Source::Tool(port) => Some(port.tool),
+                        _ => None,
+                    });
+            for next in wired.chain(shown) {
+                if reached.insert(next) {
+                    open.push(next);
+                }
+            }
+        }
+        reached
+    }
+
+    /// Where `id` is, as the report writes places: its groups and its name.
+    fn path(&self, id: Id) -> String {
+        let mut names: Vec<&str> = self
+            .graph
+            .groups(id)
+            .map(|group| self.graph.tool(group).name.as_str())
+            .collect();
+        names.reverse();
+        names.push(&self.graph.tool(id).name);
+        names.join("/")
+    }
+
+    /// Notes that `what` of `tool` is not carried over, once.
+    fn note(&mut self, tool: impl Into<Option<Id>>, what: impl Into<String>) {
+        let (tool, what) = (tool.into(), what.into());
+        if self.findings.len() < MAX_NOTES && self.told.insert((tool, what.clone())) {
+            self.findings.push(Finding { tool, what });
+        }
+    }
+
+    /// Notes each input a tool states that nothing asked for, of the tools
+    /// that were drawn as what they are.
+    fn unread(&mut self) {
+        let mut drawn: Vec<(Id, HashSet<String>)> = self.asked.drain().collect();
+        drawn.sort_unstable_by_key(|(id, _)| *id);
+        for (id, asked) in drawn {
+            let tool = self.graph.tool(id);
+            for input in &tool.inputs {
+                let name = input.name.as_str();
+                // The application's own inputs start with a capital; others
+                // are controls someone added for expressions to read.
+                let own = name.starts_with(|first: char| first.is_ascii_uppercase());
+                let seen = own
+                    && !UNSEEN.contains(&name)
+                    && !name.starts_with(FILE_SETTINGS)
+                    && !UNSEEN_ENDS.iter().any(|end| name.ends_with(end));
+                if seen && !asked.contains(name) {
+                    self.note(id, format!("`{name}` of a `{}`", tool.kind));
+                }
+            }
+        }
+    }
+
+    // --- values ----------------------------------------------------------
+
+    /// What the input `name` of `id` takes its value from.
+    ///
+    /// Every value of the file is read here, and here alone is it known
+    /// that an expression computes it. None is evaluated: it is noted, and
+    /// the value or the wire stored beside it stands in.
+    fn read(&mut self, id: Id, name: &str) -> Source<'c> {
+        let asked = self.asked.entry(id).or_default();
+        if !asked.contains(name) {
+            asked.insert(name.to_owned());
+        }
+        if let Some(input) = self.graph.input(id, name)
+            && input.expression.is_some()
+        {
+            let stays = match input.value.is_some() || input.link.is_some() {
+                true => "the value stored with it is used",
+                false => "it stays as by default",
+            };
+            self.note(id, format!("an expression on `{name}` ({stays})"));
+        }
+        self.graph.source(id, name)
+    }
+
+    /// The stream of what `make` makes of `channels`.
+    fn stream(
+        &mut self,
+        channels: &[&Channel],
+        kind: Kind,
+        make: impl Fn(&[f64]) -> Kept,
+    ) -> Stream {
+        stream(channels, kind, self.clock, &mut self.budget, make)
+    }
+
+    /// The property `match_name` of `value`, which is what the input `name`
+    /// of `id` gives: where that is published, a slot sets it.
+    fn driven(&self, id: Id, name: &str, match_name: &str, value: Stream) -> Child {
+        let mut property = Property::new(match_name, value);
+        property.name = self.slots.mark(id, name);
+        property.into()
+    }
+
+    /// The input `name` of `id` over time, `usual` where it states nothing.
+    fn number(&mut self, id: Id, name: &str, usual: f64) -> Channel {
+        let mut at = (id, name.to_owned());
+        // A published number stands for the input it is wired to.
+        for _ in 0..DEEPEST {
+            match self.read(at.0, &at.1) {
+                Source::Value(Value::Number(n)) if n.is_finite() => return Channel::Still(*n),
+                Source::Keys(keys) => {
+                    let Some((channel, passed)) = Channel::of(keys, self.clock) else {
+                        break;
+                    };
+                    for flag in passed {
+                        self.note(id, format!("`{flag}` on the keys of `{name}`"));
+                    }
+                    return channel;
+                }
+                Source::Tool(port) => {
+                    let kind = self.graph.tool(port.tool).kind.as_str();
+                    if kind != "PublishNumber" {
+                        self.modifier(id, name, kind);
+                        break;
+                    }
+                    at = (port.tool, "Value".to_owned());
+                }
+                _ => break,
+            }
+        }
+        Channel::Still(usual)
+    }
+
+    /// Notes the modifier `kind` that computes the input `name` of `id`.
+    fn modifier(&mut self, id: Id, name: &str, kind: &str) {
+        self.note(
+            id,
+            format!("a `{kind}` modifier on `{name}` (it stays as by default)"),
+        );
+    }
+
+    /// The input `name` of `id` at the start: a setting that does not move.
+    fn fixed(&mut self, id: Id, name: &str, usual: f64) -> f64 {
+        let channel = self.number(id, name, usual);
+        channel.still().unwrap_or_else(|| {
+            self.note(id, format!("keys on `{name}` (its first value is used)"));
+            channel.at(self.clock.start)
+        })
+    }
+
+    /// The choice the input `name` of `id` holds.
+    fn choice(&mut self, id: Id, name: &str) -> Option<&'c str> {
+        match self.read(id, name) {
+            Source::Value(Value::Choice(choice) | Value::Text(choice)) => Some(choice),
+            _ => None,
+        }
+    }
+
+    /// Notes each of `names` that `id` sets away from the value beside it.
+    fn unless(&mut self, id: Id, names: &[(&str, f64)]) {
+        for (name, usual) in names {
+            if self.number(id, name, *usual) != Channel::Still(*usual) {
+                self.note(id, format!("`{name}`"));
+            }
+        }
+    }
+
+    /// The size of the picture the tool `id` draws.
+    fn size(&mut self, id: Id) -> [f64; 2] {
+        if self.fixed(id, "UseFrameFormatSettings", 0.0) != 0.0 {
+            // Its own size stays in the file, unused.
+            let asked = self.asked.entry(id).or_default();
+            asked.extend(["Width", "Height"].map(str::to_owned));
+            return self.frame;
+        }
+        ["Width", "Height"]
+            .map(|side| self.graph.input(id, side).is_some().then_some(side))
+            .iter()
+            .zip(self.frame)
+            .map(|(side, usual)| match side {
+                Some(side) => self.fixed(id, side, usual).round().clamp(1.0, LARGEST),
+                None => usual,
+            })
+            .collect::<Vec<f64>>()
+            .try_into()
+            .unwrap_or(self.frame)
+    }
+
+    // --- pictures --------------------------------------------------------
+
+    /// The whole of an output, or of the last tool, never moved.
+    fn output(&mut self, id: Id) -> Picture {
+        let picture = match self.graph.shown_by(id) {
+            Some(port) => self.picture(port.tool),
+            None => self.picture(id),
+        };
+        picture.unwrap_or(Picture {
+            size: self.frame,
+            layers: Vec::new(),
+            single: None,
+        })
+    }
+
+    /// The picture on the input `name` of `id`; `None` when nothing is.
+    fn wired(&mut self, id: Id, name: &str) -> Option<Picture> {
+        match self.read(id, name) {
+            Source::Tool(port) => self.picture(port.tool),
+            Source::Missing(link) => {
+                let name = link.tool.clone();
+                Some(self.placeholder(id, &name))
+            }
+            _ if self.graph.publishes(id, name) => {
+                let name = self.graph.tool(id).name.clone();
+                Some(self.placeholder(id, &name))
+            }
+            _ => None,
+        }
+    }
+
+    /// The picture `id` gives: one that several inputs use is made once, as
+    /// a composition each of them shows.
+    fn picture(&mut self, id: Id) -> Option<Picture> {
+        if let Some(shared) = self.shared.get(&id) {
+            let (item, size) = (*shared)?;
+            return Some(self.showing(id, item, size));
+        }
+        if !self.enter(id) {
+            return None;
+        }
+        let picture = self.draw(id);
+        self.leave(id);
+        let several = self.uses.get(&id).copied().unwrap_or_default() > 1;
+        // A plain colour costs no more than a layer that shows it.
+        let plain = self.graph.tool(id).kind == "Background";
+        if !several || plain {
+            return picture;
+        }
+        let Some(picture) = picture else {
+            self.shared.insert(id, None);
+            return None;
+        };
+        let size = picture.size;
+        let name = self.graph.tool(id).name.clone();
+        let item = self.item(&name, picture);
+        self.shared.insert(id, Some((item, size)));
+        Some(self.showing(id, item, size))
+    }
+
+    /// Whether the wires may be followed into `id`: not too deep, not in a
+    /// circle, and not for more layers than a file may become.
+    fn enter(&mut self, id: Id) -> bool {
+        if self.open.len() >= DEEPEST {
+            self.note(
+                id,
+                format!("tools wired more than {DEEPEST} deep (left out)"),
+            );
+            return false;
+        }
+        if self.layers == 0 {
+            self.note(None, format!("more than {MAX_LAYERS} layers (left out)"));
+            return false;
+        }
+        if !self.open.insert(id) {
+            self.note(id, "wires in a circle (left out)");
+            return false;
+        }
+        true
+    }
+
+    fn leave(&mut self, id: Id) {
+        self.open.remove(&id);
+    }
+
+    /// What `id` makes of its inputs.
+    fn draw(&mut self, id: Id) -> Option<Picture> {
+        let tool = self.graph.tool(id);
+        let kind = tool.kind.as_str();
+        if tool.off || PASSING.contains(&kind) {
+            let picture = self.passed(id);
+            // It draws nothing itself, so nothing it states is missed.
+            self.asked.remove(&id);
+            return picture;
+        }
+        match kind {
+            "Merge" => self.merge(id),
+            "Dissolve" => self.dissolve(id),
+            "Transform" => self.transform(id),
+            "Background" => Some(self.background(id)),
+            "Loader" => self.loader(id),
+            "MediaIn" => Some(self.placeholder(id, &tool.name)),
+            "sRender" => Some(self.shapes(id)),
+            "Scale" | "BetterResize" => self.resize(id),
+            "TimeStretcher" => self.retimed(id),
+            _ => {
+                let picture = self.passed(id);
+                let done = match picture.is_some() {
+                    true => "its input goes through as it is",
+                    false => "drawn as nothing",
+                };
+                self.note(id, format!("`{kind}` ({done})"));
+                // The whole tool is noted, so its inputs need not be.
+                self.asked.remove(&id);
+                picture
+            }
+        }
+    }
+
+    /// The picture a tool takes, as it is.
+    fn passed(&mut self, id: Id) -> Option<Picture> {
+        let name = PICTURES.iter().find(|name| {
+            self.graph.input(id, name).is_some_and(|i| i.link.is_some())
+                || self.graph.publishes(id, name)
+        })?;
+        self.wired(id, name)
+    }
+
+    // --- building --------------------------------------------------------
+
+    /// The whole length, in seconds.
+    fn span(&self) -> Span {
+        Span {
+            start: 0.0,
+            end: self.clock.seconds(self.clock.end),
+        }
+    }
+
+    /// The part of the length that `id` draws in: from its `GlobalIn` to
+    /// its `GlobalOut`, where it states them.
+    fn drawn_span(&mut self, id: Id) -> Span {
+        let mut span = self.span();
+        for (name, more) in [("GlobalIn", 0.0), ("GlobalOut", 1.0)] {
+            let Source::Value(Value::Number(frame)) = self.read(id, name) else {
+                continue;
+            };
+            let time = self.clock.seconds(frame + more);
+            match more == 0.0 {
+                true => span.start = time.clamp(0.0, span.end),
+                false => span.end = time.clamp(span.start, span.end),
+            }
+        }
+        span
+    }
+
+    /// A new layer called `name`, over `span`.
+    fn layer(&mut self, name: &str, kind: LayerKind, span: Span) -> Layer {
+        self.layers = self.layers.saturating_sub(1);
+        let mut layer = Layer::new(self.numbers.next(), name, kind, span);
+        // Every layer counts from the start of the composition, as the
+        // frames of the file do.
+        layer.start_time = 0.0;
+        layer
+    }
+
+    /// The item that `picture` becomes as a composition called `name`.
+    fn item(&mut self, name: &str, picture: Picture) -> u32 {
+        let size = picture.size.map(|side| side as u16);
+        let mut stack = Stack::new(size, self.clock.rate, self.span().end);
+        stack.layers = picture.layers;
+        self.add(name, ItemKind::Composition(stack))
+    }
+
+    fn add(&mut self, name: &str, kind: ItemKind) -> u32 {
+        let id = self.numbers.next();
+        self.items.push(Item {
+            id,
+            name: name.to_owned(),
+            folder: None,
+            kind,
+        });
+        id
+    }
+
+    /// One layer, named for `id`, that shows the item `item`, of `size`.
+    fn showing(&mut self, id: Id, item: u32, size: [f64; 2]) -> Picture {
+        let name = self.graph.tool(id).name.clone();
+        let mut layer = self.layer(&name, LayerKind::Av, self.span());
+        layer.source = Some(item);
+        Picture {
+            size,
+            layers: vec![layer],
+            single: Some(Single {
+                origin: [0.0; 2],
+                unit: Some(size),
+                free: true,
+            }),
+        }
+    }
+
+    /// `picture` as one layer: itself when it is one, and as `free` as
+    /// asked, else a layer that shows a composition of it.
+    fn whole(&mut self, id: Id, picture: Picture, free: bool) -> Picture {
+        match picture.single {
+            Some(single) if single.free || !free => picture,
+            _ => {
+                let size = picture.size;
+                let name = self.graph.tool(id).name.clone();
+                let item = self.item(&name, picture);
+                self.showing(id, item, size)
+            }
+        }
+    }
+}
+
+/// The group of `layer` called `match_name`, made where there is none.
+fn group_of<'l>(layer: &'l mut Layer, match_name: &str) -> &'l mut Group {
+    let children = &mut layer.properties.children;
+    let at = children
+        .iter()
+        .position(|child| matches!(child, Child::Group(g) if g.match_name == match_name));
+    let at = at.unwrap_or_else(|| {
+        children.push(Child::Group(Group::new(match_name, Vec::new())));
+        children.len() - 1
+    });
+    match &mut children[at] {
+        Child::Group(group) => group,
+        Child::Property(_) => unreachable!("a group is at its place"),
+    }
+}
+
+/// The transform of `layer`.
+fn transform_of(layer: &mut Layer) -> &mut Group {
+    group_of(layer, groups::TRANSFORM)
+}
+
+/// How many frames tools without a composition last, by the last frame one
+/// of them draws or keys.
+fn length(graph: &Graph<'_>) -> Option<f64> {
+    let mut last: Option<f64> = None;
+    let mut reach = |frame: f64| {
+        if frame.is_finite() && frame > 0.0 {
+            last = Some(last.map_or(frame, |last| last.max(frame)));
+        }
+    };
+    for id in graph.ids() {
+        if let Source::Value(Value::Number(frame)) = graph.source(id, "GlobalOut") {
+            reach(*frame);
+        }
+        if let super::model::Body::Spline(keys) = &graph.tool(id).body
+            && let Some(key) = keys.last()
+        {
+            reach(key.frame);
+        }
+    }
+    last.map(|last| last.ceil() + 1.0)
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/nodes/layers.rs"]
+mod tests;

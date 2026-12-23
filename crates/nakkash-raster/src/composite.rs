@@ -508,13 +508,13 @@ fn hard_mix(b: f32, s: f32) -> f32 {
 
 /// A premultiplied pixel held to 0 to 1, its colours to its alpha.
 fn held(p: Pixel) -> Pixel {
-    let a = p[3].clamp(0.0, 1.0);
-    [
-        p[0].clamp(0.0, a),
-        p[1].clamp(0.0, a),
-        p[2].clamp(0.0, a),
-        a,
-    ]
+    let a = if p[3].is_nan() {
+        0.0
+    } else {
+        p[3].clamp(0.0, 1.0)
+    };
+    let channel = |c: f32| if c.is_nan() { 0.0 } else { c.clamp(0.0, a) };
+    [channel(p[0]), channel(p[1]), channel(p[2]), a]
 }
 
 /// The straight colour of a premultiplied pixel; black where it is clear.

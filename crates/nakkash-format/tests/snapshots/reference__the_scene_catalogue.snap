@@ -2599,7 +2599,7 @@ expression: text
       "input": null,
       "outline": null,
       "pivots": null,
-      "timed": false
+      "timed": true
     }
   ],
   "effects": [
@@ -5290,12 +5290,12 @@ expression: text
           },
           "components": [],
           "range": [
-            -10.0,
-            10.0
+            -10000.0,
+            10000.0
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "horizontal shift between left and right views as a fraction of layer width"
+          "doc": "horizontal shift per eye between left and right views, in pixels or as a fraction of layer width"
         },
         {
           "name": "vertical",
@@ -5305,12 +5305,12 @@ expression: text
           },
           "components": [],
           "range": [
-            -10.0,
-            10.0
+            -10000.0,
+            10000.0
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "vertical shift between left and right views as a fraction of layer height"
+          "doc": "vertical shift between left and right views, in pixels or as a fraction of layer height"
         },
         {
           "name": "balance",
@@ -5353,6 +5353,15 @@ expression: text
           ],
           "default": "off",
           "doc": "whether the left and right views are swapped"
+        },
+        {
+          "name": "units",
+          "choices": [
+            "percent",
+            "pixels"
+          ],
+          "default": "percent",
+          "doc": "whether `convergence` and `vertical` are measured in pixels or as a fraction of layer dimensions"
         }
       ],
       "input": null,
@@ -6118,7 +6127,7 @@ expression: text
     {
       "name": "light-burst",
       "role": "effect",
-      "doc": "casts volumetric radial light rays outward from `center`",
+      "doc": "turns the layer into light rays streaming outward from `center`",
       "primary": {
         "property": "intensity"
       },
@@ -6136,7 +6145,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged"
+          "doc": "brightness of the light rays in percent; 0 leaves the layer unchanged"
         },
         {
           "name": "center",
@@ -7150,7 +7159,7 @@ expression: text
             "jet-sideways"
           ],
           "default": "explosive",
-          "doc": "how particles leave: every way, towards `direction`, spiralling (`twirl`, `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)"
+          "doc": "how particles leave: every way, towards `direction`, spiralling (`twirl`, `twirly`), rising (`fire`, and `vortex`, which `extra` swirls), or perpendicular (`jet-sideways`)"
         },
         {
           "name": "shape",
@@ -14895,6 +14904,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how much the glow's opacity jitters, 0 to 1, by a fixed pattern"
+        },
+        {
+          "name": "range",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.01,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "share of the blurred edge that already lays at full strength, 0.01 to 1; a glow's range, 1 leaves the blur as it is"
         }
       ],
       "settings": [
@@ -16393,7 +16417,7 @@ expression: text
       "input": null,
       "outline": null,
       "pivots": null,
-      "timed": false
+      "timed": true
     },
     {
       "name": "parts",
@@ -16625,8 +16649,14 @@ expression: text
     },
     {
       "name": "faux-italic",
-      "form": "`true` or `false`",
-      "doc": "slants the glyphs, for a face without an italic",
+      "form": "`true`, `false` or an angle from 0 to 45, e.g. `11`",
+      "doc": "slants the glyphs, for a face without an italic: by 10.5 degrees, not at all, or by an angle in degrees",
+      "on_layer": false
+    },
+    {
+      "name": "outlines",
+      "form": "`font`, `cff` or `truetype`",
+      "doc": "the outline format the glyphs are drawn as: the font's own (the default), or the one the text was made with; `cff` glyphs are drawn 0.7 % larger than their advances",
       "on_layer": false
     },
     {

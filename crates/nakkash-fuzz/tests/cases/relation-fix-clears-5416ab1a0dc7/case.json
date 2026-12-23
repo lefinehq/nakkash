@@ -1,0 +1,35 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "fix-clears"
+    }
+  },
+  "frames": [],
+  "signature": "relation fix-clears",
+  "note": "found by the fuzz loop in case 500",
+  "reduction": {
+    "tests": 97,
+    "cached": 180,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 66,
+    "rounds": 12,
+    "before": {
+      "nodes": 88,
+      "fields": 67,
+      "bytes": 2757
+    },
+    "after": {
+      "nodes": 5,
+      "fields": 2,
+      "bytes": 160
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 3.895705716
+  }
+}

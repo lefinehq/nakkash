@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "still-blur"
+    }
+  },
+  "frames": [
+    9
+  ],
+  "signature": "relation still-blur",
+  "note": "found by the fuzz loop in case 240",
+  "reduction": {
+    "tests": 67,
+    "cached": 31,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 9,
+    "rounds": 4,
+    "before": {
+      "nodes": 48,
+      "fields": 29,
+      "bytes": 1637
+    },
+    "after": {
+      "nodes": 5,
+      "fields": 0,
+      "bytes": 186
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 5.52841261
+  }
+}

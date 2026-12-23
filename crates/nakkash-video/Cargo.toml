@@ -17,6 +17,10 @@ zune-jpeg = "0.5"
 # caller offers: only the binding's run-time loading, none of the library's
 # source (D13, D184, D225).
 openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
+# VP6 in FLV files: the VP6 decoder of NihAV, which its author relicensed
+# under MIT, vendored as published (D13, D313).
+nihav_core = { path = "../../vendor/nihav-vp6/nihav-core" }
+nihav_duck = { path = "../../vendor/nihav-vp6/nihav-duck" }
 
 # H.264 through the system's decoder (D13, D60).
 [target.'cfg(target_os = "macos")'.dependencies]

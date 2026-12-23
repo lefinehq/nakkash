@@ -102,6 +102,11 @@ impl Track {
 /// track, or a box that runs past its parent.
 pub fn read<F: Read + Seek>(file: &mut F) -> Result<Track> {
     let end = file.seek(SeekFrom::End(0)).map_err(io)?;
+    let mut signature = [0; 3];
+    file.seek(SeekFrom::Start(0)).map_err(io)?;
+    if end >= 3 && file.read_exact(&mut signature).is_ok() && &signature == crate::flv::SIGNATURE {
+        return crate::flv::read(file);
+    }
     let mut at = 0;
     while at < end {
         let (kind, start, size) = header(file, at, end)?;

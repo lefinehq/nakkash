@@ -2,7 +2,7 @@ Status: Draft · 2026-12-23
 
 # `.comp` and `.setting` import
 
-`nakkash inspect title.comp` prints a composition of nodes as its file has it: every tool with the inputs it states, what each is wired to, the keys of its splines, and the inputs a macro publishes ([D360](decisions/D360-node-compositions-are-read-as-data.md)). A `.setting` holds some tools without a composition around them, such as a title made to be reused, and reads the same way.
+`nakkash inspect title.comp` prints a composition of nodes as its file has it: every tool with the inputs it states, what each is wired to, the keys of its splines, and the inputs a macro publishes ([D360](decisions/D360-node-compositions-are-read-as-data.md)). A `.setting` holds some tools without a composition around them, such as a title made to be reused, and reads the same way. `nakkash import title.comp --out scene.json` turns it into a scene of layers ([D361](decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md)). The mapping from layers to a scene, its report and its slots are those of the [`.aep` import](aep-import.md#importing-as-a-scene), through one shared model ([D350](decisions/D350-every-format-reads-into-its-own-model-and-maps-through-one.md)).
 
 ```text
 $ nakkash inspect title.comp
@@ -20,8 +20,6 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
     2 keys, frames 10-25, 0 to 1
 ```
 
-`nakkash import` does not turn them into scenes yet.
-
 ## How a file is laid out
 
 - The file is text: one table, whose entries are values or further tables. It is read as data and never run. It often ends with a zero byte.
@@ -31,6 +29,36 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 - A spline's handles are absolute points, a frame and a value, so a segment is a cubic from a key through its right handle and the next key's left one.
 - A group or a macro holds its own `Tools`, the inputs it publishes (`InstanceInput`) and its outputs (`InstanceOutput`).
 
+- Defaults and units, and how each was found, are in [D361](decisions/D361-a-composition-of-nodes-imports-as-stacks-of-layers.md).
+
+## What becomes of each part
+
+| Part of the composition | In the scene |
+|---|---|
+| `Saver`, `MediaOut` | A composition; `--comp` picks one by name. Two that take the same picture are one |
+| `Merge` | Its foreground over the layers of its background: `Center`, `Size`, `Angle`, `Blend` as `position`, `scale`, `rotate`, `opacity`, `ApplyMode` as `blend` |
+| `Transform` | The layer's transform about `Pivot`, sizes per axis and flips too. Those after the first are null layers it hangs from |
+| `Dissolve` | Its foreground fading in by `Mix` |
+| `Scale`, `BetterResize` | A composition of the new size with the picture stretched to it |
+| `Background` | A solid, or a shape with a linear or radial gradient |
+| `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
+| `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
+| `Loader` | Footage found as for `.aep`, each clip where it lies |
+| `MediaIn`, a picture a macro takes from outside | A placeholder |
+| `TimeStretcher` | `remap` |
+| `BezierSpline`, `PolyPath`, `XYPath` | Keys with their eases; a position along a path, or with keys for each side |
+| `PipeRouter`, `ChangeDepth`, a tool that is switched off | Its input as it is |
+| Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input |
+
+## What is reported and left out
+
+- **Expressions.** Each is named with its input; the value stored beside it is used.
+- **Tools without a counterpart.** Their input goes through as it is; one that draws from nothing draws nothing.
+- **Inputs a drawn tool states that the import does not read**, by name.
+- **Masks, texts and picture effects**, which are not mapped yet.
+- **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
+- **Published inputs** that no single property follows, such as the width of a rectangle alone.
+
 ## Where it is
 
 | What | File in `crates/nakkash-import/src/` |
@@ -38,3 +66,7 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | Text into tables, bounded | `nodes/table.rs` |
 | Which entry holds what | `nodes/decode.rs` |
 | The model, and the tree `inspect` prints | `nodes/model.rs`, `nodes/tree.rs` |
+| Names, wires, groups and instances | `nodes/graph.rs` |
+| Splines into streams with eases | `nodes/channel.rs` |
+| Outputs into compositions, and the report | `nodes/layers.rs` |
+| Merges and transforms, colours and files, shapes, time, slots | `nodes/layers/` |

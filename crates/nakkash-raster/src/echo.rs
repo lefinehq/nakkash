@@ -377,20 +377,21 @@ pub(crate) fn time_steps(values: &[ParamValue], space: &Space, own: &Pixels) -> 
     };
     let map = LensMap {
         transform: space.transform,
-        bounds: space.bounds,
+        bounds: space.layer_box(),
         map_bounds: input.bounds,
         stretch: placement == 0,
         level: Level::Luminance,
         inverted: false,
         focal: 0.0,
+        origin: input.origin,
     };
     let target = map.target(own.width(), own.height());
-    let (to, back) = (map.transform, map.transform.inverse());
+    let back = map.transform.inverse();
     let source = input.pixels();
     (0..own.data().len())
         .map(|i| {
             let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
-            let there = to * map.on_map(at, target);
+            let there = map.read_at(at, target);
             step(map.level_of(source.sample(there.x, there.y)))
         })
         .collect()

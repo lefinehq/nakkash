@@ -1,0 +1,1 @@
+- `nakkash fuzz` no longer reports `quality` as broken for scenes whose lights shade a layer by a gain past 2: shading multiplies a faint px's 8-bit rounding by the lights' intensity ([D309](docs/design/decisions/D309-quality-leaves-out-lights-that-multiply-a-level-past-its-rule.md)).

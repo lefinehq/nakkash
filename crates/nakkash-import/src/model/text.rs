@@ -85,6 +85,8 @@ pub struct ParagraphStyle {
 pub struct CharacterStyle {
     /// The font's PostScript name.
     pub font: String,
+    /// The format of the font's outlines, when the file records it.
+    pub outlines: Option<Outlines>,
     /// The size, in pixels.
     pub size: f64,
     /// Whether a bold is synthesised.
@@ -183,6 +185,16 @@ coded! {
         Roman = 0,
         /// From the top of one line to the top of the next.
         Japanese = 1,
+    }
+}
+
+coded! {
+    /// The format of a font's outlines.
+    pub enum Outlines: i64 {
+        /// Cubic, in a `CFF ` table.
+        Cff = 0,
+        /// Quadratic, in a `glyf` table.
+        TrueType = 1,
     }
 }
 

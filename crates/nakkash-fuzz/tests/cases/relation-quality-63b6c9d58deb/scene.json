@@ -1,0 +1,5 @@
+{"nakkash":1,"dur":"12f","bg":"#FFFFFF",
+"layers":[
+{"id":"l0","shapes":[{"group":[{"rect":[0,0]},{"gradient-stroke":[{"stop":"#FFFFFF"}]}]}],"blend":"subtract"},
+{"id":"l1","rect":"8x51","fill":"#000000","blend":"screen","3d":true}
+]}

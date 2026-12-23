@@ -247,6 +247,13 @@ impl Pixels {
     /// edges.
     pub fn sample(&self, x: f64, y: f64) -> Pixel {
         let (x, y) = (x - 0.5, y - 0.5);
+        if self.width == 0
+            || self.height == 0
+            || !(x >= -1.0 && x < f64::from(self.width))
+            || !(y >= -1.0 && y < f64::from(self.height))
+        {
+            return [0.0; 4];
+        }
         let (x0, y0) = (x.floor(), y.floor());
         let (fx, fy) = ((x - x0) as f32, (y - y0) as f32);
         let (x0, y0) = (x0 as i64, y0 as i64);

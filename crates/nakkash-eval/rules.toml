@@ -280,6 +280,10 @@ file = "vendor/vello_cpu/LICENSE-MIT"
 [[ignore]]
 under = "vendor/vello_cpu/examples/"
 
+# The vendored VP6 decoder's licence.
+[[ignore]]
+file = "vendor/nihav-vp6/COPYING"
+
 # Every crate's tests, their data and snapshots: test targets, never the
 # binary. A Rust file the binary's module tree reads, or a file an item
 # includes, is judged as such wherever it lies; no build script reads

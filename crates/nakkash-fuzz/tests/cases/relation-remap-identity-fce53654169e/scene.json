@@ -1,0 +1,11 @@
+{"nakkash":1,"dur":"16f",
+"comps":{
+"w0":{"size":"72x224","dur":"16f",
+"layers":[
+{"id":"l1","text":"naïve Привет fox","style":{"italic":true,"stroke-width":4.67,"paint":"stroke-over","anchor-by":"char","anchor-align":[0.11,0.21],"path-perpendicular":true},"fit":"shrink 27x175","animate":[{"animator":[{"parts":[{"part":[0,0],"anim":{"amount":[[3,[0,-9],"in-out-quart"],[13,[-0.58,0.14]]]}}],"by":"word"}],"position":[-16,0],"stroke-width":0,"blur":[0.69,1.69],"seed":1,"line-anchor":0,"by":"char"}],"finish":[{"bevel-emboss":1,"angle":0}],"mblur":false,"3d":false}
+]}},
+"layers":[
+{"id":"l0","shapes":[]},
+{"id":"l1","comp":"w0"},
+{"id":"l3","rect":"48x50","hidden":false,"matte":"l1 alpha"}
+]}

@@ -1,0 +1,1 @@
+- The import no longer reports a track matte on a composition's top layer that names no matte layer: there is no layer above to take it from, and the layer is drawn unmatted as the original draws it ([D314](docs/design/decisions/D314-a-top-layers-track-matte-with-no-layer-above-is-ignored.md)).

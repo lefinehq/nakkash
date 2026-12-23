@@ -9,7 +9,7 @@ use nakkash_format::Result;
 use crate::animate::Parts;
 use nakkash_format::key::{ANIM, FONT, RUNS, TEXT};
 use nakkash_format::text::{
-    Align, Caps, CharacterStyle, Kerning, Leading, Script, TextContent, TextFit,
+    Align, Caps, CharacterStyle, Kerning, Leading, Outlines, Script, TextContent, TextFit,
 };
 use nakkash_text::{
     Fit, FontAsk, FontQuery, FontSet, Slant, StyledRun, StyledText, TextFrame, TextLayout,
@@ -272,6 +272,11 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
     };
     out.faux_bold = style.faux_bold;
     out.faux_italic = style.faux_italic;
+    out.outlines = match style.outlines {
+        Outlines::Font => nakkash_text::Outlines::Font,
+        Outlines::Cff => nakkash_text::Outlines::Cff,
+        Outlines::TrueType => nakkash_text::Outlines::TrueType,
+    };
     out.lang.clone_from(&style.lang);
     out
 }

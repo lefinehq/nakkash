@@ -242,14 +242,16 @@ pub(crate) struct Span {
 }
 
 /// One axis of [`Sweep::shift`]: the move that brings each frame of
-/// `spans` into `aim`, else into `area`, else `0`.
+/// `spans` into `aim` while keeping every frame inside `area`, else into
+/// `area` alone, else `0`.
 ///
 /// A frame's low edge after a move `d` is the larger of its own edge plus
 /// `d` and its clip's edge, so it lies in a target when its own edge moves
 /// there or its clip's edge is there already; the high edge likewise. A
-/// frame that `bleeds` past the target by its own size asks nothing. The
-/// moves every frame allows make one range; of it, the move nearest to
-/// none is taken, in whole pixels where those stay in the range.
+/// frame that `bleeds` past the target by its own size asks nothing of that
+/// target, though a frame larger than `aim` may still be constrained by
+/// `area`. The moves every frame allows make one range; of it, the move
+/// nearest to none is taken, in whole pixels where those stay in the range.
 pub(crate) fn axis_shift(spans: &[Span], bleeds: bool, area: (f64, f64), aim: (f64, f64)) -> f64 {
     let range = |target: (f64, f64)| {
         let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
@@ -266,7 +268,12 @@ pub(crate) fn axis_shift(spans: &[Span], bleeds: bool, area: (f64, f64), aim: (f
         }
         (lo <= hi + EPSILON).then_some((lo, hi))
     };
-    let Some((lo, hi)) = [aim, area].into_iter().find_map(range) else {
+    let area_range = range(area);
+    let both = area_range.zip(range(aim)).and_then(|((a0, a1), (b0, b1))| {
+        let (lo, hi) = (a0.max(b0), a1.min(b1));
+        (lo <= hi + EPSILON).then_some((lo, hi))
+    });
+    let Some((lo, hi)) = both.or(area_range) else {
         return 0.0;
     };
     let exact = if lo > EPSILON {
@@ -384,9 +391,15 @@ pub(crate) fn hint(
                 .as_ref()
                 .is_none_or(|off| off.stays_off_or_lands(by, canvas, target))
     };
-    let moved = [aim, area]
-        .into_iter()
-        .find_map(|target| pairs().find(|&pair| lands(by(pair), target)))?;
+    // A fix must always clear `area`; prefer a move that clears `aim` as well.
+    // A shape larger than `aim` but not larger than `area` bleeds `aim` while
+    // still failing `area`, so checking `aim` alone is not sufficient.
+    let moved = pairs()
+        .find(|&pair| {
+            let move_by = by(pair);
+            lands(move_by, area) && lands(move_by, aim)
+        })
+        .or_else(|| pairs().find(|&pair| lands(by(pair), area)))?;
     let mut keys = Vec::new();
     if moved.iter().any(Option::is_some) {
         keys.push(placement.edit(moved));

@@ -37,6 +37,7 @@ fn a_plain_layer_only_moves_its_children() {
         noise: 0.0,
         mode: BlendMode::Multiply,
         knockout: true,
+        range: 1.0,
     })],
     ..Layer::new(Vec::new())
 })]

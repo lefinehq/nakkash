@@ -17,6 +17,7 @@ use crate::blend::BlendMode;
 use crate::crossing;
 use crate::echo::{EchoOperator, EchoSample};
 use crate::effect::{Drawing, Effect, EffectContext, Input, Move, ParamValue, Reach, Space};
+use crate::glyph;
 use crate::homography::Homography;
 use crate::image::Image;
 use crate::list::{
@@ -345,6 +346,19 @@ fn bytes_of(pixmap: &Pixmap) -> &[u8] {
     pixmap.data_as_u8_slice()
 }
 
+/// Whether drawing `layer`'s body (at full opacity, normal blend, and without
+/// its finishes) lays pixels made by the rasteriser's own code rather than the
+/// vello context.
+fn makes_body_pixels(layer: &Layer) -> bool {
+    layer.adjust
+        || layer.projection.is_some()
+        || !layer.masks.is_empty()
+        || !layer.motion.is_empty()
+        || layer.effects.iter().any(Effect::reads_pixels)
+        || layer.pinned()
+        || children_make_pixels(layer)
+}
+
 /// Whether drawing `layer` lays pixels made by the rasteriser's own code
 /// rather than the vello context: it adjusts what is below, is a plane, has
 /// masks, motion blur of a drawing made once, or an effect that reads its
@@ -352,15 +366,26 @@ fn bytes_of(pixmap: &Pixmap) -> &[u8] {
 /// it does. On the float canvas such a layer is drawn alone and laid in
 /// floats, and so is every layer it sits in.
 fn makes_pixels(layer: &Layer) -> bool {
-    layer.blend.laid_in_floats()
-        || layer.adjust
-        || layer.projection.is_some()
-        || !layer.masks.is_empty()
-        || !layer.motion.is_empty()
-        || layer.effects.iter().any(Effect::reads_pixels)
-        || !layer.finishes.is_empty()
-        || layer.pinned()
-        || children_make_pixels(layer)
+    layer.blend.laid_in_floats() || !layer.finishes.is_empty() || makes_body_pixels(layer)
+}
+
+/// The layer's box with every box its effects read anywhere in: an effect
+/// that grows the box (`repeat-tile`, `motion-tile`) leaves the grown box
+/// to the effects after it, so a warp after a tile reads the tiles past
+/// the layer's own box. `None` for a layer without a box.
+fn read_box(layer: &Layer) -> Option<Rect> {
+    let own = layer.bounds?;
+    let (read, _) = layer
+        .effects
+        .iter()
+        .fold((own, own), |(read, bounds), effect| {
+            let read = match effect.reach() {
+                Reach::Within(_) => read,
+                Reach::Bounds | Reach::Grows(_) | Reach::Anywhere => read.union(bounds),
+            };
+            (read, effect.grown(bounds))
+        });
+    Some(read)
 }
 
 /// The sphere `layer` draws, when it draws one alone ([D160]): what a
@@ -384,29 +409,38 @@ fn children_make_pixels(layer: &Layer) -> bool {
     })
 }
 
-/// Whether `layer`, or a layer under it, blends by a mode only the float
-/// canvas lays ([`BlendMode::laid_in_floats`]). At either quality, such a
-/// layer is drawn alone and laid in floats, and so is every layer it sits
-/// in, so that it is laid on a canvas that holds what is below it.
-fn laid_in_floats(layer: &Layer) -> bool {
-    layer.blend.laid_in_floats() || !layer.finishes.is_empty() || children_laid_in_floats(layer)
+/// Whether `layer`, or a layer under it, is drawn alone and laid on the
+/// float canvas: modes only the float canvas lays
+/// ([`BlendMode::laid_in_floats`]) and finishes do so at either quality;
+/// at `fast` (`!floats`), a steep blend whose body makes pixels or whose
+/// grid reach is unbounded also takes this path so its body runs in floats
+/// ([D315]). Every layer it sits in does too, so it lands on a canvas that
+/// holds what is below it.
+///
+/// [D315]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D315-steep-blends-keep-float-precision-at-fast-quality.md
+fn laid_in_floats(layer: &Layer, floats: bool) -> bool {
+    layer.blend.laid_in_floats()
+        || (!floats
+            && layer.blend.steep()
+            && (makes_body_pixels(layer) || projected::grid_reach(layer).is_none()))
+        || !layer.finishes.is_empty()
+        || children_laid_in_floats(layer, floats)
 }
 
 /// Whether a layer among `layer`'s children is laid in floats
 /// ([`laid_in_floats`]).
-fn children_laid_in_floats(layer: &Layer) -> bool {
+fn children_laid_in_floats(layer: &Layer, floats: bool) -> bool {
     layer
         .children
         .iter()
-        .any(|child| matches!(child, Node::Layer(layer) if laid_in_floats(layer)))
+        .any(|child| matches!(child, Node::Layer(layer) if laid_in_floats(layer, floats)))
 }
 
 /// Whether `layer`'s children are laid on a float canvas of their own:
 /// with float colours (`floats`) when they make pixels
-/// ([`makes_pixels`]), and at either quality when one blends by a mode
-/// only the float canvas lays.
+/// ([`makes_pixels`]), and when one is laid in floats ([`laid_in_floats`]).
 fn children_floated(layer: &Layer, floats: bool) -> bool {
-    (floats && children_make_pixels(layer)) || children_laid_in_floats(layer)
+    (floats && children_make_pixels(layer)) || children_laid_in_floats(layer, floats)
 }
 
 /// Whether drawing `layer`'s content draws its children on a canvas of
@@ -417,10 +451,14 @@ fn children_floated(layer: &Layer, floats: bool) -> bool {
 /// instead.
 /// The frame's [`Reads`] counts these uses.
 pub(crate) fn draws_children_alone(layer: &Layer, floats: bool) -> bool {
-    if !layer.is_isolated() {
+    let (isolated, inner_floats) = match layer.finishes.is_empty() {
+        true => (layer.is_isolated(), floats || layer.blend.steep()),
+        false => (layer.is_body_isolated(), true),
+    };
+    if !isolated {
         return false;
     }
-    let steps = Steps::of(layer, children_floated(layer, floats));
+    let steps = Steps::of(layer, children_floated(layer, inner_floats), inner_floats);
     if steps.on_pixels.iter().any(Effect::pins) {
         return false;
     }
@@ -470,6 +508,12 @@ struct Painter<'a> {
     pending: bool,
     /// How many layers are open in the context.
     open: usize,
+    /// Whether the next render of `self.ctx` uses the float pipeline even
+    /// at `Quality::Fast`, for a steep blend or a steep backdrop ([D315]).
+    precise_ctx: bool,
+    /// Depth of open steep-blended layers in `self.ctx`, whose children
+    /// render with the float pipeline ([D315]).
+    steep_depth: usize,
     /// The drawings of read layers, shared by the frame's painters.
     reads: Arc<Reads>,
     /// Where its px lie on the frame, which strokes measured on the screen
@@ -508,6 +552,8 @@ impl<'a> Painter<'a> {
             accel: accel.filter(|accel| accel.holds(width, height)),
             pending: false,
             open: 0,
+            precise_ctx: false,
+            steep_depth: 0,
             reads,
             screen: Screen::frame(width, height),
         }
@@ -570,12 +616,27 @@ impl<'a> Painter<'a> {
             &mut pixmap,
             &mut self.resources,
             RasterizerSettings {
-                render_mode: self.options.mode(),
+                render_mode: if self.precise_ctx {
+                    RenderMode::OptimizeQuality
+                } else {
+                    self.options.mode()
+                },
                 target_init: TargetInit::Clear(Color::TRANSPARENT.to_vello()),
                 ..RasterizerSettings::default()
             },
         );
         pixmap
+    }
+
+    /// Whether a layer laid by `blend` now meets, on the float canvas, what
+    /// is below it. The context holds only what was drawn since the canvas
+    /// was last laid on, and that is laid on it source-over: a blend left to
+    /// the context would find nothing below and be lost ([D336]). A layer
+    /// inside one the context holds open blends with that one's buffer.
+    ///
+    /// [D336]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D336-a-projected-layer-blends-with-the-float-canvas-at-fast-quality.md
+    fn blends_with_canvas(&self, blend: BlendMode) -> bool {
+        self.canvas.is_some() && self.open == 0 && blend != BlendMode::Normal
     }
 
     /// What was drawn: the float canvas with what the context drew since
@@ -601,6 +662,7 @@ impl<'a> Painter<'a> {
             let rendered = Drawn::Bytes(self.rendered());
             self.ctx.reset();
             self.pending = false;
+            self.precise_ctx = false;
             match (&mut self.canvas, self.accel) {
                 (Some(canvas), Some(accel)) if canvas.is_held() => {
                     let drawn = rendered.into_held(accel)?;
@@ -644,6 +706,9 @@ impl<'a> Painter<'a> {
         mode: BlendMode,
         amount: &Amount<'_>,
     ) -> Result<()> {
+        if mode.steep() || mode.steep_below() {
+            self.precise_ctx = true;
+        }
         let accel = self.accel;
         self.canvas_mut()?.lay(source, mode, amount, accel)
     }
@@ -665,10 +730,15 @@ impl<'a> Painter<'a> {
     fn matte_drawn(&self, matte: &Matte, parent: Affine) -> Result<Surface> {
         let source = std::slice::from_ref(&*matte.source);
         let size = (self.width, self.height);
-        self.reads
-            .drawn(source, parent, size, &self.screen, self.accel, || {
-                self.drawn_alone_surface(source, parent)
-            })
+        self.reads.drawn(
+            source,
+            parent,
+            size,
+            &self.screen,
+            self.accel,
+            self.floats(),
+            || self.drawn_alone_surface(source, parent),
+        )
     }
 
     /// How much of a layer `matte` lets show at each pixel, 0 to 1.
@@ -1095,14 +1165,21 @@ impl<'a> Painter<'a> {
                 // left in the accelerator for an effect that runs there,
                 // brought to the CPU for one that runs on the CPU.
                 // For effects that lay a map/matte box over the target
-                // (`displacement-map`, `set-matte`), draw onto a shifted canvas
-                // covering `transform * map_box` when the map extends outside
-                // the frame so off-frame map pixels are not clipped away.
+                // (`displacement-map`, `set-matte` [D296]; the lens map of
+                // `lens-blur`, `compound-blur` and `time-displace` [D320]),
+                // draw onto a shifted canvas covering `transform * map_box`
+                // when the map extends outside the frame so off-frame map
+                // pixels are not clipped away.
+                //
+                // [D296]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D296-unclipped-off-frame-input-surfaces-for-displacement-map-and-set-matte.md
+                // [D320]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D320-a-map-is-read-whole-where-its-layer-lays-it-past-the-frame.md
                 let nodes = std::slice::from_ref(&**node);
                 let (draw_transform, size, origin) = match (effect.spec().name, bounds) {
-                    ("displacement-map" | "set-matte", Some(map_box))
-                        if map_box.width() > 0.0 && map_box.height() > 0.0 =>
-                    {
+                    (
+                        "displacement-map" | "set-matte" | "lens-blur" | "compound-blur"
+                        | "time-displace",
+                        Some(map_box),
+                    ) if map_box.width() > 0.0 && map_box.height() > 0.0 => {
                         let corners = [
                             transform * Point::new(map_box.x0, map_box.y0),
                             transform * Point::new(map_box.x1, map_box.y0),
@@ -1200,6 +1277,7 @@ impl<'a> Painter<'a> {
                             size,
                             &self.screen,
                             Some(accel),
+                            self.floats(),
                             || drawn_sized(nodes, draw_transform, size),
                         )? {
                             Surface::Held(held) => Drawing::Held(Arc::new(held)),
@@ -1214,6 +1292,7 @@ impl<'a> Painter<'a> {
                                 size,
                                 &self.screen,
                                 self.accel,
+                                self.floats(),
                                 || drawn_cpu_sized(nodes, draw_transform, size),
                             )?
                             .into_pixels(self.accel)?,
@@ -1314,13 +1393,28 @@ impl<'a> Painter<'a> {
     /// the affine map that matches its projection where the canvas sees
     /// the middle of it.
     fn filter(&mut self, below: &[Node], filter: &Layer, parent: Affine) -> Result<()> {
-        let drawn = self.drawn_alone_surface(below, parent)?;
+        let steep = !self.floats()
+            && filter.blend.steep()
+            && filter.opacity > 0.0
+            && !filter.effects.is_empty();
+        let drawn = match steep {
+            true => {
+                let mut alone = self.alone_in_floats();
+                alone.nodes(below, parent)?;
+                alone.finish()?.into_working(self.accel)?
+            }
+            false => self.drawn_alone_surface(below, parent)?,
+        };
         if filter.opacity <= 0.0 || filter.effects.is_empty() {
             return self.draw_pixels(drawn);
         }
         let (transform, region, cut) = match &filter.projection {
             None => {
                 let transform = parent * filter.transform;
+                if flattens(transform) {
+                    // It covers nothing, so it applies nowhere.
+                    return self.draw_pixels(drawn);
+                }
                 // Where it draws, by its alpha; a filter layer drawing
                 // nothing applies everywhere.
                 let region = match filter.children.is_empty() {
@@ -1367,12 +1461,13 @@ impl<'a> Painter<'a> {
                 (transform, Some(region), None)
             }
         };
+        // A filter draws nothing of its own, so its original is empty: what
+        // lies below it is only what its effects start from.
         let original = filter
             .effects
             .iter()
             .any(Effect::reads_original)
-            .then(|| drawn.to_drawing(self.accel))
-            .transpose()?;
+            .then(|| Drawing::Cpu(Pixels::transparent(self.width, self.height)));
         let mut changed = drawn.duplicate(self.accel)?;
         let mut bounds = filter.bounds;
         for effect in &filter.effects {
@@ -1434,24 +1529,59 @@ impl<'a> Painter<'a> {
             }
             return self.finished(layer, parent);
         }
+        self.layer_body(layer, parent, false)
+    }
+
+    /// Draws `layer`, or, with `as_body`, its body alone at full opacity,
+    /// normal blend, and without its finishes, borrowing the original nodes
+    /// so [`crate::identity::Identities`] never sees a freed clone address.
+    fn layer_body(&mut self, layer: &Layer, parent: Affine, as_body: bool) -> Result<()> {
+        let base_opacity = if as_body { 1.0 } else { layer.opacity };
+        let blend = if as_body {
+            BlendMode::Normal
+        } else {
+            layer.blend
+        };
+        let isolated = if as_body {
+            layer.is_body_isolated()
+        } else {
+            layer.is_isolated()
+        };
+        let floated = if as_body {
+            children_laid_in_floats(layer, self.floats())
+        } else {
+            laid_in_floats(layer, self.floats())
+        };
+        let makes_px = if as_body {
+            makes_body_pixels(layer)
+        } else {
+            makes_pixels(layer)
+        };
+        let body_floats = self.floats() || self.steep_depth > 0 || blend.steep();
         // A layer that holds one drawn on its own px is laid in floats when
         // the context would otherwise hold it open ([D122]).
-        let holds_own = self.floats()
+        let holds_own = body_floats
             && self.open == 0
-            && layer.is_isolated()
+            && isolated
             && projected::holds_own_px(&layer.children, parent * layer.transform);
-        let steps = Steps::of(layer, children_floated(layer, self.floats()) || holds_own);
+        let steps = Steps::of(
+            layer,
+            children_floated(layer, body_floats) || holds_own,
+            body_floats,
+        );
         // A transparent layer draws nothing, effects included.
-        let opacity = layer.opacity * steps.moved.opacity;
+        let opacity = base_opacity * steps.moved.opacity;
         if opacity <= 0.0 {
-            return self.nothing_laid(layer.blend);
+            return self.nothing_laid(blend);
         }
         if layer.crossing {
             return self.crossing(layer, parent);
         }
         if let Some(projection) = &layer.projection {
             let density = Density::AtLeast(0.0);
-            return self.projected(layer, projection, &steps, opacity, parent, density);
+            return self.projected(
+                layer, projection, &steps, opacity, blend, parent, density, as_body,
+            );
         }
         // Precise colours draw a layer rasterised as pixels, where
         // it lands magnified, on its own px ([D122]).
@@ -1460,16 +1590,23 @@ impl<'a> Painter<'a> {
             .flatten();
         if let Some(flat) = self.whole_box(layer, parent) {
             let density = own.map_or(Density::AtLeast(0.0), Density::Exactly);
-            return self.projected(layer, &flat, &steps, opacity, parent, density);
+            return self.projected(
+                layer, &flat, &steps, opacity, blend, parent, density, as_body,
+            );
         }
         if let Some(scale) = own {
             let flat = Projection::new(Homography::from(layer.transform));
             let density = Density::Exactly(scale);
-            return self.projected(layer, &flat, &steps, opacity, parent, density);
+            return self.projected(
+                layer, &flat, &steps, opacity, blend, parent, density, as_body,
+            );
         }
         let transform = parent * layer.transform;
-        if !layer.is_isolated() {
+        if !isolated {
             return self.nodes(&layer.children, transform);
+        }
+        if flattens(transform) {
+            return self.nothing_laid(blend);
         }
         // Precise colours draw a shrunk layer whose effects read a few px
         // at its own size, as a plane laid down through its transform
@@ -1479,7 +1616,9 @@ impl<'a> Painter<'a> {
         if let Some(own) = projected::whole_scale(layer, parent).filter(|_| on_canvas) {
             let flat = Projection::new(Homography::from(layer.transform));
             let density = Density::AtLeast(own);
-            return self.projected(layer, &flat, &steps, opacity, parent, density);
+            return self.projected(
+                layer, &flat, &steps, opacity, blend, parent, density, as_body,
+            );
         }
         // An effect that reads round each pixel, run on the canvas's grid,
         // finds that grid cut where the canvas ends: what it gives near the
@@ -1487,8 +1626,10 @@ impl<'a> Painter<'a> {
         // on a grid of the canvas's own px, widened past the edges by what
         // its effects read, and moves among them bring in, and laid back
         // px for px.
-        if let Some(grid) = self.widened_grid(layer, transform, parent) {
-            return self.widened(layer, &steps, opacity, parent, transform, grid);
+        if let Some(grid) = self.widened_grid(layer, transform, parent, makes_px) {
+            return self.widened(
+                layer, &steps, opacity, blend, parent, transform, grid, as_body,
+            );
         }
         // On the float canvas, a layer that makes pixels is laid in floats,
         // and so is one that blends otherwise than source-over with what
@@ -1497,15 +1638,13 @@ impl<'a> Painter<'a> {
         // blends by a mode only the canvas lays, or holds one, is laid in
         // floats at either quality: every layer it sits in is too, so it
         // is never inside a layer open in the context.
-        let blends_with_canvas =
-            self.canvas.is_some() && self.open == 0 && layer.blend != BlendMode::Normal;
-        let floated = laid_in_floats(layer);
+        let blends_with_canvas = self.blends_with_canvas(blend);
         debug_assert!(
             !floated || self.open == 0,
             "a layer laid in floats sits in no layer open in the context"
         );
-        if (self.floats() && makes_pixels(layer)) || blends_with_canvas || floated || holds_own {
-            return self.floated(layer, &steps, opacity, parent);
+        if (self.floats() && makes_px) || blends_with_canvas || floated || holds_own {
+            return self.floated(layer, &steps, opacity, blend, parent);
         }
         self.pending = true;
         // The matte is drawn in the coordinates the layer's parent gives, as
@@ -1520,16 +1659,26 @@ impl<'a> Painter<'a> {
         if let Some((_, rule)) = &clip {
             self.ctx.set_fill_rule(rule.to_vello());
         }
+        if blend.steep() || blend.steep_below() {
+            self.precise_ctx = true;
+        }
         self.ctx.push_layer(
             clip.as_ref().map(|(path, _)| path),
-            Some(layer.blend.to_vello()),
+            Some(blend.to_vello()),
             Some(opacity),
             mask,
             None,
         );
         self.open += 1;
+        let is_steep = blend.steep();
+        if is_steep {
+            self.steep_depth += 1;
+        }
         let drawn = self.content(layer, &steps, transform, parent);
         // Pop even after a failure, so the context's layers stay balanced.
+        if is_steep {
+            self.steep_depth -= 1;
+        }
         self.ctx.pop_layer();
         self.open -= 1;
         drawn
@@ -1546,20 +1695,14 @@ impl<'a> Painter<'a> {
     /// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
     fn finished(&mut self, layer: &Layer, parent: Affine) -> Result<()> {
         let opacity = layer.opacity.clamp(0.0, 1.0);
-        let body = Layer {
-            opacity: 1.0,
-            blend: BlendMode::Normal,
-            finishes: Vec::new(),
-            ..layer.clone()
-        };
-        let [left, top, wide, high] = self.finish_grid(&body, &layer.finishes, parent);
+        let [left, top, wide, high] = self.finish_grid(layer, &layer.finishes, parent);
         let mut sub = self.in_floats(wide, high);
         if left > 0 || top > 0 {
             let shift = Affine::translate((-f64::from(left), -f64::from(top)));
             sub.screen = self.screen.under(Homography::from(shift));
         }
         let body_parent = Affine::translate((f64::from(left), f64::from(top))) * parent;
-        sub.layer(&body, body_parent)?;
+        sub.layer_body(layer, body_parent, true)?;
         let landed = sub.finish()?.into_pixels(self.accel)?;
         // Inset shades and outlines change the body itself, so the shadows
         // under it are cast from the body as it shows ([D226]).
@@ -1708,7 +1851,8 @@ impl<'a> Painter<'a> {
     }
 
     /// The plane a flat layer is drawn on when its effects read anywhere in
-    /// its box and the box leaves the canvas: its own transform, as a
+    /// its box and the box leaves the canvas, or one an effect grows it to
+    /// before another reads it does ([`read_box`]): its own transform, as a
     /// projection, so it draws on a buffer of its whole box as a projected
     /// layer does. On the canvas's grid, the part of the box off the canvas
     /// would never be drawn, and an effect that reads it (a polar
@@ -1719,7 +1863,7 @@ impl<'a> Painter<'a> {
         if !layer.motion.is_empty() || projected::grid_reach(layer).is_some() {
             return None;
         }
-        let landed = (parent * layer.transform).transform_rect_bbox(layer.bounds?);
+        let landed = (parent * layer.transform).transform_rect_bbox(read_box(layer)?);
         let canvas = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
         let inside = landed.union(canvas) == canvas;
         (!inside).then(|| Projection::new(Homography::from(layer.transform)))
@@ -1736,10 +1880,21 @@ impl<'a> Painter<'a> {
     /// blur ([`Layer::motion`], in the coordinates `parent` takes to the
     /// canvas) must hold, after its effects, all its moves bring onto the
     /// canvas: a fast layer half off the canvas brings in what lies past
-    /// its edge. `None` when the canvas's own grid holds all they read, or
-    /// some effect reads its whole box.
-    fn widened_grid(&self, layer: &Layer, transform: Affine, parent: Affine) -> Option<[u16; 4]> {
-        if !makes_pixels(layer) {
+    /// its edge. An effect that reads its whole box reads, on a layer
+    /// without one, the canvas the layer sits on ([`Layer::frame`]), so the
+    /// grid holds it all where its composition lands past this canvas's
+    /// edges. `None` when the canvas's own grid holds all they read, when
+    /// some effect reads the whole box a layer has ([`Painter::whole_box`]
+    /// draws those), or when the canvas it sits on lands longer than
+    /// [`projected::MAX_SIDE`].
+    fn widened_grid(
+        &self,
+        layer: &Layer,
+        transform: Affine,
+        parent: Affine,
+        makes_px: bool,
+    ) -> Option<[u16; 4]> {
+        if !makes_px {
             return None;
         }
         let effects = &layer.effects;
@@ -1779,6 +1934,7 @@ impl<'a> Painter<'a> {
             let read = to_canvas.inverse().transform_rect_bbox(canvas);
             needs[effects.len()] = needs[effects.len()].union(read);
         }
+        let mut whole = false;
         for k in (start..effects.len()).rev() {
             let after = needs[k + 1];
             let effect = &effects[k];
@@ -1794,7 +1950,13 @@ impl<'a> Painter<'a> {
                         let by = f64::from(by) * stretch;
                         after.inflate(by, by)
                     }
-                    _ => return None,
+                    _ if effect.pins() || layer.bounds.is_some() => return None,
+                    // The box of a layer without one is the canvas it sits
+                    // on, which leaves this one with its composition.
+                    _ => {
+                        whole = true;
+                        after.union(transform.transform_rect_bbox(layer.frame?))
+                    }
                 }
             };
         }
@@ -1803,6 +1965,10 @@ impl<'a> Painter<'a> {
         needs[..=start].fill(content);
         let finite = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite());
         if !needs.iter().all(finite) || needs[0] == canvas {
+            return None;
+        }
+        // A canvas laid far larger than this one is no grid to draw on.
+        if whole && needs[0].width().max(needs[0].height()) > projected::MAX_SIDE {
             return None;
         }
         // At each step, the px the grid must hold: where the layer draws
@@ -1849,14 +2015,17 @@ impl<'a> Painter<'a> {
     /// ([`Painter::widened_grid`]), its own coordinates taken there by
     /// `transform` moved by whole px, and lays it back onto the canvas px
     /// for px, blended as a projected layer is.
+    #[allow(clippy::too_many_arguments)]
     fn widened(
         &mut self,
         layer: &Layer,
         steps: &Steps<'_>,
         opacity: f32,
+        blend: BlendMode,
         parent: Affine,
         transform: Affine,
         [left, top, wide, high]: [u16; 4],
+        as_body: bool,
     ) -> Result<()> {
         let shift = Affine::translate((f64::from(left), f64::from(top)));
         let local = shift * transform;
@@ -1868,10 +2037,16 @@ impl<'a> Painter<'a> {
         let clip = layer.shown_clip();
         // Motion-blur moves are given in the parent's coordinates, which
         // the shift takes onto the grid.
-        let laid = self.laid_by(wide, high, &[landing], 1.0, None, |sub| {
-            sub.on_plane_in(layer, steps, clip.as_ref(), local, shift * parent)
-        })?;
-        self.lay_drawn(layer, laid, opacity, parent)
+        let laid = self.laid_by(
+            wide,
+            high,
+            &[landing],
+            1.0,
+            None,
+            self.floats() || blend.steep(),
+            |sub| sub.on_plane_in(layer, steps, clip.as_ref(), local, shift * parent, as_body),
+        )?;
+        self.lay_drawn(layer, laid, opacity, blend, parent)
     }
 
     /// Draws an isolated flat layer on the float canvas: its content and
@@ -1882,12 +2057,13 @@ impl<'a> Painter<'a> {
         layer: &Layer,
         steps: &Steps<'_>,
         opacity: f32,
+        blend: BlendMode,
         parent: Affine,
     ) -> Result<()> {
         let transform = parent * layer.transform;
         // A steep blend would multiply the 8-bit rounding of a layer drawn
         // `fast` past a level, so such a layer is drawn in floats (D274).
-        let mut alone = match layer.blend.steep() {
+        let mut alone = match blend.steep() {
             true => self.alone_in_floats(),
             false => self.alone(),
         };
@@ -1908,7 +2084,7 @@ impl<'a> Painter<'a> {
         .into_iter()
         .flatten()
         .fold(Amount::constant(opacity), Amount::and);
-        self.lay_on_canvas(&drawn, layer.blend, &amount)
+        self.lay_on_canvas(&drawn, blend, &amount)
     }
 
     /// Draws a projected layer ([D58]): its clipped content, masks and
@@ -1917,14 +2093,17 @@ impl<'a> Painter<'a> {
     /// blend mode and its matte, as a flat layer is.
     ///
     /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
+    #[allow(clippy::too_many_arguments)]
     fn projected(
         &mut self,
         layer: &Layer,
         projection: &Projection,
         steps: &Steps<'_>,
         opacity: f32,
+        blend: BlendMode,
         parent: Affine,
         density: Density,
+        as_body: bool,
     ) -> Result<()> {
         if !layer.motion.is_empty() {
             return Err(Diagnostic::new(
@@ -1933,10 +2112,11 @@ impl<'a> Painter<'a> {
             )
             .expected("motion blur of a projected layer as `Projection::samples`"));
         }
+        let in_floats = self.floats() || blend.steep();
         if let Some(solid) = &projection.solid {
-            return match self.solid(layer, projection, solid, steps, parent)? {
-                Some((laid, _)) => self.lay_drawn(layer, laid, opacity, parent),
-                None => self.nothing_laid(layer.blend),
+            return match self.solid(layer, projection, solid, steps, parent, as_body, in_floats)? {
+                Some((laid, _)) => self.lay_drawn(layer, laid, opacity, blend, parent),
+                None => self.nothing_laid(blend),
             };
         }
         let to_canvas = Homography::from(parent);
@@ -1947,14 +2127,14 @@ impl<'a> Painter<'a> {
         let extent = projected::extent(layer);
         let reach = projected::read_reach(layer);
         let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density) else {
-            return self.nothing_laid(layer.blend);
+            return self.nothing_laid(blend);
         };
         let clip = layer.shown_clip();
         let lighting = projection.lighting.as_deref();
-        let laid = self.laid_lit(&plan, &maps, lighting, |sub| {
-            sub.on_plane(layer, steps, clip.as_ref(), plan.local)
+        let laid = self.laid_lit(&plan, &maps, lighting, in_floats, |sub| {
+            sub.on_plane(layer, steps, clip.as_ref(), plan.local, as_body)
         })?;
-        self.lay_drawn(layer, laid, opacity, parent)
+        self.lay_drawn(layer, laid, opacity, blend, parent)
     }
 
     /// What a solid draws on this painter's grid ([D161]), and how it casts
@@ -1965,6 +2145,7 @@ impl<'a> Painter<'a> {
     /// ([`crate::solid::Caster::draw`]). `None` when none of it shows.
     ///
     /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    #[allow(clippy::too_many_arguments)]
     fn solid(
         &self,
         layer: &Layer,
@@ -1972,6 +2153,8 @@ impl<'a> Painter<'a> {
         solid: &crate::SolidDraw,
         steps: &Steps<'_>,
         parent: Affine,
+        as_body: bool,
+        in_floats: bool,
     ) -> Result<Option<(Surface, crate::solid::Caster)>> {
         let to_canvas = Homography::from(parent);
         let maps = crate::solid::slices(to_canvas * projection.matrix, to_canvas * solid.back);
@@ -1994,14 +2177,17 @@ impl<'a> Painter<'a> {
         ) else {
             return Ok(None);
         };
-        let mut sub = Painter::new(
-            plan.width,
-            plan.height,
-            self.options,
-            self.level,
-            Arc::clone(&self.reads),
-            self.accel,
-        );
+        let mut sub = match in_floats {
+            true => self.in_floats(plan.width, plan.height),
+            false => Painter::new(
+                plan.width,
+                plan.height,
+                self.options,
+                self.level,
+                Arc::clone(&self.reads),
+                self.accel,
+            ),
+        };
         if let Some(to_here) = plan
             .landing(&maps, 0)
             .and_then(|landing| landing.to_buffer.inverse())
@@ -2009,7 +2195,7 @@ impl<'a> Painter<'a> {
             sub.screen = self.screen.under(to_here);
         }
         let clip = layer.shown_clip();
-        sub.on_plane(layer, steps, clip.as_ref(), plan.local)?;
+        sub.on_plane(layer, steps, clip.as_ref(), plan.local, as_body)?;
         let cap = match sub.finish()? {
             Drawn::Bytes(pixmap) => Pixels::from_pixmap(&pixmap),
             Drawn::Floats(surface) => surface.into_pixels(self.accel)?,
@@ -2033,8 +2219,8 @@ impl<'a> Painter<'a> {
                 continue;
             };
             if let Some(sphere) = sphere_of(layer) {
-                // A sphere is drawn alone onto the canvas's grid, effects
-                // and opacity included, and is as near as its surface.
+                // A sphere is drawn alone onto the canvas's grid, effects,
+                // opacity and matte included, and is as near as its surface.
                 let Some(back) =
                     Some((parent * layer.transform).inverse()).filter(|back| back.is_finite())
                 else {
@@ -2051,7 +2237,7 @@ impl<'a> Painter<'a> {
             let Some(projection) = &layer.projection else {
                 continue;
             };
-            let steps = Steps::of(layer, children_floated(layer, self.floats()));
+            let steps = Steps::of(layer, children_floated(layer, self.floats()), self.floats());
             let opacity = layer.opacity * steps.moved.opacity;
             if opacity <= 0.0 {
                 continue;
@@ -2059,11 +2245,17 @@ impl<'a> Painter<'a> {
             if let Some(solid) = &projection.solid {
                 // A solid is drawn alone onto the canvas's grid and is as
                 // near as the face its ray meets (D161).
-                if let Some((laid, caster)) =
-                    self.solid(layer, projection, solid, &steps, parent)?
-                {
+                if let Some((laid, caster)) = self.solid(
+                    layer,
+                    projection,
+                    solid,
+                    &steps,
+                    parent,
+                    false,
+                    self.floats(),
+                )? {
                     planes.push(crossing::Plane {
-                        pixels: laid.into_pixels(self.accel)?,
+                        pixels: self.matted_member(layer, laid.into_pixels(self.accel)?, parent)?,
                         opacity,
                         nearness: crossing::Nearness::Solid(Box::new(caster)),
                     });
@@ -2088,11 +2280,11 @@ impl<'a> Painter<'a> {
             };
             let clip = layer.shown_clip();
             let lighting = projection.lighting.as_deref();
-            let laid = self.laid_lit(&plan, &maps, lighting, |sub| {
-                sub.on_plane(layer, &steps, clip.as_ref(), plan.local)
+            let laid = self.laid_lit(&plan, &maps, lighting, self.floats(), |sub| {
+                sub.on_plane(layer, &steps, clip.as_ref(), plan.local, false)
             })?;
             planes.push(crossing::Plane {
-                pixels: laid.into_pixels(self.accel)?,
+                pixels: self.matted_member(layer, laid.into_pixels(self.accel)?, parent)?,
                 opacity,
                 nearness: crossing::Nearness::Flat(back.rows()[2]),
             });
@@ -2105,6 +2297,22 @@ impl<'a> Painter<'a> {
         self.draw_pixels(Surface::Cpu(resolved))
     }
 
+    /// `pixels`, a crossing group's member `layer` laid onto the canvas's
+    /// grid, cut by its matte, if it has one: the matte is read on the same
+    /// grid, in coordinates `parent` maps to the frame, as a flat layer's is
+    /// when it is laid ([`Painter::lay_drawn`]), so the member hides what
+    /// is behind it only where its matte lets it show.
+    fn matted_member(&self, layer: &Layer, mut pixels: Pixels, parent: Affine) -> Result<Pixels> {
+        let Some(matte) = &layer.matte else {
+            return Ok(pixels);
+        };
+        let shares = self.matte_values(matte, parent)?;
+        for (pixel, share) in pixels.data_mut().iter_mut().zip(shares) {
+            *pixel = pixel.map(|c| c * share);
+        }
+        Ok(pixels)
+    }
+
     /// Lays `laid`, a layer's pixels on the canvas's grid, with `opacity`,
     /// its blend mode and its matte, as a flat layer is.
     fn lay_drawn(
@@ -2112,9 +2320,14 @@ impl<'a> Painter<'a> {
         layer: &Layer,
         laid: Surface,
         opacity: f32,
+        blend: BlendMode,
         parent: Affine,
     ) -> Result<()> {
-        if self.floats() || layer.blend.laid_in_floats() {
+        if self.floats()
+            || blend.laid_in_floats()
+            || blend.steep()
+            || self.blends_with_canvas(blend)
+        {
             let matte = layer
                 .matte
                 .as_ref()
@@ -2125,21 +2338,19 @@ impl<'a> Painter<'a> {
                 .map(Matted::share)
                 .into_iter()
                 .fold(Amount::constant(opacity), Amount::and);
-            return self.lay_on_canvas(&laid, layer.blend, &amount);
+            return self.lay_on_canvas(&laid, blend, &amount);
         }
         let mask = layer
             .matte
             .as_ref()
             .map(|matte| self.mask(matte, parent))
             .transpose()?;
+        if blend.steep_below() {
+            self.precise_ctx = true;
+        }
         self.ctx.set_transform(Affine::IDENTITY);
-        self.ctx.push_layer(
-            None,
-            Some(layer.blend.to_vello()),
-            Some(opacity),
-            mask,
-            None,
-        );
+        self.ctx
+            .push_layer(None, Some(blend.to_vello()), Some(opacity), mask, None);
         let drawn = self.draw_pixels(laid);
         self.ctx.pop_layer();
         drawn
@@ -2153,8 +2364,9 @@ impl<'a> Painter<'a> {
         steps: &Steps<'_>,
         clip: Option<&Clip>,
         local: Affine,
+        as_body: bool,
     ) -> Result<()> {
-        self.on_plane_in(layer, steps, clip, local, Affine::IDENTITY)
+        self.on_plane_in(layer, steps, clip, local, Affine::IDENTITY, as_body)
     }
 
     /// [`Painter::on_plane`], with `parent` taking the coordinates the
@@ -2166,6 +2378,7 @@ impl<'a> Painter<'a> {
         clip: Option<&Clip>,
         local: Affine,
         parent: Affine,
+        as_body: bool,
     ) -> Result<()> {
         // The buffer holds the layer alone, so only a clip needs a layer
         // of its own in it: what effects paint over the content composes
@@ -2175,7 +2388,17 @@ impl<'a> Painter<'a> {
         };
         let holds_own =
             self.floats() && self.open == 0 && projected::holds_own_px(&layer.children, local);
-        if (self.floats() && makes_pixels(layer)) || laid_in_floats(layer) || holds_own {
+        let makes_px = if as_body {
+            makes_body_pixels(layer)
+        } else {
+            makes_pixels(layer)
+        };
+        let floated = if as_body {
+            children_laid_in_floats(layer, self.floats())
+        } else {
+            laid_in_floats(layer, self.floats())
+        };
+        if (self.floats() && makes_px) || floated || holds_own {
             // Its content is laid on the buffer's float canvas, cut to the
             // clip there.
             let mut alone = self.alone();
@@ -2273,7 +2496,13 @@ impl<'a> Painter<'a> {
         let clip = layer.clip_after(before_effects);
         let mut pixels = match Plan::pinned(extent, reach, &maps, self.width, self.height) {
             Some(plan) => self.laid(&plan, &maps, |sub| {
-                sub.on_plane(layer, &before, clip.as_ref(), plan.local)
+                sub.on_plane(
+                    layer,
+                    &before,
+                    clip.as_ref(),
+                    plan.local,
+                    !layer.finishes.is_empty(),
+                )
             })?,
             None => match (self.accel, self.floats()) {
                 (Some(accel), true) => Surface::Held(accel.transparent(self.width, self.height)?),
@@ -2334,7 +2563,7 @@ impl<'a> Painter<'a> {
         maps: &[Homography],
         draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
     ) -> Result<Surface> {
-        self.laid_lit(plan, maps, None, draw)
+        self.laid_lit(plan, maps, None, self.floats(), draw)
     }
 
     /// As [`Painter::laid`], with the buffer shaded by `lighting` once
@@ -2347,18 +2576,28 @@ impl<'a> Painter<'a> {
         plan: &Plan,
         maps: &[Homography],
         lighting: Option<&Lighting>,
+        in_floats: bool,
         draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
     ) -> Result<Surface> {
         let landings = plan.landings(maps);
         let share = 1.0 / maps.len() as f32;
         let lit = lighting.map(|lighting| (lighting, plan.local));
-        self.laid_by(plan.width, plan.height, &landings, share, lit, draw)
+        self.laid_by(
+            plan.width,
+            plan.height,
+            &landings,
+            share,
+            lit,
+            in_floats,
+            draw,
+        )
     }
 
     /// What `draw` paints on a painter of a `bw` by `bh` buffer, laid onto
     /// this painter's grid through each of `landings`, each adding `share`;
     /// shaded first by the lighting `lit` holds, whose second is the map
     /// from the layer's own coordinates to the buffer's px.
+    #[allow(clippy::too_many_arguments)]
     fn laid_by(
         &self,
         bw: u16,
@@ -2366,16 +2605,20 @@ impl<'a> Painter<'a> {
         landings: &[Landing],
         share: f32,
         lit: Option<(&Lighting, Affine)>,
+        in_floats: bool,
         draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
     ) -> Result<Surface> {
-        let mut sub = Painter::new(
-            bw,
-            bh,
-            self.options,
-            self.level,
-            Arc::clone(&self.reads),
-            self.accel,
-        );
+        let mut sub = match in_floats {
+            true => self.in_floats(bw, bh),
+            false => Painter::new(
+                bw,
+                bh,
+                self.options,
+                self.level,
+                Arc::clone(&self.reads),
+                self.accel,
+            ),
+        };
         // The buffer lies on the frame where the middle of the shutter
         // lays it: what it draws is drawn once for every landing.
         if let Some(to_here) = landings
@@ -2517,19 +2760,25 @@ impl<'a> Painter<'a> {
             None => steps.motion.is_empty(),
         });
         let size = (self.width, self.height);
-        let mut pixels =
-            self.reads
-                .drawn(&layer.children, at, size, &self.screen, self.accel, || {
-                    let mut painter = match summed {
-                        true => self.alone_in_floats(),
-                        false => self.alone(),
-                    };
-                    painter.nodes(&layer.children, at)?;
-                    match held {
-                        Some(accel) => painter.finish()?.into_held(accel),
-                        None => Ok(painter.finish()?.into_surface()),
-                    }
-                })?;
+        let mut pixels = self.reads.drawn(
+            &layer.children,
+            at,
+            size,
+            &self.screen,
+            self.accel,
+            self.floats() || summed,
+            || {
+                let mut painter = match summed {
+                    true => self.alone_in_floats(),
+                    false => self.alone(),
+                };
+                painter.nodes(&layer.children, at)?;
+                match held {
+                    Some(accel) => painter.finish()?.into_held(accel),
+                    None => Ok(painter.finish()?.into_surface()),
+                }
+            },
+        )?;
         // An effect that draws beyond the box grows the clip the layer
         // shows within, and a drawing moved for motion blur shows within
         // none, so the content is cut to its own clip first.
@@ -2743,10 +2992,26 @@ impl<'a> Painter<'a> {
                     rect.height() / f64::from(height),
                 )
         };
+        let placed = transform * stretch(draw.picture.width(), draw.picture.height());
+        let target = (u32::from(self.ctx.width()), u32::from(self.ctx.height()));
+        if let Some(grid) = draw.picture.on_grid(placed, target) {
+            // Drawn small without a turn: its pixels are the target's.
+            let (x, y) = (grid.x as f64, grid.y as f64);
+            self.ctx.set_transform(Affine::IDENTITY);
+            self.ctx.set_paint_transform(Affine::translate((x, y)));
+            self.ctx.set_paint(grid.paint);
+            self.ctx.fill_rect(&Rect::new(
+                x,
+                y,
+                x + f64::from(grid.width),
+                y + f64::from(grid.height),
+            ));
+            self.ctx.reset_paint_transform();
+            return;
+        }
         // How far one picture pixel reaches on the target, along whichever
         // of its sides is drawn longer.
-        let [a, b, c, d, _, _] =
-            (transform * stretch(draw.picture.width(), draw.picture.height())).as_coeffs();
+        let [a, b, c, d, _, _] = placed.as_coeffs();
         let (paint, width, height) = draw.picture.paint(a.hypot(b).max(c.hypot(d)));
         self.ctx.set_transform(transform);
         self.ctx.set_paint_transform(stretch(width, height));
@@ -2761,7 +3026,19 @@ impl<'a> Painter<'a> {
         self.set_paint(&draw.paint);
         match &draw.style {
             DrawStyle::Fill(rule) => self.ctx.set_fill_rule(rule.to_vello()),
-            DrawStyle::Stroke(stroke) => self.ctx.set_stroke(stroke.to_vello()),
+            DrawStyle::Stroke(stroke) => {
+                self.ctx.set_stroke(stroke.to_vello());
+                // Stroked as it is shaped, not shaped as it is stroked (D326).
+                if draw.glyph_transform.is_some()
+                    && let Some(outlines) = glyph::outlines(draw)
+                {
+                    for outline in &outlines {
+                        self.ctx.stroke_path(outline);
+                    }
+                    self.ctx.reset_paint_transform();
+                    return Ok(());
+                }
+            }
         }
         let mut run = self
             .ctx
@@ -2868,14 +3145,18 @@ impl Steps<'_> {
     /// the first effect that reads pixels apply as it is drawn.
     /// With `floated_children`, its children make pixels on the float
     /// canvas ([`makes_pixels`]), which the context cannot paint over, so
-    /// its effects run on its pixels too.
-    fn of(layer: &Layer, floated_children: bool) -> Steps<'_> {
+    /// its effects run on its pixels too. On an 8-bit context (not
+    /// `floats`), an effect whose paint is not exact in 8 bits runs on its
+    /// pixels as well ([`Effect::paints_exactly_in_8_bits`]).
+    fn of(layer: &Layer, floated_children: bool, floats: bool) -> Steps<'_> {
         // A corner pin lays what came before it as a plane, which is made
         // of pixels, as an effect that reads them is.
         let reads = layer
             .effects
             .iter()
-            .position(|e| e.reads_pixels() || e.pins())
+            .position(|e| {
+                e.reads_pixels() || e.pins() || (!floats && !e.paints_exactly_in_8_bits())
+            })
             .unwrap_or(layer.effects.len());
         let on_canvas = !layer.masks.is_empty() || !layer.motion.is_empty() || floated_children;
         let (drawing, on_pixels) = match reads < layer.effects.len() || on_canvas {
@@ -2915,6 +3196,17 @@ impl Steps<'_> {
             grows: layer.cut_to_clip_first(),
         }
     }
+}
+
+/// Whether `transform` lays a plane onto a line or a point, as a scale of 0
+/// or a turn edge-on does: a layer drawn through it covers no px, and has no
+/// way back from the grid to its own coordinates, which its effects measure
+/// in. Such a layer draws nothing, effects included ([D333]).
+///
+/// [D333]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D333-a-layer-flattened-to-a-line-draws-nothing.md
+fn flattens(transform: Affine) -> bool {
+    let area = transform.determinant().abs();
+    area.is_nan() || area < f64::EPSILON
 }
 
 /// `pixels` laid at each of `moves`, given in the coordinates `parent`

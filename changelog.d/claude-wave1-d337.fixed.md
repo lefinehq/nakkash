@@ -1,0 +1,1 @@
+- `radial-blur` and `radial-fast-blur` draw a layer the same wherever it sits in the frame: their rays no longer shift with the position of the centre ([D337](docs/design/decisions/D337-a-radial-blurs-rays-do-not-follow-the-grid.md)).

@@ -266,3 +266,58 @@ fn refuses_a_table_whose_count_disagrees() {
             .contains("`EfDC` counts 2 definitions, the list holds 0")
     );
 }
+
+#[test]
+fn fixed_slider_decodes_percent_display_flag() {
+    let effect = sspc(
+        "Effect",
+        part(
+            3,
+            &[
+                tdmn("FX-0001"),
+                pard(
+                    2,
+                    "Percent",
+                    &[
+                        (0x7C, &fixed(0.0)),
+                        (0x80, &fixed(255.0)),
+                        (0x8C, &fixed(127.5)),
+                        (0x92, &1u16.to_be_bytes()),
+                    ],
+                ),
+                tdmn("FX-0002"),
+                pard(
+                    2,
+                    "Plain",
+                    &[
+                        (0x7C, &fixed(0.0)),
+                        (0x80, &fixed(255.0)),
+                        (0x8C, &fixed(1.0)),
+                        (0x92, &0u16.to_be_bytes()),
+                    ],
+                ),
+                tdmn("FX-0003"),
+                pard(
+                    2,
+                    "Pixels",
+                    &[
+                        (0x7C, &fixed(0.0)),
+                        (0x80, &fixed(1.0)),
+                        (0x8C, &fixed(0.0)),
+                        (0x92, &2u16.to_be_bytes()),
+                    ],
+                ),
+            ],
+        ),
+    );
+    let effects = define(body_of(&effect), "FX").unwrap();
+    let percents: Vec<bool> = effects["FX"]
+        .parameters
+        .iter()
+        .map(|p| match p.control {
+            Control::Slider { percent, .. } => percent,
+            ref other => panic!("expected slider, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(percents, [true, false, false]);
+}

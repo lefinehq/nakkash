@@ -463,6 +463,37 @@ fn lens_blurs_match_by_a_map() {
     }
 }
 
+#[test]
+fn lens_blurs_match_with_a_singular_transform() {
+    let pixels = pattern(32, 24, 75);
+    let map = pattern(32, 24, 76);
+    for (name, transform) in [
+        ("collapsed", Affine::scale_non_uniform(0.0, 1.0)),
+        (
+            "non_finite_translation",
+            Affine::new([1.0, 0.0, 0.0, 1.0, f64::INFINITY, 0.0]),
+        ),
+    ] {
+        let mut singular = space(transform);
+        singular.bounds = Some(nakkash_raster::kurbo::Rect::new(0.0, 0.0, 32.0, 24.0));
+        singular.input = Some(nakkash_raster::Input::new(
+            map.clone(),
+            Some(nakkash_raster::kurbo::Rect::new(0.0, 0.0, 32.0, 24.0)),
+        ));
+        for radius in [0.0, 8.0] {
+            for inverted in [false, true] {
+                effect_matches(
+                    "lens-blur",
+                    &format!("{name} radius {radius} inverted {inverted}"),
+                    &lens(radius, 0.0, 1.0, 0.0, 0, false, 4, false, inverted, 0.0),
+                    &pixels,
+                    &singular,
+                );
+            }
+        }
+    }
+}
+
 /// A bevel `thickness` px thick, lit from `angle`.
 fn bevel(thickness: f32, angle: f32, intensity: f32) -> Effect {
     Effect::new(

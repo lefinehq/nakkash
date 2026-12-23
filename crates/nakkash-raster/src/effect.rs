@@ -280,12 +280,19 @@ pub struct Space {
     /// The running totals of the parameters that have one, each by the
     /// parameter's index ([`Effect::with_total`]).
     pub totals: Vec<(usize, std::sync::Arc<Total>)>,
-    /// The layer's pixels before any of its effects ran, for an effect that
-    /// reads them ([`Effect::reads_original`]).
+    /// The layer's own pixels before any of its effects ran, for an effect
+    /// that reads them ([`Effect::reads_original`]): nothing drawn on a layer
+    /// that adjusts what is below it.
     pub original: Option<Drawing>,
 }
 
 impl Space {
+    /// The layer's box: its own, or the canvas it sits on. `None` for a
+    /// layer with neither, whose box is the grid the effect runs on.
+    pub(crate) fn layer_box(&self) -> Option<Rect> {
+        self.bounds.or(self.frame)
+    }
+
     /// The running total of parameter `param`, if it has one.
     pub fn total(&self, param: usize) -> Option<&Total> {
         self.totals
@@ -1287,7 +1294,8 @@ pub const EFFECTS: &[EffectSpec] = &[
                     "jet-sideways",
                 ],
                 doc: "how particles leave: every way, towards `direction`, spiralling (`twirl`, \
-                      `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)",
+                      `twirly`), rising (`fire`, and `vortex`, which `extra` swirls), or perpendicular \
+                      (`jet-sideways`)",
             },
             ParamSpec {
                 name: "shape",
@@ -2051,7 +2059,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(100.0),
                 range: Some((0.0, 30_000.0)),
                 choices: &[],
-                doc: "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged",
+                doc: "brightness of the light rays in percent; 0 leaves the layer unchanged",
             },
             ParamSpec {
                 name: "center",
@@ -2096,7 +2104,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "tints the light rays by `color`",
             },
         ],
-        doc: "casts volumetric radial light rays outward from `center`",
+        doc: "turns the layer into light rays streaming outward from `center`",
         reach: in_box,
         apply: Apply::Pixels {
             over: None,
@@ -4900,16 +4908,16 @@ pub const EFFECTS: &[EffectSpec] = &[
             ParamSpec {
                 name: "convergence",
                 default: ParamValue::Number(0.0),
-                range: Some((-10.0, 10.0)),
+                range: Some((-10000.0, 10000.0)),
                 choices: &[],
-                doc: "horizontal shift between left and right views as a fraction of layer width",
+                doc: "horizontal shift per eye between left and right views, in pixels or as a fraction of layer width",
             },
             ParamSpec {
                 name: "vertical",
                 default: ParamValue::Number(0.0),
-                range: Some((-10.0, 10.0)),
+                range: Some((-10000.0, 10000.0)),
                 choices: &[],
-                doc: "vertical shift between left and right views as a fraction of layer height",
+                doc: "vertical shift between left and right views, in pixels or as a fraction of layer height",
             },
             ParamSpec {
                 name: "balance",
@@ -4941,6 +4949,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: None,
                 choices: &["off", "on"],
                 doc: "whether the left and right views are swapped",
+            },
+            ParamSpec {
+                name: "units",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["percent", "pixels"],
+                doc: "whether `convergence` and `vertical` are measured in pixels or as a fraction of layer dimensions",
             },
         ],
         doc: "combines shifted left and right stereoscopic views as anaglyph, difference, interlaced, or split views",
@@ -7586,6 +7601,35 @@ impl Effect {
                     | Apply::Echo
                     | Apply::TimeDisplace
             )
+    }
+
+    /// Whether the paint it lays over its content in 8 bits is the colour
+    /// it means ([D311]): an opaque paint is, but a translucent one is
+    /// premultiplied by its alpha and rounded to a level, colour and alpha
+    /// both, before it is composed, and its compose rounds each product
+    /// again. A `fill` at 46 % lays an alpha of 117 for 117.3 and a red of
+    /// 34 for 33.58, both moving the content the same way: 3 levels from
+    /// the float pipeline once its layer is laid. Such an effect runs on
+    /// its layer's pixels in floats on an 8-bit canvas, rounded once.
+    ///
+    /// [D311]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D311-a-translucent-fill-runs-on-floats-at-fast.md
+    pub fn paints_exactly_in_8_bits(&self) -> bool {
+        match self.spec.apply {
+            Apply::Pixels { over: Some(_), .. } if self.spec.name == "fill" => {
+                let [
+                    ParamValue::Color(color),
+                    ParamValue::Number(opacity),
+                    ParamValue::Number(fade),
+                    ..,
+                ] = self.values.as_slice()
+                else {
+                    return true;
+                };
+                let share = color.a * opacity;
+                (share <= 0.0 || share >= 1.0) && *fade >= 1.0
+            }
+            _ => true,
+        }
     }
 
     /// Whether it reads the layer's pixels from before any of its effects ran.

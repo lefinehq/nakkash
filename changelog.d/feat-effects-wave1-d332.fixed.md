@@ -1,0 +1,1 @@
+- Non-finite or out-of-grid pixel samples now read as transparent across CPU and GPU (`Pixels::sample`, `lens-blur`, `set-matte`, `light-burst`, and `composite`), fixing the singular-transform `NaN` clamp panic in `crash-ce74b6dd0e78` ([D332](docs/design/decisions/D332-non-finite-pixel-samples-read-as-transparent.md)).

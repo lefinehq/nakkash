@@ -93,6 +93,10 @@ pub fn form(rng: &mut Rng, form: Form, key: &str, place: &Place) -> Option<Value
         Form::True => json!(true),
         Form::Bone => bone(rng),
         Form::Flag => json!(rng.chance(0.8)),
+        Form::Slant => match rng.chance(0.5) {
+            true => json!(rng.chance(0.8)),
+            false => values::json(round(45.0 * rng.unit())),
+        },
         Form::Font => font(rng),
         Form::Style => Value::Object(style(rng, place, |key| !key.on_layer)),
         Form::Runs => runs(rng, place)?,

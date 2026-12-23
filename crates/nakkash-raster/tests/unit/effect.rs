@@ -600,3 +600,72 @@ fn a_swivel_tilt_grows_its_box_over_the_corners_it_lays() {
     assert!(to.iter().all(|p| grown.contains(*p)));
     assert!(grown.contains(from.origin()) && grown.x1 >= from.x1 && grown.y1 >= from.y1);
 }
+
+/// A `fill` whose paint is translucent is premultiplied and rounded to a
+/// level before an 8-bit canvas composes it, so `fast` runs it on its
+/// layer's pixels in floats and rounds once (D311). White columns sweep an
+/// edge px's coverage, take `#49A86F` at 46 % (repro `d57734b7d75a`, an
+/// `overlay` finish, which the import lays as this fill) and are laid at
+/// 93 % over white: the two qualities stay within a level, where the
+/// rounded paint leaned every red the same way, 2 levels and more.
+#[test]
+fn a_translucent_fill_is_laid_the_same_at_either_quality() {
+    use crate::list::{Frame, Layer, PathDraw};
+    use crate::render::{Quality, RenderOptions, Simd, render_with};
+    use crate::style::{DrawStyle, FillRule, Paint};
+    use vello_cpu::kurbo::Shape;
+    let fill = |opacity: f32| {
+        Effect::new(
+            "fill",
+            &[
+                (
+                    "color",
+                    ParamValue::Color(Color::rgba(73.0 / 255.0, 168.0 / 255.0, 111.0 / 255.0, 1.0)),
+                ),
+                ("opacity", ParamValue::Number(opacity)),
+            ],
+        )
+        .unwrap()
+    };
+    assert!(fill(1.0).paints_exactly_in_8_bits());
+    assert!(fill(0.0).paints_exactly_in_8_bits());
+    assert!(!fill(0.46).paints_exactly_in_8_bits());
+    // One white rectangle a column, each ending a 128th of a px further
+    // into its last px, so the columns sweep that px's coverage.
+    let columns: Vec<Node> = (0..128)
+        .map(|i| {
+            let x = f64::from(i);
+            Node::Path(PathDraw {
+                path: Rect::new(x, 0.0, x + f64::from(i) / 128.0, 8.0).to_path(0.1),
+                paint: Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            })
+        })
+        .collect();
+    let frame = Frame {
+        background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        nodes: vec![Node::Layer(Layer {
+            opacity: 0.93,
+            effects: vec![fill(0.46)],
+            ..Layer::new(columns)
+        })],
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        let options = RenderOptions {
+            quality,
+            simd: Simd::Portable,
+            dither: false,
+        };
+        render_with(&frame, 128, 8, options).unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    let most = (0..128)
+        .flat_map(|x| {
+            let (f, p) = (fast.pixel(x, 4).unwrap(), precise.pixel(x, 4).unwrap());
+            (0..4).map(move |c| f[c].abs_diff(p[c]))
+        })
+        .max()
+        .unwrap();
+    assert!(most <= 1, "{most} levels apart");
+}

@@ -15,7 +15,8 @@ use super::slots::{Held, address};
 use crate::bake::{Sampled, Samples};
 use crate::model::{
     BaselineOption, Caps, CharacterStyle, Child, ComposedLine, Group, Justification, Kerning,
-    Keyframe, LeadingType, ParagraphStyle, Property, Stream, TextDocument, TextFrame, Value,
+    Keyframe, LeadingType, Outlines, ParagraphStyle, Platform, Property, Stream, TextDocument,
+    TextFrame, Value,
 };
 
 /// The match names of a text layer's document and its animators.
@@ -382,13 +383,14 @@ impl Walk<'_> {
         out.keys.insert("font".into(), json!(font(base)));
         self.uses_font(&base.font, &place.at);
         out.keys.insert("fill".into(), fill(base));
-        let base_keys = character(base);
+        let platform = self.project.platform;
+        let base_keys = character(base, platform);
         let mut style: Map<String, Json> = base_keys
             .iter()
             .filter(|(name, value)| !is_default(name, value))
             .map(|(name, value)| ((*name).to_owned(), value.clone()))
             .collect();
-        let (runs, uses) = runs(document, base, &base_keys);
+        let (runs, uses) = runs(document, base, &base_keys, platform);
         uses.into_iter()
             .for_each(|font| self.uses_font(font, &place.at));
         if !runs.is_empty() {
@@ -483,6 +485,7 @@ fn runs<'d>(
     document: &'d TextDocument,
     base: &CharacterStyle,
     base_keys: &[(&'static str, Json)],
+    platform: Platform,
 ) -> (Vec<Json>, Vec<&'d String>) {
     let mut uses = Vec::new();
     let chars = |byte: usize| document.text.get(..byte).map_or(0, |s| s.chars().count());
@@ -492,7 +495,7 @@ fn runs<'d>(
         .skip(1)
         .filter(|run| !run.range.is_empty())
         .filter_map(|run| {
-            let mut differs: Map<String, Json> = character(&run.style)
+            let mut differs: Map<String, Json> = character(&run.style, platform)
                 .into_iter()
                 .filter(|(name, value)| base_keys.iter().all(|(n, v)| n != name || v != value))
                 .map(|(name, value)| (name.to_owned(), value))
@@ -558,8 +561,25 @@ fn is_default(name: &str, value: &Json) -> bool {
     style_key(name).is_some_and(|key| key.is_default(value))
 }
 
-/// Every character key of `style` but its font and fill, with its value.
-fn character(style: &CharacterStyle) -> Vec<(&'static str, Json)> {
+/// How far a synthesised italic leans in the original renders, in degrees,
+/// by the platform the project was saved on and the format of the font's
+/// outlines; `None` where neither is known. Measured on the corpus references
+/// ([D327]).
+///
+/// [D327]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D327-faux-italic-leans-by-platform-and-outline-format.md
+fn faux_italic_degrees(platform: Platform, outlines: Option<Outlines>) -> Option<f64> {
+    match (platform, outlines?) {
+        (Platform::Windows, Outlines::TrueType) => Some(10.0),
+        (Platform::Windows, Outlines::Cff) => Some(10.35),
+        (Platform::Mac, Outlines::TrueType) => Some(11.0),
+        (Platform::Mac, Outlines::Cff) => Some(11.15),
+        (Platform::Other(_), _) | (_, Outlines::Other(_)) => None,
+    }
+}
+
+/// Every character key of `style` but its font and fill, with its value, for
+/// a project saved on `platform`.
+fn character(style: &CharacterStyle, platform: Platform) -> Vec<(&'static str, Json)> {
     let mut keys = Vec::new();
     // No stroke is a clear one, which draws nothing whatever its width.
     match &style.stroke {
@@ -605,7 +625,18 @@ fn character(style: &CharacterStyle) -> Vec<(&'static str, Json)> {
     };
     keys.push(("script", json!(script)));
     keys.push(("faux-bold", json!(style.faux_bold)));
-    keys.push(("faux-italic", json!(style.faux_italic)));
+    let faux_italic = match faux_italic_degrees(platform, style.outlines) {
+        Some(degrees) if style.faux_italic => num(degrees),
+        _ => json!(style.faux_italic),
+    };
+    keys.push(("faux-italic", faux_italic));
+    // The face the import finds may be another build of the font.
+    let outlines = match style.outlines {
+        Some(Outlines::Cff) => "cff",
+        Some(Outlines::TrueType) => "truetype",
+        Some(Outlines::Other(_)) | None => "font",
+    };
+    keys.push(("outlines", json!(outlines)));
     keys
 }
 

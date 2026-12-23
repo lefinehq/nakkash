@@ -2076,7 +2076,7 @@ expression: text
       "name": "import",
       "path": "nakkash import",
       "usage": "Usage: nakkash import [OPTIONS] --out <FILE> <PROJECT>",
-      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep` or `.prproj` project, or a `.mogrt` template, whose controls become the scene's slots. What a file holds says which it is, not its name",
+      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep` or `.prproj` project, a `.comp` composition of nodes, or a `.mogrt` template or `.setting` file, whose controls become the scene's slots. What a file holds says which it is, not its name",
       "long_about": null,
       "args": [
         {
@@ -2094,7 +2094,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the `.aep`, `.prproj` or `.mogrt` file",
+          "help": "Path to the `.aep`, `.prproj`, `.mogrt`, `.comp` or `.setting` file",
           "long_help": null
         },
         {

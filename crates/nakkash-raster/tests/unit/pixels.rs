@@ -211,3 +211,38 @@ fn a_shrinking_move_keeps_a_thin_lines_cover_wherever_it_lands() {
         assert!((cover - 7.125).abs() < 0.05, "shift {shift}: cover {cover}");
     }
 }
+
+#[test]
+fn sampling_non_finite_or_far_coordinates_is_transparent() {
+    let pixels = ramp();
+    for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e30, -1e30] {
+        assert_eq!(pixels.sample(x, 0.5), [0.0; 4], "sample x={x}");
+        assert_eq!(pixels.sample(0.5, x), [0.0; 4], "sample y={x}");
+    }
+    assert_eq!(pixels.sample_repeating(f64::NAN, 0.5), [0.0; 4]);
+    assert_eq!(pixels.sample_repeating(0.5, f64::NAN), [0.0; 4]);
+    for x in [f64::INFINITY, 1e30] {
+        assert_eq!(
+            pixels.sample_repeating(x, 0.5),
+            pixels.get(3, 0),
+            "sample_repeating x={x}"
+        );
+        assert_eq!(
+            pixels.sample_repeating(0.5, x),
+            pixels.get(0, 1),
+            "sample_repeating y={x}"
+        );
+    }
+    for x in [f64::NEG_INFINITY, -1e30] {
+        assert_eq!(
+            pixels.sample_repeating(x, 0.5),
+            pixels.get(0, 0),
+            "sample_repeating x={x}"
+        );
+        assert_eq!(
+            pixels.sample_repeating(0.5, x),
+            pixels.get(0, 0),
+            "sample_repeating y={x}"
+        );
+    }
+}

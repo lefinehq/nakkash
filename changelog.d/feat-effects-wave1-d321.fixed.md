@@ -1,0 +1,1 @@
+- Fixed GPU distortion wrapping (`crates/nakkash-gpu/src/shaders/distort.wgsl`) so tiny negative remainders that round up to the box size stay on the upper edge, matching CPU `f32::rem_euclid` and restoring `nakkash-gpu` parity on Metal/Vulkan ([D321](docs/design/decisions/D321-gpu-distort-wrap-matches-cpu-rem-euclid.md)).
