@@ -609,6 +609,7 @@ fn usual(around: &Around<'_, '_>, id: Id, name: &str) -> Option<Val> {
         ("Transform" | "Merge", "Angle") => Val::Number(0.0),
         ("Transform", "XSize" | "YSize" | "Aspect") => Val::Number(1.0),
         ("Merge", "Blend") => Val::Number(1.0),
+        ("TextPlus", "LineSpacing" | "CharacterSpacing") => Val::Number(1.0),
         ("XYPath", "X" | "Y") => Val::Number(0.5),
         ("Background" | "TextPlus" | "sRender" | "Renderer3D", "Width") => {
             Val::Number(around.frame[0])

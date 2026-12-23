@@ -46,6 +46,7 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `Background` | A solid, or a shape with a linear or radial gradient |
 | `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
+| `sDuplicate` | A `repeater` on the shape: `Copies` more of it, each a step of `XOffset`, `YOffset`, `XSize`, `YSize` and `ZRotation` further ([D400](decisions/D400-copies-of-shapes-and-texts-that-are-counted.md)) |
 | `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)) |
 | `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather`; one that is a line is a matte |
 | A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
@@ -84,6 +85,7 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `CharacterSpacing` | `(CharacterSpacing - 1) * Size * w` px between letters | Seven settings |
 | A text that hangs from its bottom | The foot of its last line is on its centre | Every frame measured |
 | A text that hangs from its right | Its last letter ends on its centre | Seven trackings |
+| `Copies` of an `sDuplicate` | How many are drawn besides the shape itself | Dashes along the sides of boxes, which only then reach the dashes of the corners evenly |
 | `SoftEdge` of a mask | A Gaussian of `0.435 * SoftEdge * w` px standard deviation | One edge, in one frame |
 | `XBlurSize` of a `Blur` | The same, of `XBlurSize / 720` | The 720 by the application's guide; the rest by two texts in one frame |
 
@@ -93,6 +95,7 @@ Each of these is a choice of ours, which no source or original frame confirms:
 
 - **A text that hangs from its middle or top** is placed by its capitals. Each is named in the report.
 - **Filters of a blur** other than a Gaussian are drawn as one of the same size. Each is named in the report.
+- **Copies of a shape that move and turn or grow at once**: copy `n` takes `n` times the move and `n` times the turn, both from the first. Each is named in the report.
 - **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
 - **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
 
@@ -108,9 +111,9 @@ An expression is one line that computes an input from the frame, numbers and oth
 | Other inputs | `Title.Center.Y`, `self.Size`, `Width`, `Title.Size[time - 5]`, `Title:GetValue("Size", time - 5)` |
 | The size of a picture | `Title.Output.Width`, `Over.Background.OriginalHeight` |
 | Functions, with or without `math.` | `sin cos tan asin acos atan atan2 deg rad exp log log10 pow sqrt abs floor ceil min max fmod`, and `pi` |
-| Texts | `Text("Take " .. Take.Value)`, `tonumber("3")` |
+| Texts | `Text("Take " .. Take.Value)`, `tonumber("3")`, `#Title.StyledText.Value`, `Title.StyledText.Value:gsub("\n", "")` |
 
-Angles are in radians. What the form does not have, such as `random`, a method of a text, or a script that starts with a colon, is not evaluated.
+Angles are in radians. `gsub` takes plain characters, not patterns that stand for others. What the form does not have, such as `random`, another method of a text, or a script that starts with a colon, is not evaluated.
 
 ## Where it is
 

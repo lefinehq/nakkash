@@ -100,6 +100,10 @@ enum Function {
     Point,
     Text,
     Number,
+    /// `text:len()`, and `#text`.
+    Length,
+    /// `text:gsub(from, to)`.
+    Replace,
 }
 
 impl Function {
@@ -134,6 +138,10 @@ impl Function {
         })
     }
 }
+
+/// The functions a text has, as `text:name(…)`, which takes the text first.
+const OF_TEXTS: [(&str, Function, usize); 2] =
+    [("len", Function::Length, 0), ("gsub", Function::Replace, 2)];
 
 /// One step of a run, over a row of values.
 #[derive(Debug, Clone, PartialEq)]
@@ -324,9 +332,7 @@ fn binary(operator: Binary, left: Val, right: Val) -> Result<Val, Refusal> {
         (Join, _, _) => {
             let text = format!("{}{}", text(&left)?, text(&right)?);
             return match text.len() > LONGEST_TEXT {
-                true => Err(Refusal::new(format!(
-                    "with a text longer than {LONGEST_TEXT} bytes"
-                ))),
+                true => Err(too_long()),
                 false => Ok(Val::Text(text.into())),
             };
         }
@@ -369,6 +375,14 @@ fn call(function: Function, values: Vec<Val>) -> Result<Val, Refusal> {
                 .map(Val::Number)
                 .ok_or_else(|| Refusal::new("that takes a number from a text without one"));
         }
+        (Function::Length, [Val::Text(text)]) => return Ok(Val::Number(text.len() as f64)),
+        (Function::Length, _) => return Err(Refusal::new("that counts the letters of no text")),
+        (Function::Replace, [Val::Text(text), Val::Text(from), Val::Text(to)]) => {
+            return replaced(text, from, to).map(Val::Text);
+        }
+        (Function::Replace, _) => {
+            return Err(Refusal::new("that replaces a part of what is no text"));
+        }
         _ => {}
     }
     let numbers = values
@@ -401,8 +415,43 @@ fn call(function: Function, values: Vec<Val>) -> Result<Val, Refusal> {
         Function::Tan => libm::tan(a),
         Function::Number => a,
         Function::Point => return Ok(Val::Point([a, b])),
-        Function::Text => unreachable!("answered above"),
+        Function::Text | Function::Length | Function::Replace => {
+            unreachable!("answered above")
+        }
     }))
+}
+
+/// `text` with `to` wherever `from` is, a pattern of the files' language of
+/// which only one that stands for itself is known.
+fn replaced(text: &str, from: &str, to: &str) -> Result<Rc<str>, Refusal> {
+    let pattern = || Refusal::new("with a pattern for a part of a text");
+    let mut plain = String::with_capacity(from.len());
+    let mut letters = from.chars();
+    while let Some(letter) = letters.next() {
+        match letter {
+            // It takes its meaning from the sign after it.
+            '%' => match letters.next() {
+                Some(sign) if sign.is_ascii_punctuation() => plain.push(sign),
+                _ => return Err(pattern()),
+            },
+            '^' | '$' | '(' | ')' | '.' | '[' | ']' | '*' | '+' | '-' | '?' => {
+                return Err(pattern());
+            }
+            _ => plain.push(letter),
+        }
+    }
+    if plain.is_empty() || to.contains('%') {
+        return Err(pattern());
+    }
+    let times = text.matches(&plain).count();
+    match text.len() - times * plain.len() + times * to.len() > LONGEST_TEXT {
+        true => Err(too_long()),
+        false => Ok(text.replace(&plain, to).into()),
+    }
+}
+
+fn too_long() -> Refusal {
+    Refusal::new(format!("with a text longer than {LONGEST_TEXT} bytes"))
 }
 
 /// `value` as a text holds it: a number with 14 digits at most, and none
@@ -463,9 +512,9 @@ impl Token {
 }
 
 /// Every sign of the form, the longer ones first, and those of scripts.
-const SIGNS: [&str; 24] = [
+const SIGNS: [&str; 25] = [
     "==", "~=", "<=", ">=", "..", "+", "-", "*", "/", "%", "^", "<", ">", "(", ")", "[", "]", ",",
-    ".", ":", "=", ";", "{", "}",
+    ".", ":", "=", ";", "{", "}", "#",
 ];
 /// The words only a script has.
 const KEYWORDS: [&str; 15] = [
@@ -495,14 +544,7 @@ fn tokens(text: &str) -> Result<Vec<Token>, Refusal> {
             tokens.push(Token::Number(number));
             rest = after;
         } else if first == '"' || first == '\'' {
-            let inside = &rest[1..];
-            let end = inside
-                .find(first)
-                .ok_or_else(|| Refusal::new("with a text that does not end"))?;
-            let (inside, after) = (&inside[..end], &inside[end + 1..]);
-            if inside.contains(['\\', '\n']) {
-                return Err(Refusal::new("with a text written with `\\`"));
-            }
+            let (inside, after) = quoted(&rest[1..], first)?;
             tokens.push(Token::Text(inside.into()));
             rest = after;
         } else if is_named(first) {
@@ -520,6 +562,27 @@ fn tokens(text: &str) -> Result<Vec<Token>, Refusal> {
         }
     }
     Ok(tokens)
+}
+
+/// The text `rest` starts with, up to the quote `end`, and what comes after.
+fn quoted(rest: &str, end: char) -> Result<(String, &str), Refusal> {
+    let mut inside = String::new();
+    let mut letters = rest.char_indices();
+    while let Some((at, letter)) = letters.next() {
+        match letter {
+            _ if letter == end => return Ok((inside, &rest[at + 1..])),
+            '\n' => break,
+            '\\' => inside.push(match letters.next().map(|(_, letter)| letter) {
+                Some('n') => '\n',
+                Some('r') => '\r',
+                Some('t') => '\t',
+                Some(sign @ ('\\' | '"' | '\'')) => sign,
+                _ => return Err(Refusal::new("with a text written with `\\`")),
+            }),
+            _ => inside.push(letter),
+        }
+    }
+    Err(Refusal::new("with a text that does not end"))
 }
 
 /// Whether a name may hold `c`; those of the files may be in any script.
@@ -653,8 +716,16 @@ impl Reader {
             self.at += 1;
             self.expression(SIGNED)?;
             self.push(Step::Not)?;
+        } else if self.takes("#") {
+            self.expression(SIGNED)?;
+            self.push(Step::Call(Function::Length, 1))?;
         } else {
             self.operand()?;
+            while self.takes(":") {
+                let method = self.name()?;
+                self.expects("(")?;
+                self.of_text(&method)?;
+            }
         }
         while let Some((operator, left, right)) = operator(self.peek()) {
             if left <= limit {
@@ -765,8 +836,25 @@ impl Reader {
         })
     }
 
+    /// Reads the values the function `method` of the text before it is
+    /// called with.
+    fn of_text(&mut self, method: &str) -> Result<(), Refusal> {
+        let (_, function, more) = OF_TEXTS
+            .into_iter()
+            .find(|(name, _, _)| *name == method)
+            .ok_or_else(|| calling(method))?;
+        let count = self.values()?;
+        if count != more {
+            return Err(Refusal::new(format!(
+                "that gives `{method}` {count} values"
+            )));
+        }
+        self.push(Step::Call(function, more + 1)).map(drop)
+    }
+
     /// Reads the two calls an object has that only look something up: the
-    /// settings of the composition, and an input at another frame.
+    /// settings of the composition, and an input at another frame; or the
+    /// first of those a text has.
     fn method(&mut self, mut name: Name) -> Result<(), Refusal> {
         let method = self.name()?;
         self.expects("(")?;
@@ -804,7 +892,11 @@ impl Reader {
                 })
                 .map(drop)
             }
-            _ => Err(calling(&method)),
+            _ => {
+                let name = self.named(name);
+                self.push(Step::Read(name))?;
+                self.of_text(&method)
+            }
         }
     }
 
@@ -826,6 +918,25 @@ impl Reader {
     /// Reads the values the function `name` is called with.
     fn call(&mut self, name: &str) -> Result<(), Refusal> {
         let (function, fewest, most) = Function::named(name).ok_or_else(|| calling(name))?;
+        let count = self.values()?;
+        if !(fewest..=most).contains(&count) {
+            return Err(Refusal::new(format!("that gives `{name}` {count} values")));
+        }
+        if function == Function::Number
+            && matches!(
+                self.formula.steps.last(),
+                Some(Step::Call(Function::Replace, _))
+            )
+        {
+            // It gives how often it replaced as well, which this takes for
+            // the base of the number.
+            return Err(Refusal::new("that gives `tonumber` what `gsub` gives"));
+        }
+        self.push(Step::Call(function, count)).map(drop)
+    }
+
+    /// Reads values up to the bracket that closes them, and counts them.
+    fn values(&mut self) -> Result<usize, Refusal> {
         let mut count = 0;
         if !self.takes(")") {
             loop {
@@ -837,10 +948,7 @@ impl Reader {
             }
             self.expects(")")?;
         }
-        if !(fewest..=most).contains(&count) {
-            return Err(Refusal::new(format!("that gives `{name}` {count} values")));
-        }
-        self.push(Step::Call(function, count)).map(drop)
+        Ok(count)
     }
 }
 
