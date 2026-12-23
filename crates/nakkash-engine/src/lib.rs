@@ -36,6 +36,7 @@ pub mod record;
 mod relocate;
 mod render;
 mod session;
+pub mod sheet;
 mod sounds;
 mod stage;
 pub mod telemetry;
@@ -96,8 +97,11 @@ pub use nakkash_format::{SlotType, canon, color, colors, compact, oklch, styles}
 pub use nakkash_import::format::Opened;
 pub use nakkash_import::map::{Import, Mapping, Options as ImportOptions, StoredText};
 pub use nakkash_import::{Project, Report as ImportReport};
-pub use nakkash_query::{Code, Report, Severity};
+pub use nakkash_query::{
+    Code, Measure as CheckMeasure, Report, Severity, Unit as CheckUnit, Violation,
+};
 pub use nakkash_raster::{
     Accelerator, Frame, Image, Quality, RenderOptions, Simd, Tally, decode_image,
 };
 pub use nakkash_scene::{ContentState, FrameState, SceneGraph};
+pub use sheet::{ContactSheet, Tile, beat_names, beat_range, contact_sheet, sample_tiles};

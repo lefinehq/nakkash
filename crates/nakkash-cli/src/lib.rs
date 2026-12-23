@@ -119,10 +119,14 @@ enum Command {
         /// edits: print only what it does not already have.
         #[arg(long, value_name = "SCENE")]
         baseline: Option<PathBuf>,
-        /// For an instance: print its problems as JSON objects, with what
-        /// was measured, the limit and a hint, beside the check.
+        /// Print findings as structured JSON (works for both standalone scenes
+        /// and template instances).
         #[arg(long)]
         json: bool,
+        /// Apply every reported `fix:` edit in place, save the scene, and
+        /// re-check before reporting remaining findings.
+        #[arg(long)]
+        fix: bool,
     },
     /// Show where layers are at one moment.
     At {
@@ -323,34 +327,79 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Draw frames of a scene into a video file, or into PNG files named
-    /// `frame-00000.png`.
+    /// Draw frames of a scene into a video file, a single PNG, PNG files named
+    /// `frame-00000.png`, or a native labeled contact sheet.
     Render {
         /// Path to the scene file.
         scene: PathBuf,
-        /// The frames to draw, `A-B` with both ends included; all when
-        /// neither this nor `--frame` is given.
-        #[arg(long, value_name = "A-B", conflicts_with = "frame")]
+        /// The frames to draw: `N`, `A-B`, or comma-separated entries such as
+        /// `0,24,48` or `0-10,30`; all when neither this, `--frame`, nor
+        /// `--beat` is given.
+        #[arg(long, value_name = "SPEC", conflicts_with_all = ["frame", "beat"])]
         frames: Option<commands::render::Frames>,
         /// One frame to draw.
-        #[arg(long, value_name = "N")]
+        #[arg(long, value_name = "N", conflicts_with = "beat")]
         frame: Option<u32>,
-        /// A video file, whose extension picks the container (`.mp4`), or
-        /// else the folder the PNG files are written to, created if missing.
-        #[arg(long, value_name = "FILE|DIR", required_unless_present = "digest")]
+        /// Named beat or root label to render (from the scene's `labels` or
+        /// top-level `comp` layers).
+        #[arg(long, value_name = "LABEL")]
+        beat: Option<String>,
+        /// A video file (`.mp4`), a single `.png` file (when drawing 1 frame),
+        /// or else the folder PNG files are written to, created if missing.
+        #[arg(
+            short,
+            long,
+            value_name = "FILE|DIR",
+            required_unless_present_any = ["digest", "sheet"]
+        )]
         out: Option<PathBuf>,
+        /// Write a single native contact-sheet PNG (tiled in one session with
+        /// no external tools; defaults to `--quality fast` and auto-samples
+        /// beat midpoints when no frames are named).
+        #[arg(
+            long,
+            value_name = "FILE",
+            conflicts_with_all = [
+                "out",
+                "digest",
+                "scale",
+                "codec",
+                "video_quality",
+                "video_bitrate",
+                "video_size",
+            ]
+        )]
+        sheet: Option<PathBuf>,
+        /// Target tile width in pixels for `--sheet`.
+        #[arg(
+            long,
+            value_name = "PX",
+            default_value_t = commands::render::SHEET_TILE_WIDTH,
+            requires = "sheet"
+        )]
+        tile_width: u32,
+        /// Explicit column count for `--sheet`; chosen automatically when omitted.
+        #[arg(long, value_name = "N", requires = "sheet")]
+        columns: Option<u32>,
+        /// Omit frame-number and beat HUD labels on `--sheet` tiles.
+        #[arg(long, requires = "sheet")]
+        no_labels: bool,
+        /// Preview scale factor in `(0, 1]` (such as `0.5` for half-size
+        /// previews).
+        #[arg(long, value_name = "FACTOR")]
+        scale: Option<f64>,
         /// Write nothing: print each frame's SHA-256, of its RGBA bytes as
         /// a PNG would hold them, one line a frame in frame order. For
         /// comparing renders bit for bit without wearing a disk.
         #[arg(
             long,
-            conflicts_with_all = ["out", "codec", "video_quality", "video_bitrate", "video_size"]
+            conflicts_with_all = ["out", "sheet", "codec", "video_quality", "video_bitrate", "video_size"]
         )]
         digest: bool,
         /// How colours are computed: `precise` for delivered frames, `fast`
-        /// for previews.
-        #[arg(long, value_enum, default_value = "precise")]
-        quality: QualityArg,
+        /// for previews (defaults to `fast` for `--sheet`, `precise` otherwise).
+        #[arg(long, value_enum)]
+        quality: Option<QualityArg>,
         /// Round the float canvas to 8 bits through an ordered dither, so a
         /// dim gradient shows no steps; off by default, as it moves every
         /// such frame by up to a level.
@@ -791,9 +840,17 @@ pub fn run() -> ExitCode {
             scene,
             baseline,
             json,
+            fix,
         } => match commands::instance::is_instance(&scene) {
             true => commands::instance::check(&scene, json),
-            false => commands::check::run(&scene, baseline.as_deref()),
+            false => commands::check::run(
+                &scene,
+                commands::check::Options {
+                    baseline: baseline.as_deref(),
+                    json,
+                    fix,
+                },
+            ),
         },
         Command::Migrate { instance, dry_run } => commands::instance::migrate(&instance, dry_run),
         Command::Brief { scene, json } => commands::brief::run(&scene, json),
@@ -877,7 +934,13 @@ pub fn run() -> ExitCode {
             scene,
             frames,
             frame,
+            beat,
             out,
+            sheet,
+            tile_width,
+            columns,
+            no_labels,
+            scale,
             quality,
             dither,
             codec,
@@ -895,12 +958,22 @@ pub fn run() -> ExitCode {
         .and_then(|encoding| {
             commands::render::run(
                 &scene,
-                frames.or(frame.map(commands::render::Frames::one)),
-                out.as_deref().filter(|_| !digest),
-                quality.into(),
-                dither,
-                encoding,
-                commands::render::Backend::from_flag(gpu),
+                commands::render::Request {
+                    frames: frames.or(frame.map(commands::render::Frames::one)),
+                    beat: beat.as_deref(),
+                    out: out.as_deref().filter(|_| !digest),
+                    sheet: sheet.map(|out| commands::render::SheetRequest {
+                        out,
+                        tile_width,
+                        columns,
+                        labels: !no_labels,
+                    }),
+                    scale,
+                    quality: quality.map(Into::into),
+                    dither,
+                    encoding,
+                    backend: commands::render::Backend::from_flag(gpu),
+                },
             )
         }),
         Command::Diff {

@@ -1,0 +1,1 @@
+- Added native labeled contact sheets (`nakkash render --sheet`), sparse frame lists (`--frames 0,24,48`), `--beat <label>`, `--scale <factor>`, `-o` / single-PNG output, and standalone `nakkash check --json` / `--fix` ([D367](docs/design/decisions/D367-native-contact-sheets-scaled-previews-and-structured-check.md)).
