@@ -3,10 +3,11 @@
 
 use pretty_assertions::assert_eq;
 
+use super::BOTH_ADJUST;
 use crate::format::Note;
 use crate::model::{Child, Composition, ItemKind, Layer, Project, Stream, Value};
 use crate::prproj::layers::layered;
-use crate::prproj::test_support::{File, Settings, element};
+use crate::prproj::test_support::{File, Settings, element, ticks};
 
 /// The composition of two clips that meet at 2 s, joined by a transition
 /// called `name` over `span`, the second one showing `into`; and the notes.
@@ -124,6 +125,108 @@ fn a_clip_covers_the_frame_when_it_fills_it_and_stands_still() {
     assert!(!covers([400, 200], moved));
     assert!(covers([50, 25], fitted));
     assert!(!covers([50, 50], fitted));
+}
+
+/// The composition of two clips that dissolve from 1.5 s to 2.5 s on one
+/// track, each an adjustment clip or a picture that fills the frame; and
+/// the notes.
+fn adjusting(adjusts: [bool; 2]) -> (Composition, Vec<Note>) {
+    let mut file = File::default();
+    let source = file.media("a.mov", [200, 100], 10.0);
+    let clips = [("a", [0.0, 2.0]), ("b", [2.0, 4.0])];
+    let clips = [0, 1].map(|i| {
+        let (name, span) = clips[i];
+        let with = Settings {
+            picture: element("AdjustmentLayer", adjusts[i].to_string()),
+            ..Settings::default()
+        };
+        file.clip(name, source, span, with)
+    });
+    let transition = file.transition("EX.ADBE Cross Dissolve New", [1.5, 2.5], "");
+    let track = file.track(1, &clips, &[transition], "");
+    file.sequence("main", "Main", [200, 100], &[track], &[]);
+    let (project, notes) = layered(&file.read());
+    (main(project), notes)
+}
+
+#[test]
+fn an_adjustment_that_a_picture_dissolves_into_lies_whole_under_it() {
+    let (main, notes) = adjusting([false, true]);
+    let [picture, adjustment] = main.layers.as_slice() else {
+        panic!("two layers");
+    };
+    assert_eq!([&*picture.name, &*adjustment.name], ["a", "b"]);
+    assert_eq!(opacity(picture), [(1.5, 1.0), (2.5, 0.0)]);
+    assert_eq!((adjustment.in_point, adjustment.out_point), (1.5, 4.0));
+    assert!(opacity(adjustment).is_empty());
+    assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
+fn an_adjustment_that_dissolves_into_a_picture_stays_whole_under_it() {
+    let (main, notes) = adjusting([true, false]);
+    let [picture, adjustment] = main.layers.as_slice() else {
+        panic!("two layers");
+    };
+    assert_eq!([&*picture.name, &*adjustment.name], ["b", "a"]);
+    assert_eq!(opacity(picture), [(1.5, 0.0), (2.5, 1.0)]);
+    assert!(opacity(adjustment).is_empty());
+    assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
+fn two_adjustments_that_dissolve_fade_each_by_itself_and_say_so() {
+    let (main, notes) = adjusting([true, true]);
+    assert_eq!(opacity(&main.layers[0]), [(1.5, 0.0), (2.5, 1.0)]);
+    assert_eq!(opacity(&main.layers[1]), [(1.5, 1.0), (2.5, 0.0)]);
+    let what: Vec<_> = notes.iter().map(|note| note.what.as_str()).collect();
+    assert_eq!(what, [BOTH_ADJUST]);
+}
+
+#[test]
+fn an_adjustment_with_keyed_opacity_fades_by_both() {
+    let mut file = File::default();
+    let source = file.media("a.mov", [200, 100], 10.0);
+    let keys = [0.0, 2.0].map(|at| format!("{},{},0,0,0,0,0,0", ticks(at), at * 50.0));
+    let keyed = file.keyed(1, 2, &keys);
+    let clip = Settings {
+        picture: element("AdjustmentLayer", "true"),
+        components: vec![file.component("EX.ADBE Opacity", &[keyed])],
+        ..Settings::default()
+    };
+    let clip = file.clip("a", source, [0.0, 2.0], clip);
+    let out = file.transition("EX.ADBE Cross Dissolve New", [1.0, 2.0], "");
+    let track = file.track(1, &[clip], &[out], "");
+    file.sequence("main", "Main", [200, 100], &[track], &[]);
+    let (project, notes) = layered(&file.read());
+    let layer = &main(project).layers[0];
+    assert!(layer.switches.adjustment);
+    let keys = opacity(layer);
+    // A key at each of its 50 frames, and at its end.
+    assert_eq!(keys.len(), 51);
+    for (time, shown) in keys {
+        let expected = time / 2.0 * (2.0 - time).min(1.0);
+        assert!((shown - expected).abs() < 1e-9, "{shown} at {time}");
+    }
+    assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
+fn a_clip_whose_blend_mode_mixes_it_with_what_is_below_does_not_cover_it() {
+    let mut file = File::default();
+    let source = file.media("a.mov", [200, 100], 10.0);
+    let screen = file.still(3, 7, "10");
+    let screen = Settings {
+        components: vec![file.component("EX.ADBE Opacity", &[screen])],
+        ..Settings::default()
+    };
+    let a = file.clip("a", source, [0.0, 2.0], Settings::default());
+    let b = file.clip("b", source, [2.0, 4.0], screen);
+    let transition = file.transition("EX.ADBE Cross Dissolve New", [1.5, 2.5], "");
+    let track = file.track(1, &[a, b], &[transition], "");
+    file.sequence("main", "Main", [200, 100], &[track], &[]);
+    let main = main(layered(&file.read()).0);
+    assert_eq!(opacity(&main.layers[1]), [(1.5, 1.0), (2.5, 0.0)]);
 }
 
 #[test]
