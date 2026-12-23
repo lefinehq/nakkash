@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 # The system's frameworks, through their generated bindings (D48).
+exclude = ["tests/**"]
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
   "std",

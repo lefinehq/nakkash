@@ -19,9 +19,19 @@ fn main() {
         .map(|tree| format!("{tree:032x}"))
         .unwrap_or_default();
     let profile = std::env::var("PROFILE").unwrap_or_default();
+    let local_skills = Path::new(&manifest).join("skills");
+    let skills_dir = if local_skills.is_dir() {
+        local_skills
+    } else {
+        Path::new(&manifest).join("../../skills")
+    };
     println!("cargo:rustc-env=NAKKASH_BUILD_COMMIT={commit}");
     println!("cargo:rustc-env=NAKKASH_BUILD_TREE={tree}");
     println!("cargo:rustc-env=NAKKASH_BUILD_PROFILE={profile}");
+    println!(
+        "cargo:rustc-env=NAKKASH_SKILLS_DIR={}",
+        skills_dir.display()
+    );
     println!("cargo:rerun-if-changed=build.rs");
     for path in nakkash_checkout::watched(&root) {
         println!("cargo:rerun-if-changed={}", path.display());

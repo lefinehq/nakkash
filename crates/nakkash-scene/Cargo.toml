@@ -8,13 +8,14 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [dependencies]
 glam.workspace = true
 kurbo.workspace = true
 libm.workspace = true
 linesweeper.workspace = true
-nakkash-format = { path = "../nakkash-format" }
-nakkash-text = { path = "../nakkash-text" }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-text = { version = "1.0.0", path = "../nakkash-text" }
 tracing.workspace = true
 
 [dev-dependencies]

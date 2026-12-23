@@ -31,10 +31,13 @@ use computed::{Computed, Formulas, Wants};
 use slots::Slots;
 
 pub(super) mod computed;
+mod effect;
 mod fill;
+mod mask;
 mod place;
 mod shape;
 mod slots;
+mod text;
 mod time;
 
 /// How far wires are followed from an output, in tools.
@@ -73,6 +76,9 @@ const PICTURES: [&str; 6] = [
     "Foreground",
     "MainInput1",
 ];
+/// What starts the kind of a filter that comes with a plugin, and the input
+/// such a one takes its picture from.
+const PLUGIN: (&str, &str) = ("ofx.", "Source");
 /// The tools that draw a picture of their own.
 const CREATORS: [&str; 6] = [
     "Background",
@@ -111,6 +117,12 @@ const UNSEEN: [&str; 22] = [
 ];
 /// What the names of the inputs of a colour's parts have in them.
 const PARTS: [&str; 3] = ["Red", "Green", "Blue"];
+/// The inputs a tool of `kind` takes its picture from, the main one first.
+fn pictures(kind: &str) -> impl Iterator<Item = &'static str> + use<> {
+    let plugin = kind.starts_with(PLUGIN.0).then_some(PLUGIN.1);
+    PICTURES.into_iter().chain(plugin)
+}
+
 /// What starts the settings of the file format a loader reads.
 const FILE_SETTINGS: &str = "Clip1.";
 /// The endings of more of them.
@@ -369,7 +381,7 @@ impl<'c> Lowering<'c> {
             });
         }
         CREATORS.contains(&tool.kind.as_str())
-            || PICTURES.iter().any(|name| {
+            || pictures(&tool.kind).any(|name| {
                 self.graph.input(id, name).is_some_and(|i| i.link.is_some())
                     || self.graph.publishes(id, name)
             })
@@ -427,9 +439,10 @@ impl<'c> Lowering<'c> {
             let tool = self.graph.tool(id);
             for input in &tool.inputs {
                 let name = input.name.as_str();
-                // The application's own inputs start with a capital; others
-                // are controls someone added for expressions to read.
-                let own = name.starts_with(|first: char| first.is_ascii_uppercase());
+                // The application's own inputs start with a capital, even
+                // where a file does not declare those it added.
+                let own = tool.controls.iter().all(|control| control.name != name)
+                    && name.starts_with(|first: char| first.is_ascii_uppercase());
                 let seen = own
                     && !UNSEEN.contains(&name)
                     && !name.starts_with(FILE_SETTINGS)
@@ -454,6 +467,9 @@ impl<'c> Lowering<'c> {
         if !asked.contains(name) {
             asked.insert(name.to_owned());
         }
+        if self.graph.input(id, name).is_some_and(|input| input.off) {
+            self.note(id, format!("`{name}` is switched off (used all the same)"));
+        }
         match self.computed(id, name, wants) {
             Some(Ok(computed)) => return Source::Computed(computed),
             Some(Err(Refusal(why))) => {
@@ -470,6 +486,12 @@ impl<'c> Lowering<'c> {
             None => {}
         }
         self.graph.source(id, name)
+    }
+
+    /// Takes the inputs `names` of `id` as known to change nothing here.
+    fn seen(&mut self, id: Id, names: &[&str]) {
+        let asked = self.asked.entry(id).or_default();
+        asked.extend(names.iter().map(|name| (*name).to_owned()));
     }
 
     /// The stream of what `make` makes of `channels`.
@@ -561,7 +583,10 @@ impl<'c> Lowering<'c> {
     fn choice(&mut self, id: Id, name: &str) -> Option<Cow<'c, str>> {
         match self.read(id, name, Wants::Text) {
             Source::Value(Value::Choice(choice) | Value::Text(choice)) => Some(choice.into()),
-            Source::Computed(Computed::Text(choice)) => Some(choice.to_string().into()),
+            Source::Computed(Computed::Text(texts)) => {
+                let (_, choice) = texts.first()?;
+                Some(choice.to_string().into())
+            }
             _ => None,
         }
     }
@@ -579,8 +604,7 @@ impl<'c> Lowering<'c> {
     fn size(&mut self, id: Id) -> [f64; 2] {
         if self.fixed(id, "UseFrameFormatSettings", 0.0) != 0.0 {
             // Its own size stays in the file, unused.
-            let asked = self.asked.entry(id).or_default();
-            asked.extend(["Width", "Height"].map(str::to_owned));
+            self.seen(id, &["Width", "Height"]);
             return self.frame;
         }
         ["Width", "Height"]
@@ -701,6 +725,9 @@ impl<'c> Lowering<'c> {
             "sRender" => Some(self.shapes(id)),
             "Scale" | "BetterResize" => self.resize(id),
             "TimeStretcher" => self.retimed(id),
+            "TextPlus" => self.words(id),
+            "BrightnessContrast" => self.levelled(id, ["Gain", "Brightness"]),
+            "ColorCorrector" => self.levelled(id, ["MasterRGBGain", "MasterRGBBrightness"]),
             _ => {
                 let picture = self.passed(id);
                 let done = match picture.is_some() {
@@ -717,7 +744,7 @@ impl<'c> Lowering<'c> {
 
     /// The picture a tool takes, as it is.
     fn passed(&mut self, id: Id) -> Option<Picture> {
-        let name = PICTURES.iter().find(|name| {
+        let name = pictures(&self.graph.tool(id).kind).find(|name| {
             self.graph.input(id, name).is_some_and(|i| i.link.is_some())
                 || self.graph.publishes(id, name)
         })?;

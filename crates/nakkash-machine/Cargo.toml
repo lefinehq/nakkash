@@ -10,14 +10,15 @@ publish.workspace = true
 
 # The C library's calls for resource use and, on macOS, the kernel's
 # variables (D48).
+exclude = ["tests/**"]
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dependencies]
 # The one diagnostic a phase split refuses with.
-nakkash-format = { path = "../nakkash-format" }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
 # Names the maths library a render calls by its content (D94).
-nakkash-hash = { path = "../nakkash-hash" }
+nakkash-hash = { version = "1.0.0", path = "../nakkash-hash" }
 # The caller's thread pool, which a fan-out from one of its threads works
 # on instead of starting threads of its own.
 rayon.workspace = true
