@@ -555,10 +555,11 @@ enum Command {
     },
     /// Import a project file as a scene, and print what the import mapped,
     /// defaulted, ignored or could not support yet: an `.aep` or `.prproj`
-    /// project, or a `.mogrt` template, whose controls become the scene's
-    /// slots. What a file holds says which it is, not its name.
+    /// project, a `.comp` composition of nodes, or a `.mogrt` template or
+    /// `.setting` file, whose controls become the scene's slots. What a file
+    /// holds says which it is, not its name.
     Import {
-        /// Path to the `.aep`, `.prproj` or `.mogrt` file.
+        /// Path to the `.aep`, `.prproj`, `.mogrt`, `.comp` or `.setting` file.
         project: PathBuf,
         /// The scene file to write.
         #[arg(long, short, value_name = "FILE")]
