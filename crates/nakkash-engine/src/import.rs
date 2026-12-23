@@ -11,11 +11,11 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nakkash_format::{Diagnostic, Result};
 use nakkash_import::Project;
-use nakkash_import::format::{self, Layered, Opened};
+use nakkash_import::format::{self, FORMATS, Layered, Opened};
 use nakkash_import::map::{Import, Options, Unmeasured};
 use nakkash_text::{FontSet, Typesetter};
 
@@ -25,6 +25,7 @@ use crate::stage::{stage, stage_ok};
 
 /// Reads the project file at `path` into the model of its format, which it
 /// is in by what it holds, whatever its name (steps `read` and `decode`).
+/// Of a folder that stands for one project, the project in it is read.
 ///
 /// # Errors
 /// A [`Kind::Io`](nakkash_format::Kind::Io) diagnostic when the file cannot be
@@ -33,9 +34,22 @@ use crate::stage::{stage, stage_ok};
 pub fn open(path: impl AsRef<Path>) -> Result<Box<dyn Opened>> {
     let path = path.as_ref();
     let bytes = stage("read", || {
-        fs::read(path).map_err(|e| Diagnostic::io("read", path, &e))
+        let path = bundled(path).unwrap_or_else(|| path.to_owned());
+        fs::read(&path).map_err(|e| Diagnostic::io("read", &path, &e))
     })?;
     stage("decode", || format::open(&bytes))
+}
+
+/// The project in the folder `path`, where a format has such folders.
+fn bundled(path: &Path) -> Option<PathBuf> {
+    if !path.is_dir() {
+        return None;
+    }
+    FORMATS
+        .iter()
+        .filter_map(|format| format.bundled())
+        .map(|name| path.join(name))
+        .find(|project| project.is_file())
 }
 
 /// Reads the project file at `path` as the layered project its format maps

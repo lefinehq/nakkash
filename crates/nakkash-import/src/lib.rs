@@ -10,6 +10,8 @@
 //!   which [`Project::report`] counts.
 //! - **`.prproj`** projects ([`prproj`]): compressed XML, a flat list of
 //!   objects that refer to one another.
+//! - **`.fcpxml`** projects ([`fcpxml`]): XML, spines of clips with others
+//!   connected to them.
 //! - **`.comp`** compositions of nodes and **`.setting`** files of their tools
 //!   ([`nodes`]): one table of text, read as data.
 //!
@@ -22,6 +24,7 @@ mod cos;
 mod decode;
 mod eval;
 pub mod export;
+pub mod fcpxml;
 pub mod format;
 mod layered;
 pub mod map;

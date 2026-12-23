@@ -1,5 +1,6 @@
-//! Hardened XML, for the formats written in it: no document type, so no
-//! entity can expand, and a bound on how many nodes a file may make.
+//! Hardened XML, for the formats written in it: no document type but one
+//! that only names itself, so no entity can expand and no other file is
+//! read, and a bound on how many nodes a file may make.
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use roxmltree::{Document, Node, ParsingOptions};
@@ -11,17 +12,22 @@ const MAX_NODES: u32 = 12_000_000;
 /// Reads `file`, UTF-8 XML, into its tree.
 ///
 /// # Errors
-/// An invalid diagnostic when it is not UTF-8 or not well formed, declares a
-/// document type, or holds more than [`MAX_NODES`] nodes.
+/// An invalid diagnostic when it is not UTF-8 or not well formed, has a
+/// document type that declares anything, or holds more than [`MAX_NODES`]
+/// nodes.
 pub(crate) fn parse(file: &str) -> Result<Document<'_>> {
+    // The one place a document type may stand is after the prologue, so one
+    // that declares nothing there is all that is let through. The parser
+    // reads no file it names.
+    let named = document_type(prologue(file)).is_some_and(|(declares, _)| !declares);
     let options = ParsingOptions {
-        allow_dtd: false,
+        allow_dtd: named,
         nodes_limit: MAX_NODES,
         ..ParsingOptions::default()
     };
     Document::parse_with_options(file, options).map_err(|e| {
         Diagnostic::new(Kind::Invalid, format!("the file's XML does not read: {e}"))
-            .expected("well-formed XML without a document type")
+            .expected("well-formed XML without a document type that declares anything")
     })
 }
 
@@ -47,8 +53,16 @@ pub(crate) fn text(file: &[u8]) -> Result<&str> {
 pub(crate) fn starts(head: &[u8], root: &str) -> bool {
     // A file cut inside a character still starts as it does.
     let text = String::from_utf8_lossy(head);
+    let rest = prologue(&text);
+    let rest = document_type(rest).map_or(rest, |(_, after)| prologue(after));
+    rest.strip_prefix('<')
+        .and_then(|rest| rest.strip_prefix(root))
+        .is_some_and(|after| after.starts_with([' ', '\t', '\r', '\n', '>', '/']))
+}
+
+/// `text` after its declaration and the comments that follow.
+fn prologue(text: &str) -> &str {
     let mut rest = text.trim_start_matches('\u{FEFF}').trim_start();
-    // The declaration and any comments before the root.
     for (open, close) in [("<?", "?>"), ("<!--", "-->")].iter().cycle().take(16) {
         if let Some((_, after)) = rest
             .strip_prefix(open)
@@ -57,9 +71,31 @@ pub(crate) fn starts(head: &[u8], root: &str) -> bool {
             rest = after.trim_start();
         }
     }
-    rest.strip_prefix('<')
-        .and_then(|rest| rest.strip_prefix(root))
-        .is_some_and(|after| after.starts_with([' ', '\t', '\r', '\n', '>', '/']))
+    rest
+}
+
+/// Whether the document type `text` starts with declares anything of its
+/// own, and what comes after it.
+fn document_type(text: &str) -> Option<(bool, &str)> {
+    let kind = text.strip_prefix("<!DOCTYPE")?;
+    let mut quote = None;
+    let mut depth = 0_usize;
+    let mut declares = false;
+    for (at, c) in kind.char_indices() {
+        match (quote, c) {
+            (Some(open), _) if c == open => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '[') => {
+                depth += 1;
+                declares = true;
+            }
+            (None, ']') => depth = depth.saturating_sub(1),
+            (None, '>') if depth == 0 => return Some((declares, &kind[at + 1..])),
+            (None, _) => {}
+        }
+    }
+    None
 }
 
 /// Reaching into a tree by element name.
