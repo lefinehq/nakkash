@@ -38,7 +38,7 @@ fn near(a: [u8; 4], b: [u8; 4]) -> bool {
 fn sizes_must_fit_sixteen_bits_and_not_be_zero(#[case] w: u32, #[case] h: u32) {
     let e = render(&Frame::default(), w, h).unwrap_err();
     assert_eq!(e.kind, Kind::OutOfRange, "{w}x{h}");
-    assert_eq!(e.expected.as_deref(), Some("1 to 65535 pixels"));
+    assert_eq!(e.expected.as_deref(), Some("1 to 65408 pixels"));
 }
 
 #[test]
@@ -1461,6 +1461,7 @@ fn a_feathered_mask_past_the_frame_is_not_cut_at_its_edge() {
                 opacity: 1.0,
                 feather: [5.0, 5.0],
                 expand: 0.0,
+                layer: None,
             }],
             ..Layer::new(vec![cover(80.0, Color::WHITE)])
         })],
@@ -1475,6 +1476,64 @@ fn a_feathered_mask_past_the_frame_is_not_cut_at_its_edge() {
             assert_eq!(shown.pixel(x, y), lower.pixel(x, y + 6), "({x}, {y})");
         }
     }
+}
+
+/// The longest side a canvas can have is a whole number of the rasteriser's
+/// tiles and columns: one past that used to panic inside it.
+#[test]
+fn the_longest_side_is_drawn_and_a_longer_one_is_an_error() {
+    let long = u32::from(MOST_SIDE);
+    let frame = Frame {
+        nodes: vec![cover(70_000.0, Color::WHITE)],
+        ..Frame::default()
+    };
+    let wide = render(&frame, long, 5).expect("draws");
+    let high = render(&frame, 5, long).expect("draws");
+    assert_eq!(wide.pixel(long - 1, 4), high.pixel(4, long - 1));
+    assert_eq!(wide.pixel(long - 1, 4), Some([255; 4]));
+    for side in [long + 1, 65_532, 65_535, 65_536] {
+        let e = render(&frame, side, 1).unwrap_err();
+        assert_eq!(e.kind, Kind::OutOfRange, "{side}");
+    }
+}
+
+/// A mask that needs a canvas past what the rasteriser holds, or past what
+/// memory does, is an error with the layer it cuts; it used to panic.
+#[rstest]
+#[case::past_sixteen_bits(1920.0, [4.0, 4.0], false)]
+#[case::past_memory(100.0, [14.5, 14.5], false)]
+#[case::hard_edged(1920.0, [0.0, 0.0], true)]
+#[case::soft_and_near(2.0, [4.0, 4.0], true)]
+fn a_mask_too_large_to_draw_names_its_layer(
+    #[case] scale: f64,
+    #[case] feather: [f32; 2],
+    #[case] draws: bool,
+) {
+    let mask = crate::list::LayerMask {
+        path: Rect::new(-50.0, -50.0, 50.0, 50.0).to_path(0.1),
+        mode: crate::list::MaskMode::Add,
+        inverted: false,
+        opacity: 1.0,
+        feather: feather.map(|f| f * 10.0),
+        expand: 0.0,
+        layer: Some("light".into()),
+    };
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            transform: Affine::scale(scale),
+            masks: vec![mask],
+            ..Layer::new(vec![cover(100.0, Color::WHITE)])
+        })],
+        ..Frame::default()
+    };
+    let drawn = render(&frame, 16, 16);
+    if draws {
+        assert!(drawn.is_ok());
+        return;
+    }
+    let e = drawn.unwrap_err();
+    assert_eq!(e.kind, Kind::OutOfRange);
+    assert_eq!(e.path_text().as_deref(), Some("light"));
 }
 
 /// An effect that reads round each pixel gives the same pixels wherever

@@ -969,3 +969,24 @@ proptest::proptest! {
         proptest::prop_assert_eq!(reopened.scene(), session.scene());
     }
 }
+
+/// A composition grown 1920 times whose layer has a soft mask used to panic
+/// inside the rasteriser, where the mask's canvas passed 16 bits.
+#[test]
+fn a_mask_grown_past_what_can_be_drawn_is_an_error_that_names_its_layer() {
+    let scene = r##"{"nakkash":1,"size":"64x36","fps":25,"dur":"1s","bg":"#000000",
+        "comps":{"glow":{"size":"64x36","dur":"1s","layers":[
+            {"id":"light","rect":"60x20","fill":"#ffffff","position":[32,18],
+             "mask":[{"mask":"M-20,-5 L20,-5 L20,5 L-20,5 Z","feather":[40,40]}]}]}},
+        "layers":[{"id":"grown","comp":"glow","collapse":true,"anchor":[32,18],
+                   "position":[32,18],"scale":SCALE}]}"##;
+    let open = |scale: &str| {
+        let text = scene.replace("SCALE", scale);
+        Session::open_text("grown.json", text).expect("open")
+    };
+    assert!(open("1").render(0.0).is_ok());
+    let e = open("1920").render(0.0).unwrap_err();
+    assert_eq!(e.kind, Kind::OutOfRange);
+    let said = e.to_string();
+    assert!(said.contains("light") && said.contains("feather"), "{said}");
+}

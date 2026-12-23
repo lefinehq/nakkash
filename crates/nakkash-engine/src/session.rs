@@ -417,7 +417,7 @@ impl Session {
     ///
     /// # Errors
     /// As [`Session::display_list`], or a canvas the rasteriser cannot hold
-    /// (zero or above 65535 pixels a side).
+    /// (zero or above 65408 pixels a side).
     pub fn render_with(&self, frame: f64, options: RenderOptions) -> Result<Image> {
         self.draw(&self.display_list(frame)?, options)
     }

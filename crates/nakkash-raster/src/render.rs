@@ -2,7 +2,7 @@
 //! per call and no state kept between calls, so frames can be drawn on many
 //! threads at once.
 
-use nakkash_format::{Diagnostic, Kind, Result};
+use nakkash_format::{Diagnostic, Kind, Place, Result};
 use std::sync::Arc;
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
 
@@ -144,7 +144,7 @@ pub fn render(frame: &Frame, width: u32, height: u32) -> Result<Image> {
 /// Draws `frame` into a `width` by `height` image.
 ///
 /// # Errors
-/// An out-of-range diagnostic for a size of zero or above 65535 pixels, an
+/// An out-of-range diagnostic for a size of zero or above 65408 pixels, an
 /// invalid-value diagnostic for linear-light blending, which the rasteriser
 /// cannot do yet, one for glyphs a font cannot draw, and a conflict for a
 /// projected layer that also has affine motion-blur moves.
@@ -466,15 +466,56 @@ pub(crate) fn draws_children_alone(layer: &Layer, floats: bool) -> bool {
     !steps.on_pixels.is_empty() || cuts || !steps.motion.is_empty()
 }
 
+/// The longest side of a canvas ([D384]): the rasteriser holds it in 16 bits
+/// and rounds it up to whole tiles of 4 px, and its columns to 128 px, which
+/// a longer one would take past them.
+///
+/// [D384]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D384-a-mask-too-large-to-draw-is-an-error-that-names-its-layer.md
+const MOST_SIDE: u16 = u16::MAX / 128 * 128;
+
+/// The most px a mask's canvas has, or the frame's where that has more
+/// ([D384]). Growing and feathering one
+/// holds about 50 bytes a px, so this is some 13 GB.
+///
+/// [D384]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D384-a-mask-too-large-to-draw-is-an-error-that-names-its-layer.md
+const MOST_MASK_PX: i64 = 1 << 28;
+
+/// The size of the canvas `mask`'s outline is drawn on, `wide × high` px,
+/// or an error that names its layer where that is more than can be held.
+/// `frame` is the size of the frame it cuts.
+fn mask_canvas(mask: &LayerMask, [wide, high]: [i32; 2], frame: [u16; 2]) -> Result<(u16, u16)> {
+    let most = MOST_MASK_PX.max(i64::from(frame[0]) * i64::from(frame[1]));
+    let fits = |side: i32| u16::try_from(side).ok().filter(|side| *side <= MOST_SIDE);
+    if let (Some(w), Some(h)) = (fits(wide), fits(high))
+        && i64::from(wide) * i64::from(high) <= most
+    {
+        return Ok((w, h));
+    }
+    let error = Diagnostic::new(
+        Kind::OutOfRange,
+        format!(
+            "a mask whose soft or moved edge reaches so far that it needs a canvas of {wide}x{high} px"
+        ),
+    )
+    .expected(format!(
+        "at most {MOST_SIDE} px a side and {most} px in all: a smaller `feather` or \
+         `expand`, or less `scale` on the layer or what holds it"
+    ));
+    Err(match &mask.layer {
+        Some(id) => error.at(Place::of_layer(id)),
+        None => error,
+    })
+}
+
 /// One side of the image, which the rasteriser holds in 16 bits.
 fn side(pixels: u32, name: &str) -> Result<u16> {
     match u16::try_from(pixels) {
-        Ok(n) if n > 0 => Ok(n),
+        Ok(n) if n > 0 && n <= MOST_SIDE => Ok(n),
         _ => Err(Diagnostic::new(
             Kind::OutOfRange,
             format!("an image {name} of {pixels} pixels"),
         )
-        .expected("1 to 65535 pixels")),
+        .expected(format!("1 to {MOST_SIDE} pixels"))),
     }
 }
 
@@ -766,50 +807,22 @@ impl<'a> Painter<'a> {
             return Ok(None);
         };
         let (width, height) = (self.width, self.height);
-        // How far past the frame each outline is drawn, so that growing and
-        // feathering it read the outline that lies there rather than a
-        // frame-sized cut of it: none when the outline stays farther inside
-        // the frame than the step reaches (1 px more for its antialiased
-        // rim), at most what keeps the canvas in 16 bits.
-        let room = (u16::MAX - width.max(height)) / 2;
-        let pads: Vec<u16> = steps
-            .iter()
-            .map(|(mask, step)| {
-                let reach = crate::mask::reach(step);
-                let margin = f64::from(reach) + 1.0;
-                let bounds = transform.transform_rect_bbox(mask.path.bounding_box());
-                let inside = bounds.x0 >= margin
-                    && bounds.y0 >= margin
-                    && bounds.x1 <= f64::from(width) - margin
-                    && bounds.y1 <= f64::from(height) - margin;
-                match inside {
-                    true => 0,
-                    false => reach.min(room),
-                }
-            })
-            .collect();
-        // The outline drawn on a canvas `pad` px wider than the frame on
-        // every side.
-        let draw = |mask: &LayerMask, pad: u16| {
-            let mut painter = Painter::new(
-                width + 2 * pad,
-                height + 2 * pad,
-                self.options,
-                self.level,
-                Arc::clone(&self.reads),
-                self.accel,
-            );
-            painter
-                .ctx
-                .set_transform(Affine::translate((f64::from(pad), f64::from(pad))) * transform);
-            painter.ctx.set_paint(Color::WHITE.to_vello());
-            painter.ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
-            painter.ctx.fill_path(&mask.path);
-            painter.rendered()
-        };
-        // The accelerator holds frame-sized masks; one drawn wider is
-        // worked out on the CPU, which is the accelerator's reference.
-        let framed = pads.iter().all(|&pad| pad == 0);
+        // Whether each outline can be drawn on the frame alone: growing and
+        // feathering it read the outline that lies past the frame, not a
+        // frame-sized cut of it, unless it stays farther inside the frame
+        // than the step reaches (1 px more for its antialiased rim). The
+        // accelerator holds frame-sized masks; one drawn wider is worked
+        // out on the CPU, which is the accelerator's reference.
+        let framed = steps.iter().all(|(mask, step)| {
+            let reach = crate::mask::reach(step);
+            let margin = f64::from(reach) + 1.0;
+            let bounds = transform.transform_rect_bbox(mask.path.bounding_box());
+            let inside = bounds.x0 >= margin
+                && bounds.y0 >= margin
+                && bounds.x1 <= f64::from(width) - margin
+                && bounds.y1 <= f64::from(height) - margin;
+            reach == 0 || inside
+        });
         match self
             .accel
             .filter(|a| held && framed && a.holds(width, height))
@@ -817,7 +830,7 @@ impl<'a> Painter<'a> {
             Some(accel) => {
                 let mut kept = None;
                 for (mask, step) in steps {
-                    let drawn = draw(mask, 0);
+                    let drawn = self.draw_window(mask, transform, 0, 0, width, height);
                     let mask = crate::mask::MaskCoverage {
                         drawn: bytes_of(&drawn),
                         step,
@@ -833,12 +846,12 @@ impl<'a> Painter<'a> {
             None => {
                 let mut kept = vec![start; usize::from(width) * usize::from(height)];
                 for (mask, step) in steps {
-                    let reach = crate::mask::reach(&step).min(room);
+                    let reach = crate::mask::reach(&step);
                     let window = crate::mask::outline_window(mask, transform, reach, width, height);
                     match window {
                         Some(at @ [left, top, ww, wh]) => {
-                            let drawn =
-                                self.draw_window(mask, transform, left, top, ww as u16, wh as u16);
+                            let (wide, high) = mask_canvas(mask, [ww, wh], [width, height])?;
+                            let drawn = self.draw_window(mask, transform, left, top, wide, high);
                             let coverage = crate::mask::MaskCoverage {
                                 drawn: bytes_of(&drawn),
                                 step,
@@ -1835,13 +1848,13 @@ impl<'a> Painter<'a> {
         let mut t = out(-grid.y0);
         let mut r = out(grid.x1 - w);
         let mut bt = out(grid.y1 - h);
-        let max_x = f64::from(u16::MAX) - w;
+        let max_x = f64::from(MOST_SIDE) - w;
         if l + r > max_x {
             let scale = max_x / (l + r);
             l = (l * scale).floor();
             r = (r * scale).floor();
         }
-        let max_y = f64::from(u16::MAX) - h;
+        let max_y = f64::from(MOST_SIDE) - h;
         if t + bt > max_y {
             let scale = max_y / (t + bt);
             t = (t * scale).floor();
@@ -2004,7 +2017,7 @@ impl<'a> Painter<'a> {
         }
         let wide = w + l + r;
         let high = h + t + bt;
-        let most = f64::from(u16::MAX);
+        let most = f64::from(MOST_SIDE);
         if !(wide <= most && high <= most) {
             return None;
         }
