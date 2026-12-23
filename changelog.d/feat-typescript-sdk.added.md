@@ -1,1 +1,1 @@
-- Added `@nakkash/sdk` under `packages/sdk/`, a zero-dependency TypeScript scene builder, motion recipe library, and CLI runner for Bun and Node 22+ ([D361](docs/design/decisions/D361-typescript-sdk-for-parametric-scene-authoring.md)).
+- Added `@nakkash/sdk` under `packages/sdk/`, a zero-dependency TypeScript scene builder and CLI runner for Bun and Node 22+ ([D361](docs/design/decisions/D361-typescript-sdk-for-parametric-scene-authoring.md)).

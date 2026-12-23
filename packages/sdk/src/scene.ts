@@ -8,7 +8,7 @@
  * timeline anchored at frame 0.
  */
 
-import { type AtX, type AtY, Scaler, proportionalTracking } from "./geometry.ts";
+import { type AtX, type AtY, Scaler } from "./geometry.ts";
 import { f, localSpan, roundNum, span, toFrames } from "./time.ts";
 import type {
   AnimMap,
@@ -101,8 +101,8 @@ export interface TextLayerOptions extends BaseLayerOptions {
   fill?: ColorValue;
   /** Text alignment shorthand merged into `style.align`. */
   align?: TextStyle["align"];
-  /** Tracking in thousandths of an em, or `"auto"` for optical proportional tracking. */
-  tracking?: number | "auto";
+  /** Tracking in thousandths of an em. */
+  tracking?: number;
   /** Design-space leading in px (scaled automatically) or `"auto"`. */
   leading?: number | "auto";
   style?: TextStyle;
@@ -429,7 +429,7 @@ export class CompBuilder {
     return this;
   }
 
-  /** Adds a text layer with design-space font size, box, leading, and optional auto tracking. */
+  /** Adds a text layer with design-space font size, box, and leading. */
   text(opts: TextLayerOptions): this {
     const family = opts.fontFamily ?? "Inter Variable";
     const fontSize = opts.fontSize ?? 48;
@@ -439,9 +439,7 @@ export class CompBuilder {
     if (opts.align !== undefined) {
       style.align = opts.align;
     }
-    if (opts.tracking === "auto") {
-      style.tracking = proportionalTracking(fontSize);
-    } else if (opts.tracking !== undefined) {
+    if (opts.tracking !== undefined) {
       style.tracking = opts.tracking;
     }
     if (opts.leading === "auto") {

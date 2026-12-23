@@ -1,13 +1,12 @@
 /**
- * Resolution-parametric geometry scaling, cubic-Bezier path constructors, and
- * optical typography tracking helpers.
+ * Resolution-parametric geometry scaling and pure cubic-Bezier path builders.
  */
 
 import { solveCubicBezier } from "./curves.ts";
 import { roundNum } from "./time.ts";
 import type { KeyframeTuple, Point2D } from "./types.ts";
 
-/** Magic constant `4 * (sqrt(2) - 1) / 3` for a quarter-circle cubic Bezier. */
+/** Constant `4 * (sqrt(2) - 1) / 3` for a quarter-circle cubic Bezier. */
 const QUARTER_CIRCLE_K = 0.55228475;
 
 /** Horizontal placement anchor keyword or design-space X coordinate. */
@@ -18,7 +17,7 @@ export type AtY = number | "top" | "center" | "bottom";
 /**
  * Maps design-space coordinates (e.g. `1920x1080`) into output resolution
  * coordinates (`scale = 1` for 1080p, `scale = 2` for 4K) while leaving
- * dimensionless values (opacity, rotation, tracking, scale factors) untouched.
+ * dimensionless properties (opacity, rotation, tracking, scale factors) untouched.
  */
 export class Scaler {
   readonly scale: number;
@@ -113,19 +112,6 @@ export class Scaler {
   }
 }
 
-/**
- * Returns optical negative tracking (in thousandths of an em) proportional to a
- * headline or UI label's design-space pixel size.
- */
-export function proportionalTracking(designFontSizePx: number): number {
-  if (designFontSizePx >= 190) return -70;
-  if (designFontSizePx >= 108) return -38;
-  if (designFontSizePx >= 70) return -28;
-  if (designFontSizePx >= 54) return -22;
-  if (designFontSizePx >= 21) return -14;
-  return -4;
-}
-
 /** A single cubic-Bezier segment defined by its four control points. */
 export interface CubicSegment {
   p0: Point2D;
@@ -195,7 +181,7 @@ export function roundedRectPath(
 
 /**
  * Builds a pure cubic-Bezier circular arc path (`k = (4/3) * tan(da / 4)`),
- * suitable for smooth `trim` drawing without SVG `A` arc commands.
+ * avoiding SVG `A` arc commands during `trim` animations.
  */
 export function circleArcPath(
   cx: number,
@@ -244,10 +230,10 @@ export function circleArcPath(
 }
 
 /**
- * Samples a traveling bead's per-frame `x` and `y` keyframe tracks along a
- * cubic-Bezier polyline so a glowing dot stays locked 1:1 with a `trim` sweep.
+ * Samples per-frame `x` and `y` keyframe tracks along a sequence of cubic
+ * Bezier segments, eased by an optional cubic curve or custom progress function.
  */
-export function sampleTrimBead(opts: {
+export function sampleCubicPath(opts: {
   segments: CubicSegment[];
   startFrame: number;
   endFrame: number;
@@ -256,7 +242,7 @@ export function sampleTrimBead(opts: {
 }): { x: KeyframeTuple<number>[]; y: KeyframeTuple<number>[] } {
   const { segments, startFrame, endFrame, cubicEase, progressFn } = opts;
   if (segments.length === 0) {
-    throw new Error("sampleTrimBead requires at least one cubic segment");
+    throw new Error("sampleCubicPath requires at least one cubic segment");
   }
   const total = Math.max(1, Math.round(endFrame - startFrame));
   const xKeys: KeyframeTuple<number>[] = [];

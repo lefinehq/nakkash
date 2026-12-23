@@ -1,7 +1,7 @@
 {
   "name": "@nakkash/sdk",
   "version": "0.1.0",
-  "description": "Type-safe TypeScript scene builder, motion recipes, and CLI runner for the nakkash video engine.",
+  "description": "Type-safe TypeScript scene builder and CLI runner for the nakkash video engine.",
   "license": "Apache-2.0 OR MIT",
   "type": "module",
   "repository": {
@@ -24,10 +24,6 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
-    "./recipes": {
-      "types": "./src/recipes.ts",
-      "import": "./src/recipes.ts"
-    },
     "./runner": {
       "types": "./src/runner.ts",
       "import": "./src/runner.ts"
@@ -43,6 +39,6 @@
   },
   "scripts": {
     "test": "bun test",
-    "example:launch": "bun run examples/launch-reel.ts"
+    "example": "bun run examples/two-beat.ts"
   }
 }

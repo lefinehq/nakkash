@@ -1,67 +1,68 @@
 # `@nakkash/sdk`
 
-Zero-dependency TypeScript scene builder, motion recipe library, and CLI runner for the [`nakkash`](../../README.md) video engine, designed for instant execution under **Bun** (and Node 22+).
+Zero-dependency TypeScript scene builder and CLI runner for the [`nakkash`](../../README.md) video engine, runnable directly under **Bun** (and Node 22+ ESM).
 
-Instead of hand-writing large JSON files or one-off Python generators, describe beats, parametric layouts, and studio recipes in typed TypeScript and validate or render directly through `nakkash`:
+Describe typed beats, parametric layouts, and curves in TypeScript and run `nakkash check` or `nakkash render` directly:
 
 ```bash
-# Build JSON + run `nakkash check` in ~20ms
-bun run examples/launch-reel.ts
+# Build JSON + run `nakkash check`
+bun run examples/two-beat.ts
 
 # Scale the exact same 1080p script to 4K (3840x2160)
-bun run examples/launch-reel.ts --scale 2
+bun run examples/two-beat.ts --scale 2
 
 # Render a full MP4
-bun run examples/launch-reel.ts --out /tmp/launch-reel.mp4
+bun run examples/two-beat.ts --out /tmp/two-beat.mp4
 
 # Render a tiled milestone contact sheet PNG
-bun run examples/launch-reel.ts --sheet 12,48,92,138 --out /tmp/sheet.png
+bun run examples/two-beat.ts --sheet 12,48,84,112 --out /tmp/sheet.png
 ```
 
-## Why this exists
+## What is included
 
-- **No local-time `offset` drift:** `scene.beat(...)` and `scene.timeline()` create one subcomp per beat and mount it with matching `span` and `offset`, so every beat animates on local `0..dur` frames and overlaps adjust automatically.
-- **One script for 1080p and 4K:** Pass `scale: 1` or `scale: 2` (`--scale 2`) to `createScene`; all design-space coordinates, fonts, corner radii, blur radii, camera focal lengths, and pixel tracks scale together while dimensionless properties (`opacity`, `rotate`, `tracking`, `scale`) stay untouched.
-- **Type-checked against `nakkash-format`:** Blend modes, check rule overrides, curve syntax, text style keys, and layer properties mirror `crates/nakkash-format`.
-- **Reusable studio recipes (`@nakkash/sdk/recipes`):** `cameraRig`, `thermalText`, `odometer`, `opticalRim`, `wipeMatte`, `progressBar`, `waveform`, `contrastScrim`, `filmGrain`, `irisBloom`, `defocusEnvelope`, and `whipGlideKeyframes`.
-- **Clean CLI loop (`@nakkash/sdk/runner`):** `checkScene`, `renderScene`, `renderContactSheet`, and `runCli` manage temporary files cleanly and parse `nakkash check` findings and `--digest` frame hashes.
+- **Format types (`src/types.ts`):** TypeScript definitions aligned with `crates/nakkash-format` (`SceneDoc`, `CompDoc`, `LayerDoc`, all 23 blend modes, check rule overrides, text styles/animators, shape items, effects, curves, and presets).
+- **Beat & timeline builders (`src/scene.ts`, `src/time.ts`):** `scene.beat(...)` and `scene.timeline()` create one subcomp per beat and mount it with matching `span` and `offset`, keeping each beat's local timeline anchored at frame 0 and computing overlaps and total duration automatically.
+- **Parametric scaling & geometry (`src/geometry.ts`, `src/curves.ts`):** `Scaler` scales design-space pixel coordinates, dimensions, font sizes, focal lengths, pixel tracks, and `px` behaviour distances by a single multiplier (`1` for 1080p, `2` for 4K) while leaving dimensionless values (`opacity`, `rotate`, `tracking`, `scale`) untouched. Includes validated curve builders (`cubic`, `spring`, `steps`, `speed`, `outBack`), a cubic-Bezier solver, and pure cubic rounded-rectangle and circular-arc paths.
+- **CLI runner (`src/runner.ts`):** `checkScene`, `renderScene`, `renderContactSheet`, and drop-in `runCli` invoke `nakkash`, clean up temporary files in `finally` blocks, and parse `nakkash check` findings and `--digest` frame hashes.
 
 ## Quick start
 
 ```ts
-import {
-  CURVES,
-  createScene,
-  f,
-  runCli,
-  thermalText,
-} from "@nakkash/sdk";
+import { createScene, cubic, f, runCli } from "@nakkash/sdk";
 
-export function buildIntro(scale = 1) {
+export function buildScene(scale = 1) {
   const scene = createScene({
     width: 1920,
     height: 1080,
     scale,
     fps: 24,
-    bg: "#090A0B",
-    shutter: "180 -90 8",
+    bg: "#0B0D12",
   });
 
   const tl = scene.timeline();
 
   tl.beat("open", { dur: f(60) }, (b) => {
-    thermalText(b, {
+    b.text({
       id: "headline",
       text: "Hello, nakkash.",
-      fontSize: 128,
+      fontSize: 112,
       weight: 700,
       at: ["center", 540],
       align: "center",
-      startFrame: 2,
+      in: "fade-up 36px 12f out-expo",
     });
   });
 
   tl.beat("close", { dur: f(48), overlap: f(4) }, (b) => {
+    b.rect({
+      id: "bg",
+      w: 1920,
+      h: 1080,
+      fill: "#0B0D12",
+      at: "center center",
+      check: { offscreen: "intended", unsafe: "intended" },
+      in: "fade 4f out-cubic",
+    });
     b.text({
       id: "url",
       text: "lefinehq/nakkash",
@@ -69,11 +70,12 @@ export function buildIntro(scale = 1) {
       weight: 600,
       at: "center center",
       align: "center",
-      in: "fade-up 24px 12f out-expo",
+      span: "4f-48f",
+      offset: "4f",
       anim: {
         scale: [
-          [12, 1.0, CURVES.livingDrift],
-          [48, 1.02],
+          [0, 1.15, cubic(0.16, 1, 0.3, 1)],
+          [10, 1.0],
         ],
       },
     });
@@ -83,14 +85,13 @@ export function buildIntro(scale = 1) {
 }
 
 if (import.meta.main) {
-  process.exit(runCli(({ scale }) => buildIntro(scale)));
+  process.exit(runCli(({ scale }) => buildScene(scale)));
 }
 ```
 
 ## Subpath exports
 
-- `@nakkash/sdk` — full public API (builders, types, time, curves, geometry, recipes, runner)
-- `@nakkash/sdk/recipes` — studio motion recipes only
+- `@nakkash/sdk` — full public API (types, time, curves, geometry, scene builder, runner)
 - `@nakkash/sdk/runner` — CLI bridge (`checkScene`, `renderScene`, `renderContactSheet`, `runCli`)
 
 ## Running tests
@@ -100,4 +101,4 @@ cd packages/sdk
 bun test
 ```
 
-Integration tests automatically invoke `nakkash` when available on `PATH` (or via `NAKKASH_BIN`) to prove emitted scenes pass `nakkash check` and render deterministically at both 1080p and 4K.
+Integration tests invoke `nakkash` when available on `PATH` (or via `NAKKASH_BIN`) to verify emitted scenes pass `nakkash check` and render deterministically at 1080p and 4K.
