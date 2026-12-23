@@ -108,21 +108,103 @@ pub(crate) fn spotlight(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     }
 }
 
-/// `vignette`: optical `cos^4` camera-lens edge darkening (or brightening when
-/// `amount < 0`) around `center` according to `angle-of-view`.
+/// How far `vignette`'s light has fallen at a point, 0 to 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Falloff {
+    /// `cos^4` of the angle a lens of this focal length, in px, sees a
+    /// point at from its axis at `center`.
+    Lens { center: [f32; 2], focal: f32 },
+    /// A smooth step across a band of the layer's box, measured in shares
+    /// of the way from its middle to its corners.
+    Frame {
+        /// The box's middle.
+        middle: [f32; 2],
+        /// Half its width and height.
+        half: [f32; 2],
+        /// Below 0 the shape turns from the ellipse to the box, above 0 to
+        /// a circle.
+        roundness: f32,
+        /// Where the light starts to fall, and where it has.
+        band: [f32; 2],
+    },
+}
+
+impl Falloff {
+    /// How far the light has fallen at `p`, in the layer's coordinates.
+    fn at(self, [x, y]: [f32; 2]) -> f32 {
+        match self {
+            Falloff::Lens { center, focal } => {
+                let r = (x - center[0]).hypot(y - center[1]);
+                let cos_t = focal / r.hypot(focal);
+                1.0 - cos_t * cos_t * cos_t * cos_t
+            }
+            Falloff::Frame {
+                middle,
+                half,
+                roundness,
+                band: [from, to],
+            } => {
+                let (dx, dy) = (x - middle[0], y - middle[1]);
+                let (u, v) = (dx / half[0], dy / half[1]);
+                let ellipse = u.hypot(v) * std::f32::consts::FRAC_1_SQRT_2;
+                let other = match roundness > 0.0 {
+                    true => dx.hypot(dy) / half[0].hypot(half[1]),
+                    false => u.abs().max(v.abs()),
+                };
+                let out = ellipse + (other - ellipse) * roundness.abs();
+                if to <= from {
+                    return if out >= from { 1.0 } else { 0.0 };
+                }
+                let share = ((out - from) / (to - from)).clamp(0.0, 1.0);
+                share * share * (3.0 - 2.0 * share)
+            }
+        }
+    }
+}
+
+/// The band `vignette`'s light falls across at `midpoint` and `feather`, in
+/// shares of the way from the layer's middle to its corners: measured at 16
+/// settings, see [D376].
+///
+/// [D376]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D376-a-vignette-may-follow-its-layer-s-box.md
+fn frame_band(midpoint: f32, feather: f32) -> [f32; 2] {
+    let middle = 0.4384 + 0.5374 * midpoint + 0.0679 * feather;
+    let half = feather * (0.2843 + 0.519 * midpoint);
+    [middle - half, middle + half]
+}
+
+/// `vignette`: darkens the layer away from its middle (or brightens it when
+/// `amount < 0`), as its [`Falloff`] says.
 pub(crate) fn vignette(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let amount = number(values, 0);
     let fov_deg = number(values, 1).clamp(0.0, 120.0);
     let center = point(values, 2);
     let pin_highlights = number(values, 3).clamp(0.0, 1.0);
-    if amount.abs() < 1e-6 || fov_deg <= 1e-4 {
+    let frame = choice(values, 7) == 1;
+    if amount.abs() < 1e-6 || (!frame && fov_deg <= 1e-4) {
         return;
     }
 
     let bounds = layer_box(pixels, space);
-    let half_width = 0.5 * (bounds.width() as f32).max(1.0);
-    let half_fov = (fov_deg * 0.5).to_radians();
-    let focal = half_width / half_fov.tan().max(1e-4);
+    let falloff = match frame {
+        true => Falloff::Frame {
+            middle: [bounds.center().x as f32, bounds.center().y as f32],
+            half: [bounds.width(), bounds.height()].map(|side| 0.5 * (side as f32).max(1.0)),
+            roundness: number(values, 5).clamp(-1.0, 1.0),
+            band: frame_band(
+                number(values, 4).clamp(0.0, 1.0),
+                number(values, 6).clamp(0.0, 1.0),
+            ),
+        },
+        false => {
+            let half_width = 0.5 * (bounds.width() as f32).max(1.0);
+            let half_fov = (fov_deg * 0.5).to_radians();
+            Falloff::Lens {
+                center,
+                focal: half_width / half_fov.tan().max(1e-4),
+            }
+        }
+    };
 
     let back = space.transform.inverse();
     let width = usize::from(pixels.width());
@@ -134,10 +216,7 @@ pub(crate) fn vignette(pixels: &mut Pixels, values: &[ParamValue], space: &Space
         let gx = (i % width) as f64 + 0.5;
         let gy = (i / width) as f64 + 0.5;
         let lp = back * Point::new(gx, gy);
-        let r = (lp.x as f32 - center[0]).hypot(lp.y as f32 - center[1]);
-        let cos_t = focal / r.hypot(focal);
-        let cos4 = cos_t * cos_t * cos_t * cos_t;
-        let drop = (1.0 - cos4) * amount;
+        let drop = falloff.at([lp.x as f32, lp.y as f32]) * amount;
         let mut factor = (1.0 - drop).max(0.0);
         if pin_highlights > 0.0 && factor < 1.0 {
             let luma = ((pixel[0] * LUMA[0] + pixel[1] * LUMA[1] + pixel[2] * LUMA[2]) / a)

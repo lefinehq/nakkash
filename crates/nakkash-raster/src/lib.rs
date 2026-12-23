@@ -36,6 +36,7 @@ mod extrude;
 mod finish;
 mod generate;
 mod glyph;
+mod grade;
 mod grain;
 mod homography;
 mod identity;
@@ -107,6 +108,9 @@ pub use generate::{
     BLOCK_SEED, Beam, BeamStroke, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines,
     IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
     Ramp, VenetianBlinds,
+};
+pub use grade::{
+    GAMMA as GRADE_GAMMA, Grade, LUMINANCE as GRADE_LUMINANCE, SHOULDER as GRADE_SHOULDER,
 };
 pub use homography::Homography;
 pub use identity::{frame_identity, node_identity, reused as drawings_reused, verify_hit};

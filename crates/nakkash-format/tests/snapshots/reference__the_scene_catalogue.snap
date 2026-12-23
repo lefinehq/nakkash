@@ -3557,6 +3557,171 @@ expression: text
       "timed": false
     },
     {
+      "name": "grade",
+      "role": "effect",
+      "doc": "grades colour in one step: white balance, tones, saturation and vibrance",
+      "primary": {
+        "property": "exposure"
+      },
+      "properties": [
+        {
+          "name": "exposure",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "stops of light; above 0 the brighter a colour the less it gains, so white stays"
+        },
+        {
+          "name": "temperature",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -3.0,
+            3.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "warmer above 0, cooler below: at 1 red gains a stop of light and blue loses one, and a grey keeps its luminance"
+        },
+        {
+          "name": "magenta",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -3.0,
+            3.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "towards magenta above 0, towards green below: at 1 green loses a stop of light, and a grey keeps its luminance"
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -2.0,
+            2.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how steeply levels cross mid grey, black and white kept; below 0 flatter"
+        },
+        {
+          "name": "highlights",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.5,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far bright colours rise or fall, white kept; midtones follow"
+        },
+        {
+          "name": "shadows",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.5,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far dark levels rise or fall, black kept"
+        },
+        {
+          "name": "whites",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.5,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many stops of light the white point moves by"
+        },
+        {
+          "name": "blacks",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.5,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far black is lifted, or cut below 0"
+        },
+        {
+          "name": "saturation",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            3.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far colours are from grey: 0 takes all colour out; above 1 pure colours gain least"
+        },
+        {
+          "name": "vibrance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "saturation that spares the colours that have it already; -1 takes all colour out"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "brightness-contrast",
       "role": "effect",
       "doc": "brightens or darkens the levels and moves them from or towards mid grey",
@@ -14063,7 +14228,7 @@ expression: text
     {
       "name": "vignette",
       "role": "effect",
-      "doc": "applies optical cos^4 lens vignetting around `center` according to `angle-of-view`",
+      "doc": "darkens the layer away from its middle, or brightens it below 0",
       "primary": {
         "property": "amount"
       },
@@ -14124,9 +14289,64 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "share by which bright highlights resist vignetting, 0 to 1"
+        },
+        {
+          "name": "midpoint",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "with `falloff` `frame`, where the light has half fallen: 1 keeps it to the corners"
+        },
+        {
+          "name": "roundness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "with `falloff` `frame`, its shape: 0 follows the layer's box as an ellipse, 1 is a circle and -1 the box"
+        },
+        {
+          "name": "feather",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "with `falloff` `frame`, how gradually the light falls; 0 is a hard edge"
         }
       ],
-      "settings": [],
+      "settings": [
+        {
+          "name": "falloff",
+          "choices": [
+            "lens",
+            "frame"
+          ],
+          "default": "lens",
+          "doc": "`lens` darkens by cos^4 around `center` as `angle-of-view` says; `frame` follows the layer's box by `midpoint`, `roundness` and `feather`"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,

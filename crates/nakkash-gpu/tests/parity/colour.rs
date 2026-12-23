@@ -100,6 +100,7 @@ fn every_effect_of_the_family_runs_on_the_gpu() {
         "levels",
         "hue-saturation",
         "exposure",
+        "grade",
         "brightness-contrast",
         "black-white",
         "extract",
@@ -223,6 +224,46 @@ fn exposures_match_in_both_spaces() {
             );
         }
     }
+}
+
+#[test]
+fn grades_match_control_by_control_and_together() {
+    let run = |controls: &[(&str, f32)]| {
+        let params: Vec<_> = controls
+            .iter()
+            .map(|(name, value)| (*name, ParamValue::Number(*value)))
+            .collect();
+        matches("grade", "grade", &params);
+    };
+    for (name, values) in [
+        ("exposure", [0.5, -0.5, 5.0]),
+        ("temperature", [1.0, -1.0, 2.2]),
+        ("magenta", [1.0, -1.0, -0.1]),
+        ("contrast", [0.5, -0.65, 2.0]),
+        ("highlights", [0.5, -0.5, 1.5]),
+        ("shadows", [0.5, -0.5, -1.5]),
+        ("whites", [0.5, -0.5, 1.5]),
+        ("blacks", [0.5, -0.5, 1.5]),
+        ("saturation", [0.0, 0.88, 3.0]),
+        ("vibrance", [0.5, -0.5, -1.0]),
+    ] {
+        for value in values {
+            run(&[(name, value)]);
+        }
+    }
+    run(&[]);
+    run(&[
+        ("exposure", 0.5),
+        ("temperature", 0.3),
+        ("magenta", -0.15),
+        ("contrast", 0.3),
+        ("highlights", -0.25),
+        ("shadows", 0.25),
+        ("whites", 0.15),
+        ("blacks", -0.15),
+        ("saturation", 1.3),
+        ("vibrance", 0.4),
+    ]);
 }
 
 #[test]

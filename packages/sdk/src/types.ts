@@ -316,6 +316,7 @@ export interface EffectItem {
   fill?: ColorValue;
   tint?: ColorValue;
   exposure?: number;
+  grade?: number;
   vignette?: number;
   "corner-pin"?: Point2D;
   pivots?: string;

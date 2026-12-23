@@ -1,0 +1,12 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: 0023854c7d941e35
+  sky [1 0 0 1 80 45] 80,45 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 4: 8ba0e623ceb758ed
+  sky [1 0 0 1 80 45] 80,45 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 9: 530fd913723e16a1
+  sky [1 0 0 1 80 45] 80,45 | 0,0 | 1,1 | 0 | 1 | 1

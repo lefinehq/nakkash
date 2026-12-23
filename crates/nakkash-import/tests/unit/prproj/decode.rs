@@ -341,6 +341,15 @@ fn a_value_named_by_its_hash_is_the_one_written_out() {
     assert_eq!(a.params[0].value, b.params[0].value);
 }
 
+#[rstest]
+#[case::a_choice("3", Value::Choice(3))]
+#[case::a_number("-1.", Value::Number(-1.0))]
+#[case::a_switch("false", Value::Number(0.0))]
+fn a_control_no_panel_shows_holds_what_it_says(#[case] text: &str, #[case] value: Value) {
+    let read = param(|file| file.still(121, 10, text));
+    assert_eq!(read.value, Stream::Still(value));
+}
+
 #[test]
 fn data_of_an_effects_own_is_kept_by_its_length() {
     let read = param(|file| file.blob(1, &[1, 2, 3, 4, 5]));

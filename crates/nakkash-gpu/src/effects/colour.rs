@@ -6,8 +6,9 @@
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
     BlackWhite, BoxTest, BrightnessContrast, ColorCycle, ColorKey, Curve, Curves, Exposure,
-    Extract, Fill, FindEdges, HueSaturation, Invert, Level, Levels, Match, Plan, Reading,
-    SOFTNESS_REACH, SetMatte, Sharpen, ShiftChannels, Space, Tint, Tritone,
+    Extract, Fill, FindEdges, GRADE_GAMMA, GRADE_SHOULDER, Grade, HueSaturation, Invert, Level,
+    Levels, Match, Plan, Reading, SOFTNESS_REACH, SetMatte, Sharpen, ShiftChannels, Space, Tint,
+    Tritone,
 };
 
 use crate::Gpu;
@@ -41,6 +42,7 @@ fn family(plan: &Plan) -> bool {
             | Plan::Levels(_)
             | Plan::HueSaturation(_)
             | Plan::Exposure(_)
+            | Plan::Grade(_)
             | Plan::BrightnessContrast(_)
             | Plan::BlackWhite(_)
             | Plan::ColorCycle(_)
@@ -81,6 +83,7 @@ pub(super) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &mut Grid, plan: &Plan
         Plan::Tritone(tritone) => gpu.tritone(batch, grid, tritone),
         Plan::HueSaturation(hue) => gpu.hue_saturation(batch, grid, hue),
         Plan::Exposure(exposure) => gpu.exposure(batch, grid, exposure),
+        Plan::Grade(grade) => gpu.grade(batch, grid, grade),
         Plan::BrightnessContrast(bc) => gpu.brightness_contrast(batch, grid, bc),
         Plan::Levels(levels) => gpu.levels(batch, grid, levels),
         Plan::Invert(invert) => gpu.invert(batch, grid, invert),
@@ -414,6 +417,37 @@ impl Gpu {
                 [0.0; 4],
                 [0.0; 4],
                 [0.0; 4],
+            ],
+        );
+    }
+
+    /// Records `grade` on `grid`: nothing for one at rest.
+    pub(crate) fn grade(&self, batch: &mut Batch<'_>, grid: &Grid, grade: &Grade) {
+        if grade.rests() {
+            return;
+        }
+        let [r, g, b] = grade.balance;
+        self.colour_pass(
+            batch,
+            "grade",
+            grid,
+            None,
+            [0, u32::from(grade.on_light()), 0],
+            [
+                [
+                    grade.contrast,
+                    grade.exposure,
+                    grade.shoulder,
+                    grade.highlights,
+                ],
+                [
+                    grade.shadows,
+                    grade.vibrance,
+                    1.0 / GRADE_GAMMA,
+                    1.0 / GRADE_SHOULDER[0],
+                ],
+                [r, g, b, grade.saturation],
+                [grade.whites, grade.blacks, GRADE_GAMMA, GRADE_SHOULDER[1]],
             ],
         );
     }

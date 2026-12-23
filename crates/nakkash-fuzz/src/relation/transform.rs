@@ -12,9 +12,11 @@
 //! the root), and no parent, matte or
 //! input crosses the run's edge.
 
+use std::collections::BTreeMap;
+
 use nakkash_format::compact::{Parts, compact};
 use nakkash_format::include::{flatten, split};
-use nakkash_format::item::Role;
+use nakkash_format::item::{ItemKind, Role, effect_kind};
 use nakkash_format::property::{LAYER, Rest};
 use nakkash_format::{Diagnostic, Document, Kind, Layer, Scene, key};
 use serde_json::{Map, Value, json};
@@ -384,11 +386,14 @@ pub fn supersample(scene: &Value) -> Option<Other> {
 /// compares, and why ([D274], [D341]). The layer is drawn in 8 bits `fast`
 /// and in floats `precise`, so the effect multiplies the level of rounding
 /// between them by its gain too; past that most, the rule's 2 levels do not
-/// hold however carefully the 8 bits round.
+/// hold however carefully the 8 bits round. An effect with several such
+/// parameters multiplies by the gain of each, so the shares its values are
+/// of their mosts add up ([D375]).
 ///
 /// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
 /// [D341]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D341-quality-leaves-out-what-a-level-s-rounding-moves-past-its-rule.md
-pub const GAINS: [(&str, &str, f64, &str); 2] = [
+/// [D375]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D375-a-grade-is-one-effect-on-light-of-gamma-2-4.md
+pub const GAINS: [(&str, &str, f64, &str); 10] = [
     (
         "light-burst",
         "intensity",
@@ -410,6 +415,61 @@ pub const GAINS: [(&str, &str, f64, &str); 2] = [
          level stays within 2 up to 150 %. Measured: blurred text under 150 % \
          is within 2 levels, under 200 % 3; a sphere under 350 % 2, under \
          2938 % 18",
+    ),
+    (
+        "grade",
+        "exposure",
+        2.9,
+        "multiplies levels by 2^(value / 2.4), less towards white: a half level \
+         becomes 1.2 at 1, 1.6 at 2 and 2.1 at 3",
+    ),
+    (
+        "grade",
+        "temperature",
+        5.6,
+        "multiplies red's light by 2^value and divides blue's by it: a \
+         half level becomes 1.1 at 3",
+    ),
+    (
+        "grade",
+        "magenta",
+        8.6,
+        "divides green's light by 2^value: a half level becomes 0.8 \
+         at 3",
+    ),
+    (
+        "grade",
+        "contrast",
+        7.6,
+        "turns the levels about the middle by a slope of 1 + 0.22 × value: a \
+         half level becomes 0.7 at 2",
+    ),
+    (
+        "grade",
+        "highlights",
+        3.0,
+        "bends the upper levels: a half level becomes 1 at 1.5",
+    ),
+    (
+        "grade",
+        "shadows",
+        1.75,
+        "lifts the lower levels, by the most at black: a half level becomes 1.6 \
+         at 1.5",
+    ),
+    (
+        "grade",
+        "whites",
+        4.8,
+        "multiplies the light of the brightest colours: a half level becomes \
+         0.8 at 1.5",
+    ),
+    (
+        "grade",
+        "vibrance",
+        1.87,
+        "moves the channels of a pale colour apart: a half level becomes 1.1 at \
+         1",
     ),
 ];
 
@@ -469,9 +529,13 @@ pub const MOST_LIGHT_GAIN: f64 = 2.0;
 /// The scene itself, to be drawn `fast`, unless an effect of [`GAINS`] in it
 /// is set past its most at any of its keys, its lights shade a layer by more
 /// than [`MOST_LIGHT_GAIN`], or it holds an effect of [`CUTS`] that reads a
-/// level.
+/// level or a `grade` steep near black.
 pub fn fast(scene: &Value) -> Option<Other> {
-    if past_most(scene) > 1.0 || light_gain(scene) > MOST_LIGHT_GAIN || cut_by_a_level(scene) {
+    if past_most(scene) > 1.0
+        || light_gain(scene) > MOST_LIGHT_GAIN
+        || cut_by_a_level(scene)
+        || steep_near_black(scene)
+    {
         return None;
     }
     Some(Other {
@@ -481,35 +545,68 @@ pub fn fast(scene: &Value) -> Option<Other> {
 }
 
 /// How far past its most an effect of [`GAINS`] in `value`, any part of a
-/// scene, is set, as a share of that most: its parameter written as the
-/// effect's value or by name, or any key of it animated.
+/// scene, is set: the shares its parameters' values are of their mosts,
+/// written or at any key of them animated, summed for each kind of effect.
 fn past_most(value: &Value) -> f64 {
     let own = |item: &Map<String, Value>| -> f64 {
         GAINS
             .iter()
             .filter(|(kind, ..)| item.contains_key(*kind))
-            .map(|(kind, param, most, _)| {
-                let anim = item.get(key::ANIM).and_then(Value::as_object);
-                let keys = [*kind, *param]
-                    .into_iter()
-                    .filter_map(|k| anim.and_then(|anim| anim.get(k)))
-                    .filter_map(Value::as_array)
-                    .flatten()
-                    .filter_map(|keyed| keyed.get(1));
-                [item.get(*kind), item.get(*param)]
-                    .into_iter()
-                    .flatten()
-                    .chain(keys)
-                    .filter_map(Value::as_f64)
+            .fold(BTreeMap::new(), |mut sums, (kind, param, most, _)| {
+                let share = values_of(item, kind, param)
                     .map(|v| v.abs() / most)
-                    .fold(0.0, f64::max)
+                    .fold(0.0, f64::max);
+                *sums.entry(*kind).or_insert(0.0) += share;
+                sums
             })
+            .into_values()
             .fold(0.0, f64::max)
     };
     match value {
         Value::Object(map) => map.values().map(past_most).fold(own(map), f64::max),
         Value::Array(items) => items.iter().map(past_most).fold(0.0, f64::max),
         _ => 0.0,
+    }
+}
+
+/// Every number the effect `item` of `kind` gives its parameter `param`: by
+/// name or as the effect's own value, written or at any key of it animated.
+fn values_of(item: &Map<String, Value>, kind: &str, param: &str) -> impl Iterator<Item = f64> {
+    let primary = effect_kind(kind).and_then(ItemKind::primary_name) == Some(param);
+    let anim = item.get(key::ANIM).and_then(Value::as_object);
+    let names = [Some(param), primary.then_some(kind)];
+    let (mut written, mut keyed) = (Vec::new(), Vec::new());
+    names.into_iter().flatten().for_each(|name| {
+        written.extend(item.get(name));
+        keyed.extend(
+            anim.and_then(|anim| anim.get(name))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|key| key.get(1)),
+        );
+    });
+    written.into_iter().chain(keyed).filter_map(Value::as_f64)
+}
+
+/// Whether `value`, any part of a scene, holds a `grade` that is steep near
+/// black ([D375]): `saturation` past 1 spreads the channels of a colour by
+/// a gain on its light, and `blacks` below 0 takes light away, and the
+/// levels of light near black lie so far apart that half a level there
+/// becomes 11 at a `saturation` of 1.2, 27 at 2, and 5 to 7 with `blacks`
+/// below 0.
+///
+/// [D375]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D375-a-grade-is-one-effect-on-light-of-gamma-2-4.md
+fn steep_near_black(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            (map.contains_key("grade")
+                && (values_of(map, "grade", "saturation").any(|v| v > 1.0)
+                    || values_of(map, "grade", "blacks").any(|v| v < 0.0)))
+                || map.values().any(steep_near_black)
+        }
+        Value::Array(items) => items.iter().any(steep_near_black),
+        _ => false,
     }
 }
 
