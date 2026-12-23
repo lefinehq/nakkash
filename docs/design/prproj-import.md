@@ -50,11 +50,12 @@ There is no published description of the format. What follows was worked out fro
 | Groups in a graphic, a text or shape that masks | A parent layer that moves what is in it; a matte over what is below it in its group |
 | Files, colour mattes, black | Footage found as for `.aep`, and solids |
 | Sound clips and their volume | Audio layers with `volume`, keys too |
+| Transitions of sound | `volume` that rises and falls at every frame, evenly for constant gain and as a sine for constant power; the exponential and custom fades as that too, which is reported ([D355](decisions/D355-a-transition-of-sound-is-a-volume-keyed-at-every-frame.md)) |
 
 ## What is reported and left out
 
 - **Colour and light.** Colour correction effects, a dissolve in linear light, and sequences set to blend in linear light, which are blended as stored values.
-- **Effects.** Those without a row in the mapping; the blend mode of an adjustment clip that has none; a mask on an effect, which applies everywhere; how sound effects and uneven channels change a sound.
+- **Effects.** Those without a row in the mapping; the blend mode of an adjustment clip that has none; a mask on an effect, which applies everywhere; how sound effects and uneven channels change a sound, and transitions of sound other than those above.
 - **Time.** Blended or interpolated frames where a speed changes, and transitions other than those above, which are cuts. A dissolve between two adjustment clips lets some of what is below show at half way.
 - **Graphics.** The box of colour behind a text, strokes past a text's first, a stroke inside or outside a shape, the size of a shadow, sides pinned to another layer, underlines, kerning between two characters.
 - **Other tracks.** Captions and data. Pictures the editing tool makes other than mattes and black, such as bars.
@@ -69,6 +70,6 @@ There is no published description of the format. What follows was worked out fro
 | Which element holds what | `prproj/decode.rs` |
 | Texts, paints and outlines; the tables of newer files | `prproj/graphic.rs`, `prproj/graphic/tables.rs`, `prproj/flat.rs` |
 | The model, and the tree `inspect` prints | `prproj/model.rs`, `prproj/tree.rs` |
-| Layers from clips | `prproj/layers.rs`, `prproj/layers/` |
+| Layers from clips; their sound | `prproj/layers.rs`, `prproj/layers/`; `prproj/layers/sound.rs` |
 
 To support an element the report names, read it in `decode.rs` into the model, then say in `layers.rs` what it does. An effect needs only a row in `map/rows.rs`, which `.aep` projects then have too.

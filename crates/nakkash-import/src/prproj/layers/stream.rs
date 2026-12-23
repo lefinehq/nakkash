@@ -474,7 +474,7 @@ const STILL: Ease = Ease {
 
 /// `first`, the frames after it up to `last` at `rate` a second, and `last`:
 /// no more than `left`, which they are taken off.
-fn every_frame(first: f64, last: f64, rate: f64, left: &mut usize) -> Vec<f64> {
+pub(super) fn every_frame(first: f64, last: f64, rate: f64, left: &mut usize) -> Vec<f64> {
     let frames = ((last - first) * rate).ceil().clamp(1.0, 1e9);
     #[expect(
         clippy::cast_possible_truncation,
