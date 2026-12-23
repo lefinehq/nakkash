@@ -468,6 +468,13 @@ impl Reader {
             heard: split("audioStart")
                 .or(times.start)
                 .zip(split("audioDuration"))
+                // One of the clip's own time is not cut apart.
+                .filter(|heard| {
+                    let own = (times.start.unwrap_or(0.0), times.duration);
+                    [heard.0 - own.0, heard.1 - own.1]
+                        .iter()
+                        .any(|off| off.abs() > 1e-6)
+                })
                 .map(|(start, duration)| [start, duration]),
             retime: Vec::new(),
             conformed: None,

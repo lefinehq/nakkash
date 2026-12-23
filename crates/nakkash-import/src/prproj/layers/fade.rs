@@ -4,15 +4,12 @@
 //! cut. Any other is a cut, and noted.
 
 use super::{Lowering, MOTION, OPACITY, applied};
-use crate::model::{
-    BlendMode, Color, Footage, Interpolation, ItemKind, Keyframe, Layer, LayerKind, Source, Span,
-    Stream, Value,
-};
+use crate::model::{BlendMode, ItemKind, Layer, Span};
 use crate::prproj::model::{
     Clip, Component, MediaKind, Source as Shown, Stream as Param, Track, Transition,
     Value as Stored,
 };
-use crate::timeline::{Curve, Fade, Fades, centred, grouped, shown_at, straight};
+use crate::timeline::{self, Curve, Dip, Fade, Fades};
 
 /// What a transition does.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -47,10 +44,6 @@ const KINDS: [(&str, Kind); 7] = [
 const BOTH_ADJUST: &str = "a dissolve between two adjustment clips (each fades by itself, so what is \
                            below shows through at half way)";
 
-/// The furthest a transition may be from a clip's edge and still be at it,
-/// in seconds: less than a frame of any rate.
-const NEAR: f64 = 1e-3;
-
 /// The smaller scale of a clip's `motion`, as a factor, when it keeps the
 /// clip in the middle of the frame, upright, and none of that changes.
 fn middling(motion: &Component) -> Option<f64> {
@@ -76,30 +69,16 @@ fn middling(motion: &Component) -> Option<f64> {
         .map(|scale| if scale.is_finite() { scale } else { 1.0 })
 }
 
-/// A colour laid over a track for a while.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct Dip {
-    name: String,
-    level: f64,
-    /// How much of it shows, over time.
-    points: Vec<(f64, f64)>,
-}
-
 impl Track {
     /// The clips `transition` joins, by their places on the track: the one
     /// that ends in it and the one that starts in it.
     pub(super) fn joined(&self, transition: &Transition) -> (Option<usize>, Option<usize>) {
-        let Transition { start, end, .. } = transition;
-        let within = |time: f64| (start - NEAR..=end + NEAR).contains(&time);
-        let out = self
-            .clips
-            .iter()
-            .position(|clip| within(clip.end) && clip.start < start + NEAR);
-        let into = self
-            .clips
-            .iter()
-            .rposition(|clip| within(clip.start) && clip.end > end - NEAR);
-        (out, into)
+        let span = |clip: &Clip| Span {
+            start: clip.start,
+            end: clip.end,
+        };
+        let spans: Vec<Span> = self.clips.iter().map(span).collect();
+        timeline::joined(&spans, [transition.start, transition.end])
     }
 }
 
@@ -176,20 +155,7 @@ impl Lowering<'_> {
                         (Some(_), None) => *end,
                         (None, _) => *start,
                     };
-                    let mut points: Vec<(f64, f64)> = vec![(*start, 0.0), (cut, 1.0), (*end, 0.0)];
-                    points.dedup_by(|b, a| {
-                        let same = (a.0 - b.0).abs() < NEAR;
-                        // At one time the full colour counts.
-                        if same {
-                            a.1 = a.1.max(b.1);
-                        }
-                        same
-                    });
-                    dips.push(Dip {
-                        name: name.to_owned(),
-                        level,
-                        points,
-                    });
+                    dips.push(Dip::new(name, level, [*start, cut, *end]));
                 }
             }
         }
@@ -237,45 +203,8 @@ impl Lowering<'_> {
 
     /// The layer of a colour laid over a track, in a frame of `size` px.
     pub(super) fn dip(&mut self, dip: &Dip, size: [f64; 2]) -> Layer {
-        let level = dip.level;
-        let item = self.item(
-            &dip.name,
-            ItemKind::Footage(Footage {
-                width: size[0] as u32,
-                height: size[1] as u32,
-                pixel_aspect: 1.0,
-                frame_rate: 0.0,
-                duration: 0.0,
-                source: Source::Solid {
-                    color: Color {
-                        r: level,
-                        g: level,
-                        b: level,
-                        a: 1.0,
-                    },
-                },
-            }),
-        );
-        let edge = |point: Option<&(f64, f64)>| point.map_or(0.0, |(time, _)| *time);
-        let span = Span {
-            start: edge(dip.points.first()),
-            end: edge(dip.points.last()),
-        };
-        let mut layer = Layer::new(self.numbers.next(), &dip.name, LayerKind::Av, span);
-        layer.source = Some(item);
-        layer.switches.audio = false;
-        let mut transform = centred(size);
-        transform.push(shown_at(Stream::Animated(
-            dip.points
-                .iter()
-                .map(|(time, shown)| Keyframe {
-                    out_interpolation: Interpolation::Linear,
-                    ..straight(*time, Value::Number(*shown))
-                })
-                .collect(),
-        )));
-        layer.properties.children = grouped(transform, Vec::new(), Vec::new());
-        layer
+        let item = self.item(dip.name(), ItemKind::Footage(dip.footage(size)));
+        dip.layer(self.numbers.next(), item, size)
     }
 }
 

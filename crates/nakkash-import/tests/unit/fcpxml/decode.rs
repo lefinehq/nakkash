@@ -234,6 +234,18 @@ fn a_change_of_the_only_sound_is_one_of_the_clip() {
 }
 
 #[test]
+fn a_sound_as_long_as_its_clip_is_not_cut_apart() {
+    let heard = |attributes: &str| {
+        let spine = format!(
+            "<asset-clip ref=\"a\" offset=\"0s\" start=\"1s\" duration=\"2s\" {attributes}/>"
+        );
+        File::of(spine).read().sequences[0].angles[0].spine.clips[0].heard
+    };
+    assert_eq!(heard("audioStart=\"1s\" audioDuration=\"2s\""), None);
+    assert_eq!(heard("audioDuration=\"3s\""), Some([1.0, 3.0]));
+}
+
+#[test]
 fn what_only_organises_is_counted() {
     let project = File::of(
         "<asset-clip ref=\"a\" duration=\"1s\"><note>x</note><keyword start=\"0s\" value=\"y\"/>\

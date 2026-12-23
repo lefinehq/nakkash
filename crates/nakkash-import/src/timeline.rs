@@ -12,8 +12,8 @@ use kurbo::{CubicBez, ParamCurveArclen, Point};
 
 use crate::layered::groups;
 use crate::model::{
-    Child, Control, Ease, EffectDefinition, Group, Interpolation, Keyframe, Parameter, Property,
-    Span, Stream, Value,
+    Child, Color, Control, Ease, EffectDefinition, Footage, Group, Interpolation, Keyframe, Layer,
+    LayerKind, Parameter, Property, Source, Span, Stream, Value,
 };
 
 /// The size of a sequence whose own does not read.
@@ -170,6 +170,120 @@ impl Fades {
             Some(own) => Faded::Twice(own, fade(1.0)),
         }
     }
+}
+
+/// The furthest a transition may be from a clip's edge and still be at it,
+/// in seconds: less than a frame of any rate.
+const NEAR: f64 = 1e-3;
+
+/// The clips a transition from `start` to `end` joins, by their places in
+/// `clips`: the one that ends in it and the one that starts in it.
+pub(crate) fn joined(clips: &[Span], [start, end]: [f64; 2]) -> (Option<usize>, Option<usize>) {
+    let within = |time: f64| (start - NEAR..=end + NEAR).contains(&time);
+    let out = clips
+        .iter()
+        .position(|clip| within(clip.end) && clip.start < start + NEAR);
+    let into = clips
+        .iter()
+        .rposition(|clip| within(clip.start) && clip.end > end - NEAR);
+    (out, into)
+}
+
+/// A grey laid over two clips for a while, all of it at their cut.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Dip {
+    name: String,
+    /// From 0, black, to 1, white.
+    level: f64,
+    /// How much of it shows, over time.
+    pub(crate) points: Vec<(f64, f64)>,
+}
+
+impl Dip {
+    /// One from `start` to `end`, whole at `cut`.
+    pub(crate) fn new(name: &str, level: f64, [start, cut, end]: [f64; 3]) -> Dip {
+        let mut points: Vec<(f64, f64)> = vec![(start, 0.0), (cut, 1.0), (end, 0.0)];
+        points.dedup_by(|b, a| {
+            let same = (a.0 - b.0).abs() < NEAR;
+            // At one time the full colour counts.
+            if same {
+                a.1 = a.1.max(b.1);
+            }
+            same
+        });
+        Dip {
+            name: name.to_owned(),
+            level,
+            points,
+        }
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The colour, filling a frame of `size` px.
+    pub(crate) fn footage(&self, size: [f64; 2]) -> Footage {
+        let level = self.level;
+        Footage {
+            width: size[0] as u32,
+            height: size[1] as u32,
+            pixel_aspect: 1.0,
+            frame_rate: 0.0,
+            duration: 0.0,
+            source: Source::Solid {
+                color: Color {
+                    r: level,
+                    g: level,
+                    b: level,
+                    a: 1.0,
+                },
+            },
+        }
+    }
+
+    /// The layer `id` that lays the colour, the item `source`, over a frame
+    /// of `size` px.
+    pub(crate) fn layer(&self, id: u32, source: u32, size: [f64; 2]) -> Layer {
+        let edge = |point: Option<&(f64, f64)>| point.map_or(0.0, |(time, _)| *time);
+        let span = Span {
+            start: edge(self.points.first()),
+            end: edge(self.points.last()),
+        };
+        let mut layer = Layer::new(id, &self.name, LayerKind::Av, span);
+        layer.source = Some(source);
+        layer.switches.audio = false;
+        let mut transform = centred(size);
+        transform.push(shown_at(Stream::Animated(
+            self.points
+                .iter()
+                .map(|(time, shown)| Keyframe {
+                    out_interpolation: Interpolation::Linear,
+                    ..straight(*time, Value::Number(*shown))
+                })
+                .collect(),
+        )));
+        layer.properties.children = grouped(transform, Vec::new(), Vec::new());
+        layer
+    }
+}
+
+/// The effect that casts a shadow in `color`, `opacity` per cent of it, at
+/// `angle` degrees with the clock from the top, `distance` px away, over
+/// `blur` px.
+pub(crate) fn shadow(color: Color, opacity: f64, angle: f64, distance: f64, blur: f64) -> Group {
+    let parameter = |id: u32, value: Value| property(&format!("ADBE Drop Shadow-{id:04}"), value);
+    Group::new(
+        "ADBE Drop Shadow",
+        vec![
+            parameter(1, Value::Color(Color { a: 1.0, ..color })),
+            // The effect keeps its opacity as a level, 0 to 255.
+            parameter(2, Value::Number(opacity * 2.55)),
+            parameter(3, Value::Number(angle)),
+            parameter(4, Value::Number(distance)),
+            parameter(5, Value::Number(blur)),
+        ],
+    )
 }
 
 /// The links that close a loop, of things each of which shows the others
