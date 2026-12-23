@@ -22,9 +22,14 @@ pub(crate) mod groups {
     pub(crate) const MASKS: &str = "ADBE Mask Parade";
     /// The content of a text layer.
     pub(crate) const TEXT: &str = "ADBE Text Properties";
+    /// How loud the layer plays.
+    pub(crate) const AUDIO: &str = "ADBE Audio Group";
     /// The content of a shape layer.
     pub(crate) const VECTORS: &str = "ADBE Root Vectors Group";
 }
+
+/// The property that says which second of its source a layer shows.
+pub(crate) const REMAP: &str = "ADBE Time Remapping";
 
 impl Property {
     /// A property that applies, with `value` and no expression.

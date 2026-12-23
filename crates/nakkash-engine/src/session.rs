@@ -76,6 +76,8 @@ pub struct Session {
     ///
     /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     accelerator: Option<Arc<dyn Accelerator>>,
+    /// Optional content-addressed on-disk frame cache ([D369]).
+    frame_cache: Option<Arc<crate::frame_cache::FrameCache>>,
 }
 
 impl Session {
@@ -157,6 +159,7 @@ impl Session {
             clips: Clips::default(),
             sounds: Sounds::default(),
             accelerator: None,
+            frame_cache: None,
         })
     }
 
@@ -434,7 +437,7 @@ impl Session {
     ///
     /// # Errors
     /// As [`Session::graph`].
-    pub(crate) fn canvas(&self) -> Result<(u32, u32)> {
+    pub fn canvas(&self) -> Result<(u32, u32)> {
         let graph = self.graph()?;
         Ok((pixels(graph.root.width), pixels(graph.root.height)))
     }
@@ -492,6 +495,20 @@ impl Session {
     /// renders have one.
     pub fn tally(&self) -> Option<Tally> {
         self.accelerator.as_ref().map(|a| a.tally())
+    }
+
+    /// Attaches an optional content-addressed on-disk frame cache ([D369]):
+    /// frames whose display-list identity matches an entry on disk are loaded
+    /// directly without re-rasterizing.
+    ///
+    /// [D369]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D369-content-addressed-disk-frame-cache-for-iterative-renders.md
+    pub fn set_frame_cache(&mut self, cache: Option<Arc<crate::frame_cache::FrameCache>>) {
+        self.frame_cache = cache;
+    }
+
+    /// Hit/miss counters for the attached frame cache, if any.
+    pub fn cache_stats(&self) -> Option<crate::frame_cache::CacheStats> {
+        self.frame_cache.as_ref().map(|c| c.stats())
     }
 
     /// Whether any layer at any depth plays sound.
@@ -616,6 +633,163 @@ impl Session {
         self.render_each(frames, options, handing, abandoned)
     }
 
+    /// Draws every frame of `frames` (which may be sparse or non-contiguous),
+    /// optionally scaled by `scale` in `(0, 1]`, on the render threads, and
+    /// hands each image to `each` on the thread that drew it.
+    ///
+    /// # Errors
+    /// An invalid-value diagnostic when `scale` is outside `(0, 1]`, an
+    /// out-of-range diagnostic when any frame is past [`Session::frames`], or
+    /// the first failure by frame number.
+    pub fn render_frame_list(
+        &self,
+        frames: &[u32],
+        scale: Option<f64>,
+        options: RenderOptions,
+        each: impl Fn(u32, Image) -> Result<()> + Sync,
+    ) -> Result<()> {
+        self.render_list_each(
+            frames,
+            scale,
+            options,
+            |_index, frame, drawn| {
+                drawn
+                    .and_then(|image| each(frame, image))
+                    .map_err(|d| (frame, d))
+            },
+            || {},
+        )
+    }
+
+    /// Draws every frame of `frames` (which may be sparse or non-contiguous),
+    /// optionally scaled by `scale` in `(0, 1]`, and hands each image to
+    /// `each` in slice order, one at a time.
+    ///
+    /// # Errors
+    /// As [`Session::render_frame_list`].
+    pub fn render_in_order_list(
+        &self,
+        frames: &[u32],
+        scale: Option<f64>,
+        options: RenderOptions,
+        each: impl FnMut(u32, Image) -> Result<()> + Send,
+    ) -> Result<()> {
+        let window = 2 * workers(frames.len());
+        let order = Mutex::new(IndexedInOrder {
+            next: 0,
+            waiting: BTreeMap::new(),
+            failed: false,
+            each,
+        });
+        let turn = Condvar::new();
+        let abandoned = || {
+            order.lock().unwrap_or_else(PoisonError::into_inner).failed = true;
+            turn.notify_all();
+        };
+        let handing = |index: u32, frame: u32, drawn: Result<Image>| {
+            let mut order = order.lock().unwrap_or_else(PoisonError::into_inner);
+            while index >= order.next + window && !order.failed {
+                order = turn.wait(order).unwrap_or_else(PoisonError::into_inner);
+            }
+            if order.failed {
+                return Ok(());
+            }
+            let handed = drawn
+                .map_err(|d| (frame, d))
+                .and_then(|image| order.hand(index, frame, image));
+            if handed.is_err() {
+                order.failed = true;
+            }
+            turn.notify_all();
+            handed
+        };
+        self.render_list_each(frames, scale, options, handing, abandoned)
+    }
+
+    /// Parallel worker loop for an arbitrary slice of frame indices with
+    /// optional preview scaling.
+    fn render_list_each(
+        &self,
+        frames: &[u32],
+        scale: Option<f64>,
+        options: RenderOptions,
+        each: impl Fn(u32, u32, Result<Image>) -> std::result::Result<(), (u32, Diagnostic)> + Sync,
+        abandoned: impl Fn() + Sync,
+    ) -> Result<()> {
+        let _settles = crate::blocks::Settles;
+        let scene = self.frames()?;
+        if let Some(s) = scale
+            && !(s.is_finite() && s > 0.0 && s <= 1.0)
+        {
+            return Err(Diagnostic::new(
+                Kind::Invalid,
+                format!("render scale `{s}` is out of range"),
+            )
+            .expected("a scale in (0, 1], such as 0.5"));
+        }
+        for &frame in frames {
+            if frame >= scene.end {
+                return Err(Diagnostic::new(
+                    Kind::OutOfRange,
+                    format!("frame {frame} is past the scene's 0..{}", scene.end),
+                )
+                .expected(format!("frames within 0..{}", scene.end)));
+            }
+        }
+        if frames.is_empty() {
+            return Ok(());
+        }
+        let (width, height) = match scale {
+            Some(s) => crate::gates::small_size(self, s)?,
+            None => self.canvas()?,
+        };
+        let bytes = u64::from(width) * u64::from(height) * 4;
+        let held = crate::held::Held::new(bytes, workers(frames.len()) as usize);
+        let backend = match self.accelerator.is_some() {
+            true => "gpu",
+            false => "cpu",
+        };
+        crate::admission::frames_admitted(frames.len(), self.accelerator.as_deref(), |i| {
+            let _unwinding = OnUnwind(&abandoned);
+            let frame = frames[i];
+            let drawn = self.display_list(f64::from(frame)).and_then(|list| {
+                let list = match scale {
+                    Some(s) if (s - 1.0).abs() > f64::EPSILON => crate::gates::shrunk_list(list, s),
+                    _ => list,
+                };
+                let id = nakkash_raster::frame_identity(&list, width, height, options);
+                held.image(id, || {
+                    if let Some(cache) = &self.frame_cache
+                        && let Some(cached) = cache.get(backend, id, width, height)
+                    {
+                        return Ok(cached);
+                    }
+                    let image = stage("render", || {
+                        on_pool(|| {
+                            nakkash_raster::render_on(
+                                &list,
+                                width,
+                                height,
+                                options,
+                                self.accelerator.as_deref(),
+                            )
+                        })
+                    })?;
+                    if let Some(cache) = &self.frame_cache {
+                        cache.put(backend, id, &image);
+                    }
+                    Ok(image)
+                })
+            });
+            each(i as u32, frame, drawn).map_err(|(f, d)| (f as usize, d))
+        })
+        .map(|_| ())
+        .map_err(|(frame, mut d)| {
+            d.message = format!("frame {frame}: {}", d.message);
+            d
+        })
+    }
+
     /// The worker loop of both renders: `each` gets every frame's image, or
     /// the failure to draw it, and fails with the frame that failed. When a
     /// frame panics, drawn or handed to `each`, `abandoned` runs on its
@@ -647,11 +821,26 @@ impl Session {
         let (width, height) = self.canvas()?;
         let bytes = u64::from(width) * u64::from(height) * 4;
         let held = crate::held::Held::new(bytes, workers(frames.len()) as usize);
+        let backend = match self.accelerator.is_some() {
+            true => "gpu",
+            false => "cpu",
+        };
         self.on_threads(frames, |frame| {
             let _unwinding = OnUnwind(&abandoned);
             let drawn = self.display_list(f64::from(frame)).and_then(|list| {
                 let id = nakkash_raster::frame_identity(&list, width, height, options);
-                held.image(id, || self.draw(&list, options))
+                held.image(id, || {
+                    if let Some(cache) = &self.frame_cache
+                        && let Some(cached) = cache.get(backend, id, width, height)
+                    {
+                        return Ok(cached);
+                    }
+                    let image = self.draw(&list, options)?;
+                    if let Some(cache) = &self.frame_cache {
+                        cache.put(backend, id, &image);
+                    }
+                    Ok(image)
+                })
             });
             each(frame, drawn)
         })
@@ -877,6 +1066,7 @@ impl Session {
             clips: Clips::default(),
             sounds: Sounds::default(),
             accelerator: self.accelerator.clone(),
+            frame_cache: self.frame_cache.clone(),
         }
     }
 
@@ -904,6 +1094,7 @@ impl Session {
             clips: Clips::default(),
             sounds: Sounds::default(),
             accelerator: self.accelerator.clone(),
+            frame_cache: self.frame_cache.clone(),
         })
     }
 
@@ -1022,6 +1213,7 @@ impl FromStr for Session {
             clips: Clips::default(),
             sounds: Sounds::default(),
             accelerator: None,
+            frame_cache: None,
         })
     }
 }
@@ -1255,6 +1447,31 @@ impl<F: FnMut(u32, Image) -> Result<()>> InOrder<F> {
             let at = self.next;
             self.next += 1;
             (self.each)(at, image).map_err(|d| (at, d))?;
+        }
+        Ok(())
+    }
+}
+
+/// Ordered buffer for [`Session::render_in_order_list`], keyed by position in
+/// the requested frame slice.
+struct IndexedInOrder<F> {
+    next: u32,
+    waiting: BTreeMap<u32, (u32, Image)>,
+    failed: bool,
+    each: F,
+}
+
+impl<F: FnMut(u32, Image) -> Result<()>> IndexedInOrder<F> {
+    fn hand(
+        &mut self,
+        index: u32,
+        frame: u32,
+        image: Image,
+    ) -> std::result::Result<(), (u32, Diagnostic)> {
+        self.waiting.insert(index, (frame, image));
+        while let Some((f, image)) = self.waiting.remove(&self.next) {
+            self.next += 1;
+            (self.each)(f, image).map_err(|d| (f, d))?;
         }
         Ok(())
     }

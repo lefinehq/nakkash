@@ -28,9 +28,16 @@ const KEYS: [&str; 7] = [
 const PIN_KEYS: [&str; 3] = ["path", "hash", "uids"];
 /// The keys of a `raw` entry.
 const RAW_KEYS: [&str; 3] = ["at", "expect", "value"];
-/// What a section's story is: the words `sections` may give a section's
-/// `role`.
-pub const STORY_ROLES: [&str; 6] = ["hook", "problem", "feature", "proof", "cta", "unknown"];
+/// Domain-neutral structural roles `brief` infers from section order and
+/// names when an instance does not assign its own ([D370]).
+///
+/// [D370]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D370-neutral-structural-section-roles-in-brief-and-instances.md
+pub const SECTION_ROLES: [&str; 5] = ["opening", "body", "transition", "closing", "section"];
+
+/// Backwards-compatible alias for [`SECTION_ROLES`] ([D370]).
+///
+/// [D370]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D370-neutral-structural-section-roles-in-brief-and-instances.md
+pub const STORY_ROLES: [&str; 5] = SECTION_ROLES;
 /// The first keys `raw` may never set: motion, timing, effects, finishes
 /// and drawn paths, which only the template's designer changes.
 pub const RAW_REFUSED: [&str; 17] = [
@@ -635,15 +642,18 @@ pub fn merge(
                 .hint(nearest(id, sections.iter().map(String::as_str))),
             );
         }
-        if !STORY_ROLES.contains(&role.as_str()) {
+        if role.parse::<nakkash_format::Id>().is_err() {
             problems.push(
                 err(
                     "choice.unknown",
                     2,
                     format!("{path}.role"),
-                    format!("`{role}` is not a story role"),
+                    format!("`{role}` is not a valid section role"),
                 )
-                .hint(format!("one of {}", STORY_ROLES.join(", "))),
+                .hint(format!(
+                    "an identifier such as {}",
+                    SECTION_ROLES.join(", ")
+                )),
             );
         }
     }

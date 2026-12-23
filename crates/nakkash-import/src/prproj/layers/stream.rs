@@ -3,10 +3,9 @@
 //! fractions of the frame to the units the model keeps each in, with the
 //! speed along their path.
 
-use kurbo::{CubicBez, ParamCurveArclen, Point};
-
-use crate::model::{Ease, Interpolation, Keyframe, Reason, Span, Spatial, Stream, Value};
+use crate::model::{Ease, Interpolation, Keyframe, Reason, Spatial, Stream, Value};
 use crate::prproj::model::{Key, Mode, Stream as Param, Value as Stored};
+use crate::timeline::{every_frame, path_length, straight};
 
 /// Where a clip's source time falls on the composition the clip is in.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -151,44 +150,6 @@ pub(super) fn numbers(param: &Param, factor: f64, clock: Clock) -> Option<Stream
     })
 }
 
-/// The quietest level written, in decibels: silence.
-const SILENCE: f64 = -192.0;
-
-/// `stream`, of factors of a sound, as the decibels of its two channels.
-pub(super) fn decibels(stream: Stream) -> Stream {
-    let level = |gain: f64| match gain > 0.0 {
-        true => (20.0 * gain.log10()).max(SILENCE),
-        false => SILENCE,
-    };
-    twice(stream, level)
-}
-
-/// `stream`, of numbers, as one of the same number twice.
-pub(super) fn doubled(stream: Stream) -> Stream {
-    twice(stream, |n| n)
-}
-
-/// `stream`, of numbers, as one of what `made` makes of each, twice.
-fn twice(stream: Stream, made: impl Fn(f64) -> f64) -> Stream {
-    let twice = |value: Value| match value {
-        Value::Number(n) => Value::Vector2([made(n); 2]),
-        other => other,
-    };
-    match stream {
-        Stream::Static(value) => Stream::Static(twice(value)),
-        Stream::Animated(keys) => Stream::Animated(
-            keys.into_iter()
-                .map(|key| Keyframe {
-                    value: twice(key.value),
-                    in_ease: key.in_ease.repeat(2),
-                    out_ease: key.out_ease.repeat(2),
-                    ..key
-                })
-                .collect(),
-        ),
-    }
-}
-
 /// A mask's outline over time, in fractions of the layer.
 pub(super) fn outline(param: &Param, clock: Clock) -> Option<Stream> {
     let path = |value: &Stored| match value {
@@ -317,30 +278,6 @@ pub(super) fn points(
     Some(Stream::Animated(clock.ordered(made)))
 }
 
-/// The length of the path from `a` to `b` with the handles leaving `a` and
-/// arriving at `b`, every point scaled by `scale`.
-fn path_length(
-    a: [f64; 2],
-    leave: [f64; 2],
-    arrive: [f64; 2],
-    b: [f64; 2],
-    scale: [f64; 2],
-) -> f64 {
-    let point =
-        |p: [f64; 2], h: [f64; 2]| Point::new((p[0] + h[0]) * scale[0], (p[1] + h[1]) * scale[1]);
-    let none = [0.0; 2];
-    let curve = CubicBez::new(
-        point(a, none),
-        point(a, leave),
-        point(b, arrive),
-        point(b, none),
-    );
-    let size = (curve.p3 - curve.p0).hypot()
-        + (curve.p1 - curve.p0).hypot()
-        + (curve.p2 - curve.p3).hypot();
-    curve.arclen((size * 1e-6).max(1e-12))
-}
-
 /// Whether `handle`, from `a`, lies on the line towards `b` and does not
 /// leave the span between them, within a thousandth of a px, so it bends
 /// nothing.
@@ -421,72 +358,6 @@ pub(super) fn scale(
             Some(Stream::Animated(clock.ordered(made)))
         }
     }
-}
-
-/// `a` times `b`, both of numbers, at every frame of `span` where either
-/// may change, at `rate` frames a second, as long as `frames` are left.
-pub(super) fn product(a: &Stream, b: &Stream, span: Span, rate: f64, frames: &mut usize) -> Stream {
-    let at = |stream: &Stream, time: f64| match stream.value_at(time) {
-        Value::Number(n) => n,
-        _ => 1.0,
-    };
-    let times = [a, b].into_iter().filter_map(|stream| match stream {
-        Stream::Animated(keys) => Some([keys.first()?.time, keys.last()?.time]),
-        Stream::Static(_) => None,
-    });
-    let changes = times.fold([f64::INFINITY, f64::NEG_INFINITY], |[from, to], [a, b]| {
-        [from.min(a), to.max(b)]
-    });
-    let [from, to] = changes.map(|time| time.clamp(span.start, span.end));
-    let keys = every_frame(from, to, rate, frames)
-        .into_iter()
-        .map(|time| straight(time, Value::Number(at(a, time) * at(b, time))))
-        .collect();
-    Stream::Animated(keys)
-}
-
-/// A key of `value` at `time`, straight on both sides.
-pub(super) fn straight(time: f64, value: Value) -> Keyframe {
-    let dims = match value {
-        Value::Vector2(_) => 2,
-        Value::Vector3(_) => 3,
-        _ => 1,
-    };
-    Keyframe {
-        time,
-        value,
-        in_interpolation: Interpolation::Linear,
-        out_interpolation: Interpolation::Linear,
-        in_ease: vec![STILL; dims],
-        out_ease: vec![STILL; dims],
-        spatial: None,
-        continuous: false,
-        auto_bezier: false,
-        roving: false,
-    }
-}
-
-/// An ease that reaches nowhere.
-const STILL: Ease = Ease {
-    speed: 0.0,
-    influence: 0.0,
-};
-
-/// `first`, the frames after it up to `last` at `rate` a second, and `last`:
-/// no more than `left`, which they are taken off.
-pub(super) fn every_frame(first: f64, last: f64, rate: f64, left: &mut usize) -> Vec<f64> {
-    let frames = ((last - first) * rate).ceil().clamp(1.0, 1e9);
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped to a whole number a `u32` holds"
-    )]
-    let count = (frames as usize).min(*left).max(1);
-    *left = left.saturating_sub(count);
-    let step = (last - first) / count as f64;
-    let mut times: Vec<f64> = (0..=count).map(|i| first + step * i as f64).collect();
-    times.dedup();
-    times
 }
 
 #[cfg(test)]

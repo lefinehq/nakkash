@@ -5,6 +5,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
+use crate::layered::groups;
 use crate::prproj::test_support::{File, Settings, element, link, ticks};
 
 /// `file`'s project layered.
@@ -710,7 +711,7 @@ fn a_frame_no_composition_can_have_is_noted() {
     file.sequence("main", "Main", [100_000, 0], &[], &[]);
     let (project, notes) = made(&file);
     let main = composition(&project, "Main");
-    assert_eq!([main.width, main.height].map(u32::from), FALLBACK_SIZE);
+    assert_eq!([main.width, main.height], FALLBACK_SIZE);
     assert_eq!(notes.len(), 1);
 }
 

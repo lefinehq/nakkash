@@ -1430,3 +1430,179 @@ fn a_split_template_keeps_its_hash() {
     assert_eq!(pin(split_path), hash);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn render_native_sheet_sparse_frames_beat_scale_and_single_png() {
+    let dir = scratch("fast-loop-render");
+    let scene = dir.join("beats.json");
+    fs::write(
+        &scene,
+        r##"{
+  "nakkash": 1,
+  "size": "320x180",
+  "fps": 24,
+  "dur": "48f",
+  "bg": "#101218",
+  "labels": { "open": "0f", "close": "24f" },
+  "layers": [
+    { "id": "card", "rect": "120x60", "fill": "#3B82F6", "at": "center center" }
+  ]
+}
+"##,
+    )
+    .unwrap();
+    let scene_str = scene.to_str().unwrap();
+
+    // 1. Native contact sheet auto-sampled from labels
+    let sheet_path = dir.join("qa.png");
+    let out = nakkash(&[
+        "render",
+        scene_str,
+        "--sheet",
+        sheet_path.to_str().unwrap(),
+        "--tile-width",
+        "160",
+    ]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(sheet_path.is_file(), "contact sheet PNG should exist");
+    assert!(stdout(&out).contains("4 tiles"), "{}", stdout(&out));
+
+    // 2. Single PNG with short -o flag writes a file, not a directory
+    let single_png = dir.join("f0.png");
+    let out = nakkash(&[
+        "render",
+        scene_str,
+        "--frame",
+        "0",
+        "--scale",
+        "0.5",
+        "-o",
+        single_png.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(single_png.is_file(), "single PNG should be a regular file");
+    let bytes = fs::read(&single_png).unwrap();
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+
+    // 3. Sparse frames + --scale + --digest
+    let out = nakkash(&[
+        "render", scene_str, "--frames", "0,12,36", "--scale", "0.5", "--digest",
+    ]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let sparse_text = stdout(&out);
+    let lines: Vec<&str> = sparse_text.lines().collect();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines[0].starts_with("frame 0 160x90 sha256:"));
+    assert!(lines[1].starts_with("frame 12 160x90 sha256:"));
+    assert!(lines[2].starts_with("frame 36 160x90 sha256:"));
+
+    // 4. --beat renders only that beat's frame range
+    let out = nakkash(&["render", scene_str, "--beat", "close", "--digest"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let beat_text = stdout(&out);
+    let lines: Vec<&str> = beat_text.lines().collect();
+    assert_eq!(lines.len(), 24);
+    assert!(lines[0].starts_with("frame 24 320x180 sha256:"));
+    assert!(lines[23].starts_with("frame 47 320x180 sha256:"));
+
+    // Unknown beat returns clear error listing valid beats
+    let bad = nakkash(&["render", scene_str, "--beat", "nope", "--digest"]);
+    assert_ne!(bad.status.code(), Some(0));
+    assert!(stderr(&bad).contains("open, close"), "{}", stderr(&bad));
+}
+
+#[test]
+fn check_json_and_fix_on_standalone_scene() {
+    let scene = copy_to("check-json-fix", OFFSCREEN);
+
+    // 1. Standalone scene check --json returns structured violations
+    let out = nakkash(&["check", &scene, "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    assert_eq!(report["ok"], false);
+    assert!(report["error_count"].as_u64().unwrap_or(0) >= 1);
+    let violations = report["violations"].as_array().unwrap();
+    assert!(violations.iter().any(|v| v["code"] == "offscreen"));
+    assert!(violations.iter().any(|v| v["fix"].is_string()));
+
+    // 2. check --fix --json applies the fix in place and clears the error
+    let fixed = nakkash(&["check", &scene, "--fix", "--json"]);
+    assert_eq!(fixed.status.code(), Some(0), "{}", stderr(&fixed));
+    let after: serde_json::Value = serde_json::from_str(&stdout(&fixed)).expect("valid JSON");
+    assert_eq!(after["ok"], true);
+    assert_eq!(after["error_count"], 0);
+    assert!(!after["applied_fixes"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn render_disk_frame_cache_reuses_unchanged_beats_bit_for_bit() {
+    let dir = scratch("disk-frame-cache");
+    let cache_dir = dir.join("cache");
+    let scene = dir.join("two-beat.json");
+    let make_scene = |beat2_fill: &str| {
+        format!(
+            r##"{{
+  "nakkash": 1,
+  "size": "160x90",
+  "fps": 24,
+  "dur": "16f",
+  "bg": "#101218",
+  "layers": [
+    {{
+      "id": "b1",
+      "rect": "60x40",
+      "fill": "#3B82F6",
+      "span": "0f-8f",
+      "anim": {{ "x": "40 -> 120 @0f-8f linear" }}
+    }},
+    {{
+      "id": "b2",
+      "rect": "60x40",
+      "fill": "{beat2_fill}",
+      "span": "8f-16f",
+      "anim": {{ "x": "120 -> 40 @8f-16f linear" }}
+    }}
+  ]
+}}
+"##
+        )
+    };
+    fs::write(&scene, make_scene("#22C55E")).unwrap();
+    let scene_str = scene.to_str().unwrap();
+    let cache_str = cache_dir.to_str().unwrap();
+
+    // Pass 1: cold cache -> 0 hits, 16 misses
+    let p1 = nakkash(&["render", scene_str, "--cache", cache_str, "--digest"]);
+    assert_eq!(p1.status.code(), Some(0), "{}", stderr(&p1));
+    assert!(
+        stderr(&p1).contains("cache: 0 hits, 16 misses"),
+        "{}",
+        stderr(&p1)
+    );
+
+    // Pass 2: unchanged scene -> 16 hits, 0 misses, bit-identical digests
+    let p2 = nakkash(&["render", scene_str, "--cache", cache_str, "--digest"]);
+    assert_eq!(p2.status.code(), Some(0), "{}", stderr(&p2));
+    assert!(
+        stderr(&p2).contains("cache: 16 hits, 0 misses (100% reused)"),
+        "{}",
+        stderr(&p2)
+    );
+    assert_eq!(stdout(&p1), stdout(&p2));
+
+    // Pass 3: mutate only beat 2 -> beat 1's 8 frames hit, beat 2's 8 frames miss
+    fs::write(&scene, make_scene("#EF4444")).unwrap();
+    let p3 = nakkash(&["render", scene_str, "--cache", cache_str, "--digest"]);
+    assert_eq!(p3.status.code(), Some(0), "{}", stderr(&p3));
+    assert!(
+        stderr(&p3).contains("cache: 8 hits, 8 misses (50% reused)"),
+        "{}",
+        stderr(&p3)
+    );
+    let l1_text = stdout(&p1);
+    let l1: Vec<&str> = l1_text.lines().collect();
+    let l3_text = stdout(&p3);
+    let l3: Vec<&str> = l3_text.lines().collect();
+    assert_eq!(&l1[..8], &l3[..8], "beat 1 digests must stay identical");
+    assert_ne!(&l1[8..], &l3[8..], "beat 2 digests must change");
+}

@@ -196,7 +196,27 @@ expression: text
           ],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "For an instance: print its problems as JSON objects, with what was measured, the limit and a hint, beside the check",
+          "help": "Print findings as structured JSON (works for both standalone scenes and template instances)",
+          "long_help": null
+        },
+        {
+          "id": "fix",
+          "long": "fix",
+          "short": null,
+          "value_names": [
+            "FIX"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Apply every reported `fix:` edit in place, save the scene, and re-check before reporting remaining findings",
           "long_help": null
         }
       ],
@@ -1218,7 +1238,7 @@ expression: text
       "name": "render",
       "path": "nakkash render",
       "usage": "Usage: nakkash render [OPTIONS] <SCENE>",
-      "about": "Draw frames of a scene into a video file, or into PNG files named `frame-00000.png`",
+      "about": "Draw frames of a scene into a video file, a single PNG, PNG files named `frame-00000.png`, or a native labeled contact sheet",
       "long_about": null,
       "args": [
         {
@@ -1244,7 +1264,7 @@ expression: text
           "long": "frames",
           "short": null,
           "value_names": [
-            "A-B"
+            "SPEC"
           ],
           "positional": false,
           "takes_value": true,
@@ -1254,9 +1274,10 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [
-            "frame"
+            "frame",
+            "beat"
           ],
-          "help": "The frames to draw, `A-B` with both ends included; all when neither this nor `--frame` is given",
+          "help": "The frames to draw: `N`, `A-B`, or comma-separated entries such as `0,24,48` or `0-10,30`; all when neither this, `--frame`, nor `--beat` is given",
           "long_help": null
         },
         {
@@ -1273,14 +1294,34 @@ expression: text
           "global": false,
           "defaults": [],
           "possible_values": [],
-          "conflicts_with": [],
+          "conflicts_with": [
+            "beat"
+          ],
           "help": "One frame to draw",
+          "long_help": null
+        },
+        {
+          "id": "beat",
+          "long": "beat",
+          "short": null,
+          "value_names": [
+            "LABEL"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Named beat or root label to render (from the scene's `labels` or top-level `comp` layers)",
           "long_help": null
         },
         {
           "id": "out",
           "long": "out",
-          "short": null,
+          "short": "o",
           "value_names": [
             "FILE|DIR"
           ],
@@ -1292,7 +1333,109 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "A video file, whose extension picks the container (`.mp4`), or else the folder the PNG files are written to, created if missing",
+          "help": "A video file (`.mp4`), a single `.png` file (when drawing 1 frame), or else the folder PNG files are written to, created if missing",
+          "long_help": null
+        },
+        {
+          "id": "sheet",
+          "long": "sheet",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "out",
+            "digest",
+            "scale",
+            "codec",
+            "video_quality",
+            "video_bitrate",
+            "video_size"
+          ],
+          "help": "Write a single native contact-sheet PNG (tiled in one session with no external tools; defaults to `--quality fast` and auto-samples beat midpoints when no frames are named)",
+          "long_help": null
+        },
+        {
+          "id": "tile_width",
+          "long": "tile-width",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "480"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Target tile width in pixels for `--sheet`",
+          "long_help": null
+        },
+        {
+          "id": "columns",
+          "long": "columns",
+          "short": null,
+          "value_names": [
+            "N"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Explicit column count for `--sheet`; chosen automatically when omitted",
+          "long_help": null
+        },
+        {
+          "id": "no_labels",
+          "long": "no-labels",
+          "short": null,
+          "value_names": [
+            "NO_LABELS"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Omit frame-number and beat HUD labels on `--sheet` tiles",
+          "long_help": null
+        },
+        {
+          "id": "scale",
+          "long": "scale",
+          "short": null,
+          "value_names": [
+            "FACTOR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Preview scale factor in `(0, 1]` (such as `0.5` for half-size previews)",
           "long_help": null
         },
         {
@@ -1313,6 +1456,7 @@ expression: text
           "possible_values": [],
           "conflicts_with": [
             "out",
+            "sheet",
             "codec",
             "video_quality",
             "video_bitrate",
@@ -1333,9 +1477,7 @@ expression: text
           "repeatable": false,
           "required": false,
           "global": false,
-          "defaults": [
-            "precise"
-          ],
+          "defaults": [],
           "possible_values": [
             {
               "name": "precise",
@@ -1347,7 +1489,7 @@ expression: text
             }
           ],
           "conflicts_with": [],
-          "help": "How colours are computed: `precise` for delivered frames, `fast` for previews",
+          "help": "How colours are computed: `precise` for delivered frames, `fast` for previews (defaults to `fast` for `--sheet`, `precise` otherwise)",
           "long_help": null
         },
         {
@@ -1492,6 +1634,24 @@ expression: text
           "possible_values": [],
           "conflicts_with": [],
           "help": "Hand compositing and the heaviest effects to the GPU, for a faster preview that approximates the CPU's frames (D74). A machine without a hardware GPU says so and draws on the CPU",
+          "long_help": null
+        },
+        {
+          "id": "cache",
+          "long": "cache",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Content-addressed disk cache folder for rendered frames (D369): frames whose display-list identity matches a cached entry are reused bit-for-bit without re-rasterizing",
           "long_help": null
         }
       ],
@@ -2076,7 +2236,7 @@ expression: text
       "name": "import",
       "path": "nakkash import",
       "usage": "Usage: nakkash import [OPTIONS] --out <FILE> <PROJECT>",
-      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep` or `.prproj` project, a `.comp` composition of nodes, or a `.mogrt` template or `.setting` file, whose controls become the scene's slots. What a file holds says which it is, not its name",
+      "about": "Import a project file as a scene, and print what the import mapped, defaulted, ignored or could not support yet: an `.aep`, `.prproj` or `.fcpxml` project, a `.comp` composition of nodes, or a `.mogrt` template or `.setting` file, whose controls become the scene's slots. What a file holds says which it is, not its name",
       "long_about": null,
       "args": [
         {
@@ -2094,7 +2254,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the `.aep`, `.prproj`, `.mogrt`, `.comp` or `.setting` file",
+          "help": "Path to the `.aep`, `.prproj`, `.fcpxml`, `.mogrt`, `.comp` or `.setting` file",
           "long_help": null
         },
         {
@@ -4156,7 +4316,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the `.aep`, `.prproj`, `.mogrt`, `.comp` or `.setting` file",
+          "help": "Path to the `.aep`, `.prproj`, `.fcpxml`, `.mogrt`, `.comp` or `.setting` file",
           "long_help": null
         },
         {

@@ -25,7 +25,7 @@ use crate::map::{ExpressionReport, Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
 use crate::template::Control;
-use crate::{decode, nodes, prproj, template};
+use crate::{decode, fcpxml, nodes, prproj, template};
 
 /// One file format the import reads.
 pub trait Format: fmt::Debug + Sync {
@@ -43,6 +43,12 @@ pub trait Format: fmt::Debug + Sync {
     /// can follow. What it holds that the reader does not know is no error:
     /// it goes into the reports.
     fn open(&self, file: &[u8]) -> Result<Box<dyn Opened>>;
+
+    /// The name of the project in a folder that stands for one file, for a
+    /// format whose application saves such folders.
+    fn bundled(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// A file read into its format's own model. It prints as the readable tree
@@ -129,10 +135,11 @@ impl<'a> Layered<'a> {
 
 /// Every format, in the order they are asked. One whose files are another's
 /// container with something particular inside comes before that other.
-pub static FORMATS: [&dyn Format; 5] = [
+pub static FORMATS: [&dyn Format; 6] = [
     &decode::Aep,
     &template::Mogrt,
     &prproj::Prproj,
+    &fcpxml::Fcpxml,
     &nodes::Comp,
     &nodes::Setting,
 ];

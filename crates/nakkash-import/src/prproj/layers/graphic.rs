@@ -13,18 +13,16 @@
 use std::collections::HashSet;
 
 use super::stream::{self, Clock};
-use super::{
-    Anchor, Content, Frame, Lowering, PERCENT, PLACED, Place, Placing, centred, grouped,
-    is_placing, shown_at,
-};
+use super::{Anchor, Content, Frame, Lowering, PERCENT, PLACED, Place, Placing, is_placing};
 use crate::layered::groups;
 use crate::model::{
-    Child, Color, Composition, Group, ItemKind, Layer, LayerKind, LineJoin, Property, Span, Stream,
+    Child, Composition, Group, ItemKind, Layer, LayerKind, LineJoin, Property, Span, Stream,
     TrackMatte, Value,
 };
 use crate::prproj::graphic::{Masking, Paint, Shadow, ShapeStyle, Stroke, Text};
 use crate::prproj::model::{Clip, Component, Media, Stream as Param, Value as Stored};
 use crate::prproj::{SHAPE, TEXT};
+use crate::timeline::{self, centred, grouped, shown_at};
 
 /// The components that place everything a graphic draws, and a group in it.
 const WHOLE: &str = "ADBE Graphic Group";
@@ -396,7 +394,16 @@ impl<'p> Lowering<'p> {
                         "the size of a shadow (drawn as large as what casts it)",
                     );
                 }
-                vec![Child::Group(cast(&shadow))]
+                vec![
+                    timeline::shadow(
+                        shadow.color,
+                        shadow.opacity,
+                        shadow.angle,
+                        shadow.distance,
+                        shadow.blur,
+                    )
+                    .into(),
+                ]
             })
             .unwrap_or_default();
         let shown = match (name.is_empty(), kind) {
@@ -600,33 +607,6 @@ fn stroked(stroke: &Stroke, style: &ShapeStyle) -> Group {
             ),
             property("ADBE Vector Stroke Line Join", Value::Number(join)),
             property("ADBE Vector Stroke Miter Limit", Value::Number(style.miter)),
-        ],
-    )
-}
-
-/// A shadow as the effect that casts one.
-fn cast(shadow: &Shadow) -> Group {
-    let parameter = |id: u32, value: Value| {
-        Child::Property(Property::new(
-            format!("ADBE Drop Shadow-{id:04}"),
-            Stream::Static(value),
-        ))
-    };
-    Group::new(
-        "ADBE Drop Shadow",
-        vec![
-            parameter(
-                1,
-                Value::Color(Color {
-                    a: 1.0,
-                    ..shadow.color
-                }),
-            ),
-            // The effect keeps its opacity as a level, 0 to 255.
-            parameter(2, Value::Number(shadow.opacity * 2.55)),
-            parameter(3, Value::Number(shadow.angle)),
-            parameter(4, Value::Number(shadow.distance)),
-            parameter(5, Value::Number(shadow.blur)),
         ],
     )
 }
