@@ -21,6 +21,7 @@ mod export;
 mod fidelity;
 mod fonts;
 mod footage;
+pub mod frame_cache;
 mod gates;
 mod geometry;
 #[cfg(feature = "gpu")]
@@ -71,6 +72,7 @@ pub use fonts::{
     LOCK_EXTENSION, LayoutJudge, add_fonts_entry, add_locked, font_asks, font_names, lock_path,
     missing_fonts, unnamed_fonts,
 };
+pub use frame_cache::{CacheStats, FrameCache};
 pub use geometry::{
     LineCheck, LineGeometry, TEXT_TOLERANCE, TextCheck, TextGeometry, box_for_breaks, check_text,
     written_text_size,

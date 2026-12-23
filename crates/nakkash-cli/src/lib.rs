@@ -434,6 +434,11 @@ enum Command {
         /// machine without a hardware GPU says so and draws on the CPU.
         #[arg(long)]
         gpu: bool,
+        /// Content-addressed disk cache folder for rendered frames (D369):
+        /// frames whose display-list identity matches a cached entry are
+        /// reused bit-for-bit without re-rasterizing.
+        #[arg(long, value_name = "DIR")]
+        cache: Option<PathBuf>,
     },
     /// Compare a scene with a reference render's frames: the error where the
     /// scene draws, and over everything it draws in the compared frames.
@@ -948,6 +953,7 @@ pub fn run() -> ExitCode {
             video_bitrate,
             video_size,
             gpu,
+            cache,
             digest,
         } => commands::render::Encoding::named(
             codec.as_deref(),
@@ -973,6 +979,7 @@ pub fn run() -> ExitCode {
                     dither,
                     encoding,
                     backend: commands::render::Backend::from_flag(gpu),
+                    cache: cache.as_deref(),
                 },
             )
         }),

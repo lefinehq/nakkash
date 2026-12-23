@@ -1533,3 +1533,76 @@ fn check_json_and_fix_on_standalone_scene() {
     assert_eq!(after["error_count"], 0);
     assert!(!after["applied_fixes"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn render_disk_frame_cache_reuses_unchanged_beats_bit_for_bit() {
+    let dir = scratch("disk-frame-cache");
+    let cache_dir = dir.join("cache");
+    let scene = dir.join("two-beat.json");
+    let make_scene = |beat2_fill: &str| {
+        format!(
+            r##"{{
+  "nakkash": 1,
+  "size": "160x90",
+  "fps": 24,
+  "dur": "16f",
+  "bg": "#101218",
+  "layers": [
+    {{
+      "id": "b1",
+      "rect": "60x40",
+      "fill": "#3B82F6",
+      "span": "0f-8f",
+      "anim": {{ "x": "40 -> 120 @0f-8f linear" }}
+    }},
+    {{
+      "id": "b2",
+      "rect": "60x40",
+      "fill": "{beat2_fill}",
+      "span": "8f-16f",
+      "anim": {{ "x": "120 -> 40 @8f-16f linear" }}
+    }}
+  ]
+}}
+"##
+        )
+    };
+    fs::write(&scene, make_scene("#22C55E")).unwrap();
+    let scene_str = scene.to_str().unwrap();
+    let cache_str = cache_dir.to_str().unwrap();
+
+    // Pass 1: cold cache -> 0 hits, 16 misses
+    let p1 = nakkash(&["render", scene_str, "--cache", cache_str, "--digest"]);
+    assert_eq!(p1.status.code(), Some(0), "{}", stderr(&p1));
+    assert!(
+        stderr(&p1).contains("cache: 0 hits, 16 misses"),
+        "{}",
+        stderr(&p1)
+    );
+
+    // Pass 2: unchanged scene -> 16 hits, 0 misses, bit-identical digests
+    let p2 = nakkash(&["render", scene_str, "--cache", cache_str, "--digest"]);
+    assert_eq!(p2.status.code(), Some(0), "{}", stderr(&p2));
+    assert!(
+        stderr(&p2).contains("cache: 16 hits, 0 misses (100% reused)"),
+        "{}",
+        stderr(&p2)
+    );
+    assert_eq!(stdout(&p1), stdout(&p2));
+
+    // Pass 3: mutate only beat 2 -> beat 1's 8 frames hit, beat 2's 8 frames miss
+    fs::write(&scene, make_scene("#EF4444")).unwrap();
+    let p3 = nakkash(&["render", scene_str, "--cache", cache_str, "--digest"]);
+    assert_eq!(p3.status.code(), Some(0), "{}", stderr(&p3));
+    assert!(
+        stderr(&p3).contains("cache: 8 hits, 8 misses (50% reused)"),
+        "{}",
+        stderr(&p3)
+    );
+    let l1_text = stdout(&p1);
+    let l1: Vec<&str> = l1_text.lines().collect();
+    let l3_text = stdout(&p3);
+    let l3: Vec<&str> = l3_text.lines().collect();
+    assert_eq!(&l1[..8], &l3[..8], "beat 1 digests must stay identical");
+    assert_ne!(&l1[8..], &l3[8..], "beat 2 digests must change");
+}
