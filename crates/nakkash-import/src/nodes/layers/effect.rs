@@ -1,9 +1,9 @@
-//! What is done to a whole picture's colours.
+//! What is done to a whole picture: its colours, and how sharp it is.
 
 use super::{Lowering, Picture, group_of};
 use crate::channel::{Channel, Kind};
 use crate::layered::groups;
-use crate::model::{Group, Property};
+use crate::model::{Child, Group, Layer, Property, Stream};
 use crate::nodes::graph::Id;
 
 use super::place::number;
@@ -18,7 +18,102 @@ const PANEL: [&str; 5] = [
     "PreDividePostMultiply",
 ];
 
+/// The size of a blur that is as wide as the picture.
+const WIDTH: f64 = 720.0;
+/// How far a blur as wide as the picture spreads a point: the standard
+/// deviation of its Gaussian, in widths of the picture ([D389]).
+///
+/// [D389]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D389-blurs-and-soft-edges-of-a-composition-of-nodes.md
+const SPREAD: f64 = 0.435;
+/// The standard deviation of a unit of the model's blurriness and of a mask's
+/// feather.
+const DEVIATION: f64 = 0.3;
+/// The filters that are Gaussians, which these files' blurs are by default.
+const GAUSSIANS: [&str; 2] = ["Fast Gaussian", "Gaussian"];
+
+/// The model's blurriness, and a mask's feather, in px, for `size`: how wide
+/// a blur is in widths of the picture, which is `width` px wide.
+pub(super) fn softened(size: &Channel, width: f64) -> Channel {
+    let scaled = size.scaled(width * SPREAD / DEVIATION, 0.0);
+    // A size below 0 blurs nothing.
+    match scaled {
+        Channel::Still(size) => Channel::Still(size.max(0.0)),
+        keyed => keyed,
+    }
+}
+
 impl Lowering<'_> {
+    /// The picture of `id` blurred.
+    pub(super) fn blurred(&mut self, id: Id) -> Option<Picture> {
+        let picture = self.passed(id)?;
+        // Past the frame lies nothing, whatever part of it is computed.
+        self.seen(id, &["ClippingMode"]);
+        self.filtered(id);
+        let across = self.number(id, "XBlurSize", 0.0);
+        let down = match self.fixed(id, "LockXY", 1.0) != 0.0 {
+            true => {
+                self.seen(id, &["YBlurSize"]);
+                across.clone()
+            }
+            false => self.number(id, "YBlurSize", 0.0),
+        };
+        self.unless(
+            id,
+            &[
+                ("Red", 1.0),
+                ("Green", 1.0),
+                ("Blue", 1.0),
+                ("Alpha", 1.0),
+                ("Blend", 1.0),
+            ],
+        );
+        let width = picture.size[0];
+        let both = across == down;
+        // It blurs along the rows and columns of the frame, so what it blurs
+        // has not moved in it.
+        let mut picture = self.whole(id, picture, true);
+        for (size, along) in [(across, 1.0 + f64::from(u8::from(!both))), (down, 3.0)] {
+            if size.still().is_some_and(|size| size <= 0.0) {
+                continue;
+            }
+            picture = self.settled(id, picture);
+            let blur = self.blur(&softened(&size.scaled(1.0 / WIDTH, 0.0), width), along);
+            affect(&mut picture, blur);
+            if both {
+                break;
+            }
+        }
+        Some(self.masked_by(id, picture))
+    }
+
+    /// Notes the filter `id` softens with where it is no Gaussian.
+    pub(super) fn filtered(&mut self, id: Id) {
+        self.seen(id, &["Passes"]);
+        if let Some(filter) = self.choice(id, "Filter")
+            && !GAUSSIANS.contains(&filter.as_ref())
+        {
+            self.note(id, format!("the filter `{filter}` (as a Gaussian)"));
+        }
+    }
+
+    /// A blur by `blurriness`, along rows and columns, rows or columns, as
+    /// the model numbers them.
+    pub(super) fn blur(&mut self, blurriness: &Channel, along: f64) -> Group {
+        let amount = self.stream(&[blurriness], Kind::Numbers, |v| {
+            number(&[v.first().copied().unwrap_or_default().max(0.0)])
+        });
+        let along = Stream::Static(number(&[along]));
+        Group::new(
+            BLUR,
+            [("0001", amount), ("0002", along)]
+                .into_iter()
+                .map(|(parameter, value)| {
+                    Property::new(format!("{BLUR}-{parameter}"), value).into()
+                })
+                .collect(),
+        )
+    }
+
     /// The picture of `id` with its colours times the input `names[0]` plus
     /// `names[1]`.
     pub(super) fn levelled(&mut self, id: Id, names: [&str; 2]) -> Option<Picture> {
@@ -128,8 +223,21 @@ pub(super) fn affect(picture: &mut Picture, effect: Group) {
     }
 }
 
+/// Whether an effect blurs `layer`: a mask put on it now would cut what is
+/// blurred, not the blur.
+pub(super) fn is_blurred(layer: &Layer) -> bool {
+    layer.properties.children.iter().any(|child| {
+        matches!(child, Child::Group(group) if group.match_name == groups::EFFECTS
+        && group.children.iter().any(
+            |effect| matches!(effect, Child::Group(effect) if effect.match_name == BLUR),
+        ))
+    })
+}
+
 /// The match name of the effect that sets black and white.
 const LEVELS: &str = "ADBE Pro Levels2";
+/// The match name of the effect that blurs.
+const BLUR: &str = "ADBE Gaussian Blur 2";
 /// The least gain that is divided by.
 const SMALLEST: f64 = 1e-3;
 

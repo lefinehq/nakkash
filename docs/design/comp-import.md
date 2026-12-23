@@ -47,12 +47,13 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
 | `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)) |
-| `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say; one that is a line is a matte |
+| `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather`; one that is a line is a matte |
 | A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
 | `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
 | `AlphaMultiply` after a `ChannelBoolean` that set another alpha | The picture over black, cut to that alpha |
 | `MatteControl`: a garbage matte, a cleared or solid matte, the foreground's alpha | A matte or a mask, or the picture over black |
 | `BrightnessContrast`, `ColorCorrector` | Gain and brightness, as `levels` |
+| `Blur` | `gaussian-blur` of the picture ([D389](decisions/D389-blurs-and-soft-edges-of-a-composition-of-nodes.md)) |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
 | `MediaIn`, a picture a macro takes from outside | A placeholder |
 | `TimeStretcher` | `remap` |
@@ -69,8 +70,8 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 - **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters.
 - **Channels and mattes** in any other form: sums, products and differences of two pictures, an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
 - **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
-- **Of a mask**: its soft edge, and masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
-- **Blurs and glows**, whose sizes no sample measures, and what a colour tool does besides gain and brightness.
+- **Of a mask**: masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
+- **Glows**, a blur of some channels alone, and what a colour tool does besides gain and brightness.
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
 
@@ -83,12 +84,15 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `CharacterSpacing` | `(CharacterSpacing - 1) * Size * w` px between letters | Seven settings |
 | A text that hangs from its bottom | The foot of its last line is on its centre | Every frame measured |
 | A text that hangs from its right | Its last letter ends on its centre | Seven trackings |
+| `SoftEdge` of a mask | A Gaussian of `0.435 * SoftEdge * w` px standard deviation | One edge, in one frame |
+| `XBlurSize` of a `Blur` | The same, of `XBlurSize / 720` | The 720 by the application's guide; the rest by two texts in one frame |
 
 ## What the file does not say
 
 Each of these is a choice of ours, which no source or original frame confirms:
 
 - **A text that hangs from its middle or top** is placed by its capitals. Each is named in the report.
+- **Filters of a blur** other than a Gaussian are drawn as one of the same size. Each is named in the report.
 - **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
 - **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
 

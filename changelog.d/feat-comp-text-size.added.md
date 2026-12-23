@@ -1,0 +1,1 @@
+- The `.comp` and `.setting` import carries `Blur` over as `gaussian-blur`, and the soft edge of a mask as its `feather` ([D389](docs/design/decisions/D389-blurs-and-soft-edges-of-a-composition-of-nodes.md)).

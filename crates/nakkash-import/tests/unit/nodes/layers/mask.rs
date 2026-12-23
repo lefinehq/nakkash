@@ -187,9 +187,10 @@ fn a_mask_turned_inside_out_where_it_is_used() {
 
 #[rstest]
 #[case::another_mask("M = BSplineMask { },", "M: a `BSplineMask` as a mask (drawn whole)")]
-#[case::a_soft_edge(
-    "M = RectangleMask { Inputs = { SoftEdge = Input { Value = 0.1 } } },",
-    "M: a soft edge (cut hard)"
+#[case::another_filter(
+    "M = RectangleMask { Inputs = { SoftEdge = Input { Value = 0.1 },
+         Filter = Input { Value = FuID { \"Box\" } } } },",
+    "M: the filter `Box` (as a Gaussian)"
 )]
 #[case::a_circle(
     "M = RectangleMask { Inputs = { EffectMask = Input { SourceOp = \"M\" } } },",
@@ -211,4 +212,36 @@ fn a_mask_on_a_transform_is_named() {
         ["T: a mask on what it does (done everywhere)"]
     );
     assert_eq!(stacks(&made).len(), 1);
+}
+
+#[rstest]
+#[case::still("Input { Value = 0.03 }", Some(8.7))]
+#[case::keyed("Input { SourceOp = \"Grow\" }", Some(4.35))]
+#[case::none("Input { Value = 0 }", None)]
+fn a_soft_edge_spreads_by_a_share_of_the_width(#[case] soft: &str, #[case] expected: Option<f64>) {
+    let made = cut(&format!(
+        "M = RectangleMask {{ Inputs = {{ SoftEdge = {soft}, Filter = Input {{ Value = FuID {{ \"Fast Gaussian\" }} }} }} }},
+         Grow = BezierSpline {{ KeyFrames = {{ [0] = {{ 0, Flags = {{ Linear = true }} }}, [10] = {{ 0.03 }} }} }},"
+    ));
+    let feather = value(&top(&made)[0], "ADBE Mask Feather", 0.5);
+    // 0.435 of 0.03 of 200 px, by the 0.3 px that a px of feather spreads.
+    match (feather, expected) {
+        (Some(Kept::Vector2([x, y])), Some(feather)) => {
+            assert!((x - feather).abs() < 1e-9 && x == y, "{x} {y}");
+        }
+        (feather, expected) => assert!(feather.is_none() && expected.is_none(), "{feather:?}"),
+    }
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_line_fades_as_the_matte_it_is() {
+    let made = cut("M = EllipseMask { Inputs = { Solid = Input { Value = 0 },
+             BorderWidth = Input { Value = 0.02 }, SoftEdge = Input { Value = 0.03 } } },");
+    let blur = value(&top(&made)[0], "ADBE Gaussian Blur 2-0001", 0.0);
+    assert!(
+        matches!(blur, Some(Kept::Number(n)) if (n - 8.7).abs() < 1e-9),
+        "{blur:?}"
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
