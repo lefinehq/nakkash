@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value as Json;
 
-use super::{PICTURES, UNSEEN, UNSEEN_ENDS};
+use super::{PICTURES, PLUGIN, UNSEEN, UNSEEN_ENDS};
 use crate::model::{
     Child, ControlKind, ControlTarget, Group, Item, ItemKind, PanelControl, PathStep,
 };
@@ -49,7 +49,8 @@ impl Slots {
             let part = ["Green", "Blue"].iter().any(|part| {
                 name.contains(part) && known.contains(&(*tool, name.replacen(part, "Red", 1)))
             });
-            let picture = PICTURES.contains(&name.as_str()) || name == "EffectMask";
+            let picture = PICTURES.contains(&name.as_str())
+                || ["EffectMask", PLUGIN.1].contains(&name.as_str());
             let unseen = UNSEEN.contains(&name.as_str())
                 || UNSEEN_ENDS.iter().any(|end| name.ends_with(end));
             if part || picture || unseen || slots.set.contains_key(&behind) {

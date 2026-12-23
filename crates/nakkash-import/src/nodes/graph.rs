@@ -6,6 +6,8 @@ use std::collections::{HashMap, HashSet};
 use super::layers::computed::Computed;
 use super::model::{Body, Composition, Group, Input, Key, Link, Tool, Value};
 
+/// What a tool calls the output that is its picture.
+const PICTURE: &str = "Output";
 /// How many groups or instances a link is followed through.
 const MAX_STEPS: usize = 64;
 
@@ -149,9 +151,14 @@ impl<'c> Graph<'c> {
         None
     }
 
-    /// What the group `id` shows as its picture: its first output.
+    /// What the group `id` shows as its picture: its first output that is a
+    /// picture, as the output called so of a tool is; a modifier's are not.
     pub(super) fn shown_by(&self, id: Id) -> Option<Port> {
-        let output = self.group(id)?.outputs.first()?;
+        let outputs = &self.group(id)?.outputs;
+        let output = outputs
+            .iter()
+            .find(|output| output.output == PICTURE)
+            .or(outputs.first())?;
         self.port(
             &Link {
                 tool: output.tool.clone(),
