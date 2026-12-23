@@ -38,7 +38,7 @@ There is no published description of the format. What follows was worked out fro
 | Speed that varies, a held frame | `remap` |
 | Nested sequence, one camera of several | A layer showing that sequence's composition, or one of its tracks alone |
 | The sound of a nested sequence | Plays in the layer of its picture; where it is cut apart from it, a layer of the sequence's sounds alone ([D353](decisions/D353-the-sound-of-a-nested-sequence-may-play-by-itself.md)) |
-| Adjustment clip | An adjustment layer |
+| Adjustment clip | An adjustment layer: its motion and masks say where it applies, not what moves. In a dissolve it lies under the picture ([D354](decisions/D354-an-adjustment-clip-lies-under-the-picture-it-dissolves-with.md)) |
 | Motion | `position`, `scale`, `rotate`, `anchor`, keys and eases; a clip fitted to the frame is scaled to it |
 | Opacity, blend mode, masks on opacity | `opacity`, `blend`, `mask`. The masks cut what the effects made, so a clip with both is a layer in a composition of its own |
 | Effects | Those of the [`.aep` mapping](aep-import.md#importing-as-a-scene), by match name and parameter number, the last of the chain first; a crop is a wipe from each cropped side |
@@ -54,8 +54,8 @@ There is no published description of the format. What follows was worked out fro
 ## What is reported and left out
 
 - **Colour and light.** Colour correction effects, a dissolve in linear light, and sequences set to blend in linear light, which are blended as stored values.
-- **Effects.** Those without a row in the mapping; a mask on an effect, which applies everywhere; how sound effects and uneven channels change a sound.
-- **Time.** Blended or interpolated frames where a speed changes, and transitions other than those above, which are cuts.
+- **Effects.** Those without a row in the mapping; the blend mode of an adjustment clip that has none; a mask on an effect, which applies everywhere; how sound effects and uneven channels change a sound.
+- **Time.** Blended or interpolated frames where a speed changes, and transitions other than those above, which are cuts. A dissolve between two adjustment clips lets some of what is below show at half way.
 - **Graphics.** The box of colour behind a text, strokes past a text's first, a stroke inside or outside a shape, the size of a shadow, sides pinned to another layer, underlines, kerning between two characters.
 - **Other tracks.** Captions and data. Pictures the editing tool makes other than mattes and black, such as bars.
 - **Clip settings the reader has not met**, by name.

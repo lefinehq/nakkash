@@ -355,7 +355,8 @@ impl<'p> Lowering<'p> {
         self.push(id, &name, ItemKind::Composition(composition));
     }
 
-    /// The layers of one video track, the last clip's first.
+    /// The layers of one video track, the top one first: each clip over the
+    /// one before it, unless its transition has it under that one.
     fn track(
         &mut self,
         index: usize,
@@ -365,8 +366,15 @@ impl<'p> Lowering<'p> {
     ) -> Vec<Layer> {
         let (fades, dips) = self.fades(track, &sequence.name, size);
         let mut layers: Vec<Layer> = dips.into_iter().map(|dip| self.dip(&dip, size)).collect();
+        let mut under = false;
         for (clip, fades) in track.clips.iter().zip(fades).rev() {
             layers.push(self.clip(&Place::of(index, sequence, clip, size, fades)));
+            // The clip after this one lies under it.
+            if under {
+                let last = layers.len() - 1;
+                layers.swap(last - 1, last);
+            }
+            under = fades.under;
         }
         for layer in &mut layers {
             layer.switches.enabled &= !track.muted;
@@ -477,20 +485,32 @@ impl<'p> Lowering<'p> {
             effects = Vec::new();
         }
         let mut transform = motion;
-        let blend = match opacity {
-            Some(opacity) => self.blend(opacity, &place.at),
-            None => BlendMode::Normal,
-        };
+        let blend = opacity.map_or(Ok(BlendMode::Normal), blend);
+        let blend = blend.unwrap_or_else(|code| {
+            self.note(
+                &place.at,
+                format!("a blend mode the reader does not know, {code} (drawn as normal)"),
+            );
+            BlendMode::Normal
+        });
+        if clip.adjustment && !changed && blend != BlendMode::Normal {
+            self.note(
+                &place.at,
+                "the blend mode of an adjustment clip without effects (it changes nothing)",
+            );
+        }
         let faded =
             opacity.and_then(|opacity| stream::numbers(&opacity.param(1)?.value, PERCENT, clock));
         let faded = place.fades.over(faded, place.span);
         match faded {
             fade::Faded::By(Some(opacity)) => transform.push(shown_at(opacity)),
             fade::Faded::By(None) => {}
-            fade::Faded::Twice(_, _) if clip.adjustment => self.note(
-                &place.at,
-                "a transition on an adjustment clip whose opacity is keyed (a cut in its place)",
-            ),
+            // In a composition of its own it would have nothing to adjust.
+            fade::Faded::Twice(own, fade) if clip.adjustment => {
+                let rate = place.sequence.frame_rate;
+                let both = stream::product(&own, &fade, place.span, rate, &mut self.frames);
+                transform.push(shown_at(both));
+            }
             fade::Faded::Twice(own, fade) => {
                 transform.push(shown_at(own));
                 layer.properties.children = grouped(transform, effects, masks);
@@ -1046,34 +1066,26 @@ impl<'p> Lowering<'p> {
         }
         properties
     }
+}
 
-    /// The blend mode an opacity component sets: its menu's, or the one
-    /// older versions kept, in an order of its own.
-    fn blend(&mut self, opacity: &Component, at: &str) -> BlendMode {
-        let choice = |id: u32| match opacity.param(id).and_then(|param| param.value.first()) {
-            Some(Stored::Choice(choice)) => Some(*choice),
-            Some(Stored::Number(n)) => Some(n.round() as i64),
-            _ => None,
-        };
-        let listed = |table: &[(i64, BlendMode)], code: i64| {
-            table
-                .iter()
-                .find(|(listed, _)| *listed == code)
-                .map(|(_, mode)| *mode)
-        };
-        let (table, code): (&[(i64, BlendMode)], i64) = match (choice(3), choice(2)) {
-            (Some(code), _) => (&BLENDS, code),
-            (None, Some(code)) => (&OLDER_BLENDS, code),
-            (None, None) => return BlendMode::Normal,
-        };
-        listed(table, code).unwrap_or_else(|| {
-            self.note(
-                at,
-                format!("a blend mode the reader does not know, {code} (drawn as normal)"),
-            );
-            BlendMode::Normal
-        })
-    }
+/// The blend mode an opacity component sets: its menu's, or the one older
+/// versions kept, in an order of its own. The code of one no menu has.
+fn blend(opacity: &Component) -> Result<BlendMode, i64> {
+    let choice = |id: u32| match opacity.param(id).and_then(|param| param.value.first()) {
+        Some(Stored::Choice(choice)) => Some(*choice),
+        Some(Stored::Number(n)) => Some(n.round() as i64),
+        _ => None,
+    };
+    let (table, code): (&[(i64, BlendMode)], i64) = match (choice(3), choice(2)) {
+        (Some(code), _) => (&BLENDS, code),
+        (None, Some(code)) => (&OLDER_BLENDS, code),
+        (None, None) => return Ok(BlendMode::Normal),
+    };
+    table
+        .iter()
+        .find(|(listed, _)| *listed == code)
+        .map(|(_, mode)| *mode)
+        .ok_or(code)
 }
 
 impl Part {

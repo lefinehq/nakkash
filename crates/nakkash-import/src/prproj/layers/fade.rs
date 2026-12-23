@@ -6,8 +6,8 @@
 use super::stream::straight;
 use super::{Lowering, MOTION, OPACITY, applied, centred, grouped, shown_at};
 use crate::model::{
-    Color, Footage, Interpolation, ItemKind, Keyframe, Layer, LayerKind, Source, Span, Stream,
-    Value,
+    BlendMode, Color, Footage, Interpolation, ItemKind, Keyframe, Layer, LayerKind, Source, Span,
+    Stream, Value,
 };
 use crate::prproj::model::{
     Clip, Component, MediaKind, Source as Shown, Stream as Param, Track, Transition,
@@ -43,6 +43,10 @@ const KINDS: [(&str, Kind); 7] = [
     ("ADBE Dip To White", Kind::Dip(1.0)),
 ];
 
+/// What of a dissolve between two adjustment clips is not carried over.
+const BOTH_ADJUST: &str = "a dissolve between two adjustment clips (each fades by itself, so what is \
+                           below shows through at half way)";
+
 /// The furthest a transition may be from a clip's edge and still be at it,
 /// in seconds: less than a frame of any rate.
 const NEAR: f64 = 1e-3;
@@ -53,6 +57,8 @@ const NEAR: f64 = 1e-3;
 pub(super) struct Fades {
     into: Option<Fade>,
     out: Option<Fade>,
+    /// It lies under the clip before it, not over it.
+    pub(super) under: bool,
 }
 
 /// One change of how much of a clip is shown.
@@ -190,26 +196,33 @@ impl Lowering<'_> {
                     if let Some(lost) = lost {
                         self.note(&format!("{at}/{name}"), lost);
                     }
+                    let covers = |clip: Option<usize>| {
+                        clip.is_some_and(|clip| self.covers(&track.clips[clip], size))
+                    };
+                    let adjusts =
+                        |clip: Option<usize>| clip.is_some_and(|clip| track.clips[clip].adjustment);
+                    // An adjustment clip works on what is below it, so the
+                    // clip it comes in over must not be: it is whole at once,
+                    // under that one as it goes.
+                    let under = adjusts(into) && covers(out);
+                    // Under a picture that covers the frame a clip stays
+                    // whole; under one that does not, it has to go.
+                    let covered = covers(into);
+                    let whole = |stays: bool, shown: [f64; 2]| Fade {
+                        start: *start,
+                        end: *end,
+                        shown: if stays { [1.0; 2] } else { shown },
+                    };
                     if let Some(into) = into {
-                        fades[into].into = Some(Fade {
-                            start: *start,
-                            end: *end,
-                            shown: *progress,
-                        });
+                        fades[into].into = Some(whole(under, *progress));
+                        fades[into].under = under;
                     }
                     if let Some(out) = out {
-                        // Under a picture that covers the frame it stays
-                        // whole; under one that does not, it has to go.
-                        let covered =
-                            into.is_some_and(|into| self.covers(&track.clips[into], size));
-                        fades[out].out = Some(Fade {
-                            start: *start,
-                            end: *end,
-                            shown: match covered {
-                                true => [1.0; 2],
-                                false => progress.map(|share| 1.0 - share),
-                            },
-                        });
+                        let going = progress.map(|share| 1.0 - share);
+                        fades[out].out = Some(whole(covered, going));
+                    }
+                    if adjusts(into) && adjusts(out) {
+                        self.note(&format!("{at}/{name}"), BOTH_ADJUST);
                     }
                 }
                 Kind::Dip(level) => {
@@ -239,9 +252,13 @@ impl Lowering<'_> {
     }
 
     /// Whether the picture of `clip` leaves nothing of a frame of `size` px
-    /// uncovered, as far as the project shows: it is no graphic, and nothing
-    /// makes it smaller than the frame, moves it, or lets it be seen through.
+    /// uncovered, as far as the project shows: it is no graphic and no
+    /// adjustment, and nothing makes it smaller than the frame, moves it, or
+    /// lets it be seen through.
     fn covers(&self, clip: &Clip, size: [f64; 2]) -> bool {
+        if clip.adjustment {
+            return false;
+        }
         let Shown::Media(id) = &clip.source else {
             return false;
         };
@@ -250,6 +267,7 @@ impl Lowering<'_> {
         };
         let seen_through = applied(clip, OPACITY).is_some_and(|opacity| {
             !opacity.masks.is_empty()
+                || !matches!(super::blend(opacity), Ok(BlendMode::Normal))
                 || opacity.param(1).is_some_and(
                     |param| !matches!(param.value, Param::Still(Stored::Number(n)) if n >= 100.0),
                 )

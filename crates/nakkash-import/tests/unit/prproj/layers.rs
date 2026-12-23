@@ -681,6 +681,29 @@ fn an_adjustment_clip_shows_nothing_of_its_own() {
     assert!(layer.switches.adjustment);
 }
 
+#[rstest]
+#[case::bare(&[], &["the blend mode of an adjustment clip without effects (it changes nothing)"])]
+#[case::with_an_effect(&["EX.ADBE Invert"], &[])]
+fn a_blend_mode_needs_an_effect_on_an_adjustment_clip(
+    #[case] effects: &[&str],
+    #[case] expected: &[&str],
+) {
+    let mut file = File::default();
+    let screen = file.still(3, 7, "10");
+    let mut components = vec![file.component("EX.ADBE Opacity", &[screen])];
+    components.extend(effects.iter().map(|name| file.component(name, &[])));
+    let (layer, notes) = one(
+        &mut file,
+        Settings {
+            picture: element("AdjustmentLayer", "true"),
+            components,
+            ..Settings::default()
+        },
+    );
+    assert_eq!(layer.blend_mode, BlendMode::Screen);
+    assert_eq!(whats(&notes), expected);
+}
+
 #[test]
 fn a_frame_no_composition_can_have_is_noted() {
     let mut file = File::default();
