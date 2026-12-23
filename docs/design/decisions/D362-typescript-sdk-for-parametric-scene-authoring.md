@@ -1,4 +1,4 @@
-### D361. TypeScript SDK for parametric scene authoring
+### D362. TypeScript SDK for parametric scene authoring
 
 **Status:** proposed, 2026-12-23.
 
