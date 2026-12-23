@@ -2435,7 +2435,7 @@ expression: text
           "long": "keep",
           "short": null,
           "value_names": [
-            "\u0394E"
+            "ΔE"
           ],
           "positional": false,
           "takes_value": true,
@@ -2447,7 +2447,7 @@ expression: text
           ],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "A smaller region is kept when its colour is at least this far from every neighbour's, by \u0394E2000 with lightness weighed half",
+          "help": "A smaller region is kept when its colour is at least this far from every neighbour's, by ΔE2000 with lightness weighed half",
           "long_help": null
         },
         {
@@ -2455,7 +2455,7 @@ expression: text
           "long": "merge",
           "short": null,
           "value_names": [
-            "\u0394E"
+            "ΔE"
           ],
           "positional": false,
           "takes_value": true,
@@ -2467,7 +2467,7 @@ expression: text
           ],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Colours closer than this (\u0394E2000) are one",
+          "help": "Colours closer than this (ΔE2000) are one",
           "long_help": null
         },
         {
@@ -2475,7 +2475,7 @@ expression: text
           "long": "denoise",
           "short": null,
           "value_names": [
-            "\u0394E"
+            "ΔE"
           ],
           "positional": false,
           "takes_value": true,
@@ -2487,7 +2487,7 @@ expression: text
           ],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "The colour range of the grain smoothing, in \u0394E; 0 smooths nothing",
+          "help": "The colour range of the grain smoothing, in ΔE; 0 smooths nothing",
           "long_help": null
         },
         {
@@ -2645,7 +2645,7 @@ expression: text
           ],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Draw the traced scene at the picture's size and print how well it matches: ink IoU, the fills' \u0394E, regions and paths, and the ink traced and drawn the other way (strokes or fills) beside it",
+          "help": "Draw the traced scene at the picture's size and print how well it matches: ink IoU, the fills' ΔE, regions and paths, and the ink traced and drawn the other way (strokes or fills) beside it",
           "long_help": null
         },
         {
