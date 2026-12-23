@@ -107,11 +107,14 @@ vello_cpu = "0.4"
 # its safe encoder and decoder (the defaults).
 lz4_flex = "0.11"
 
-# Debug builds keep line tables only: backtraces and panics still name the
-# file and line, and a test build's target directory is about a quarter
-# smaller and builds about 14 % faster than with full variable info.
+# Debug builds keep line tables only for workspace crates: backtraces and panics
+# still name the file and line in our code, while third-party dependencies carry
+# no debug info and emit no split-debuginfo object files.
 [profile.dev]
 debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 # Tests draw and encode real frames: the rasteriser, the shaper, the picture
 # codecs and the AV1 encoder are compiled optimised even in debug builds, so a
