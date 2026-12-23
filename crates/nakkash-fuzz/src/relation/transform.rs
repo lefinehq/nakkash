@@ -414,12 +414,13 @@ pub const GAINS: [(&str, &str, f64, &str); 2] = [
 ];
 
 /// The effects whose drawing jumps where a level read from pixels crosses
-/// a value, each with why ([D341]). A level `fast` rounds within a half of
-/// one `precise` keeps can sit on either side of that value, so a px takes
-/// another branch, however close the two levels are.
+/// a value, each with why ([D341], [D364]). A level `fast` rounds within a
+/// half of one `precise` keeps can sit on either side of that value, so a px
+/// takes another branch, however close the two levels are.
 ///
 /// [D341]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D341-quality-leaves-out-what-a-level-s-rounding-moves-past-its-rule.md
-pub const CUTS: [(&str, &str); 2] = [
+/// [D364]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D364-quality-compares-premultiplied-channels-and-skips-alpha-cuts.md
+pub const CUTS: [(&str, &str); 4] = [
     (
         "time-displace",
         "takes each px from the moment its map's luminance names, rounded to a \
@@ -434,6 +435,20 @@ pub const CUTS: [(&str, &str); 2] = [
          a share of a px, which an anti-aliased stroke shows as tens of levels \
          (a sphere of 15 px: 71 levels). One that follows a mask's outline \
          (`source` `outline`) reads no level and is compared",
+    ),
+    (
+        "bevel",
+        "builds its distance transform from a binary cut at alpha >= 0.5: an \
+         anti-aliased edge px near 0.5 flips across the cut between `fast` and \
+         `precise`, shifting the bevel slope by a whole px (text under bevel 1: \
+         18 levels)",
+    ),
+    (
+        "extrude",
+        "builds its extruded solid's signed distance field from a binary cut at \
+         alpha >= 0.5: an anti-aliased edge px near 0.5 flips across the cut \
+         between `fast` and `precise`, moving the lit wall (a sphere under \
+         extrude 1: 16 levels)",
     ),
 ];
 

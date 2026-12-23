@@ -222,13 +222,34 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Deref;
+
     use super::*;
     use crate::{Licence, Origin};
 
-    fn scratch(name: &str) -> Cache {
-        let root = std::env::temp_dir().join(format!("nakkash-fonts-{name}-{}", process::id()));
+    struct TempCache(Cache);
+
+    impl Deref for TempCache {
+        type Target = Cache;
+
+        fn deref(&self) -> &Cache {
+            &self.0
+        }
+    }
+
+    impl Drop for TempCache {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(self.0.root());
+        }
+    }
+
+    fn scratch(name: &str) -> TempCache {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root =
+            std::env::temp_dir().join(format!("nakkash-fonts-{name}-{}-{seq}", process::id()));
         let _ = fs::remove_dir_all(&root);
-        Cache::new(root)
+        TempCache(Cache::new(root))
     }
 
     fn locked(bytes: &[u8]) -> LockedFont {
@@ -254,7 +275,6 @@ mod tests {
         assert_eq!(hash, Sha256::of(b"font bytes"));
         assert_eq!(cache.put(b"font bytes").unwrap(), hash);
         assert_eq!(cache.load(&locked(b"font bytes")).unwrap(), b"font bytes");
-        fs::remove_dir_all(cache.root()).unwrap();
     }
 
     #[test]
@@ -277,7 +297,6 @@ mod tests {
         let error = cache.get(&hash).unwrap_err();
         assert_eq!(error.kind, Kind::Invalid);
         assert!(error.message.contains("has changed"), "{}", error.message);
-        fs::remove_dir_all(cache.root()).unwrap();
     }
 
     #[test]
@@ -292,9 +311,19 @@ mod tests {
             cache.font_path(&hash).is_file(),
             "copied into the new folder"
         );
-        fs::remove_dir_all(old.root()).unwrap();
+        drop(old);
         assert_eq!(cache.load(&font).unwrap(), b"kept before the rename");
         assert!(cache.get(&Sha256::of(b"in neither")).unwrap().is_none());
-        fs::remove_dir_all(new.root()).unwrap();
+    }
+
+    #[test]
+    fn scratch_cache_is_removed_on_drop() {
+        let root = {
+            let cache = scratch("drop");
+            cache.put(b"temp bytes").unwrap();
+            assert!(cache.root().is_dir());
+            cache.root().to_path_buf()
+        };
+        assert!(!root.exists(), "{}", root.display());
     }
 }

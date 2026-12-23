@@ -300,3 +300,22 @@ fn an_edit_halves_a_written_number_or_sets_opacity_and_its_inverse_undoes_it() {
         Some(("a rotate=15".to_owned(), "a rotate=30".to_owned()))
     );
 }
+
+#[test]
+fn quality_skips_bevel_and_extrude_alpha_cuts() {
+    let bevel = json!({
+        "nakkash": 1,
+        "dur": "1f",
+        "layers": [{"id": "l", "text": "ç", "fx": [{"bevel": 1}]}]
+    });
+    valid(&bevel);
+    assert!(fast(&bevel).is_none());
+
+    let extrude = json!({
+        "nakkash": 1,
+        "dur": "1f",
+        "layers": [{"id": "l", "sphere": 89.08, "fx": [{"extrude": 1}]}]
+    });
+    valid(&extrude);
+    assert!(fast(&extrude).is_none());
+}

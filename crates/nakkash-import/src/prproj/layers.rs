@@ -32,6 +32,7 @@ use crate::model::{
 mod cut;
 mod fade;
 mod graphic;
+mod sound;
 mod stream;
 
 use fade::Fades;
@@ -43,15 +44,6 @@ const OPACITY: &str = "ADBE Opacity";
 
 /// The effect that cuts a clip to the picture of another track.
 const TRACK_MATTE: &str = "ADBE Legacy Key Track Matte";
-
-/// The components of a sound: how loud it is, and each of its channels.
-const VOLUME: &str = "Internal Volume";
-const CHANNELS: &str = "Internal Channel Volume";
-/// What a level that changes nothing is stored as: 15 dB below the loudest,
-/// and half of it in older files, whose first parameter is named [`OLDER`].
-const UNITY: f64 = 0.177_827_939_391;
-const OLDER_UNITY: f64 = 0.5;
-const OLDER: &str = "Bypass";
 
 /// Effects that are another by an older name, with the same parameters.
 const ALIASES: [(&str, &str); 1] = [("ADBE Geometry", "ADBE Geometry2")];
@@ -305,7 +297,12 @@ impl<'p> Lowering<'p> {
     /// `index`th, becomes, as the item `id`.
     fn sequence(&mut self, index: usize, sequence: &'p Sequence, id: u32, part: Part) {
         self.within = Some(id);
-        self.voices = voices(sequence, part);
+        let swells: Vec<Vec<Fades>> = sequence
+            .audio
+            .iter()
+            .map(|track| self.swells(track, &sequence.name))
+            .collect();
+        self.voices = sound::voices(sequence, part, &swells);
         self.voiced.clear();
         let at = sequence.name.as_str();
         let size = self.size(sequence.size, at);
@@ -336,9 +333,9 @@ impl<'p> Lowering<'p> {
         composition
             .layers
             .extend(tracks.into_iter().rev().flatten());
-        for track in &sequence.audio {
-            for clip in track.clips.iter().rev() {
-                let place = Place::of(index, sequence, clip, size, Fades::default());
+        for (track, swells) in sequence.audio.iter().zip(swells) {
+            for (clip, fades) in track.clips.iter().zip(swells).rev() {
+                let place = Place::of(index, sequence, clip, size, fades);
                 if let Some(mut layer) = self.sound(&place) {
                     layer.switches.enabled &= !track.muted;
                     layer.switches.audio &= !track.muted;
@@ -355,7 +352,8 @@ impl<'p> Lowering<'p> {
         self.push(id, &name, ItemKind::Composition(composition));
     }
 
-    /// The layers of one video track, the last clip's first.
+    /// The layers of one video track, the top one first: each clip over the
+    /// one before it, unless its transition has it under that one.
     fn track(
         &mut self,
         index: usize,
@@ -365,8 +363,15 @@ impl<'p> Lowering<'p> {
     ) -> Vec<Layer> {
         let (fades, dips) = self.fades(track, &sequence.name, size);
         let mut layers: Vec<Layer> = dips.into_iter().map(|dip| self.dip(&dip, size)).collect();
+        let mut under = false;
         for (clip, fades) in track.clips.iter().zip(fades).rev() {
             layers.push(self.clip(&Place::of(index, sequence, clip, size, fades)));
+            // The clip after this one lies under it.
+            if under {
+                let last = layers.len() - 1;
+                layers.swap(last - 1, last);
+            }
+            under = fades.under;
         }
         for layer in &mut layers {
             layer.switches.enabled &= !track.muted;
@@ -477,20 +482,32 @@ impl<'p> Lowering<'p> {
             effects = Vec::new();
         }
         let mut transform = motion;
-        let blend = match opacity {
-            Some(opacity) => self.blend(opacity, &place.at),
-            None => BlendMode::Normal,
-        };
+        let blend = opacity.map_or(Ok(BlendMode::Normal), blend);
+        let blend = blend.unwrap_or_else(|code| {
+            self.note(
+                &place.at,
+                format!("a blend mode the reader does not know, {code} (drawn as normal)"),
+            );
+            BlendMode::Normal
+        });
+        if clip.adjustment && !changed && blend != BlendMode::Normal {
+            self.note(
+                &place.at,
+                "the blend mode of an adjustment clip without effects (it changes nothing)",
+            );
+        }
         let faded =
             opacity.and_then(|opacity| stream::numbers(&opacity.param(1)?.value, PERCENT, clock));
         let faded = place.fades.over(faded, place.span);
         match faded {
             fade::Faded::By(Some(opacity)) => transform.push(shown_at(opacity)),
             fade::Faded::By(None) => {}
-            fade::Faded::Twice(_, _) if clip.adjustment => self.note(
-                &place.at,
-                "a transition on an adjustment clip whose opacity is keyed (a cut in its place)",
-            ),
+            // In a composition of its own it would have nothing to adjust.
+            fade::Faded::Twice(own, fade) if clip.adjustment => {
+                let rate = place.sequence.frame_rate;
+                let both = stream::product(&own, &fade, place.span, rate, &mut self.frames);
+                transform.push(shown_at(both));
+            }
             fade::Faded::Twice(own, fade) => {
                 transform.push(shown_at(own));
                 layer.properties.children = grouped(transform, effects, masks);
@@ -510,22 +527,6 @@ impl<'p> Lowering<'p> {
         layer.properties.children = grouped(transform, effects, masks);
         self.voice(&mut layer, voice, place);
         layer
-    }
-
-    /// Sets how loud `layer`, of the clip of picture at `place`, plays the
-    /// clip of its sound, if it does.
-    fn voice(&mut self, layer: &mut Layer, sound: Option<&'p Clip>, place: &Place<'p>) {
-        if let Some(sound) = sound {
-            let at = format!("{}/{}", place.sequence.name, sound.name);
-            self.volume(
-                layer,
-                &Place {
-                    clip: sound,
-                    at,
-                    ..*place
-                },
-            );
-        }
     }
 
     /// `layer` in a composition of its own, of `size` px, and a layer that
@@ -899,89 +900,6 @@ impl<'p> Lowering<'p> {
         None
     }
 
-    /// Sets how loud `layer` plays the sound of the clip at `place`, and
-    /// notes what else changes that.
-    fn volume(&mut self, layer: &mut Layer, place: &Place<'_>) {
-        let clip = place.clip;
-        let clock = Clock {
-            start: clip.start,
-            in_point: clip.in_point,
-            speed: clip.speed,
-            backwards: clip.reversed,
-        };
-        let older = clip.components.iter().any(|component| {
-            component.match_name.starts_with(VOLUME)
-                && component.param(0).and_then(|param| param.name.as_deref()) == Some(OLDER)
-        });
-        let unity = if older { OLDER_UNITY } else { UNITY };
-        for component in clip.components.iter().filter(|component| component.enabled) {
-            let name = component.match_name.as_str();
-            let at = format!("{}/{name}", place.at);
-            if name.starts_with(CHANNELS) {
-                let even =
-                    |value: &Stored| matches!(value, Stored::Number(n) if (n - unity).abs() < 1e-6);
-                let levels = component.params.iter().skip(1);
-                if levels
-                    .into_iter()
-                    .any(|param| !matches!(&param.value, Param::Still(value) if even(value)))
-                {
-                    self.note(&at, "channels at levels of their own (played alike)");
-                }
-                continue;
-            }
-            if !name.starts_with(VOLUME) {
-                self.note(&at, "an effect on a sound (played without it)");
-                continue;
-            }
-            if let Some(Param::Still(Stored::Number(mute))) =
-                component.param(0).map(|param| &param.value)
-                && *mute != 0.0
-            {
-                layer.switches.audio = false;
-            }
-            let Some(level) = component
-                .param(1)
-                .and_then(|param| stream::numbers(&param.value, 1.0 / unity, clock))
-            else {
-                continue;
-            };
-            if level == Stream::Static(Value::Number(1.0)) {
-                continue;
-            }
-            let levels = Property::new("ADBE Audio Levels", stream::decibels(level));
-            layer.properties.children.push(Child::Group(Group::new(
-                "ADBE Audio Group",
-                vec![levels.into()],
-            )));
-        }
-    }
-
-    /// The layer a clip of sound becomes, or `None` where the layer of its
-    /// picture plays it, or nothing can.
-    fn sound(&mut self, place: &Place<'p>) -> Option<Layer> {
-        let clip = place.clip;
-        let source = match &clip.source {
-            Shown::Media(id) if self.project.media.contains_key(id) => {
-                self.footage(id, true, place)
-            }
-            Shown::Sequence(_) if self.voiced.contains(&std::ptr::from_ref(clip)) => return None,
-            Shown::Sequence(id) => {
-                let shown = self.nested(id, place)?;
-                self.part(shown, Part::Sound)
-            }
-            Shown::Media(_) | Shown::Missing => return None,
-        };
-        let mut layer = Layer::new(self.numbers.next(), &clip.name, LayerKind::Av, place.span);
-        layer.source = Some(source);
-        layer.switches.enabled = clip.enabled;
-        layer.switches.audio = clip.enabled;
-        if let Some(remap) = self.timing(&mut layer, clip) {
-            layer.properties.children.push(remap);
-        }
-        self.volume(&mut layer, place);
-        Some(layer)
-    }
-
     /// The transform properties `component` gives by `ids`.
     fn placed(
         &mut self,
@@ -1046,34 +964,26 @@ impl<'p> Lowering<'p> {
         }
         properties
     }
+}
 
-    /// The blend mode an opacity component sets: its menu's, or the one
-    /// older versions kept, in an order of its own.
-    fn blend(&mut self, opacity: &Component, at: &str) -> BlendMode {
-        let choice = |id: u32| match opacity.param(id).and_then(|param| param.value.first()) {
-            Some(Stored::Choice(choice)) => Some(*choice),
-            Some(Stored::Number(n)) => Some(n.round() as i64),
-            _ => None,
-        };
-        let listed = |table: &[(i64, BlendMode)], code: i64| {
-            table
-                .iter()
-                .find(|(listed, _)| *listed == code)
-                .map(|(_, mode)| *mode)
-        };
-        let (table, code): (&[(i64, BlendMode)], i64) = match (choice(3), choice(2)) {
-            (Some(code), _) => (&BLENDS, code),
-            (None, Some(code)) => (&OLDER_BLENDS, code),
-            (None, None) => return BlendMode::Normal,
-        };
-        listed(table, code).unwrap_or_else(|| {
-            self.note(
-                at,
-                format!("a blend mode the reader does not know, {code} (drawn as normal)"),
-            );
-            BlendMode::Normal
-        })
-    }
+/// The blend mode an opacity component sets: its menu's, or the one older
+/// versions kept, in an order of its own. The code of one no menu has.
+fn blend(opacity: &Component) -> Result<BlendMode, i64> {
+    let choice = |id: u32| match opacity.param(id).and_then(|param| param.value.first()) {
+        Some(Stored::Choice(choice)) => Some(*choice),
+        Some(Stored::Number(n)) => Some(n.round() as i64),
+        _ => None,
+    };
+    let (table, code): (&[(i64, BlendMode)], i64) = match (choice(3), choice(2)) {
+        (Some(code), _) => (&BLENDS, code),
+        (None, Some(code)) => (&OLDER_BLENDS, code),
+        (None, None) => return Ok(BlendMode::Normal),
+    };
+    table
+        .iter()
+        .find(|(listed, _)| *listed == code)
+        .map(|(_, mode)| *mode)
+        .ok_or(code)
 }
 
 impl Part {
@@ -1085,55 +995,6 @@ impl Part {
             Part::Sound => false,
         }
     }
-}
-
-/// For each clip of picture the `part` of `sequence` draws, the clip with
-/// the sound of the sequence it shows, where it plays the same of it over
-/// the same time: one layer can be both.
-fn voices<'p>(sequence: &'p Sequence, part: Part) -> HashMap<*const Clip, &'p Clip> {
-    let place = |clip: &'p Clip| match &clip.source {
-        Shown::Sequence(id) => Some((id.as_str(), clip.start.to_bits())),
-        Shown::Media(_) | Shown::Missing => None,
-    };
-    let mut heard: HashMap<(&str, u64), Vec<&'p Clip>> = HashMap::new();
-    let tracks = sequence.audio.iter().filter(|track| !track.muted);
-    for clip in tracks
-        .flat_map(|track| &track.clips)
-        .filter(|clip| clip.enabled)
-    {
-        if let Some(place) = place(clip) {
-            heard.entry(place).or_default().push(clip);
-        }
-    }
-    let mut voices = HashMap::new();
-    for (number, track) in sequence.video.iter().enumerate() {
-        if track.muted || !part.shows(number) {
-            continue;
-        }
-        // A picture that is off plays nothing.
-        for clip in track.clips.iter().filter(|clip| clip.enabled) {
-            let sounds = place(clip).and_then(|place| heard.get_mut(&place));
-            // The last put in is the likeliest, and the only one looked at,
-            // so no file can make the search long.
-            if let Some(sound) =
-                sounds.and_then(|sounds| sounds.pop_if(|sound| as_one(clip, sound)))
-            {
-                voices.insert(std::ptr::from_ref(clip), sound);
-            }
-        }
-    }
-    voices
-}
-
-/// Whether two clips play the same of their source over the same time.
-fn as_one(a: &Clip, b: &Clip) -> bool {
-    a.start == b.start
-        && a.end == b.end
-        && a.in_point == b.in_point
-        && a.speed == b.speed
-        && a.reversed == b.reversed
-        && a.hold == b.hold
-        && a.remap == b.remap
 }
 
 impl<'p> Place<'p> {

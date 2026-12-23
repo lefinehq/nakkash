@@ -3,11 +3,13 @@
 //! transition needs it; a dip lays its colour over both, all of it at the
 //! cut. Any other is a cut, and noted.
 
-use super::stream::straight;
+use std::f64::consts::FRAC_PI_2;
+
+use super::stream::{every_frame, product, straight};
 use super::{Lowering, MOTION, OPACITY, applied, centred, grouped, shown_at};
 use crate::model::{
-    Color, Footage, Interpolation, ItemKind, Keyframe, Layer, LayerKind, Source, Span, Stream,
-    Value,
+    BlendMode, Color, Footage, Interpolation, ItemKind, Keyframe, Layer, LayerKind, Source, Span,
+    Stream, Value,
 };
 use crate::prproj::model::{
     Clip, Component, MediaKind, Source as Shown, Stream as Param, Track, Transition,
@@ -43,6 +45,10 @@ const KINDS: [(&str, Kind); 7] = [
     ("ADBE Dip To White", Kind::Dip(1.0)),
 ];
 
+/// What of a dissolve between two adjustment clips is not carried over.
+const BOTH_ADJUST: &str = "a dissolve between two adjustment clips (each fades by itself, so what is \
+                           below shows through at half way)";
+
 /// The furthest a transition may be from a clip's edge and still be at it,
 /// in seconds: less than a frame of any rate.
 const NEAR: f64 = 1e-3;
@@ -53,6 +59,8 @@ const NEAR: f64 = 1e-3;
 pub(super) struct Fades {
     into: Option<Fade>,
     out: Option<Fade>,
+    /// It lies under the clip before it, not over it.
+    pub(super) under: bool,
 }
 
 /// One change of how much of a clip is shown.
@@ -61,6 +69,26 @@ struct Fade {
     start: f64,
     end: f64,
     shown: [f64; 2],
+    curve: Curve,
+}
+
+/// How a fade gets from one end to the other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Curve {
+    /// By the same share in the same time.
+    Even,
+    /// As a sine does, so of two sounds that cross the power stays the same.
+    Power,
+}
+
+impl Curve {
+    /// What shows, or sounds, at `share` of a fade.
+    fn at(self, share: f64) -> f64 {
+        match self {
+            Curve::Even => share,
+            Curve::Power => (share * FRAC_PI_2).sin(),
+        }
+    }
 }
 
 /// The opacity of a clip with its fades.
@@ -72,6 +100,61 @@ pub(super) enum Faded {
 }
 
 impl Fades {
+    /// Its clip comes in over `transition`, by `curve`.
+    pub(super) fn comes_in(&mut self, transition: &Transition, curve: Curve) {
+        self.into = Some(Fade {
+            start: transition.start,
+            end: transition.end,
+            shown: transition.progress,
+            curve,
+        });
+    }
+
+    /// Its clip goes out over `transition`, by `curve`.
+    pub(super) fn goes_out(&mut self, transition: &Transition, curve: Curve) {
+        self.out = Some(Fade {
+            start: transition.start,
+            end: transition.end,
+            shown: transition.progress.map(|share| 1.0 - share),
+            curve,
+        });
+    }
+
+    /// `own`, how loud a clip that plays over `span` is, with these fades,
+    /// keyed at every frame of them, at `rate` a second, as long as `frames`
+    /// are left.
+    pub(super) fn swell(&self, own: Stream, span: Span, rate: f64, frames: &mut usize) -> Stream {
+        let mut keys: Vec<Keyframe> = Vec::new();
+        for fade in [self.into, self.out].into_iter().flatten() {
+            let [from, to] = fade.shown;
+            // Of a clip shorter than both its fades, the second goes on from
+            // where the first is.
+            let after = keys.last().map_or(f64::NEG_INFINITY, |key| key.time);
+            keys.extend(
+                every_frame(fade.start, fade.end, rate, frames)
+                    .into_iter()
+                    .filter(|time| *time > after)
+                    .map(|time| {
+                        let share = (time - fade.start) / (fade.end - fade.start);
+                        let loud = fade.curve.at(from + (to - from) * share);
+                        straight(time, Value::Number(loud))
+                    }),
+            );
+        }
+        match own {
+            _ if keys.is_empty() => own,
+            Stream::Static(Value::Number(own)) => {
+                for key in &mut keys {
+                    if let Value::Number(loud) = &mut key.value {
+                        *loud *= own;
+                    }
+                }
+                Stream::Animated(keys)
+            }
+            own => product(&own, &Stream::Animated(keys), span, rate, frames),
+        }
+    }
+
     /// When `clip` shows: longer than its cut where a fade is.
     pub(super) fn span(&self, clip: &Clip) -> Span {
         Span {
@@ -144,6 +227,24 @@ pub(super) struct Dip {
     points: Vec<(f64, f64)>,
 }
 
+impl Track {
+    /// The clips `transition` joins, by their places on the track: the one
+    /// that ends in it and the one that starts in it.
+    pub(super) fn joined(&self, transition: &Transition) -> (Option<usize>, Option<usize>) {
+        let Transition { start, end, .. } = transition;
+        let within = |time: f64| (start - NEAR..=end + NEAR).contains(&time);
+        let out = self
+            .clips
+            .iter()
+            .position(|clip| within(clip.end) && clip.start < start + NEAR);
+        let into = self
+            .clips
+            .iter()
+            .rposition(|clip| within(clip.start) && clip.end > end - NEAR);
+        (out, into)
+    }
+}
+
 impl Lowering<'_> {
     /// The fades of each clip of `track`, in a frame of `size` px, and what
     /// is laid over them.
@@ -164,16 +265,7 @@ impl Lowering<'_> {
                 ..
             } = transition;
             let name = transition.name.as_deref().unwrap_or(match_name);
-            let within = |time: f64| (start - NEAR..=end + NEAR).contains(&time);
-            // The clip that ends in it and the one that starts in it.
-            let out = track
-                .clips
-                .iter()
-                .position(|clip| within(clip.end) && clip.start < start + NEAR);
-            let into = track
-                .clips
-                .iter()
-                .rposition(|clip| within(clip.start) && clip.end > end - NEAR);
+            let (out, into) = track.joined(transition);
             let kind = KINDS
                 .iter()
                 .find(|(known, _)| known == match_name)
@@ -190,26 +282,34 @@ impl Lowering<'_> {
                     if let Some(lost) = lost {
                         self.note(&format!("{at}/{name}"), lost);
                     }
+                    let covers = |clip: Option<usize>| {
+                        clip.is_some_and(|clip| self.covers(&track.clips[clip], size))
+                    };
+                    let adjusts =
+                        |clip: Option<usize>| clip.is_some_and(|clip| track.clips[clip].adjustment);
+                    // An adjustment clip works on what is below it, so the
+                    // clip it comes in over must not be: it is whole at once,
+                    // under that one as it goes.
+                    let under = adjusts(into) && covers(out);
+                    // Under a picture that covers the frame a clip stays
+                    // whole; under one that does not, it has to go.
+                    let covered = covers(into);
+                    let whole = |stays: bool, shown: [f64; 2]| Fade {
+                        start: *start,
+                        end: *end,
+                        shown: if stays { [1.0; 2] } else { shown },
+                        curve: Curve::Even,
+                    };
                     if let Some(into) = into {
-                        fades[into].into = Some(Fade {
-                            start: *start,
-                            end: *end,
-                            shown: *progress,
-                        });
+                        fades[into].into = Some(whole(under, *progress));
+                        fades[into].under = under;
                     }
                     if let Some(out) = out {
-                        // Under a picture that covers the frame it stays
-                        // whole; under one that does not, it has to go.
-                        let covered =
-                            into.is_some_and(|into| self.covers(&track.clips[into], size));
-                        fades[out].out = Some(Fade {
-                            start: *start,
-                            end: *end,
-                            shown: match covered {
-                                true => [1.0; 2],
-                                false => progress.map(|share| 1.0 - share),
-                            },
-                        });
+                        let going = progress.map(|share| 1.0 - share);
+                        fades[out].out = Some(whole(covered, going));
+                    }
+                    if adjusts(into) && adjusts(out) {
+                        self.note(&format!("{at}/{name}"), BOTH_ADJUST);
                     }
                 }
                 Kind::Dip(level) => {
@@ -239,9 +339,13 @@ impl Lowering<'_> {
     }
 
     /// Whether the picture of `clip` leaves nothing of a frame of `size` px
-    /// uncovered, as far as the project shows: it is no graphic, and nothing
-    /// makes it smaller than the frame, moves it, or lets it be seen through.
+    /// uncovered, as far as the project shows: it is no graphic and no
+    /// adjustment, and nothing makes it smaller than the frame, moves it, or
+    /// lets it be seen through.
     fn covers(&self, clip: &Clip, size: [f64; 2]) -> bool {
+        if clip.adjustment {
+            return false;
+        }
         let Shown::Media(id) = &clip.source else {
             return false;
         };
@@ -250,6 +354,7 @@ impl Lowering<'_> {
         };
         let seen_through = applied(clip, OPACITY).is_some_and(|opacity| {
             !opacity.masks.is_empty()
+                || !matches!(super::blend(opacity), Ok(BlendMode::Normal))
                 || opacity.param(1).is_some_and(
                     |param| !matches!(param.value, Param::Still(Stored::Number(n)) if n >= 100.0),
                 )

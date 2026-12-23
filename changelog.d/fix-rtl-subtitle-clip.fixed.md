@@ -1,0 +1,1 @@
+- Fixed RTL wrapped lines and `fit: "wrap"` bounds drifting or overflowing due to visual-left hanging white space, and fixed RTL ligature continuation byte ranges in `Glyph::cluster`, with mixed-direction Arabic + timestamp + Latin subtitle clip regression fixtures ([D363](docs/design/decisions/D363-rtl-lines-hang-trailing-space-left-and-join-ligatures.md)).

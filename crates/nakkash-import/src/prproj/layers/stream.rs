@@ -5,7 +5,7 @@
 
 use kurbo::{CubicBez, ParamCurveArclen, Point};
 
-use crate::model::{Ease, Interpolation, Keyframe, Reason, Spatial, Stream, Value};
+use crate::model::{Ease, Interpolation, Keyframe, Reason, Span, Spatial, Stream, Value};
 use crate::prproj::model::{Key, Mode, Stream as Param, Value as Stored};
 
 /// Where a clip's source time falls on the composition the clip is in.
@@ -423,6 +423,28 @@ pub(super) fn scale(
     }
 }
 
+/// `a` times `b`, both of numbers, at every frame of `span` where either
+/// may change, at `rate` frames a second, as long as `frames` are left.
+pub(super) fn product(a: &Stream, b: &Stream, span: Span, rate: f64, frames: &mut usize) -> Stream {
+    let at = |stream: &Stream, time: f64| match stream.value_at(time) {
+        Value::Number(n) => n,
+        _ => 1.0,
+    };
+    let times = [a, b].into_iter().filter_map(|stream| match stream {
+        Stream::Animated(keys) => Some([keys.first()?.time, keys.last()?.time]),
+        Stream::Static(_) => None,
+    });
+    let changes = times.fold([f64::INFINITY, f64::NEG_INFINITY], |[from, to], [a, b]| {
+        [from.min(a), to.max(b)]
+    });
+    let [from, to] = changes.map(|time| time.clamp(span.start, span.end));
+    let keys = every_frame(from, to, rate, frames)
+        .into_iter()
+        .map(|time| straight(time, Value::Number(at(a, time) * at(b, time))))
+        .collect();
+    Stream::Animated(keys)
+}
+
 /// A key of `value` at `time`, straight on both sides.
 pub(super) fn straight(time: f64, value: Value) -> Keyframe {
     let dims = match value {
@@ -452,7 +474,7 @@ const STILL: Ease = Ease {
 
 /// `first`, the frames after it up to `last` at `rate` a second, and `last`:
 /// no more than `left`, which they are taken off.
-fn every_frame(first: f64, last: f64, rate: f64, left: &mut usize) -> Vec<f64> {
+pub(super) fn every_frame(first: f64, last: f64, rate: f64, left: &mut usize) -> Vec<f64> {
     let frames = ((last - first) * rate).ceil().clamp(1.0, 1e9);
     #[expect(
         clippy::cast_possible_truncation,

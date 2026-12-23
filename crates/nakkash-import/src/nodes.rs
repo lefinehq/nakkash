@@ -16,7 +16,11 @@ use serde_json::Value as Json;
 use crate::format::{Format, Layered, Opened};
 use crate::report::Report;
 
+mod channel;
 mod decode;
+mod formula;
+mod graph;
+mod layers;
 mod model;
 mod table;
 mod tree;
@@ -98,10 +102,17 @@ impl Opened for Composition {
     }
 
     fn layered(&self) -> Layered<'_> {
+        let layers::Lowered {
+            project,
+            panel,
+            notes,
+            expressions,
+        } = layers::lower(self);
         Layered {
-            project: Cow::Owned(crate::model::Project::of(Vec::new())),
-            panel: Cow::Borrowed(&[]),
-            notes: Vec::new(),
+            project: Cow::Owned(project),
+            panel: Cow::Owned(panel),
+            notes,
+            expressions,
             stores_lines: false,
         }
     }

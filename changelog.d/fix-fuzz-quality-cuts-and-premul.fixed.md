@@ -1,0 +1,1 @@
+- Updated the `quality` fuzz relation to compare premultiplied channels on translucent frames and skip `bevel` / `extrude` binary `alpha >= 0.5` SDF cuts, closing four open fuzz repros ([D364](docs/design/decisions/D364-quality-compares-premultiplied-channels-and-skips-alpha-cuts.md)).

@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "stencil-luma shadow finish clears background alpha to 0; 0.01-opacity rect at alpha 3/255 differs by 1 premultiplied level (85 straight levels) between fast and precise, resolved by premultiplied comparison in quality (D364)",
+  "reduction": {
+    "tests": 110,
+    "cached": 264,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 12,
+    "before": {
+      "nodes": 156,
+      "fields": 85,
+      "bytes": 4703
+    },
+    "after": {
+      "nodes": 6,
+      "fields": 3,
+      "bytes": 221
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 29.85461986
+  }
+}

@@ -78,7 +78,22 @@ impl Distance {
 /// `level`. Frames whose sizes do not line up through the view are as far
 /// as they can be.
 pub fn distance(ours: &Image, theirs: &Image, view: View, level: u8) -> Distance {
-    let Some(pairs) = pairs(ours, theirs, view) else {
+    measure(ours, theirs, view, level, false)
+}
+
+/// As [`distance`], comparing premultiplied RGB alongside alpha (`[r·a/255,
+/// g·a/255, b·a/255, a]`): identical to [`distance`] for opaque (`a = 255`)
+/// and fully transparent (`a = 0`) pixels, while preventing `r / a`
+/// unpremultiplication on faint pixels (`0 < a < 255`) from amplifying a
+/// half-level 8-bit premultiplied rounding difference by `255 / a` ([D364]).
+///
+/// [D364]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D364-quality-compares-premultiplied-channels-and-skips-alpha-cuts.md
+pub fn distance_premultiplied(ours: &Image, theirs: &Image, view: View, level: u8) -> Distance {
+    measure(ours, theirs, view, level, true)
+}
+
+fn measure(ours: &Image, theirs: &Image, view: View, level: u8, premultiplied: bool) -> Distance {
+    let Some(pairs) = pairs(ours, theirs, view, premultiplied) else {
         return Distance {
             largest: 255,
             mean: 255.0,
@@ -105,23 +120,44 @@ pub fn distance(ours: &Image, theirs: &Image, view: View, level: u8) -> Distance
     }
 }
 
+/// One straight RGBA8 pixel premultiplied by its alpha, rounded to nearest.
+#[inline]
+fn premul([r, g, b, a]: [u8; 4]) -> [u8; 4] {
+    let scale = |c: u8| ((u16::from(c) * u16::from(a) + 127) / 255) as u8;
+    [scale(r), scale(g), scale(b), a]
+}
+
 /// The channel pairs `view` compares, or none when the sizes do not line
 /// up.
 fn pairs<'a>(
     ours: &'a Image,
     theirs: &'a Image,
     view: View,
+    premultiplied: bool,
 ) -> Option<Box<dyn Iterator<Item = (u8, u8)> + 'a>> {
     let (w, h) = (ours.width(), ours.height());
+    let px = move |p: [u8; 4]| if premultiplied { premul(p) } else { p };
     match view {
         View::Same => {
             let fits = theirs.width() == w && theirs.height() == h;
-            fits.then(|| -> Box<dyn Iterator<Item = (u8, u8)>> {
+            fits.then(move || -> Box<dyn Iterator<Item = (u8, u8)>> {
+                if !premultiplied {
+                    return Box::new(
+                        ours.pixels()
+                            .iter()
+                            .copied()
+                            .zip(theirs.pixels().iter().copied()),
+                    );
+                }
                 Box::new(
                     ours.pixels()
-                        .iter()
-                        .copied()
-                        .zip(theirs.pixels().iter().copied()),
+                        .chunks_exact(4)
+                        .zip(theirs.pixels().chunks_exact(4))
+                        .flat_map(|(a, b)| {
+                            let a = premul([a[0], a[1], a[2], a[3]]);
+                            let b = premul([b[0], b[1], b[2], b[3]]);
+                            a.into_iter().zip(b)
+                        }),
                 )
             })
         }
@@ -134,7 +170,7 @@ fn pairs<'a>(
                     (x0..x1)
                         .filter_map(move |x| {
                             let (tx, ty) = (x.checked_add_signed(dx)?, y.checked_add_signed(dy)?);
-                            Some((ours.pixel(x, y)?, theirs.pixel(tx, ty)?))
+                            Some((px(ours.pixel(x, y)?), px(theirs.pixel(tx, ty)?)))
                         })
                         .flat_map(|(a, b)| a.into_iter().zip(b))
                 }))
@@ -145,9 +181,10 @@ fn pairs<'a>(
             fits.then(move || -> Box<dyn Iterator<Item = (u8, u8)>> {
                 Box::new((0..h).flat_map(move |y| {
                     (0..w).flat_map(move |x| {
-                        let ours = ours.pixel(x, y).unwrap_or_default();
-                        let block = [(0, 0), (1, 0), (0, 1), (1, 1)]
-                            .map(|(i, j)| theirs.pixel(2 * x + i, 2 * y + j).unwrap_or_default());
+                        let ours = px(ours.pixel(x, y).unwrap_or_default());
+                        let block = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, j)| {
+                            px(theirs.pixel(2 * x + i, 2 * y + j).unwrap_or_default())
+                        });
                         (0..4).map(move |c| {
                             let sum: u32 = block.iter().map(|p| u32::from(p[c])).sum();
                             (ours[c], u8::try_from((sum + 2) / 4).unwrap_or(u8::MAX))

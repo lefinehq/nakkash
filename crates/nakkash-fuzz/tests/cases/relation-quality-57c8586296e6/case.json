@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "bevel thresholds alpha at 0.5 for its distance transform, so half a level of 8-bit rounding flips an anti-aliased edge pixel by 18 levels; quality leaves out bevel via transform::CUTS (D364)",
+  "reduction": {
+    "tests": 75,
+    "cached": 105,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 12,
+    "before": {
+      "nodes": 58,
+      "fields": 48,
+      "bytes": 1966
+    },
+    "after": {
+      "nodes": 3,
+      "fields": 2,
+      "bytes": 140
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 14.164968449
+  }
+}
