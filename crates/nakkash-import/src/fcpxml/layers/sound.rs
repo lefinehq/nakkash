@@ -1,9 +1,10 @@
 //! What a clip plays, as a layer of sound, and how loud.
 
 use super::flow::Flow;
+use super::join::Joins;
 use super::stream::{self, Clock};
 use super::{Lowering, Part, Place, Stage};
-use crate::fcpxml::model::{Clip, Content, Stream as Stated};
+use crate::fcpxml::model::{Clip, Content};
 use crate::layered::groups;
 use crate::model::{Group, Keyframe, Layer, LayerKind, Property, Stream, Value};
 use crate::timeline::{Fades, decibels, doubled, every_frame, straight};
@@ -51,8 +52,12 @@ impl<'p> Lowering<'p> {
             }
             _ => return,
         };
-        let span = place.clip.heard.map_or(place.span, |own| place.heard(own));
-        let mut layer = Layer::new(self.numbers.next(), &place.clip.name, LayerKind::Av, span);
+        let mut layer = Layer::new(
+            self.numbers.next(),
+            &place.clip.name,
+            LayerKind::Av,
+            place.plays(),
+        );
         layer.source = Some(item);
         layer.switches.enabled = place.clip.enabled;
         layer.switches.audio = place.clip.enabled;
@@ -72,37 +77,36 @@ impl<'p> Lowering<'p> {
         // Of a joined clip that plays as the one in it, only the outer has
         // a level.
         debug_assert!(std::ptr::eq(place.clip, clip) || clip.volume.is_none());
-        let Some(level) = &place.clip.volume else {
-            return;
-        };
         let clock = Clock {
             at: place.span.start,
             shows: place.start,
         };
+        let span = place.plays();
+        // Its own fades are at the edges of the clip, or of a sound cut
+        // apart from it, whatever a transition adds.
         let heard = Place {
-            span: super::Span {
-                start: layer.in_point,
-                end: layer.out_point,
-            },
+            span: place.clip.heard.map_or(place.span, |own| place.heard(own)),
             at: String::new(),
             lanes: Vec::new(),
             ..*place
         };
-        let fades = self.fades(stage, &heard, level);
-        let levels = if fades == Fades::default() {
-            if level.value == Stated::Still(0.0) {
+        let level = place.clip.volume.as_ref();
+        let fades = level.map_or_else(Fades::default, |level| self.fades(stage, &heard, level));
+        let joins = Joins::heard(place);
+        let own = level.map_or(Stream::Static(Value::Number(0.0)), |level| {
+            let quietest = |level: f64| level.max(crate::timeline::SILENCE);
+            stream::numbers(&level.value, clock, quietest)
+        });
+        let levels = if fades == Fades::default() && joins == Fades::default() {
+            if own == Stream::Static(Value::Number(0.0)) {
                 return;
             }
             // Two keys of a level are straight in decibels, as it is.
-            doubled(stream::numbers(&level.value, clock, |level| {
-                level.max(crate::timeline::SILENCE)
-            }))
+            doubled(own)
         } else {
-            let own = stream::numbers(&level.value, clock, |level| {
-                level.max(crate::timeline::SILENCE)
-            });
             let loud = factors(own, stage.rate, &mut self.frames);
-            decibels(fades.swell(loud, heard.span, stage.rate, &mut self.frames))
+            let loud = fades.swell(loud, span, stage.rate, &mut self.frames);
+            decibels(joins.swell(loud, span, stage.rate, &mut self.frames))
         };
         layer.properties.children.push(
             Group::new(

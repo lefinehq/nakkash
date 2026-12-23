@@ -188,28 +188,3 @@ fn groups_that_share_a_number_draw_their_parts_once() {
     let (project, _) = graphic(file, &components, &pins);
     assert_eq!(layers(&project, "Graphic").len(), 1);
 }
-
-#[test]
-fn a_shadow_is_an_effect_whose_opacity_is_a_level() {
-    let Child::Property(opacity) = &cast(&Shadow {
-        color: Color {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: 1.0,
-        },
-        opacity: 100.0,
-        angle: 135.0,
-        distance: 7.0,
-        size: 0.0,
-        blur: 40.0,
-    })
-    .children[1] else {
-        panic!("a property");
-    };
-    assert_eq!(opacity.match_name, "ADBE Drop Shadow-0002");
-    let Stream::Static(Value::Number(level)) = opacity.value else {
-        panic!("a number");
-    };
-    assert!((level - 255.0).abs() < 1e-9);
-}

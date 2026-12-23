@@ -28,12 +28,15 @@ use crate::model::{
 use crate::timeline::{self, MOST_FRAMES};
 
 mod flow;
+mod join;
 mod picture;
 mod place;
 mod sound;
 mod stream;
+mod title;
 
 use flow::Flow;
+use join::Joins;
 
 /// The rate of a sequence whose own the file does not state.
 const FALLBACK_RATE: f64 = 30.0;
@@ -174,6 +177,8 @@ struct Place<'p> {
     span: Span,
     /// What its own clock shows when it begins.
     start: f64,
+    /// How it comes in and goes out by the transitions beside it.
+    joins: Joins,
     /// Where it is, for the report.
     at: String,
     /// The lanes it lies in, the outermost first.
@@ -355,24 +360,26 @@ impl<'p> Lowering<'p> {
         lanes: Vec<i32>,
         at: &str,
     ) {
-        for transition in spine.transitions.iter().filter(|_| !stage.deaf) {
-            self.note(
-                &format!("{at}/{}", transition.name),
-                "a transition (a cut in its place)",
-            );
+        let (joins, dips) = self.joins(stage, spine, zero, at);
+        for (clip, joins) in spine.clips.iter().zip(joins) {
+            let begins = zero + clip.offset;
+            self.clip(stage, clip, begins, joins, lanes.clone(), at);
         }
-        for clip in &spine.clips {
-            self.clip(stage, clip, zero + clip.offset, lanes.clone(), at);
+        for dip in dips {
+            let item = self.item(dip.name(), ItemKind::Footage(dip.footage(stage.size)));
+            let layer = dip.layer(self.numbers.next(), item, stage.size);
+            stage.layers.push((lanes.clone(), layer));
         }
     }
 
-    /// Plays `clip` from `begins` on, on `stage`, in `lanes`, and what
-    /// hangs on it.
+    /// Plays `clip` from `begins` on, joined to its neighbours by `joins`,
+    /// on `stage`, in `lanes`, and what hangs on it.
     fn clip(
         &mut self,
         stage: &mut Stage<'p>,
         clip: &'p Clip,
         begins: f64,
+        joins: Joins,
         lanes: Vec<i32>,
         at: &str,
     ) {
@@ -383,6 +390,7 @@ impl<'p> Lowering<'p> {
                 end: begins + clip.duration,
             },
             start: clip.start.unwrap_or_else(|| self.first(clip)),
+            joins,
             at: format!("{at}/{}", clip.name),
             lanes,
         };
@@ -401,7 +409,7 @@ impl<'p> Lowering<'p> {
             let mut lanes = place.lanes.clone();
             lanes.push(hung.lane);
             let begins = begins + (hung.offset - place.start);
-            self.clip(stage, hung, begins, lanes, at);
+            self.clip(stage, hung, begins, Joins::default(), lanes, at);
         }
     }
 
@@ -517,13 +525,11 @@ impl<'p> Lowering<'p> {
             let first = clip.start.unwrap_or_else(|| self.first(clip));
             flow.clone().read(|shows| first + (shows - clip.offset))
         };
-        let span = place.clip.heard.map_or(place.span, |heard| {
-            let own = place.heard(heard);
-            Span {
-                start: own.start.min(place.span.start),
-                end: own.end.max(place.span.end),
-            }
-        });
+        let (shows, plays) = (place.shows(), place.plays());
+        let span = Span {
+            start: shows.start.min(plays.start),
+            end: shows.end.max(plays.end),
+        };
         // A frame's worth of a file that ends early is no reason to nest it.
         let covers = |clip: &Clip, flow: &Flow| {
             let [from, to] = flow.over(span);
@@ -577,6 +583,7 @@ impl<'p> Lowering<'p> {
                 &mut inner,
                 clip,
                 clip.offset - first,
+                Joins::default(),
                 vec![clip.lane],
                 &place.at,
             );
@@ -608,6 +615,20 @@ impl<'p> Lowering<'p> {
 }
 
 impl Place<'_> {
+    /// When its picture shows: longer than the clip where a transition
+    /// needs it.
+    fn shows(&self) -> Span {
+        self.joins.picture.span(self.span)
+    }
+
+    /// When its sound plays.
+    fn plays(&self) -> Span {
+        match self.clip.heard {
+            Some(own) => self.heard(own),
+            None => self.joins.sound.span(self.span),
+        }
+    }
+
     /// When a part of the clip plays that its own clock has as `[start,
     /// duration]`.
     fn heard(&self, [start, duration]: [f64; 2]) -> Span {

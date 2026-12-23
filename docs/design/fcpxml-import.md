@@ -44,6 +44,9 @@ sequence "Main" 200x100, 25 fps
 | Corners | The corner pin effect |
 | Opacity, blend mode, fades | `opacity`, `blend` |
 | Volume and its fades | `volume`; that of the only channel or role a clip plays is the clip's |
+| Title | A composition of its texts, each a text layer: runs with their font, size, colour, outline, spacing; alignment; margins; a shadow. A text without a place of its own is a line under the one before |
+| Dissolve, fade to a colour | Fades of the clips, or black laid over both. The clip going out stays whole under one that covers the frame |
+| Transition of sound | `volume` that rises and falls at every frame |
 | Generator of one colour | A solid |
 | Markers and chapters | The scene's `labels` |
 | Files | Footage found as for `.aep`, and slots |
@@ -57,12 +60,15 @@ Each of these is a choice of ours, which no source or render confirms. The repor
 - **Fades.** `linear` is even, `easeIn` a sine that starts fast, `easeOut` one that starts slowly, `easeInOut` slow at both ends.
 - **Changing speed.** Speeds change at once at the points of a `timeMap`; those marked smooth ease into one another there.
 - **A pan** over a picture moves evenly.
+- **Sounds that cross** rise as a sine and fall as its cosine, so the power stays the same. A dissolve of pictures is even.
+- **Titles.** Sizes, places and margins are px of the frame, from its middle, and a text's first baseline is at its place. A family with a face is looked for as one name (`HelveticaNeue-Medium`), a regular face by its family. An outline is as wide as the file says whichever sign it has. Of several texts and several places in one title, the first belongs to the first.
 - **Not in the report, since every file has them:** that positions, anchors and crops are per cent of the frame's height, that turns are counter-clockwise, and that of two overlapping clips in one lane the later is on top.
 
 ## What is reported and left out
 
-- **Titles**, transitions (a cut in their place), captions (counted).
-- **Templates.** Effects and generators, which the file names and does not hold.
+- **Templates.** Titles, generators, transitions and effects are drawn by templates the file names and does not hold. A title keeps its words, without what the template draws around them or how it moves them; a generator is left out; a transition is a cut.
+- **Titles.** Values of a template that change over time, text that shrinks into its margins, tab stops, underlines.
+- **Captions**, which are counted.
 - **Settings of clips** by the name of their element: stabilisation, colour, noise reduction, panning, loudness, several channels or roles that are changed apart.
 - **Time.** Frames made between those of the source where a speed changes; the nearest is shown.
 

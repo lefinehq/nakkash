@@ -6,7 +6,7 @@ use super::{Lowering, Place, Stage};
 use crate::fcpxml::model::{Crop, Fade, Fit, Level, Shape, Sides, Transform};
 use crate::model::{
     BlendMode, Child, Composition, Group, ItemKind, Layer, LayerKind, MaskSettings, Path, Property,
-    Spatial, Stream, Value, Vertex,
+    Span, Spatial, Stream, Value, Vertex,
 };
 use crate::timeline::{self, Curve, Faded, Fades, centred, grouped, property, shown_at, straight};
 
@@ -99,14 +99,17 @@ impl<'p> Lowering<'p> {
             }
             Some(transform) => self.transformed(stage, place, transform, size, fit),
         };
-        if let Some(blend) = &clip.blend {
-            let opacity = self.level(stage, place, &blend.amount);
-            if opacity != Stream::Static(Value::Number(1.0)) {
-                transform.push(shown_at(opacity));
-            }
-            if let Some(mode) = blend.mode.as_deref() {
-                layer.blend_mode = self.blend(place, mode);
-            }
+        let own = clip
+            .blend
+            .as_ref()
+            .map(|blend| self.level(stage, place, &blend.amount));
+        let own = own.filter(|own| *own != Stream::Static(Value::Number(1.0)));
+        transform.extend(
+            self.over(stage, place.joins.picture, own, place.shows())
+                .map(shown_at),
+        );
+        if let Some(mode) = clip.blend.as_ref().and_then(|blend| blend.mode.as_deref()) {
+            layer.blend_mode = self.blend(place, mode);
         }
         let own = std::mem::take(&mut layer.properties.children);
         layer.properties.children = own
@@ -227,15 +230,16 @@ impl<'p> Lowering<'p> {
                 Vec::new(),
             ))
             .collect();
+        let span = place.shows();
         let sound = layer.switches.audio;
         let enabled = std::mem::replace(&mut layer.switches.enabled, true);
         let name = layer.name.clone();
         let composition = Composition {
             layers: vec![layer],
-            ..Composition::new(timeline::whole(stage.size), stage.rate, place.span.end)
+            ..Composition::new(timeline::whole(stage.size), stage.rate, span.end)
         };
         let item = self.item(&name, ItemKind::Composition(composition));
-        let mut outer = Layer::new(self.numbers.next(), name, LayerKind::Av, place.span);
+        let mut outer = Layer::new(self.numbers.next(), name, LayerKind::Av, span);
         outer.start_time = 0.0;
         outer.source = Some(item);
         outer.switches.audio = sound;
@@ -278,14 +282,30 @@ impl<'p> Lowering<'p> {
         let even = |fade: Option<timeline::Fade>| fade.is_none_or(|fade| fade.curve == Curve::Even);
         // Fades that are straight need two keys, not one at every frame.
         if even(fades.into) && even(fades.out) {
-            match fades.over(Some(own), place.span) {
-                Faded::By(own) => own.unwrap_or(Stream::Static(Value::Number(1.0))),
-                Faded::Twice(own, fade) => {
-                    timeline::product(&own, &fade, place.span, stage.rate, &mut self.frames)
-                }
-            }
+            self.over(stage, fades, Some(own), place.span)
+                .unwrap_or(Stream::Static(Value::Number(1.0)))
         } else {
             fades.swell(own, place.span, stage.rate, &mut self.frames)
+        }
+    }
+
+    /// `own`, the opacity over `span`, with straight `fades`.
+    fn over(
+        &mut self,
+        stage: &Stage<'p>,
+        fades: Fades,
+        own: Option<Stream>,
+        span: Span,
+    ) -> Option<Stream> {
+        match fades.over(own, span) {
+            Faded::By(own) => own,
+            Faded::Twice(own, fade) => Some(timeline::product(
+                &own,
+                &fade,
+                span,
+                stage.rate,
+                &mut self.frames,
+            )),
         }
     }
 

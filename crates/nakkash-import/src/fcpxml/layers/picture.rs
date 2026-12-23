@@ -5,12 +5,24 @@ use super::flow::Flow;
 use super::{Lowering, Part, Place, Stage};
 use crate::fcpxml::model::{Clip, Content, Template};
 use crate::fcpxml::value;
-use crate::model::{Footage, ItemKind, Layer, LayerKind, Source};
+use crate::model::{Color, Footage, ItemKind, Layer, LayerKind, Source};
 use crate::timeline;
 
-/// How the path of the generator that fills the frame with a colour ends,
-/// and the key of the colour's value.
-const COLOR: (&str, &str) = ("/Custom.motn", "/2/1/1");
+/// The key of the one value of the generator that fills the frame with a
+/// colour. No other template has it, whatever name or path the file gives
+/// the generator.
+const COLOR: &str = "9999/10008/10006/2/1/1";
+
+impl Template {
+    /// The colour it fills the frame with, where that is all it does.
+    pub(super) fn color(&self) -> Option<Color> {
+        let param = self
+            .params
+            .iter()
+            .find(|param| param.key.as_deref() == Some(COLOR));
+        value::color(param.filter(|param| param.keys == 0)?.value.as_deref()?)
+    }
+}
 
 /// What a clip's layer shows.
 pub(super) struct Shown {
@@ -40,12 +52,13 @@ impl<'p> Lowering<'p> {
             self.numbers.next(),
             &place.clip.name,
             LayerKind::Av,
-            place.span,
+            place.shows(),
         );
         layer.source = Some(shown.item);
         layer.switches.enabled = place.clip.enabled;
-        // The sound of one cut apart from its picture is a layer of its own.
-        let voiced = shown.voiced && place.clip.heard.is_none();
+        // A sound that starts or ends apart from its picture is a layer of
+        // its own.
+        let voiced = shown.voiced && place.shows() == place.plays();
         layer.switches.audio = voiced && place.clip.enabled;
         if let Some(flow) = &shown.flow {
             flow.drive(&mut layer);
@@ -119,10 +132,12 @@ impl<'p> Lowering<'p> {
                     voiced: clip.sound,
                 })
             }
-            Content::Title { .. } => {
-                self.note(&place.at, "a title (left out)");
-                None
-            }
+            Content::Title { template, texts } => Some(Shown {
+                item: self.title(stage, place, template, texts)?,
+                size: stage.size,
+                flow: None,
+                voiced: false,
+            }),
             Content::Gap
             | Content::Missing { .. }
             | Content::Storyline { .. }
@@ -200,17 +215,9 @@ impl<'p> Lowering<'p> {
         place: &Place<'p>,
         template: &'p Template,
     ) -> Option<u32> {
-        let effect = self.project.effects.get(&template.effect);
-        let (uid, name) = effect.map_or(("", ""), |effect| (&effect.uid, &effect.name));
-        let color = template
-            .params
-            .iter()
-            .find(|param| {
-                let key = param.key.as_deref().unwrap_or_default();
-                uid.ends_with(COLOR.0) && key.ends_with(COLOR.1) && param.keys == 0
-            })
-            .and_then(|param| value::color(param.value.as_deref()?));
-        let Some(color) = color else {
+        let Some(color) = template.color() else {
+            let effect = self.project.effects.get(&template.effect);
+            let name = effect.map_or("", |effect| effect.name.as_str());
             self.note(
                 &place.at,
                 format!("the generator `{name}`, which is not in the file (drawn as nothing)"),

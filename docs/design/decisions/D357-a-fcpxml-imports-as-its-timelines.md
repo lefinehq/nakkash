@@ -11,4 +11,4 @@
 - **Rejected:**
   - Taking an ease's curve from what others assume of it. None says where theirs comes from.
   - A placeholder for a generator the file does not hold. It would draw nothing and be reported twice.
-- **Not now:** titles and transitions, which are named in the report until they are; captions; effects.
+- **Not now:** titles and transitions, which are named in the report until they are ([D358](D358-a-title-of-a-fcpxml-is-its-words.md)); captions; effects.
