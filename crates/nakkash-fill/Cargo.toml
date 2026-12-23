@@ -8,6 +8,7 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [dependencies]
 rayon.workspace = true
 

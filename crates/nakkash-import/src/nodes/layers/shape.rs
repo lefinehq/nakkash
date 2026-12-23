@@ -124,14 +124,7 @@ impl Lowering<'_> {
                 let corner = self.number(id, "CornerRadius", 0.0);
                 self.rectangle([&w, &h], &corner, width, trimmed.is_some())
             }
-            "sEllipse" if trimmed.is_none() => sized(
-                "ADBE Vector Shape - Ellipse",
-                "Ellipse",
-                self.sides(&w, &h, width),
-            ),
-            "sEllipse" => self.outline(&[&w, &h], Kind::Straight, true, width, |v| {
-                ellipse(v[0], v[1])
-            }),
+            "sEllipse" => self.oval([&w, &h], width, trimmed.is_some()),
             "sNGon" => {
                 let corners = self.corners(id, "Sides");
                 self.outline(&[&w, &h], Kind::Straight, true, width, |v| {
@@ -156,6 +149,20 @@ impl Lowering<'_> {
         self.painted(id, outline, trimmed, [&x, &y], "Angle", width)
     }
 
+    /// An ellipse, as one or, where only a part of it is drawn, as a path.
+    pub(super) fn oval(&mut self, [w, h]: [&Channel; 2], width: f64, trimmed: bool) -> Group {
+        match trimmed {
+            true => self.outline(&[w, h], Kind::Straight, true, width, |v| {
+                ellipse(v[0], v[1])
+            }),
+            false => sized(
+                "ADBE Vector Shape - Ellipse",
+                "Ellipse",
+                self.sides(w, h, width),
+            ),
+        }
+    }
+
     /// How many corners `id` has.
     fn corners(&mut self, id: Id, name: &str) -> usize {
         self.fixed(id, name, 6.0).round().clamp(1.0, MAX_CORNERS) as usize
@@ -163,7 +170,7 @@ impl Lowering<'_> {
 
     /// A rectangle whose corners are rounded by the share `corner` of the
     /// most they can be.
-    fn rectangle(
+    pub(super) fn rectangle(
         &mut self,
         [w, h]: [&Channel; 2],
         corner: &Channel,
@@ -254,7 +261,7 @@ impl Lowering<'_> {
 
     /// `outline` with the paints of `id`, moved to `center` and turned by
     /// its input `turn`.
-    fn painted(
+    pub(super) fn painted(
         &mut self,
         id: Id,
         outline: Group,
@@ -351,7 +358,7 @@ impl Lowering<'_> {
 
     /// Where the drawn part of the outline `id` starts and how long it is,
     /// each a share of the whole, when it is not all of it.
-    fn trim(&mut self, id: Id) -> Option<[Channel; 2]> {
+    pub(super) fn trim(&mut self, id: Id) -> Option<[Channel; 2]> {
         let position = self.number(id, "WritePosition", 0.0);
         let length = self.number(id, "WriteLength", 1.0);
         let whole = length.still() == Some(1.0);
@@ -403,7 +410,7 @@ impl Lines<'_> {
     }
 
     /// Its points at the number `at`, `size` times as large.
-    fn between(&self, at: f64, size: f64) -> Outline {
+    pub(super) fn between(&self, at: f64, size: f64) -> Outline {
         let after = self.shapes.partition_point(|(number, _)| *number <= at);
         let to = self.shapes.get(after).or(self.shapes.last());
         let from = after.checked_sub(1).and_then(|i| self.shapes.get(i)).or(to);

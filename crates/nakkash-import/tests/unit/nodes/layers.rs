@@ -175,6 +175,28 @@ fn tools_that_change_nothing_are_not_named() {
 }
 
 #[test]
+fn a_control_the_file_declares_is_not_named() {
+    let made = lowered(
+        "A = Background { Inputs = { Sparkle = Input { Value = 1 } },
+             UserControls = ordered() { Sparkle = { LINKS_Name = \"Sparkle\" } } },",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn an_input_that_is_switched_off_is_named() {
+    let made = lowered(&tool(
+        "A",
+        "Background",
+        "TopLeftRed = Input { Value = 1, Disabled = true }",
+    ));
+    assert_eq!(
+        notes(&made),
+        ["A: `TopLeftRed` is switched off (used all the same)"]
+    );
+}
+
+#[test]
 fn an_input_nothing_reads_is_named() {
     let made = lowered(&tool("A", "Background", "Sparkle = Input { Value = 1 }"));
     assert_eq!(notes(&made), ["A: `Sparkle` of a `Background`"]);
@@ -303,7 +325,16 @@ fn a_composition_imports_as_a_scene() {
 
 /// Every kind of tool the lowering draws, wired into one picture.
 const EVERYTHING: &str = r#"
-    Paint = Background { Inputs = { Type = Input { Value = FuID { "Gradient" } },
+    Edge = RectangleMask { Inputs = { Width = Input { SourceOp = "Fade", Source = "Value" },
+        CornerRadius = Input { Value = 0.5 }, EffectMask = Input { SourceOp = "Free" } } },
+    Free = PolylineMask { Inputs = { Polyline = Input { Value = Polyline { Points = {
+        { X = 0, Y = 0, RX = 1 }, { X = 1, Y = 1 } } } } } },
+    Line = EllipseMask { Inputs = { Solid = Input { Value = 0 }, BorderWidth = Input { Value = 0.5 } } },
+    Words = TextPlus { Inputs = { StyledText = Input { Value = "x" }, EffectMask = Input { SourceOp = "Line" },
+        Size = Input { SourceOp = "Fade", Source = "Value" }, LineSpacing = Input { Value = 0.5 } } },
+    Dim = BrightnessContrast { Inputs = { Input = Input { SourceOp = "Words" },
+        Gain = Input { SourceOp = "Fade", Source = "Value" }, Brightness = Input { Value = 0.5 } } },
+    Paint = Background { Inputs = { EffectMask = Input { SourceOp = "Edge" }, Type = Input { Value = FuID { "Gradient" } },
         TopLeftAlpha = Input { SourceOp = "Fade", Source = "Value" } } },
     Star = sStar { Inputs = { Depth = Input { SourceOp = "Fade", Source = "Value" },
         Width = Input { SourceOp = "Fade", Source = "Value" }, WriteLength = Input { Value = 0.5 } } },
@@ -322,9 +353,19 @@ const EVERYTHING: &str = r#"
     Mix = Dissolve { Inputs = { Background = Input { SourceOp = "Paint" }, Foreground = Input { SourceOp = "Slow" } } },
     Over = Merge { Inputs = { Background = Input { SourceOp = "Mix" }, Foreground = Input { SourceOp = "Slow" },
         Blend = Input { SourceOp = "Fade", Source = "Value" } } },
+    Last = Merge { Inputs = { Background = Input { SourceOp = "Over" }, Foreground = Input { SourceOp = "Dim" } } },
     Fade = BezierSpline { KeyFrames = { [0] = { 0, RH = { 5, 0 }, Flags = { Loop = true } },
         [15] = { 1, LH = { 9, 1 } } } },
 "#;
+
+#[test]
+fn every_kind_of_tool_wired_together_imports() {
+    let made = lowered(EVERYTHING);
+    assert!(top(&made).len() > 2);
+    let layered = composition(EVERYTHING);
+    let import = crate::format::Opened::layered(&layered).import(&Options::default());
+    assert_eq!(import.expect("imports").mapping.scene, "Last");
+}
 
 /// Numbers a crafted file may hold where another is expected.
 const ODD: [&str; 9] = [
@@ -365,4 +406,27 @@ proptest! {
             let _ = composition.layered().import(&Options::default());
         }
     }
+}
+
+#[test]
+fn a_macro_shows_its_picture_and_not_its_clock() {
+    let made = lowered(
+        "Slate = MacroOperator {
+             Outputs = {
+                 Output2 = InstanceOutput { SourceOp = \"Clock\", Source = \"Time\" },
+                 MainOutput1 = InstanceOutput { SourceOp = \"Shake\", Source = \"Output\" },
+             },
+             Tools = {
+                 Clock = TimeCode { },
+                 A = Background { },
+                 Shake = ofx.com.example.Shake { Inputs = {
+                     Source = Input { SourceOp = \"A\", Source = \"Output\" } } },
+             },
+         },",
+    );
+    assert_eq!(top(&made).len(), 1);
+    assert_eq!(
+        notes(&made),
+        ["Slate/Shake: `ofx.com.example.Shake` (its input goes through as it is)"]
+    );
 }

@@ -148,7 +148,7 @@ fn linking(banned: &[&str], allowed: &[&str]) -> Vec<String> {
 /// a network client.
 #[test]
 fn nothing_that_renders_can_reach_the_network() {
-    let found = linking(NETWORK, &["nakkash-cli"]);
+    let found = linking(NETWORK, &["nakkash", "nakkash-cli"]);
     assert!(
         found.is_empty(),
         "only the CLI may reach the network (D39):\n{}",
@@ -161,7 +161,7 @@ fn nothing_that_renders_can_reach_the_network() {
 /// engine; the engine crate renders and imports without it.
 #[test]
 fn nothing_that_renders_links_the_script_engine() {
-    let found = linking(SCRIPT, &["nakkash-cli", "nakkash-expr"]);
+    let found = linking(SCRIPT, &["nakkash", "nakkash-cli", "nakkash-expr"]);
     assert!(
         found.is_empty(),
         "only the CLI's import may run expressions (D38):\n{}",
@@ -175,7 +175,10 @@ fn nothing_that_renders_links_the_script_engine() {
 #[test]
 fn nothing_that_renders_links_inference() {
     let inference = ["nakkash-ml", "nakkash-onnx"];
-    let found = linking(&inference, &["nakkash-cli", "nakkash-ml", "nakkash-onnx"]);
+    let found = linking(
+        &inference,
+        &["nakkash", "nakkash-cli", "nakkash-ml", "nakkash-onnx"],
+    );
     assert!(
         found.is_empty(),
         "only the CLI may link the inference crates (D80):\n{}",
@@ -187,7 +190,10 @@ fn nothing_that_renders_links_inference() {
 /// `nakkash-onnx`, which loads the locked runtime library.
 #[test]
 fn only_the_runtime_crate_links_the_runtime_binding() {
-    let found = linking(&["ort", "ort-sys"], &["nakkash-cli", "nakkash-onnx"]);
+    let found = linking(
+        &["ort", "ort-sys"],
+        &["nakkash", "nakkash-cli", "nakkash-onnx"],
+    );
     assert!(
         found.is_empty(),
         "only nakkash-onnx may link the runtime binding (D81):\n{}",
@@ -199,7 +205,10 @@ fn only_the_runtime_crate_links_the_runtime_binding() {
 /// draws a scene links the encoder; frames reach it through the CLI.
 #[test]
 fn nothing_that_renders_links_the_encoder() {
-    let found = linking(&["nakkash-encode"], &["nakkash-cli", "nakkash-encode"]);
+    let found = linking(
+        &["nakkash-encode"],
+        &["nakkash", "nakkash-cli", "nakkash-encode"],
+    );
     assert!(
         found.is_empty(),
         "only the CLI may link the encoder (D46):\n{}",

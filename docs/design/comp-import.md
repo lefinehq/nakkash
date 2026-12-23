@@ -43,6 +43,9 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 | `Background` | A solid, or a shape with a linear or radial gradient |
 | `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
+| `TextPlus` | A text layer: its words, keyed ones too, font, colour, alignment and line spacing |
+| `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say; one that is a line is a matte |
+| `BrightnessContrast`, `ColorCorrector` | Gain and brightness, as `levels` |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
 | `MediaIn`, a picture a macro takes from outside | A placeholder |
 | `TimeStretcher` | `remap` |
@@ -56,7 +59,10 @@ composition, 25 fps, frames 10-69, saved by "Test 1.0"
 - **Expressions that are not evaluated**, each with its input and why; the value stored beside it is used. The report counts those that are.
 - **Tools without a counterpart.** Their input goes through as it is; one that draws from nothing draws nothing.
 - **Inputs a drawn tool states that the import does not read**, by name.
-- **Masks, texts and picture effects**, which are not mapped yet.
+- **How large a text is and where its lines stand.** No sample has an original frame of one, so `Size` is taken as the font's em in widths of the picture, and each text is named in the report ([D366](decisions/D366-texts-masks-and-colours-of-a-composition-of-nodes.md)).
+- **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters, spacing between characters.
+- **Of a mask**: its soft edge, and masks made of a picture or a B-spline; a mask on a transform or an effect, which is then done everywhere.
+- **Blurs and glows**, whose sizes no sample measures, and what a colour tool does besides gain and brightness.
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
 
@@ -87,4 +93,4 @@ Angles are in radians. What the form does not have, such as `random`, a method o
 | Splines into streams with eases | `nodes/channel.rs` |
 | One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
 | Outputs into compositions, and the report | `nodes/layers.rs` |
-| Merges and transforms, colours and files, shapes, time, slots | `nodes/layers/` |
+| Merges and transforms, colours and files, shapes, texts, masks, effects, time, slots | `nodes/layers/` |

@@ -8,8 +8,9 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+exclude = ["tests/**"]
 [dependencies]
-nakkash-format = { path = "../nakkash-format" }
+nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
 # Photo JPEG frames; the same decoder pictures use.
 zune-jpeg = "0.5"
 # H.264 off macOS on Cisco's library, loaded at run time from the path the
@@ -23,7 +24,7 @@ nihav_duck = { path = "../../vendor/nihav-vp6/nihav-duck" }
 
 # H.264 through the system's decoder (D13, D60).
 [target.'cfg(target_os = "macos")'.dependencies]
-nakkash-videotoolbox = { path = "../nakkash-videotoolbox" }
+nakkash-videotoolbox = { version = "1.0.0", path = "../nakkash-videotoolbox" }
 
 [dev-dependencies]
 rstest.workspace = true

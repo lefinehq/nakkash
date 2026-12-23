@@ -2,7 +2,18 @@ Status: Accepted · 2026-12-19
 
 # Install
 
-Download a prebuilt `nakkash` binary for macOS Apple Silicon or Linux x86_64 from [GitHub Releases](https://github.com/lefinehq/nakkash/releases), try it in Google Colab with nothing to install, or build from source with the Rust toolchain. The result is one binary that checks, edits and renders scenes, with nothing else to install ([Rendering](../design/rendering.md#install-and-distribution)).
+Download a prebuilt `nakkash` binary for macOS Apple Silicon or Linux x86_64 from [GitHub Releases](https://github.com/lefinehq/nakkash/releases), install from [crates.io](https://crates.io/crates/nakkash) with Cargo, try it in Google Colab with nothing to install, or build from source with the Rust toolchain. The result is one binary that checks, edits and renders scenes, with nothing else to install ([Rendering](../design/rendering.md#install-and-distribution)).
+
+## Install with Cargo (`crates.io`)
+
+With a Rust toolchain (`>= 1.92`) and a C compiler installed:
+
+```sh
+cargo install --locked nakkash
+nakkash --version
+```
+
+On Linux, run `nakkash codecs fetch` once afterwards to enable fast H.264 encoding ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)). To include the optional learned-model commands (`nakkash ml`), pass `--features ml`.
 
 ## Prebuilt binaries
 

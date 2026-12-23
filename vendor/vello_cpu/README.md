@@ -1,3 +1,5 @@
+> **Note (`nakkash-vello-cpu`):** This crate is a temporary patched fork of upstream Linebender [`vello_cpu` 0.4.0](https://github.com/linebender/vello) maintained for [`nakkash`](https://github.com/lefinehq/nakkash) under the original `Apache-2.0 OR MIT` license. It adds a bit-exact SIMD `highp` tile pack (`D90`) and 8-bit nearest-level product rounding in `lowp` (`D301`), and will be retired once upstream merges equivalent changes.
+
 <div align="center">
 
 # Vello CPU

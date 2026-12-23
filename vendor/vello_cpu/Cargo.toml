@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 rust-version = "1.89"
-name = "vello_cpu"
+name = "nakkash-vello-cpu"
 version = "0.4.0"
 build = false
 autolib = false
@@ -20,8 +20,9 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "A CPU-based renderer for Vello, optimized for SIMD and multithreaded execution."
+description = "Temporary patched fork of Linebender vello_cpu 0.4.0 for nakkash (SIMD highp pack and 8-bit nearest rounding)."
 readme = "README.md"
+homepage = "https://github.com/lefinehq/nakkash"
 keywords = [
     "2d",
     "vector-graphics",
@@ -31,7 +32,11 @@ categories = [
     "graphics",
 ]
 license = "Apache-2.0 OR MIT"
-repository = "https://github.com/linebender/vello"
+repository = "https://github.com/lefinehq/nakkash"
+exclude = [
+    ".cargo_vcs_info.json",
+    "Cargo.toml.orig",
+]
 resolver = "2"
 
 [package.metadata.docs.rs]
@@ -136,7 +141,6 @@ default-features = false
 [dependencies.ordered-channel]
 version = "1.2.0"
 features = [
-    "crossbeam-channel",
     "crossbeam-channel",
 ]
 optional = true
