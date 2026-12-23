@@ -10,6 +10,8 @@
 //!   which [`Project::report`] counts.
 //! - **`.prproj`** projects ([`prproj`]): compressed XML, a flat list of
 //!   objects that refer to one another.
+//! - **`.comp`** compositions of nodes and **`.setting`** files of their tools
+//!   ([`nodes`]): one table of text, read as data.
 //!
 //! It reads bytes only: it never touches files, pixels or the scene format.
 //! The layout of `.aep` follows the open format notes in `aep_parser`'s
@@ -24,6 +26,7 @@ pub mod format;
 mod layered;
 pub mod map;
 mod model;
+pub mod nodes;
 mod parts;
 pub mod prproj;
 mod record;

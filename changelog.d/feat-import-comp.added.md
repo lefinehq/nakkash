@@ -1,0 +1,1 @@
+- `nakkash inspect` reads `.comp` compositions of nodes and `.setting` files of their tools: every tool with its inputs, links, keys and expressions, and the inputs a macro publishes. The text is read as data and never run ([D360](docs/design/decisions/D360-node-compositions-are-read-as-data.md), [how a file is laid out](docs/design/comp-import.md)).

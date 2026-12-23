@@ -677,7 +677,7 @@ enum Command {
     /// items, layers and properties, then what the reader could not decode
     /// yet.
     Inspect {
-        /// Path to the `.aep`, `.prproj` or `.mogrt` file.
+        /// Path to the `.aep`, `.prproj`, `.mogrt`, `.comp` or `.setting` file.
         project: PathBuf,
         /// Print the model and the report as JSON.
         #[arg(long)]
