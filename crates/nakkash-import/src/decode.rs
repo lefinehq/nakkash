@@ -271,6 +271,7 @@ impl Decoder {
                 Some(secl) => comp_markers(&self.layer(secl)?),
                 None => Vec::new(),
             },
+            part_of: None,
             panel: match scan.list(panel::CIF3)? {
                 Some(cif3) => self.panel(cif3)?,
                 None => Vec::new(),

@@ -94,8 +94,10 @@ pub(super) fn layered(project: &Project) -> (crate::model::Project, Vec<Note>) {
         looping: loops(project),
         numbers,
         compositions,
-        cameras: HashMap::new(),
+        parts: HashMap::new(),
         open: Vec::new(),
+        voices: HashMap::new(),
+        voiced: HashSet::new(),
         footage: HashMap::new(),
         items: Vec::new(),
         within: None,
@@ -108,10 +110,10 @@ pub(super) fn layered(project: &Project) -> (crate::model::Project, Vec<Note>) {
     };
     for (index, sequence) in project.sequences.iter().enumerate() {
         let id = lowering.compositions[sequence.id.as_str()];
-        lowering.sequence(index, sequence, id, None);
+        lowering.sequence(index, sequence, id, Part::Whole);
     }
-    while let Some((index, camera, id)) = lowering.open.pop() {
-        lowering.sequence(index, &project.sequences[index], id, Some(camera));
+    while let Some((index, part, id)) = lowering.open.pop() {
+        lowering.sequence(index, &project.sequences[index], id, part);
     }
     let mut items = lowering.items;
     items.sort_by_key(|item| item.id);
@@ -190,11 +192,16 @@ struct Lowering<'p> {
     numbers: Numbers,
     /// The item each sequence becomes, by its id.
     compositions: HashMap<&'p str, u32>,
-    /// The item one track of a sequence shown alone becomes, by the index
-    /// of the sequence and of the track.
-    cameras: HashMap<(usize, usize), u32>,
+    /// The item a part of a sequence becomes, by the index of the sequence.
+    parts: HashMap<(usize, Part), u32>,
     /// Those of them not made yet, with their items.
-    open: Vec<(usize, usize, u32)>,
+    open: Vec<(usize, Part, u32)>,
+    /// In the sequence being made, the clip with the sound of the sequence
+    /// each clip of picture shows, where the two play as one. A clip goes by
+    /// its address, which only it has.
+    voices: HashMap<*const Clip, &'p Clip>,
+    /// Those clips of sound the layer of a picture plays.
+    voiced: HashSet<*const Clip>,
     /// The item each media item became, by its id and the size it has there:
     /// none for its sound.
     footage: HashMap<(&'p str, [u32; 2]), u32>,
@@ -213,6 +220,17 @@ struct Lowering<'p> {
     /// How many frames may still be keyed one by one.
     frames: usize,
     notes: Vec<Note>,
+}
+
+/// How much of a sequence a composition holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Part {
+    Whole,
+    /// The video track of this index alone, with every sound: one camera of
+    /// several.
+    Camera(usize),
+    /// Its sounds, and those of the sequences on its sound tracks.
+    Sound,
 }
 
 /// What a clip's layer shows.
@@ -283,10 +301,12 @@ impl<'p> Lowering<'p> {
         });
     }
 
-    /// Adds the composition `sequence`, the project's `index`th, becomes, as
-    /// the item `id`; with `camera`, that video track of it alone.
-    fn sequence(&mut self, index: usize, sequence: &'p Sequence, id: u32, camera: Option<usize>) {
+    /// Adds the composition the `part` of `sequence`, the project's
+    /// `index`th, becomes, as the item `id`.
+    fn sequence(&mut self, index: usize, sequence: &'p Sequence, id: u32, part: Part) {
         self.within = Some(id);
+        self.voices = voices(sequence, part);
+        self.voiced.clear();
         let at = sequence.name.as_str();
         let size = self.size(sequence.size, at);
         if sequence.pixel_aspect != 1.0 {
@@ -301,13 +321,12 @@ impl<'p> Lowering<'p> {
         }
         let mut composition = Composition::new(size, sequence.frame_rate, sequence.duration());
         let size = size.map(f64::from);
-        let shown = |track: usize| camera.is_none_or(|camera| camera == track);
         // The layers of each video track, by its number.
         let mut tracks: Vec<Vec<Layer>> = sequence
             .video
             .iter()
             .enumerate()
-            .map(|(number, track)| match shown(number) {
+            .map(|(number, track)| match part.shows(number) {
                 true => self.track(index, sequence, track, size),
                 false => Vec::new(),
             })
@@ -327,10 +346,12 @@ impl<'p> Lowering<'p> {
                 }
             }
         }
-        let name = match camera {
-            Some(camera) => format!("{} camera {}", sequence.name, camera + 1),
-            None => sequence.name.clone(),
+        let name = match part {
+            Part::Whole => sequence.name.clone(),
+            Part::Camera(camera) => format!("{} camera {}", sequence.name, camera + 1),
+            Part::Sound => format!("{} sound", sequence.name),
         };
+        composition.part_of = (part != Part::Whole).then(|| self.compositions[&*sequence.id]);
         self.push(id, &name, ItemKind::Composition(composition));
     }
 
@@ -386,8 +407,14 @@ impl<'p> Lowering<'p> {
         let mut layer = Layer::new(self.numbers.next(), &clip.name, LayerKind::Av, place.span);
         layer.source = content.item;
         layer.switches.null = content.item.is_none() && !clip.adjustment;
-        let sound = Self::sounds(place);
-        layer.switches.audio = sound.is_some();
+        // The sound of a picture that shows longer than its cut, under a
+        // transition, still starts and ends at the cut.
+        let voice = self
+            .voices
+            .remove(&std::ptr::from_ref(clip))
+            .filter(|_| place.span == place.cut());
+        self.voiced.extend(voice.map(std::ptr::from_ref));
+        layer.switches.audio = voice.is_some();
         let mut effects = Vec::new();
         if content.plays {
             effects.extend(self.timing(&mut layer, clip));
@@ -473,6 +500,7 @@ impl<'p> Lowering<'p> {
                 let mut outer = centred(place.size);
                 outer.push(shown_at(fade));
                 layer.properties.children = grouped(outer, Vec::new(), Vec::new());
+                self.voice(&mut layer, voice, place);
                 return layer;
             }
         }
@@ -480,10 +508,17 @@ impl<'p> Lowering<'p> {
         layer.switches.enabled = clip.enabled;
         layer.switches.adjustment = clip.adjustment;
         layer.properties.children = grouped(transform, effects, masks);
+        self.voice(&mut layer, voice, place);
+        layer
+    }
+
+    /// Sets how loud `layer`, of the clip of picture at `place`, plays the
+    /// clip of its sound, if it does.
+    fn voice(&mut self, layer: &mut Layer, sound: Option<&'p Clip>, place: &Place<'p>) {
         if let Some(sound) = sound {
             let at = format!("{}/{}", place.sequence.name, sound.name);
             self.volume(
-                &mut layer,
+                layer,
                 &Place {
                     clip: sound,
                     at,
@@ -491,7 +526,6 @@ impl<'p> Lowering<'p> {
                 },
             );
         }
-        layer
     }
 
     /// `layer` in a composition of its own, of `size` px, and a layer that
@@ -723,26 +757,13 @@ impl<'p> Lowering<'p> {
         match &place.clip.source {
             Shown::Missing => nothing,
             Shown::Sequence(id) => {
-                let Some(shown) = self.project.sequences.iter().position(|s| s.id == *id) else {
-                    self.note(
-                        &place.at,
-                        "a sequence the file does not hold (drawn as nothing)",
-                    );
+                let Some(shown) = self.nested(id, place) else {
                     return nothing;
                 };
-                if self.looping.contains(&(place.index, shown)) {
-                    self.note(
-                        &place.at,
-                        "a sequence that shows itself (drawn as nothing here)",
-                    );
-                    return nothing;
-                }
                 let sequence = &self.project.sequences[shown];
+                let part = place.clip.camera.map_or(Part::Whole, Part::Camera);
                 Content {
-                    item: match place.clip.camera {
-                        Some(camera) => Some(self.camera(shown, camera)),
-                        None => self.compositions.get(id.as_str()).copied(),
-                    },
+                    item: Some(self.part(shown, part)),
                     size: usable(sequence.size).map(f64::from),
                     plays: true,
                     graphic: false,
@@ -768,15 +789,38 @@ impl<'p> Lowering<'p> {
         }
     }
 
-    /// The item of the video track `camera` alone of the sequence `index`,
-    /// made later when it is new.
-    fn camera(&mut self, index: usize, camera: usize) -> u32 {
-        if let Some(item) = self.cameras.get(&(index, camera)) {
+    /// The index of the sequence `id`, which the clip at `place` shows or
+    /// plays, unless there is none it can.
+    fn nested(&mut self, id: &str, place: &Place<'p>) -> Option<usize> {
+        let Some(shown) = self.project.sequences.iter().position(|s| s.id == *id) else {
+            self.note(
+                &place.at,
+                "a sequence the file does not hold (drawn as nothing)",
+            );
+            return None;
+        };
+        if self.looping.contains(&(place.index, shown)) {
+            self.note(
+                &place.at,
+                "a sequence that shows itself (drawn as nothing here)",
+            );
+            return None;
+        }
+        Some(shown)
+    }
+
+    /// The item of the `part` of the sequence `index`, made later when it is
+    /// new.
+    fn part(&mut self, index: usize, part: Part) -> u32 {
+        if part == Part::Whole {
+            return self.compositions[self.project.sequences[index].id.as_str()];
+        }
+        if let Some(item) = self.parts.get(&(index, part)) {
             return *item;
         }
         let item = self.numbers.next();
-        self.cameras.insert((index, camera), item);
-        self.open.push((index, camera, item));
+        self.parts.insert((index, part), item);
+        self.open.push((index, part, item));
         item
     }
 
@@ -855,26 +899,6 @@ impl<'p> Lowering<'p> {
         None
     }
 
-    /// The clip of the sound of the sequence the clip of picture at `place`
-    /// shows, if one plays: it is on a sound track, starting where the
-    /// picture does, and the layer of the picture plays it.
-    fn sounds(place: &Place<'p>) -> Option<&'p Clip> {
-        if !matches!(place.clip.source, Shown::Sequence(_)) {
-            return None;
-        }
-        place
-            .sequence
-            .audio
-            .iter()
-            .filter(|track| !track.muted)
-            .flat_map(|track| &track.clips)
-            .find(|sound| {
-                sound.enabled
-                    && sound.source == place.clip.source
-                    && sound.start == place.clip.start
-            })
-    }
-
     /// Sets how loud `layer` plays the sound of the clip at `place`, and
     /// notes what else changes that.
     fn volume(&mut self, layer: &mut Layer, place: &Place<'_>) {
@@ -932,31 +956,23 @@ impl<'p> Lowering<'p> {
         }
     }
 
-    /// The layer a clip of sound becomes, or `None` where the clip of its
+    /// The layer a clip of sound becomes, or `None` where the layer of its
     /// picture plays it, or nothing can.
     fn sound(&mut self, place: &Place<'p>) -> Option<Layer> {
         let clip = place.clip;
-        let id = match &clip.source {
-            Shown::Media(id) if self.project.media.contains_key(id) => id,
-            Shown::Sequence(_) => {
-                let pictured = place
-                    .sequence
-                    .video
-                    .iter()
-                    .flat_map(|track| &track.clips)
-                    .any(|other| other.source == clip.source && other.start == clip.start);
-                if !pictured {
-                    self.note(
-                        &place.at,
-                        "the sound of a sequence without its picture (left out)",
-                    );
-                }
-                return None;
+        let source = match &clip.source {
+            Shown::Media(id) if self.project.media.contains_key(id) => {
+                self.footage(id, true, place)
+            }
+            Shown::Sequence(_) if self.voiced.contains(&std::ptr::from_ref(clip)) => return None,
+            Shown::Sequence(id) => {
+                let shown = self.nested(id, place)?;
+                self.part(shown, Part::Sound)
             }
             Shown::Media(_) | Shown::Missing => return None,
         };
         let mut layer = Layer::new(self.numbers.next(), &clip.name, LayerKind::Av, place.span);
-        layer.source = Some(self.footage(id, true, place));
+        layer.source = Some(source);
         layer.switches.enabled = clip.enabled;
         layer.switches.audio = clip.enabled;
         if let Some(remap) = self.timing(&mut layer, clip) {
@@ -1060,6 +1076,66 @@ impl<'p> Lowering<'p> {
     }
 }
 
+impl Part {
+    /// Whether the video track of the index `track` is part of it.
+    fn shows(self, track: usize) -> bool {
+        match self {
+            Part::Whole => true,
+            Part::Camera(camera) => camera == track,
+            Part::Sound => false,
+        }
+    }
+}
+
+/// For each clip of picture the `part` of `sequence` draws, the clip with
+/// the sound of the sequence it shows, where it plays the same of it over
+/// the same time: one layer can be both.
+fn voices<'p>(sequence: &'p Sequence, part: Part) -> HashMap<*const Clip, &'p Clip> {
+    let place = |clip: &'p Clip| match &clip.source {
+        Shown::Sequence(id) => Some((id.as_str(), clip.start.to_bits())),
+        Shown::Media(_) | Shown::Missing => None,
+    };
+    let mut heard: HashMap<(&str, u64), Vec<&'p Clip>> = HashMap::new();
+    let tracks = sequence.audio.iter().filter(|track| !track.muted);
+    for clip in tracks
+        .flat_map(|track| &track.clips)
+        .filter(|clip| clip.enabled)
+    {
+        if let Some(place) = place(clip) {
+            heard.entry(place).or_default().push(clip);
+        }
+    }
+    let mut voices = HashMap::new();
+    for (number, track) in sequence.video.iter().enumerate() {
+        if track.muted || !part.shows(number) {
+            continue;
+        }
+        // A picture that is off plays nothing.
+        for clip in track.clips.iter().filter(|clip| clip.enabled) {
+            let sounds = place(clip).and_then(|place| heard.get_mut(&place));
+            // The last put in is the likeliest, and the only one looked at,
+            // so no file can make the search long.
+            if let Some(sound) =
+                sounds.and_then(|sounds| sounds.pop_if(|sound| as_one(clip, sound)))
+            {
+                voices.insert(std::ptr::from_ref(clip), sound);
+            }
+        }
+    }
+    voices
+}
+
+/// Whether two clips play the same of their source over the same time.
+fn as_one(a: &Clip, b: &Clip) -> bool {
+    a.start == b.start
+        && a.end == b.end
+        && a.in_point == b.in_point
+        && a.speed == b.speed
+        && a.reversed == b.reversed
+        && a.hold == b.hold
+        && a.remap == b.remap
+}
+
 impl<'p> Place<'p> {
     /// Where `clip` is in `sequence`, the project's `index`th, whose frame is
     /// `size` px.
@@ -1078,6 +1154,14 @@ impl<'p> Place<'p> {
             span: fades.span(clip),
             fades,
             at: format!("{}/{}", sequence.name, clip.name),
+        }
+    }
+
+    /// When its clip shows without its transitions.
+    fn cut(&self) -> Span {
+        Span {
+            start: self.clip.start,
+            end: self.clip.end,
         }
     }
 }

@@ -37,6 +37,7 @@ There is no published description of the format. What follows was worked out fro
 | Clip: place, in point, speed, direction | A layer over the same time, its content playing at that speed. A clip played backwards counts its in point from the end of its source |
 | Speed that varies, a held frame | `remap` |
 | Nested sequence, one camera of several | A layer showing that sequence's composition, or one of its tracks alone |
+| The sound of a nested sequence | Plays in the layer of its picture; where it is cut apart from it, a layer of the sequence's sounds alone ([D353](decisions/D353-the-sound-of-a-nested-sequence-may-play-by-itself.md)) |
 | Adjustment clip | An adjustment layer |
 | Motion | `position`, `scale`, `rotate`, `anchor`, keys and eases; a clip fitted to the frame is scaled to it |
 | Opacity, blend mode, masks on opacity | `opacity`, `blend`, `mask`. The masks cut what the effects made, so a clip with both is a layer in a composition of its own |
