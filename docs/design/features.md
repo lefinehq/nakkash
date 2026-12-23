@@ -45,8 +45,8 @@ Words in *italics* are defined in the [glossary](../glossary.md).
 - **Blur:** Gaussian, box, directional, radial, vector and lens blur
 - **Light and depth:** glow, drop shadow, inner shadow, bevel
 - **Outline and colour:** stroke, fill, tint, tritone
-- **Colour correction:** levels, curves, hue and saturation, exposure, brightness and contrast
-- **Generators:** ramp, four-colour gradient, fractal noise, cell pattern, grain, grid, vignette ([D291](decisions/D291-optical-vignette-effect.md))
+- **Colour correction:** levels, curves, hue and saturation, exposure, brightness and contrast, a grade of white balance, tones and saturation ([D375](decisions/D375-a-grade-is-one-effect-on-light-of-gamma-2-4.md))
+- **Generators:** ramp, four-colour gradient, fractal noise, cell pattern, grain, grid, vignette ([D291](decisions/D291-optical-vignette-effect.md), [D376](decisions/D376-a-vignette-may-follow-its-layer-s-box.md))
 - **Particles:** a particle system ([D110](decisions/D110-line-and-star-particles-and-the-particle-speed-read-off-m827.md)), a 3D particle world ([D281](decisions/D281-particle-world-simulates-3d-particles-through-a-virtual-camera.md)) and a starfield ([D138](decisions/D138-a-starfield-flies-its-layer-grid-towards-the-viewer.md))
 - **Distortion:** displacement maps, turbulent displacement, wave warp ([D166](decisions/D166-wave-warp-displaces-pixels-along-a-periodic-wave.md)), spherize ([D144](decisions/D144-a-spherize-wraps-a-disc-onto-a-sphere-by-arc-length.md)), lens ([D156](decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md)), corner pin ([D89](decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md)) and more
 

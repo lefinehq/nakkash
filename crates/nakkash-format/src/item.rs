@@ -3084,7 +3084,8 @@ pub static SPOTLIGHT: Registry = Registry {
     ],
 };
 
-/// The properties of `vignette`: optical lens falloff around `center`.
+/// The properties of `vignette`: a lens's falloff around `center`, or one
+/// that follows the layer's box.
 pub static VIGNETTE: Registry = Registry {
     kind: "vignette",
     rows: &[
@@ -3112,6 +3113,25 @@ pub static VIGNETTE: Registry = Registry {
             0.0,
             Some((0.0, 1.0)),
             "share by which bright highlights resist vignetting, 0 to 1",
+        ),
+        number(
+            "midpoint",
+            0.5,
+            Some((0.0, 1.0)),
+            "with `falloff` `frame`, where the light has half fallen: 1 keeps it to the corners",
+        ),
+        number(
+            "roundness",
+            0.0,
+            Some((-1.0, 1.0)),
+            "with `falloff` `frame`, its shape: 0 follows the layer's box as an ellipse, 1 is a \
+             circle and -1 the box",
+        ),
+        number(
+            "feather",
+            0.5,
+            Some((0.0, 1.0)),
+            "with `falloff` `frame`, how gradually the light falls; 0 is a hard edge",
         ),
     ],
 };
@@ -3468,6 +3488,76 @@ pub static EXPOSURE: Registry = Registry {
             1.0,
             Some((0.1, 10.0)),
             "a power of 1/gamma on the result: above 1 brightens the mid-tones",
+        ),
+    ],
+};
+
+/// The properties of the grade: one step's white balance, tones and
+/// saturation, in light of gamma 2.4.
+pub static GRADE: Registry = Registry {
+    kind: "grade",
+    rows: &[
+        number(
+            "exposure",
+            0.0,
+            Some((-10.0, 10.0)),
+            "stops of light; above 0 the brighter a colour the less it gains, so white stays",
+        ),
+        number(
+            "temperature",
+            0.0,
+            Some((-3.0, 3.0)),
+            "warmer above 0, cooler below: at 1 red gains a stop of light and blue loses one, \
+             and a grey keeps its luminance",
+        ),
+        number(
+            "magenta",
+            0.0,
+            Some((-3.0, 3.0)),
+            "towards magenta above 0, towards green below: at 1 green loses a stop of light, and a \
+             grey keeps its luminance",
+        ),
+        number(
+            "contrast",
+            0.0,
+            Some((-2.0, 2.0)),
+            "how steeply levels cross mid grey, black and white kept; below 0 flatter",
+        ),
+        number(
+            "highlights",
+            0.0,
+            Some((-1.5, 1.5)),
+            "how far bright colours rise or fall, white kept; midtones follow",
+        ),
+        number(
+            "shadows",
+            0.0,
+            Some((-1.5, 1.5)),
+            "how far dark levels rise or fall, black kept",
+        ),
+        number(
+            "whites",
+            0.0,
+            Some((-1.5, 1.5)),
+            "how many stops of light the white point moves by",
+        ),
+        number(
+            "blacks",
+            0.0,
+            Some((-1.5, 1.5)),
+            "how far black is lifted, or cut below 0",
+        ),
+        number(
+            "saturation",
+            1.0,
+            Some((0.0, 3.0)),
+            "how far colours are from grey: 0 takes all colour out; above 1 pure colours gain least",
+        ),
+        number(
+            "vibrance",
+            0.0,
+            Some((-1.0, 1.0)),
+            "saturation that spares the colours that have it already; -1 takes all colour out",
         ),
     ],
 };
@@ -5498,7 +5588,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 110] = [
+pub static EFFECTS: [ItemKind; 111] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5763,6 +5853,18 @@ pub static EFFECTS: [ItemKind; 110] = [
         pivots: None,
         timed: false,
         doc: "changes exposure in stops, as a camera does",
+    },
+    ItemKind {
+        name: "grade",
+        role: Role::Effect,
+        registry: &GRADE,
+        primary: Primary::Property("exposure"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "grades colour in one step: white balance, tones, saturation and vibrance",
     },
     ItemKind {
         name: "brightness-contrast",
@@ -8363,12 +8465,18 @@ pub static EFFECTS: [ItemKind; 110] = [
         role: Role::Effect,
         registry: &VIGNETTE,
         primary: Primary::Property("amount"),
-        settings: &[],
+        settings: &[SettingSpec {
+            name: "falloff",
+            choices: &["lens", "frame"],
+            default: "lens",
+            doc: "`lens` darkens by cos^4 around `center` as `angle-of-view` says; `frame` \
+                  follows the layer's box by `midpoint`, `roundness` and `feather`",
+        }],
         input: None,
         outline: None,
         pivots: None,
         timed: false,
-        doc: "applies optical cos^4 lens vignetting around `center` according to `angle-of-view`",
+        doc: "darkens the layer away from its middle, or brightens it below 0",
     },
     ItemKind {
         name: "cartoon",

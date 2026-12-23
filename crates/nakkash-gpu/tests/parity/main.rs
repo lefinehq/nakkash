@@ -85,6 +85,8 @@ const TOLERANCES: &[(&str, f32)] = &[
     ("find-edges", 1e-6),
     // Powers are the GPU's own, less exact than the CPU's.
     ("exposure", 1e-5),
+    // A chain of powers and a sine, each a last bit or two off.
+    ("grade", 1e-5),
     // The curves' powers too; the legacy threshold sends a level a bit
     // off mid grey the other way.
     ("brightness-contrast", 1e-5),

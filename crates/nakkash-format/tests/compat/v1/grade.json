@@ -1,0 +1,7 @@
+{"nakkash": 1, "size": "160x90", "fps": 10, "dur": "1s", "bg": "#111827", "layers": [
+  {"id": "sky", "shapes": [{"rect": [160, 90]}, {"gradient-fill": [{"stop": "#0B1E3B"}, {"stop": "#D9843B", "offset": 0.6}, {"stop": "#FFF4D6", "offset": 1}], "start": [-80, 0], "end": [80, 0]}], "at": "80 45", "fx": [
+    {"grade": 0.4, "temperature": 0.3, "magenta": -0.15, "contrast": 0.3, "highlights": -0.25, "shadows": 0.25, "whites": 0.15, "blacks": -0.1, "saturation": 1.2, "vibrance": 0.2, "anim": {"exposure": "0.4 -> 1.2 @0-10f", "saturation": "1.2 -> 0.4 @0-10f"}},
+    {"vignette": 0.444, "falloff": "frame", "midpoint": 0.4, "roundness": 0.25, "feather": 0.6, "anim": {"feather": "0.6 -> 0.2 @0-10f"}},
+    {"vignette": 0.3, "falloff": "lens"}
+  ]}
+]}

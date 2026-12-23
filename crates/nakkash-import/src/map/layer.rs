@@ -1005,7 +1005,8 @@ fn draws_an_effect(layer: &Layer) -> bool {
                 Child::Group(effect) => {
                     effect.enabled
                         && !effect.hidden
-                        && super::rows::kind(&effect.match_name).is_some()
+                        && (super::rows::kind(&effect.match_name).is_some()
+                            || effect.match_name == super::grade::EFFECT)
                 }
                 Child::Property(_) => false,
             })

@@ -110,6 +110,14 @@ fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] c
 #[case::sharpened_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l3","sphere":97,"fx":[{"sharpen":100,"anim":{"amount":[[0,100],[1,400]]}}]}]}), false)]
 #[case::sharpened_by_150_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l3","sphere":97,"fx":[{"sharpen":150}]}]}), true)]
 #[case::a_blur(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"gaussian-blur":400}]}]}), true)]
+// A grade's controls multiply each other's gain, so their shares add up.
+#[case::a_grade_within_its_most(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"grade":1,"contrast":1,"saturation":0.5}]}]}), true)]
+#[case::a_grade_past_its_most_exposure(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"grade":3}]}]}), false)]
+#[case::a_grade_past_its_most_together(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"grade":1.5,"shadows":1}]}]}), false)]
+#[case::a_grade_s_exposure_is_not_its_shadows(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"grade":2}]}]}), true)]
+#[case::a_grade_keyed_past_its_most(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"grade":0,"contrast":1,"anim":{"exposure":[[0,0],[1,2.8]]}}]}]}), false)]
+#[case::a_grade_that_saturates(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"grade":0,"saturation":1.2}]}]}), false)]
+#[case::a_grade_with_deeper_blacks(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"grade":0,"anim":{"blacks":[[0,0],[1,-0.2]]}}]}]}), false)]
 fn fast_leaves_out_an_effect_past_its_most_gain(#[case] scene: Value, #[case] compared: bool) {
     valid(&scene);
     assert_eq!(fast(&scene).is_some(), compared);

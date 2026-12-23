@@ -29,8 +29,8 @@ use crate::style::Color;
 use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, directional, distort, echo, emboss, extract,
-    extrude, generate, grain, key, lens, light, light_sweep, mosaic, noise, particles, radial,
-    roughen, starfield, stroke, stylize, vector,
+    extrude, generate, grade, grain, key, lens, light, light_sweep, mosaic, noise, particles,
+    radial, roughen, starfield, stroke, stylize, vector,
 };
 
 /// The type of one effect parameter.
@@ -926,6 +926,87 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: colour::exposure,
+        },
+    },
+    EffectSpec {
+        name: "grade",
+        params: &[
+            ParamSpec {
+                name: "exposure",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "stops of light, bending into white above 0",
+            },
+            ParamSpec {
+                name: "temperature",
+                default: ParamValue::Number(0.0),
+                range: Some((-3.0, 3.0)),
+                choices: &[],
+                doc: "stops red gains and blue loses, a grey's luminance kept",
+            },
+            ParamSpec {
+                name: "magenta",
+                default: ParamValue::Number(0.0),
+                range: Some((-3.0, 3.0)),
+                choices: &[],
+                doc: "towards magenta above 0, towards green below",
+            },
+            ParamSpec {
+                name: "contrast",
+                default: ParamValue::Number(0.0),
+                range: Some((-2.0, 2.0)),
+                choices: &[],
+                doc: "the depth of a curve about mid grey that keeps black and white",
+            },
+            ParamSpec {
+                name: "highlights",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.5, 1.5)),
+                choices: &[],
+                doc: "how far the bright colours rise or fall, white kept",
+            },
+            ParamSpec {
+                name: "shadows",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.5, 1.5)),
+                choices: &[],
+                doc: "how far the dark levels rise or fall, black kept",
+            },
+            ParamSpec {
+                name: "whites",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.5, 1.5)),
+                choices: &[],
+                doc: "stops the white point moves by",
+            },
+            ParamSpec {
+                name: "blacks",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.5, 1.5)),
+                choices: &[],
+                doc: "how far black rises or falls",
+            },
+            ParamSpec {
+                name: "saturation",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 3.0)),
+                choices: &[],
+                doc: "how far colours are from grey, 0 to grey",
+            },
+            ParamSpec {
+                name: "vibrance",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.0, 1.0)),
+                choices: &[],
+                doc: "saturation that spares the colours that have it",
+            },
+        ],
+        doc: "corrects white balance, tones and saturation in one step",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: grade::grade,
         },
     },
     EffectSpec {
@@ -6975,8 +7056,36 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &[],
                 doc: "share by which bright highlights resist vignetting, 0 to 1",
             },
+            ParamSpec {
+                name: "midpoint",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "in the frame falloff, how far out its middle lies",
+            },
+            ParamSpec {
+                name: "roundness",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.0, 1.0)),
+                choices: &[],
+                doc: "in the frame falloff, 1 a circle, -1 the box's own corners",
+            },
+            ParamSpec {
+                name: "feather",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "in the frame falloff, how wide it is, 0 a hard edge",
+            },
+            ParamSpec {
+                name: "falloff",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["lens", "frame"],
+                doc: "whether light falls as through a lens or along the layer's box",
+            },
         ],
-        doc: "applies optical cos^4 lens vignetting around `center`",
+        doc: "darkens or brightens the layer away from its middle",
         reach: stays,
         apply: Apply::Pixels {
             over: None,

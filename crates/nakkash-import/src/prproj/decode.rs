@@ -723,7 +723,20 @@ impl<'a, 'd> Decoder<'_, 'a, 'd> {
                 }
             },
         };
-        Some(Param { id, name, value })
+        let kept = (READ_LATER == component && matches!(value, Stream::Still(Value::Data(_))))
+            .then(|| match node.child("StartKeyframeValue") {
+                Some(value) => self.graph.packed(value).and_then(bytes_of),
+                // A file leaves the element out where there is nothing.
+                None => Some(Vec::new()),
+            })
+            .flatten()
+            .filter(|bytes| bytes.len() <= MOST_KEPT);
+        Some(Param {
+            id,
+            name,
+            value,
+            kept,
+        })
     }
 }
 
@@ -750,6 +763,7 @@ fn level(node: Node<'_, '_>, index: usize) -> Option<Param> {
         id: u32::try_from(index).ok()?,
         name: node.text_of("Name").map(str::to_owned),
         value,
+        kept: None,
     })
 }
 
@@ -875,7 +889,11 @@ impl Control {
                 "false" => false,
                 other => number(other)? != 0.0,
             }),
-            Control::Choice => Value::Choice(text.parse().ok()?),
+            // A control no panel shows has a menu's code, whatever it holds.
+            Control::Choice => match text.parse() {
+                Ok(choice) => Value::Choice(choice),
+                Err(_) => Value::Number(number(text).or_else(|| switch(text))?),
+            },
             Control::Color => Value::Color(wide_color(text.parse().ok()?)),
             Control::Point => {
                 let (x, y) = text.split_once(':')?;
@@ -894,6 +912,18 @@ fn switch(text: &str) -> Option<f64> {
         _ => None,
     }
 }
+
+/// The bytes `packed` spells in base64.
+fn bytes_of(packed: &str) -> Option<Vec<u8>> {
+    let packed: String = packed.split_ascii_whitespace().collect();
+    STANDARD.decode(packed).ok()
+}
+
+/// The effect whose data its mapping reads, so its bytes are kept.
+const READ_LATER: &str = "ADBE Lumetri";
+
+/// The most bytes of one value kept: twice the longest its mapping reads.
+const MOST_KEPT: usize = 4096;
 
 /// What a packed value holds, by the parameter it is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -937,8 +967,7 @@ impl Packed {
     /// The value kept as base64 in `packed`, by its length alone where it is
     /// laid out other than the reader knows.
     fn value(self, packed: &str) -> Option<Value> {
-        let packed: String = packed.split_ascii_whitespace().collect();
-        let bytes = STANDARD.decode(packed).ok()?;
+        let bytes = bytes_of(packed)?;
         let read = match self {
             Packed::Text => Text::read(&bytes).map(|text| Value::Text(Box::new(text))),
             Packed::Style => ShapeStyle::read(&bytes).map(|style| Value::Style(Box::new(style))),

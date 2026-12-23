@@ -188,8 +188,9 @@ pub const RELATIONS: [Relation; 14] = [
                  `transform::GAINS` set past its most is left out, as it multiplies that \
                  rounding too, and so is one whose lights shade a layer by more than \
                  `transform::MOST_LIGHT_GAIN`, or with an effect of `transform::CUTS`, which \
-                 jumps where a level crosses a value; a layer a steep blend lays is drawn in \
-                 floats at either quality (D274, D341, D309, D364)",
+                 jumps where a level crosses a value, or with a `grade` steep near black; a \
+                 layer a steep blend lays is drawn in floats at either quality (D274, D341, \
+                 D309, D364, D375)",
     },
     Relation {
         name: "still-blur",

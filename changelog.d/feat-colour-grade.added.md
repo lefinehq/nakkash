@@ -1,0 +1,3 @@
+- `grade` corrects colour in one effect: `exposure`, `temperature`, `magenta`, `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `saturation` and `vibrance`, on the CPU and the GPU ([D375](docs/design/decisions/D375-a-grade-is-one-effect-on-light-of-gamma-2-4.md)).
+- `vignette` takes `falloff` `frame`, which follows the layer's box by `midpoint`, `roundness` and `feather` ([D376](docs/design/decisions/D376-a-vignette-may-follow-its-layer-s-box.md)).
+- The basic correction, vibrance and vignette of an `ADBE Lumetri` effect import from `.prproj` and `.aep` as `grade` and `vignette`; its curves, wheels, looks and other parts are reported each by name ([D377](docs/design/decisions/D377-one-grading-effect-imports-as-the-items-it-draws.md)).

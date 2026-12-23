@@ -3,6 +3,7 @@
 
 use pretty_assertions::assert_eq;
 use proptest::prelude::*;
+use serde_json::json;
 
 use super::test_support::{File, Settings, element, full, gzip, link};
 use super::*;
@@ -253,4 +254,68 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn a_grade_reads_the_data_its_effect_keeps() {
+    let wheels = |strength: f64| {
+        let wheel = [0.0, 0.5, strength].map(f64::to_le_bytes).concat();
+        wheel.repeat(4)
+    };
+    let graded = |strength: f64| {
+        let mut file = File::default();
+        let params = [
+            file.still(5, 7, "0"),
+            // What newer files keep of a correction by itself.
+            file.still(121, 10, "-1."),
+            file.still(124, 10, "false"),
+            // No path, and no element for it.
+            file.add("ArbVideoComponentParam", "<ParameterID>4</ParameterID>"),
+            file.add("ArbVideoComponentParam", "<ParameterID>24</ParameterID>"),
+            file.still(11, 8, "0.5"),
+            file.still(12, 8, "-20."),
+            file.blob(47, &wheels(strength)),
+            file.still(51, 8, "-1."),
+        ];
+        let effect = file.component("EX.ADBE Lumetri", &params);
+        let source = file.media("a.mov", [200, 100], 10.0);
+        let clip = file.clip(
+            "a",
+            source,
+            [0.0, 2.0],
+            Settings {
+                components: vec![effect],
+                ..Settings::default()
+            },
+        );
+        file.main(&[clip]);
+        let import = file
+            .read()
+            .layered()
+            .import(&Options {
+                plain: true,
+                ..Options::default()
+            })
+            .expect("imports");
+        let what: Vec<String> = import
+            .mapping
+            .unsupported
+            .iter()
+            .map(|finding| finding.what.clone())
+            .filter(|what| !what.contains("footage"))
+            .collect();
+        (import.json["layers"][0]["fx"].clone(), what)
+    };
+    let fx = json!([
+        {"grade": 0.5, "contrast": -0.2},
+        {"vignette": 0.256, "falloff": "frame"}
+    ]);
+    assert_eq!(graded(0.0), (fx.clone(), vec![]));
+    assert_eq!(
+        graded(0.2),
+        (
+            fx,
+            vec!["colour wheels of shadows, midtones and highlights".to_owned()]
+        )
+    );
 }

@@ -270,6 +270,10 @@ pub struct Param {
     pub name: Option<String>,
     /// Its value, or its keys.
     pub value: Stream,
+    /// The bytes of a value the reader does not know, for an effect whose
+    /// import reads them itself.
+    #[serde(skip)]
+    pub(crate) kept: Option<Vec<u8>>,
 }
 
 /// A parameter's value over time.
