@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "supersample"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation supersample",
+  "note": "found by the fuzz loop in case 484: a letter under `find-edges` drawn twice the size and averaged is a mean of 4.79 levels off and 5.2 % past 32; not a bug: `find-edges` takes each px's slope from the 3x3 px around it, so its lines are a px or two of the grid wide at any size, and the relation leaves it out now (`transform::ON_THE_GRID`, D308)",
+  "reduction": {
+    "tests": 20,
+    "cached": 0,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 2,
+    "rounds": 2,
+    "before": {
+      "nodes": 6,
+      "fields": 12,
+      "bytes": 402
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 1,
+      "bytes": 113
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 8.54312796
+  }
+}

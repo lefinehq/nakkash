@@ -241,13 +241,16 @@ pub(crate) fn display_list(sources: Sources<'_>, state: &FrameState) -> Result<F
 fn nodes(sources: Sources<'_>, at: Canvas, state: &FrameState) -> Result<Vec<Node>> {
     let read = ReadLayers::default();
     let mut nodes = Vec::new();
-    for group in paint_groups(state) {
+    for group in paint_groups(state, &at.graph(sources.graph).nodes) {
         let drawn: Vec<Node> = group
             .iter()
             .filter_map(|&i| matted(sources, at, state, i, &read).transpose())
             .collect::<Result<_>>()?;
         match group.len() {
-            1 => nodes.extend(drawn),
+            1 => drawn.into_iter().for_each(|node| match node {
+                Node::Layer(layer) if passes_through(&layer) => nodes.extend(layer.children),
+                node => nodes.push(node),
+            }),
             _ => {
                 let ids: Vec<&str> = group.iter().map(|&i| state.nodes[i].id.as_str()).collect();
                 tracing::debug!(frame = state.frame, ids = ?ids, "planes cross");
@@ -260,8 +263,9 @@ fn nodes(sources: Sources<'_>, at: Canvas, state: &FrameState) -> Result<Vec<Nod
 
 /// The drawn layers of planes that cross ([D131]), back to front: one
 /// group the rasteriser resolves px by px, holding those it can (a
-/// projected layer laid plainly: normal blend mode, no matte, not
-/// adjusting), after the others, which draw whole in turn.
+/// projected layer laid plainly: normal blend mode, not adjusting, no
+/// finish; a matte cuts it where it lands, so it may have one), after the
+/// others, which draw whole in turn.
 ///
 /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
 fn crossing(drawn: Vec<Node>) -> Vec<Node> {
@@ -269,7 +273,6 @@ fn crossing(drawn: Vec<Node>) -> Vec<Node> {
         Node::Layer(layer) => {
             (layer.projection.is_some() || matches!(layer.children.as_slice(), [Node::Sphere(_)]))
                 && layer.blend == BlendMode::Normal
-                && layer.matte.is_none()
                 && !layer.adjust
                 && layer.finishes.is_empty()
         }
@@ -308,12 +311,16 @@ impl ReadLayers {
 
 /// The visible nodes of `state` that draw, in the order they draw ([D58]): list
 /// order, except that each run of adjacent 3D nodes draws back to front
-/// ([`back_to_front`]); a flat node between two runs keeps them apart.
+/// ([`back_to_front`]); a flat node between two runs keeps them apart, and
+/// so does an adjusting one, 3D or not, which keeps its place in the list
+/// and adjusts only what is listed below it ([D319]). `list` is the
+/// canvas's nodes, which `state` holds the states of.
 ///
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
+/// [D319]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D319-an-adjusting-layer-splits-a-run-of-3d-layers.md
 #[cfg(test)]
-pub(crate) fn paint_order(state: &FrameState) -> Vec<usize> {
-    paint_groups(state).into_iter().flatten().collect()
+pub(crate) fn paint_order(state: &FrameState, list: &[GraphNode]) -> Vec<usize> {
+    paint_groups(state, list).into_iter().flatten().collect()
 }
 
 /// The visible nodes of `state` that draw, in groups in the order they
@@ -322,7 +329,7 @@ pub(crate) fn paint_order(state: &FrameState) -> Vec<usize> {
 /// the rasteriser resolves them px by px ([D131]).
 ///
 /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
-pub(crate) fn paint_groups(state: &FrameState) -> Vec<Vec<usize>> {
+pub(crate) fn paint_groups(state: &FrameState, list: &[GraphNode]) -> Vec<Vec<usize>> {
     // A node that draws nothing, such as a pivot, splits no run.
     let visible: Vec<usize> = (0..state.nodes.len())
         .filter(|&i| state.nodes[i].visible())
@@ -338,8 +345,11 @@ pub(crate) fn paint_groups(state: &FrameState) -> Vec<Vec<usize>> {
         })
         .collect();
     let deep = |i: usize| state.nodes[i].space.is_some();
+    // An adjusting node is a run of its own ([D319]).
+    let adjusts = |i: usize| list.get(i).is_some_and(|node| node.adjust);
     let mut order = Vec::with_capacity(visible.len());
-    for run in visible.chunk_by(|&a, &b| deep(a) == deep(b)) {
+    let together = |&a: &usize, &b: &usize| deep(a) == deep(b) && !adjusts(a) && !adjusts(b);
+    for run in visible.chunk_by(together) {
         match deep(run[0]) {
             true => order.extend(back_to_front(state, run)),
             false => order.extend(run.iter().map(|&i| vec![i])),
@@ -751,7 +761,9 @@ fn layer_at(
                             } else {
                                 let read_k = ReadLayers::default();
                                 let mut below = Vec::new();
-                                for group in paint_groups(&state_k) {
+                                for group in
+                                    paint_groups(&state_k, &ctx.at.graph(sources.graph).nodes)
+                                {
                                     let indices: Vec<usize> =
                                         group.into_iter().filter(|&j| j < ctx.i).collect();
                                     if indices.is_empty() {
@@ -1345,10 +1357,18 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         // A 3D node is laid through its plane at each moment, as a whole
         // map: its plane at the frame may be edge-on and have no inverse.
         if let Some(projection) = drawn.projection.clone() {
-            let samples = shutter
+            let samples: Vec<Homography> = shutter
                 .moments(state.frame, n)
                 .filter_map(|frame| moment(frame).node.plane.map(homography))
                 .collect();
+            // A still 3D layer keeps its frame projection without redundant
+            // samples ([D211], [D342]).
+            //
+            // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+            // [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
+            if samples.len() == n as usize && samples.iter().all(|&s| s == projection.matrix) {
+                return Ok(Some(Node::Layer(drawn)));
+            }
             return Ok(Some(Node::Layer(Layer {
                 projection: Some(Projection {
                     samples,
@@ -1357,27 +1377,50 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 ..drawn
             })));
         }
-        let back = frame_node.transform.inverse();
-        let frames: Vec<f64> = shutter.moments(state.frame, n).collect();
-        let motion = frames
+        let sampled: Vec<Rc<NodeMoment>> = shutter.moments(state.frame, n).map(moment).collect();
+        let transforms_still = sampled
             .iter()
-            .map(|&frame| moment(frame).node.transform * back)
-            .collect();
+            .all(|m| m.node.transform == frame_node.transform);
         // A corner pin is laid through its corners at each moment too,
         // paired with the layer's move then ([D89]).
         //
         // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
-        let moments: Vec<Rc<NodeMoment>> = match frame_node.pins.is_empty() {
-            true => Vec::new(),
-            false => frames.iter().map(|&frame| moment(frame)).collect(),
+        let pins_still = frame_node.pins.iter().enumerate().all(|(p, pin)| {
+            sampled.iter().all(|m| {
+                let at_moment = m
+                    .node
+                    .pins
+                    .get(p)
+                    .filter(|mp| mp.fault.is_none() && mp.fx == pin.fx)
+                    .unwrap_or(pin);
+                *at_moment == *pin
+            })
+        });
+        // A still moved layer skips motion-blur moves and pin moments so
+        // whole-box and widened-grid paths run as without blur ([D211], [D342]).
+        //
+        // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+        // [D342]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D342-still-moved-layers-skip-motion-blur.md
+        if transforms_still && pins_still {
+            return Ok(Some(Node::Layer(drawn)));
+        }
+        let motion = if transforms_still {
+            vec![Affine::IDENTITY; sampled.len()]
+        } else {
+            let back = frame_node.transform.inverse();
+            sampled.iter().map(|m| m.node.transform * back).collect()
         };
-        let effects = effect::with_moments(
-            drawn.effects,
-            frame_node,
-            |k| &moments[k].node,
-            moments.len(),
-        )
-        .map_err(|e| e.under(Place::of_layer(&frame_node.id)))?;
+        let effects = if pins_still {
+            drawn.effects
+        } else {
+            effect::with_moments(
+                drawn.effects,
+                frame_node,
+                |k| &sampled[k].node,
+                sampled.len(),
+            )
+            .map_err(|e| e.under(Place::of_layer(&frame_node.id)))?
+        };
         return Ok(Some(Node::Layer(Layer {
             motion,
             effects,
@@ -1671,11 +1714,18 @@ fn drawing_up_to(
             // (D54, D135).
             let masks = mask::masks(&node.mask);
             // Its own blend modes reach what is below unless its effects
-            // or masks need its drawing on its own, or an adjusting layer
-            // inside needs only its composition below it.
-            let isolate =
-                !effects.is_empty() || !masks.is_empty() || comp.nodes.iter().any(|n| n.adjust);
+            // or masks need its drawing on its own. An adjusting layer
+            // inside applies to what is below it in the canvas the
+            // composition sits in, so its move is laid into each of its
+            // layers, and [`nodes`] lays them among that canvas's ([D312]).
+            //
+            // [D312]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D312-an-adjusting-layer-in-a-collapsed-composition-adjusts-what-is-below-it.md
+            let isolate = !effects.is_empty() || !masks.is_empty();
+            let adjusts = children
+                .iter()
+                .any(|n| matches!(n, Node::Layer(l) if l.adjust));
             let content = match masks.is_empty() {
+                true if adjusts => lifted(node.transform, children),
                 true => moved(node.transform, children),
                 false => vec![Node::Layer(Layer {
                     transform: node.transform,
@@ -1708,7 +1758,12 @@ fn drawing_up_to(
             // layers share them.
             let (instance, children) = sources.instances.of(*index, inner.frame, || {
                 let mut children = Vec::new();
-                if opaque_enough(comp.background) {
+                // The background lasts the composition's length, as a
+                // layer without a span does: a remap to its very end
+                // shows neither ([D307]).
+                //
+                // [D307]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D307-a-composition-remapped-to-its-end-draws-no-background.md
+                if opaque_enough(comp.background) && inner.frame < comp.duration_frames {
                     children.push(fill(canvas.to_path(TOLERANCE), color(comp.background)));
                 }
                 children.extend(nodes(sources, Canvas::Comp(*index), inner)?);
@@ -2262,6 +2317,96 @@ fn opaque_enough(rgba: [f64; 4]) -> bool {
 
 /// Wraps `children` in a layer that only moves them, or returns them as they
 /// are under the identity.
+/// Whether `layer` only holds a collapsed composition's layers, among them
+/// an adjusting one, and does nothing to them on its own: full opacity, the
+/// normal blend mode, no effects, masks, matte, finishes, clip, motion or
+/// plane. Its layers are then laid among those of the canvas it sits in,
+/// so an adjusting one applies to what that canvas drew below it ([D312]).
+/// Otherwise the rasteriser draws it on its own, and they adjust only the
+/// composition's layers below them.
+///
+/// [D312]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D312-an-adjusting-layer-in-a-collapsed-composition-adjusts-what-is-below-it.md
+fn passes_through(layer: &Layer) -> bool {
+    !layer.adjust
+        && !layer.isolate
+        && layer.opacity >= 1.0
+        && layer.blend == BlendMode::Normal
+        && layer.clip.is_none()
+        && layer.effects.is_empty()
+        && layer.masks.is_empty()
+        && layer.finishes.is_empty()
+        && layer.matte.is_none()
+        && layer.motion.is_empty()
+        && !layer.shutter
+        && layer.projection.is_none()
+        && layer.transform == Affine::IDENTITY
+        && layer
+            .children
+            .iter()
+            .any(|child| matches!(child, Node::Layer(l) if l.adjust))
+}
+
+/// `children` moved by `transform`, as [`moved`] moves them, but with each
+/// adjusting layer among them moved on its own rather than in a group, so
+/// it stays a sibling of the others and of what [`nodes`] lays them among
+/// ([D312]). The runs of other nodes between them move as groups that only
+/// move, so their blend modes still reach what is below.
+///
+/// [D312]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D312-an-adjusting-layer-in-a-collapsed-composition-adjusts-what-is-below-it.md
+fn lifted(transform: Affine, children: Vec<Node>) -> Vec<Node> {
+    if transform == Affine::IDENTITY {
+        return children;
+    }
+    // A move without an inverse shows nothing: whatever the grouping.
+    if transform.determinant().abs() < f64::EPSILON {
+        return moved(transform, children);
+    }
+    let mut out = Vec::new();
+    let mut run = Vec::new();
+    for child in children {
+        match child {
+            Node::Layer(layer) if layer.adjust => {
+                out.extend(moved(transform, std::mem::take(&mut run)));
+                out.push(Node::Layer(adjust_moved(transform, layer)));
+            }
+            node => run.push(node),
+        }
+    }
+    out.extend(moved(transform, run));
+    out
+}
+
+/// The adjusting layer `layer` with `transform` laid onto the coordinates
+/// it is drawn in, as a group moving it by `transform` would: its plane or
+/// its own transform and moves, and its matte, which is drawn in those
+/// coordinates. `transform` has an inverse.
+fn adjust_moved(transform: Affine, mut layer: Layer) -> Layer {
+    match &mut layer.projection {
+        Some(projection) => {
+            let by = Homography::from(transform);
+            projection.matrix = by * projection.matrix;
+            for sample in &mut projection.samples {
+                *sample = by * *sample;
+            }
+        }
+        None => {
+            layer.transform = transform * layer.transform;
+            let back = transform.inverse();
+            for step in &mut layer.motion {
+                *step = transform * *step * back;
+            }
+        }
+    }
+    if let Some(matte) = &mut layer.matte {
+        let source = std::mem::replace(&mut *matte.source, Node::Layer(Layer::new(Vec::new())));
+        *matte.source = Node::Layer(Layer {
+            transform,
+            ..Layer::new(vec![source])
+        });
+    }
+    layer
+}
+
 fn moved(transform: Affine, children: Vec<Node>) -> Vec<Node> {
     if transform == Affine::IDENTITY {
         return children;

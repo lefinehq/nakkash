@@ -2471,6 +2471,53 @@ mod effects {
         );
     }
 
+    /// Card Wipe's position and rotation jitter amounts are drawn only at
+    /// their definition's default, none, so a card wipe that jitters is
+    /// reported; a jitter speed alone moves nothing and stays quiet.
+    #[test]
+    fn a_card_wipe_that_jitters_is_reported() {
+        let definition = EffectDefinition {
+            name: "Card Wipe".into(),
+            parameters: [
+                "APC CardWipeCam-0074",
+                "APC CardWipeCam-0078",
+                "APC CardWipeCam-0082",
+                "APC CardWipeCam-0086",
+                "APC CardWipeCam-0090",
+                "APC CardWipeCam-0094",
+            ]
+            .iter()
+            .map(|name| parameter(name, slider(0.0, 0.0, 360.0)))
+            .collect(),
+        };
+        let import = defined(
+            vec![
+                group(
+                    "APC CardWipeCam",
+                    vec![
+                        Child::Property(number("APC CardWipeCam-0082", 15.0)),
+                        Child::Property(number("APC CardWipeCam-0090", 30.0)),
+                    ],
+                ),
+                group(
+                    "APC CardWipeCam",
+                    vec![
+                        Child::Property(number("APC CardWipeCam-0074", 0.0)),
+                        Child::Property(number("APC CardWipeCam-0076", 5.0)),
+                    ],
+                ),
+            ],
+            vec![("APC CardWipeCam", definition)],
+        )
+        .expect("imports");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            ["card Y rotation jitter amount", "card Z jitter amount"]
+        );
+        assert_eq!(import.mapping.unsupported.len(), 2);
+    }
+
     /// Transition preset control effects draw nothing and emit no unsupported
     /// diagnostics.
     #[test]
@@ -2921,6 +2968,45 @@ mod effects {
         assert_eq!(shape["fx"][0]["displacement-map"], 20, "{shape}");
         // A map that is the layer itself is what the effect reads anyway.
         assert!(shape["fx"][1].get("map").is_none(), "{shape}");
+    }
+
+    #[test]
+    fn stereo_3d_imports_convergence_and_vertical_according_to_units() {
+        let stereo = |units: Option<f64>| {
+            let mut children = vec![
+                Child::Property(number("ADBE 3D Glasses2-0003", 19.0)),
+                Child::Property(number("ADBE 3D Glasses2-0007", 25.0)),
+                Child::Property(number("ADBE 3D Glasses2-0005", 12.0)),
+            ];
+            if let Some(code) = units {
+                children.push(Child::Property(number("ADBE 3D Glasses2-0008", code)));
+            }
+            group("ADBE 3D Glasses2", children)
+        };
+        let mut shape = layer(1, "Shape", vec![]);
+        shape.kind = LayerKind::Shape;
+        shape.properties.children = vec![Child::Group(group(
+            "ADBE Effect Parade",
+            vec![
+                Child::Group(stereo(None)),
+                Child::Group(stereo(Some(1.0))),
+                Child::Group(stereo(Some(2.0))),
+            ],
+        ))];
+        let project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
+        let import = import(&project, &Options::default()).expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        // Omitted is pixels in the project, which a scene must say; 1 is pixels too.
+        assert_eq!(fx[0]["stereo-3d"], 19, "{fx}");
+        assert_eq!(fx[0]["vertical"], 25, "{fx}");
+        assert_eq!(fx[0]["units"], "pixels", "{fx}");
+        assert_eq!(fx[1]["stereo-3d"], 19, "{fx}");
+        assert_eq!(fx[1]["vertical"], 25, "{fx}");
+        assert_eq!(fx[1]["units"], "pixels", "{fx}");
+        // 2 -> percent (scaled by 0.01).
+        assert_eq!(fx[2]["stereo-3d"], 0.19, "{fx}");
+        assert_eq!(fx[2]["vertical"], 0.25, "{fx}");
+        assert_eq!(fx[2]["units"], "percent", "{fx}");
     }
 
     /// A matte names its layer and keeps the project's choices; one taken
@@ -5655,10 +5741,31 @@ fn outer_glow_bevel_emboss_and_gradient_overlay_styles_become_finishes() {
     assert_eq!(finishes.len(), 3, "{finishes:?}");
     assert_eq!(finishes[0]["outer-glow"], serde_json::json!(124));
     assert_eq!(finishes[0]["opacity"], serde_json::json!(1));
+    // A glow left at its default range of 50 % keeps it (D316).
+    assert_eq!(finishes[0]["range"], serde_json::json!(0.5));
     assert_eq!(finishes[1]["bevel-emboss"], serde_json::json!(5));
     assert_eq!(finishes[1]["depth"], serde_json::json!(1.59));
     assert_eq!(finishes[1]["soften"], serde_json::json!(1.2));
     assert!(finishes[2]["gradient-overlay"].is_array());
+
+    // A stored range is read as a share.
+    let res = imported(vec![Child::Group(Group {
+        enabled: true,
+        ..group(
+            "outerGlow/enabled",
+            vec![Child::Property(property(
+                "outerGlow/range",
+                Stream::Static(Value::Number(20.0)),
+            ))],
+        )
+    })]);
+    let finishes = finishes_of(&res);
+    assert_eq!(finishes[0]["range"], serde_json::json!(0.2), "{finishes:?}");
+    assert!(
+        res.mapping.ignored.keys().all(|why| !why.contains("range")),
+        "{:?}",
+        res.mapping.ignored
+    );
 }
 
 #[test]
@@ -7756,4 +7863,48 @@ fn light_sweep_maps_beam_and_edge_parameters() {
     assert_eq!(fx["edge-thickness"], json!(8));
     assert_eq!(fx["color"], json!([1, 0.5, 0, 1]));
     assert_eq!(fx["reception"], json!("cutout"));
+}
+
+/// A track matte takes the layer its file names, or the one just above.
+/// The top layer has none above, and the original draws it unmatted, so
+/// it imports without a matte and nothing is reported (D314); a named
+/// matte layer the composition lacks is still reported.
+#[test]
+fn a_top_layers_track_matte_with_no_layer_above_is_left_out() {
+    use crate::TrackMatte;
+    use crate::model::LayerKind;
+    use crate::test_support::build::{comp, layer, project};
+    let shape = |id: u32, name: &str, matte: TrackMatte, named: Option<u32>| {
+        let mut layer = layer(id, name, vec![]);
+        layer.kind = LayerKind::Shape;
+        layer.track_matte = matte;
+        layer.matte_layer = named;
+        layer
+    };
+    let layers = vec![
+        shape(1, "Top", TrackMatte::Alpha, None),
+        shape(2, "Below", TrackMatte::Luma, None),
+        shape(3, "Lost", TrackMatte::Alpha, Some(99)),
+    ];
+    let imported = import(
+        &project(vec![(5, "Main", comp(layers, 2.0))]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    let by_id = |id: &str| {
+        imported.json["layers"]
+            .as_array()
+            .and_then(|layers| layers.iter().find(|l| l["id"] == id))
+            .unwrap_or_else(|| panic!("the layer {id}: {}", imported.json))
+    };
+    assert!(by_id("top").get("matte").is_none(), "{}", by_id("top"));
+    assert_eq!(by_id("below")["matte"], "top luma");
+    assert!(by_id("lost").get("matte").is_none(), "{}", by_id("lost"));
+    let reported: Vec<&str> = imported
+        .mapping
+        .unsupported
+        .iter()
+        .map(|f| f.what.as_str())
+        .collect();
+    assert_eq!(reported, ["a track matte without its matte layer"]);
 }

@@ -102,11 +102,6 @@ impl View {
     fn whole(&self) -> bool {
         self.width >= TAU
     }
-
-    /// `a`, turned whole turns to lie at or past `from`.
-    fn unwind(&self, a: f64) -> f64 {
-        self.from + (a - self.from).rem_euclid(TAU)
-    }
 }
 
 /// The rays a zoom reads on a grid: ray `j` runs out from the centre at
@@ -132,12 +127,27 @@ pub struct Rays {
 }
 
 impl Rays {
-    /// The rays from `view`: one px apart where the grid is farthest from
-    /// the centre, a ray every 1/far radians. Each reads from the nearest
-    /// pixel's distance to the farthest's, and with `edges` repeated as
-    /// far either way as `stretch` reaches from them.
+    /// The rays from `view`: at most one px apart where the grid is
+    /// farthest from the centre. They part a whole turn from the x axis
+    /// into a power of two, so the same rays are read wherever the centre
+    /// lies on the grid: only a grid that reaches past the next power of
+    /// two reads others, twice as many ([D337]). Each reads from the
+    /// nearest pixel's distance to the farthest's, and with `edges`
+    /// repeated as far either way as `stretch` reaches from them.
+    ///
+    /// [D337]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D337-a-radial-blurs-rays-do-not-follow-the-grid.md
     fn of(view: &View, stretch: Stretch, edges: Edges) -> Rays {
-        let rays = ((view.width * view.far).ceil() as usize).max(1);
+        // In floats: seen from far enough off, a turn holds more rays than
+        // a whole number counts, though the grid spans few of them.
+        let turn = (TAU * view.far).max(1.0).log2().ceil().exp2();
+        let step = TAU / turn;
+        let (from, count) = if view.whole() {
+            (0.0, turn as usize)
+        } else {
+            let before = (view.from / step).floor();
+            let past = ((view.from + view.width) / step).ceil();
+            (before * step, ((past - before) as usize).max(1))
+        };
         let (inward, outward) = match edges {
             Edges::Transparent => (0.0, 0.0),
             Edges::Repeat => reach(stretch),
@@ -145,13 +155,18 @@ impl Rays {
         let first = (view.near * (1.0 - inward).max(0.0)).floor();
         let last = view.far * (1.0 + outward);
         Rays {
-            from: view.from,
-            step: view.width / rays as f64,
-            count: rays,
+            from,
+            step,
+            count,
             first,
             samples: (last.ceil() - first) as usize + 2,
             whole: view.whole(),
         }
+    }
+
+    /// Where the angle `a` falls among the rays: ray `j` at `j`.
+    fn along(&self, a: f64) -> f64 {
+        (a - self.from).rem_euclid(TAU) / self.step
     }
 }
 
@@ -265,21 +280,23 @@ pub(crate) fn zoom(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: F
         return;
     }
     let view = View::of(width as f64, height as f64, centre);
+    let geometry = Rays::of(&view, stretch, edges);
     let Rays {
+        from,
         count: rays,
         step,
         first,
         samples: count,
         ..
-    } = Rays::of(&view, stretch, edges);
-    let along = |i: usize| (view.unwind(angle(centre_of(i, width) - centre)) - view.from) / step;
+    } = geometry;
+    let along = |i: usize| geometry.along(angle(centre_of(i, width) - centre));
     let keys: Vec<u32> = (0..width * height)
         .map(|i| (along(i).floor().max(0.0) as usize).min(rays - 1) as u32)
         .collect();
     let (order, starts) = sorted(&keys, rays);
     let source = pixels.clone();
     let read = |line: &mut Line, j: usize| {
-        let a = view.from + j as f64 * step;
+        let a = from + j as f64 * step;
         let (dx, dy) = (a.cos(), -a.sin());
         line.read(first, count, None, |r| {
             sample(&source, edges, centre.x + dx * r, centre.y + dy * r)
@@ -563,19 +580,24 @@ pub(crate) fn radial_fast_blur(pixels: &mut Pixels, values: &[ParamValue], space
     if !view.far.is_finite() || !view.near.is_finite() {
         return;
     }
-    let rays = ((view.width * view.far).ceil() as usize).max(1);
-    let step = view.width / rays as f64;
-    let first = view.near.floor();
-    let samples = ((view.far.ceil() - first) as usize + 2).max(2);
+    let geometry = Rays::of(&view, Stretch::Behind(0.0), Edges::Transparent);
+    let Rays {
+        from,
+        count: rays,
+        step,
+        first,
+        samples,
+        ..
+    } = geometry;
     let share = (amount / 100.0).clamp(0.0, 1.0);
-    let along = |i: usize| (view.unwind(angle(centre_of(i, width) - centre)) - view.from) / step;
+    let along = |i: usize| geometry.along(angle(centre_of(i, width) - centre));
     let keys: Vec<u32> = (0..width * height)
         .map(|i| (along(i).floor().max(0.0) as usize).min(rays - 1) as u32)
         .collect();
     let (order, starts) = sorted(&keys, rays);
     let source = pixels.clone();
     let read = |buf: &mut Vec<Pixel>, j: usize| {
-        let a = view.from + j as f64 * step;
+        let a = from + j as f64 * step;
         let (dx, dy) = (a.cos(), -a.sin());
         let step_layer = (ia * dx + ic * dy).hypot(ib * dx + id * dy);
         let alpha = if share >= 1.0 {
@@ -648,10 +670,16 @@ pub(crate) fn radial_fast_blur(pixels: &mut Pixels, values: &[ParamValue], space
     }
 }
 
-/// `light-burst`: casts volumetric radial light rays outward from `center`
-/// (`CC Light Burst 2.5`, [D252]).
+/// `light-burst`: the layer turned into light rays streaming outward from
+/// `center` (`CC Light Burst 2.5`, [D252], [D328]).
+///
+/// Only the rays are left, not the layer they come from. Every step along a
+/// ray adds the same light whichever way `burst` weighs it, so `straight`,
+/// which does not fade, is twice as bright as `fade`. `intensity` scales
+/// the colour of the rays and not their alpha.
 ///
 /// [D252]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D252-light-burst-casts-volumetric-radial-light-rays.md
+/// [D328]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D328-light-burst-keeps-only-its-rays.md
 pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let intensity = crate::colour::number(values, 0) / 100.0;
     let ray_len = crate::colour::number(values, 2) / 100.0;
@@ -666,6 +694,9 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         }
         _ => [pixels.width() as f32 * 0.5, pixels.height() as f32 * 0.5],
     };
+    if !cx.is_finite() || !cy.is_finite() {
+        return;
+    }
     let tint = crate::colour::rgb(values, 3);
     let burst = crate::colour::choice(values, 4);
     let halo = crate::colour::choice(values, 5) == 1;
@@ -675,6 +706,9 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     let (w, h) = (src.width() as usize, src.height() as usize);
     let data = src.data();
     let sample = |x: f32, y: f32| -> [f32; 4] {
+        if !(x >= -1.0 && x < w as f32 && y >= -1.0 && y < h as f32) {
+            return [0.0; 4];
+        }
         let x0 = x.floor() as isize;
         let y0 = y.floor() as isize;
         if x0 < -1 || y0 < -1 || x0 >= w as isize || y0 >= h as isize {
@@ -701,6 +735,9 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     };
 
     const STEPS: usize = 32;
+    // One over the weights of a ray that fades: `fade` and `center` add up
+    // to half the steps, `straight` to all of them.
+    const STEP_LIGHT: f32 = 2.0 / STEPS as f32;
     let span = ray_len.clamp(-2.0, 2.0);
     let max_dim = (w.max(h) as f32).max(1.0);
     crate::par::each(pixels.data_mut(), |i, dst| {
@@ -710,7 +747,6 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         let dx = px - cx;
         let dy = py - cy;
         let mut acc = [0.0f32; 4];
-        let mut wsum = 0.0f32;
         for s in 0..STEPS {
             let t = (s as f32 + 0.5) / STEPS as f32;
             let (u, wt) = match burst {
@@ -725,28 +761,29 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
             for c in 0..4 {
                 acc[c] += sp[c] * wt;
             }
-            wsum += wt;
         }
-        if wsum > 0.0 {
-            let inv = intensity / wsum;
-            let halo_boost = if halo {
-                1.0 + 0.35 * (-(dx.hypot(dy) / (max_dim * 0.25)).powi(2)).exp()
+        let halo_boost = if halo {
+            1.0 + 0.35 * (-(dx.hypot(dy) / (max_dim * 0.25)).powi(2)).exp()
+        } else {
+            1.0
+        };
+        let light = STEP_LIGHT * halo_boost;
+        let raw_alpha = acc[3] * light;
+        let alpha = if raw_alpha.is_nan() {
+            0.0
+        } else {
+            raw_alpha.clamp(0.0, 1.0)
+        };
+        for c in 0..3 {
+            let ray = if colorize { acc[3] * tint[c] } else { acc[c] };
+            let value = ray * light * intensity;
+            dst[c] = if value.is_nan() {
+                0.0
             } else {
-                1.0
+                value.clamp(0.0, alpha)
             };
-            let scale = inv * halo_boost;
-            let ray_a = (acc[3] * scale).clamp(0.0, 1.0);
-            let out_a = (dst[3] + ray_a * (1.0 - dst[3])).clamp(0.0, 1.0);
-            for c in 0..3 {
-                let ray_c = if colorize {
-                    acc[3] * tint[c] * scale
-                } else {
-                    acc[c] * scale
-                };
-                dst[c] = (dst[c] + ray_c).clamp(0.0, out_a);
-            }
-            dst[3] = out_a;
         }
+        dst[3] = alpha;
     });
 }
 

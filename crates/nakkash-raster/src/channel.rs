@@ -98,7 +98,11 @@ impl Level {
             Level::Full => 1.0,
             Level::Off => 0.0,
         };
-        level.clamp(0.0, 1.0)
+        if level.is_nan() {
+            0.0
+        } else {
+            level.clamp(0.0, 1.0)
+        }
     }
 }
 
@@ -135,7 +139,7 @@ impl LayerBox {
     pub(crate) fn of(space: &Space) -> LayerBox {
         LayerBox {
             transform: space.transform,
-            bounds: space.bounds,
+            bounds: space.layer_box(),
         }
     }
 
@@ -218,6 +222,17 @@ pub(crate) fn set_matte(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         false => Lay::Center,
     };
     let test = area.test(pixels.width(), pixels.height());
+    if !test.back.is_finite() {
+        if !composite {
+            return;
+        }
+        let m = level.of([0.0; 4], reading);
+        let m = if inverted { 1.0 - m } else { m };
+        for pixel in pixels.data_mut() {
+            *pixel = pixel.map(|c| c * m);
+        }
+        return;
+    }
     let target = test.bounds;
     // A matte layer is read where it is; the layer's own pixels are copied,
     // as they are written while read.

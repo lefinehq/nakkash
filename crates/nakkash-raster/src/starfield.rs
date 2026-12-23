@@ -58,7 +58,7 @@ fn random(cell: [i64; 2], draw: u32) -> f32 {
 /// The layer's box, or for a layer without one the part of its plane the
 /// grid shows.
 fn field(pixels: &Pixels, space: &Space) -> Option<Rect> {
-    if let Some(bounds) = space.bounds {
+    if let Some(bounds) = space.layer_box() {
         return Some(bounds);
     }
     let inverse = space.transform.inverse();

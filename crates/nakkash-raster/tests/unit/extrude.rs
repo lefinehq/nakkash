@@ -379,3 +379,41 @@ fn non_rectangular_alpha_silhouette_extrudes_its_contour_not_its_bounding_box() 
         "expected sloped side wall pixels, got {wall_count}"
     );
 }
+
+/// A layer with no box of its own (text) meets the canvas it sits on
+/// (D343): drawn 3 px across and 2 down on a grid that cuts its ink, its
+/// solid moves with it, as the camera looks at the canvas, not at the ink
+/// the grid left.
+#[test]
+fn a_layer_without_a_box_is_seen_from_its_canvas_not_its_cut_ink() {
+    let (w, h) = (80_u16, 60_u16);
+    let mut vals = default_values();
+    vals[0] = ParamValue::Number(6.0); // depth
+    vals[1] = ParamValue::Number(20.0); // rotate-x
+    vals[2] = ParamValue::Number(-25.0); // rotate-y
+    vals[18] = ParamValue::Choice(1); // side-mode: color
+    let drawn = |dx: u16, dy: u16| {
+        let mut pixels = square_scene(w, h, 30 + dx, 15 + dy, 95 + dx, 45 + dy);
+        let space = Space {
+            transform: Affine::translate((f64::from(dx), f64::from(dy))),
+            bounds: None,
+            frame: Some(Rect::new(0.0, 0.0, f64::from(w), f64::from(h))),
+            ..Space::default()
+        };
+        extrude(&mut pixels, &vals, &space);
+        pixels
+    };
+    let still = drawn(0, 0);
+    let moved = drawn(3, 2);
+    let mut most = 0.0_f32;
+    for y in 8..50 {
+        for x in 8..60 {
+            let a = still.get(x, y);
+            let b = moved.get(x + 3, y + 2);
+            for (p, q) in a.iter().zip(b) {
+                most = most.max((p - q).abs());
+            }
+        }
+    }
+    assert!(most <= 1.0 / 255.0, "moved by {most}");
+}

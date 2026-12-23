@@ -28,14 +28,15 @@ impl Import {
     /// An invalid diagnostic, as a bug in the import, when the scene with
     /// the new names is not a valid scene.
     pub fn rename_fonts(&mut self, renames: &BTreeMap<String, String>) -> Result<()> {
-        self.swap_fonts(renames, |mapping, _, from, to| {
+        self.swap_fonts(renames, false, |mapping, _, from, to| {
             mapping.renamed_fonts.insert(from.to_owned(), to.to_owned());
         })
     }
 
     /// Sets the scene's text in other faces: each font named in
     /// `substitutes`, by PostScript name, becomes the one it maps to. Every
-    /// place it was used is reported as unsupported, as
+    /// place it was used drops the outline format the project
+    /// recorded for the missing font, and is reported as unsupported, as
     /// ``missing fonts, substituted (`<font> → <face>`)``, and
     /// [`Import::fonts`] lists the places under the new face.
     ///
@@ -43,17 +44,19 @@ impl Import {
     /// An invalid diagnostic, as a bug in the import, when the scene with
     /// the new faces is not a valid scene.
     pub fn substitute_fonts(&mut self, substitutes: &BTreeMap<String, String>) -> Result<()> {
-        self.swap_fonts(substitutes, |mapping, at, from, to| {
+        self.swap_fonts(substitutes, true, |mapping, at, from, to| {
             mapping.unsupported(at, format!("missing fonts, substituted (`{from} → {to}`)"));
         })
     }
 
     /// Writes each font of `swaps` the scene uses as the one it maps to,
     /// moves its places in [`Import::fonts`] to that one, and tells `report`
-    /// of each place, with the two names.
+    /// of each place, with the two names. `stand_ins` says the new faces are
+    /// other fonts, not the same ones under another name.
     fn swap_fonts(
         &mut self,
         swaps: &BTreeMap<String, String>,
+        stand_ins: bool,
         mut report: impl FnMut(&mut Mapping, &str, &str, &str),
     ) -> Result<()> {
         let swapped: BTreeMap<&str, &str> = swaps
@@ -88,9 +91,58 @@ impl Import {
         lists
             .filter_map(Json::as_array_mut)
             .flatten()
-            .for_each(|layer| rename_in_layer(layer, &swapped));
+            .for_each(|layer| {
+                if stand_ins {
+                    outlines_in_layer(layer, &swapped);
+                }
+                rename_in_layer(layer, &swapped);
+            });
         self.document = read_back(&self.json)?;
         Ok(())
+    }
+}
+
+/// The style key that names the outline format of the project's font.
+const OUTLINES: &str = "outlines";
+
+/// Drops the outline format recorded for each font of one layer that another
+/// face stands in for: it describes the missing font, and says nothing of how
+/// the stand-in is drawn. A run keeps the format of a font of its own that
+/// is not swapped.
+fn outlines_in_layer(layer: &mut Json, swapped: &BTreeMap<&str, &str>) {
+    let missing = |font: &Json| {
+        font.as_str()
+            .and_then(|font| font.split_once(' '))
+            .is_some_and(|(name, _)| swapped.contains_key(name))
+    };
+    let Some(layer) = layer.as_object_mut() else {
+        return;
+    };
+    let base_missing = layer.get(key::FONT).is_some_and(missing);
+    let style = layer.get_mut(key::STYLE).and_then(Json::as_object_mut);
+    let before = style
+        .as_ref()
+        .and_then(|style| style.get(OUTLINES))
+        .cloned();
+    let after = before.clone().filter(|_| !base_missing);
+    if let Some(style) = style
+        && after.is_none()
+    {
+        style.remove(OUTLINES);
+        if style.is_empty() {
+            layer.remove(key::STYLE);
+        }
+    }
+    let runs = layer.get_mut(key::RUNS).and_then(Json::as_array_mut);
+    for run in runs.into_iter().flatten().filter_map(Json::as_object_mut) {
+        let stood_in = run.get(key::FONT).map_or(base_missing, missing);
+        let drawn = run
+            .remove(OUTLINES)
+            .or_else(|| before.clone())
+            .filter(|_| !stood_in);
+        if drawn != after {
+            run.insert(OUTLINES.into(), drawn.unwrap_or_else(|| "font".into()));
+        }
     }
 }
 

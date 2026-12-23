@@ -1,0 +1,2 @@
+- `light-burst` draws only its light rays instead of adding them to the layer, `straight` rays are twice as bright as `fade` ones, and `intensity` no longer thins their alpha ([D328](docs/design/decisions/D328-light-burst-keeps-only-its-rays.md)).
+- `hue-saturation` keeps its saturation when `colorize-lightness` lightens or darkens the colour, and `vortex` particles rise from their producer ([D328](docs/design/decisions/D328-light-burst-keeps-only-its-rays.md)).

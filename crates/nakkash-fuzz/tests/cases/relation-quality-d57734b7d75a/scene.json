@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"10f","bg":"#FFFFFF",
+"layers":[
+{"id":"l2","text":"naïve naïve 1234 naïve","anim":{"opacity":[[9,0.93,"out-circ"]],"rotate":[[3,-3,"out-back"]]},"finish":[{"overlay":"#49A86F","opacity":0.46}],"3d":true}
+]}

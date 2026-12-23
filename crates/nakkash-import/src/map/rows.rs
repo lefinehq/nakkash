@@ -1155,6 +1155,7 @@ const STEREO_VIEWS: &[(i64, &str)] = &[
     (10, "balanced-red-blue"),
     (12, "balanced-colored-red-blue"),
 ];
+const STEREO_UNITS: &[(i64, &str)] = &[(1, "pixels"), (2, "percent")];
 const HEX_RENDER: &[(i64, &str)] = &[(1, "tile"), (2, "fold-aligned"), (3, "fold-seamlessly")];
 const BENDER_CURVES: &[(i64, &str)] = &[(1, "bend"), (2, "marilyn"), (3, "sharp"), (4, "boxer")];
 const LENS_OPTICS: &[(i64, &str)] = &[(1, "zoom-50-300"), (2, "prime-35"), (3, "prime-105")];
@@ -2786,6 +2787,15 @@ pub(super) static KINDS: &[Kind] = &[
             row("outerGlow/noise", To::Prop("noise"), Percent, Absent),
             row("outerGlow/chokeMatte", To::Prop("spread"), Percent, Absent),
             row("outerGlow/blur", To::Prop("size"), Number, Absent),
+            // The share of the blurred edge laid at full strength: the
+            // glow's coverage over it, capped at 1 (D316). 50 % when the
+            // project leaves it at its default.
+            row(
+                "outerGlow/range",
+                To::Prop("range"),
+                Percent,
+                Missing::Number(50.0),
+            ),
         ],
         parts: &[],
         switch: None,
@@ -8755,9 +8765,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0074",
-                To::Ignore("X jitter amount"),
+                To::OnlyDefault("card X jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0076",
@@ -8767,9 +8777,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0078",
-                To::Ignore("Y jitter amount"),
+                To::OnlyDefault("card Y jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0080",
@@ -8779,9 +8789,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0082",
-                To::Ignore("Z jitter amount"),
+                To::OnlyDefault("card Z jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0084",
@@ -8803,9 +8813,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0086",
-                To::Ignore("X rot jitter amount"),
+                To::OnlyDefault("card X rotation jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0088",
@@ -8815,9 +8825,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0090",
-                To::Ignore("Y rot jitter amount"),
+                To::OnlyDefault("card Y rotation jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0092",
@@ -8827,9 +8837,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "APC CardWipeCam-0094",
-                To::Ignore("Z rot jitter amount"),
+                To::OnlyDefault("card Z rotation jitter amount"),
                 Number,
-                Absent,
+                Parameter,
             ),
             row(
                 "APC CardWipeCam-0096",
@@ -9066,70 +9076,14 @@ pub(super) static KINDS: &[Kind] = &[
         match_name: "ADBE 3D Glasses2",
         item: "stereo-3d",
         table: &EFFECTS,
-        rows: &[
-            row(
-                "ADBE 3D Glasses2-0000",
-                To::Ignore("the layer the effect reads, its own"),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE 3D Glasses2-0001",
-                To::Ignore("the left view layer, its own"),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE 3D Glasses2-0002",
-                To::Ignore("the right view layer, its own"),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE 3D Glasses2-0003",
-                To::Prop("convergence"),
-                Percent,
-                Parameter,
-            ),
-            row(
-                "ADBE 3D Glasses2-0004",
-                To::Setting("swap", ON_OFF),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE 3D Glasses2-0005",
-                To::Setting("view", STEREO_VIEWS),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE 3D Glasses2-0006",
-                To::Prop("balance"),
-                Percent,
-                Parameter,
-            ),
-            row(
-                "ADBE 3D Glasses2-0007",
-                To::Prop("vertical"),
-                Percent,
-                Parameter,
-            ),
-            row(
-                "ADBE 3D Glasses2-0008",
-                To::Ignore("convergence offset units"),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Force CPU GPU",
-                To::Ignore("where the original renders it"),
-                Number,
-                Absent,
-            ),
-        ],
+        rows: &STEREO_3D_PIXELS,
         parts: &[],
-        switch: None,
+        switch: Some(Switch {
+            match_name: "ADBE 3D Glasses2-0008",
+            missing: 1.0,
+            on: in_pixels,
+            off_rows: &STEREO_3D_PERCENT,
+        }),
     },
     Kind {
         match_name: "CS HexTile",
@@ -11435,8 +11389,141 @@ const CHARACTER_RANGES: &[(i64, &str)] = &[(1, "case-and-digits"), (2, "unicode"
 /// A wiggly selector's `lock` by the project's "Lock Dimensions" switch.
 const WIGGLY_LOCKS: &[(i64, &str)] = &[(0, "apart"), (1, "together")];
 
+/// Rows for `stereo-3d` when `ADBE 3D Glasses2-0008` ("Units") is pixels.
+static STEREO_3D_PIXELS: [Row; 10] = [
+    row(
+        "ADBE 3D Glasses2-0000",
+        To::Ignore("the layer the effect reads, its own"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0001",
+        To::Ignore("the left view layer, its own"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0002",
+        To::Ignore("the right view layer, its own"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0003",
+        To::Prop("convergence"),
+        Number,
+        Parameter,
+    ),
+    row(
+        "ADBE 3D Glasses2-0004",
+        To::Setting("swap", ON_OFF),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0005",
+        To::Setting("view", STEREO_VIEWS),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0006",
+        To::Prop("balance"),
+        Percent,
+        Parameter,
+    ),
+    row(
+        "ADBE 3D Glasses2-0007",
+        To::Prop("vertical"),
+        Number,
+        Parameter,
+    ),
+    row(
+        "ADBE 3D Glasses2-0008",
+        To::Setting("units", STEREO_UNITS),
+        Number,
+        Missing::Number(1.0),
+    ),
+    row(
+        "ADBE Force CPU GPU",
+        To::Ignore("where the original renders it"),
+        Number,
+        Absent,
+    ),
+];
+
+/// Rows for `stereo-3d` when `ADBE 3D Glasses2-0008` ("Units") is `% of Source`.
+static STEREO_3D_PERCENT: [Row; 10] = [
+    row(
+        "ADBE 3D Glasses2-0000",
+        To::Ignore("the layer the effect reads, its own"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0001",
+        To::Ignore("the left view layer, its own"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0002",
+        To::Ignore("the right view layer, its own"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0003",
+        To::Prop("convergence"),
+        Percent,
+        Parameter,
+    ),
+    row(
+        "ADBE 3D Glasses2-0004",
+        To::Setting("swap", ON_OFF),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0005",
+        To::Setting("view", STEREO_VIEWS),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE 3D Glasses2-0006",
+        To::Prop("balance"),
+        Percent,
+        Parameter,
+    ),
+    row(
+        "ADBE 3D Glasses2-0007",
+        To::Prop("vertical"),
+        Percent,
+        Parameter,
+    ),
+    row(
+        "ADBE 3D Glasses2-0008",
+        To::Setting("units", STEREO_UNITS),
+        Number,
+        Missing::Number(1.0),
+    ),
+    row(
+        "ADBE Force CPU GPU",
+        To::Ignore("where the original renders it"),
+        Number,
+        Absent,
+    ),
+];
+
 /// Whether range units of `code` count in percent: anything but index units.
 fn in_percent(code: f64) -> bool {
+    code != 2.0
+}
+
+/// Whether `stereo-3d` offset units of `code` count in pixels: anything but `% of Source`.
+fn in_pixels(code: f64) -> bool {
     code != 2.0
 }
 

@@ -80,6 +80,8 @@ fn supersample_doubles_the_canvas_and_the_instance() {
 #[case::polar_coordinates_in_a_composition(json!({"nakkash":1,"size":"62x29","dur":"1f","comps":{"c0":{"size":"108x82","dur":"8f","layers":[{"id":"l0","text":"Ö"}]},"w0":{"size":"124x58","dur":"9f","layers":[{"id":"l2","comp":"c0","fx":[{"polar-coordinates":0.1}]}]}},"layers":[{"id":"l2","comp":"w0"}]}), false)]
 #[case::a_1_px_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"path":"M85.33,17.08 L54.55,57.34 L67.13,78.58 Z"},{"stroke":"#FFFFFF","gap-2":1,"cap":"square"}]}]}), false)]
 #[case::an_animated_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"2f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","dash":6,"anim":{"gap":[[0,1],[1,8]]}}]}]}), false)]
+// Edges found on a letter's 3x3 px (repro 8bc9366709b1).
+#[case::find_edges_on_a_letter(json!({"nakkash":1,"size":"25x150","dur":"1f","layers":[{"id":"l0","text":"Ş","fx":[{"find-edges":"dark-on-light"}]}]}), false)]
 // An extrusion a point light shades (repro 1235e9b7089f), and a sphere a 2D collapsed instance hands to the
 // root's camera (repro 1c757d2f4d40 is the same sphere in the root).
 #[case::a_point_lit_extrusion(json!({"nakkash":1,"dur":"1f","comps":{"w0":{"size":"144x254","dur":"2f","layers":[{"id":"l0","text":"AVAWAY Away","fill":"#875B58","fx":[{"extrude":14494,"ambient":0,"light-intensity":88,"light-offset":[-0.24,0.16],"light-type":"point"}]}]}},"layers":[{"id":"l0","comp":"w0"}]}), false)]
@@ -102,9 +104,41 @@ fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] c
 #[case::rays_of_24464_percent(json!({"nakkash":1,"dur":"11f","layers":[{"id":"l1","text":"Ab","fill":"#A1B3CB","fx":[{"light-burst":24464}],"collapse":true}]}), false)]
 #[case::rays_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":100,"anim":{"intensity":[[0,100],[1,9000]]}}]}]}), false)]
 // Within the most gain: drawn `fast` and compared.
-#[case::rays_of_2000_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":2000}]}]}), true)]
+#[case::rays_of_1000_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":1000}]}]}), true)]
+// Repro ef72afe2ceb6: a sphere sharpened by 2938 %, 18 levels apart.
+#[case::sharpened_by_2938_percent(json!({"nakkash":1,"dur":"22f","layers":[{"id":"l3","sphere":97.03,"fx":[{"sharpen":2938}]}]}), false)]
+#[case::sharpened_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l3","sphere":97,"fx":[{"sharpen":100,"anim":{"amount":[[0,100],[1,400]]}}]}]}), false)]
+#[case::sharpened_by_150_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l3","sphere":97,"fx":[{"sharpen":150}]}]}), true)]
 #[case::a_blur(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"gaussian-blur":400}]}]}), true)]
 fn fast_leaves_out_an_effect_past_its_most_gain(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(fast(&scene).is_some(), compared);
+}
+
+#[rstest::rstest]
+// Repro 7b4db16e5bd6: a sphere displaced in time by a sphere's map.
+#[case::time_displaced(json!({"nakkash":1,"size":"128x310","dur":"1f","layers":[{"id":"l0","sphere":120.54},{"id":"l3","sphere":126.82,"fx":[{"time-displace":1,"map":"l0"}]}]}), false)]
+// Repro fe236afeb2ee: the contours of a sphere's level, stroked.
+#[case::contours_of_a_level(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l5","sphere":15.23,"fx":[{"contour-strokes":1}]}]}), false)]
+#[case::contours_of_a_level_in_a_composition(json!({"nakkash":1,"dur":"1f","comps":{"c":{"size":"1920x1080","dur":"1f","layers":[{"id":"l5","sphere":15.23,"fx":[{"contour-strokes":1}]}]}},"layers":[{"id":"i","comp":"c"}]}), false)]
+// A mask's outline reads no level.
+#[case::strokes_along_a_mask(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"60x40","mask":[{"mask":"M10,10 L50,10 L50,30 Z","id":"wedge","mode":"none"}],"fx":[{"contour-strokes":2,"source":"outline","along":"wedge"}]}]}), true)]
+fn fast_leaves_out_an_effect_a_level_cuts(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(fast(&scene).is_some(), compared);
+}
+
+#[rstest::rstest]
+// Repro bdbe318f1703: stroked 3D text under an ambient light keyed to 21, 10 levels apart.
+#[case::an_ambient_light_keyed_to_21(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"ŞIK brown","animate":[{"animator":[{"wiggly":"char"}],"stroke":"#54643E"}],"3d":true},{"id":"l5","light":"ambient","anim":{"intensity":[[4,21]]}}]}), false)]
+#[case::two_lights_summed_past_it(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true},{"id":"a","light":"ambient","intensity":1.5},{"id":"b","light":"point","intensity":1.5}]}), false)]
+#[case::a_layer_taking_three_times_the_light(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true,"ambient":3},{"id":"a","light":"ambient"}]}), false)]
+#[case::a_light_in_a_composition(json!({"nakkash":1,"dur":"1f","comps":{"c":{"size":"1920x1080","dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true},{"id":"a","light":"point","intensity":3}]}},"layers":[{"id":"i","comp":"c"}]}), false)]
+// Within the most gain: drawn `fast` and compared.
+#[case::ambient_and_point_light_of_1(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true},{"id":"a","light":"ambient"},{"id":"b","light":"point"}]}), true)]
+#[case::a_point_light_of_2(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true,"diffuse":0.5},{"id":"a","light":"point","intensity":2}]}), true)]
+#[case::a_material_without_lights(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"Hi","3d":true,"ambient":5}]}), true)]
+fn fast_leaves_out_lights_past_their_most_gain(#[case] scene: Value, #[case] compared: bool) {
     valid(&scene);
     assert_eq!(fast(&scene).is_some(), compared);
 }
@@ -141,6 +175,79 @@ fn still_blur_blurs_the_first_layer_nothing_moves() {
     // `a` turns, and `b` is carried by it; nothing is still.
     assert!(still_blur(&scene).is_none());
     let other = still_blur(&simple()).unwrap();
+    valid(&other.scene);
+    assert_eq!(other.scene["layers"][0]["mblur"], json!(true));
+}
+
+#[test]
+fn still_blur_skips_layers_with_wiggle_paths() {
+    // Repro 5b4c8c7be2f4: top-level `wiggle-paths` moves vertices over time.
+    let top_level = json!({
+        "nakkash": 1,
+        "dur": "10f",
+        "layers": [{
+            "id": "l2",
+            "shapes": [
+                {"path": "M44.57,163.94 L100.25,39.66 L65.01,97.27 L100.81,125.46 Z"},
+                {"wiggle-paths": 1},
+                {"gradient-fill": [{"stop": "#FFFFFF"}]}
+            ]
+        }]
+    });
+    valid(&top_level);
+    assert!(still_blur(&top_level).is_none());
+
+    // Nested inside a `group`, `wiggle-paths` still moves the layer.
+    let nested = json!({
+        "nakkash": 1,
+        "dur": "10f",
+        "layers": [{
+            "id": "l2",
+            "shapes": [{
+                "group": [
+                    {"rect": [40, 40]},
+                    {"wiggle-paths": 1},
+                    {"fill": "#FFFFFF"}
+                ]
+            }]
+        }]
+    });
+    valid(&nested);
+    assert!(still_blur(&nested).is_none());
+
+    // A child carried by a `wiggle-paths` parent is not still either.
+    let parented = json!({
+        "nakkash": 1,
+        "dur": "10f",
+        "layers": [
+            {
+                "id": "l1",
+                "shapes": [
+                    {"rect": [40, 40]},
+                    {"wiggle-paths": 1},
+                    {"fill": "#FFFFFF"}
+                ]
+            },
+            {"id": "l2", "rect": "20x20", "fill": "#FFFFFF", "parent": "l1"}
+        ]
+    });
+    valid(&parented);
+    assert!(still_blur(&parented).is_none());
+
+    // The same shape without `wiggle-paths` is eligible for `still-blur`.
+    let plain = json!({
+        "nakkash": 1,
+        "dur": "10f",
+        "layers": [{
+            "id": "l2",
+            "shapes": [
+                {"path": "M44.57,163.94 L100.25,39.66 L65.01,97.27 L100.81,125.46 Z"},
+                {"gradient-fill": [{"stop": "#FFFFFF"}]}
+            ]
+        }]
+    });
+    valid(&plain);
+    let other = still_blur(&plain).unwrap();
     valid(&other.scene);
     assert_eq!(other.scene["layers"][0]["mblur"], json!(true));
 }

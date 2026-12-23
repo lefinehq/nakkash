@@ -128,10 +128,10 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
         GRADIENT_OVERLAY_SCALE, INNER_GLOW_CHOKE, INNER_GLOW_COLOR, INNER_GLOW_NOISE,
         INNER_GLOW_OPACITY, INNER_GLOW_SIZE, INSET_SHADOW_CHOKE, INSET_SHADOW_COLOR,
         INSET_SHADOW_DIRECTION, INSET_SHADOW_DISTANCE, INSET_SHADOW_NOISE, INSET_SHADOW_OPACITY,
-        INSET_SHADOW_SIZE, OUTER_GLOW_COLOR, OUTER_GLOW_NOISE, OUTER_GLOW_OPACITY, OUTER_GLOW_SIZE,
-        OUTER_GLOW_SPREAD, OUTLINE_COLOR, OUTLINE_OPACITY, OUTLINE_SIZE, SHADOW_COLOR,
-        SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE,
-        SHADOW_SPREAD, STOP_COLOR, STOP_OFFSET, STOP_OPACITY,
+        INSET_SHADOW_SIZE, OUTER_GLOW_COLOR, OUTER_GLOW_NOISE, OUTER_GLOW_OPACITY,
+        OUTER_GLOW_RANGE, OUTER_GLOW_SIZE, OUTER_GLOW_SPREAD, OUTLINE_COLOR, OUTLINE_OPACITY,
+        OUTLINE_SIZE, SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE,
+        SHADOW_OPACITY, SHADOW_SIZE, SHADOW_SPREAD, STOP_COLOR, STOP_OFFSET, STOP_OPACITY,
     };
     let share = |item: &ItemState, prop| item.number(prop).clamp(0.0, 1.0) as f32;
     let length = |item: &ItemState, prop| item.number(prop).max(0.0) as f32;
@@ -215,6 +215,7 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
                 noise: share(item, SHADOW_NOISE),
                 mode,
                 knockout: item.setting("knockout") != "off",
+                range: 1.0,
             }),
             "outer-glow" => Finish::Shadow(ShadowFinish {
                 color: color(item.color(OUTER_GLOW_COLOR)),
@@ -226,6 +227,7 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
                 noise: share(item, OUTER_GLOW_NOISE),
                 mode,
                 knockout: false,
+                range: item.number(OUTER_GLOW_RANGE).clamp(0.01, 1.0) as f32,
             }),
             "inset-shadow" => Finish::Inset(InsetFinish {
                 source: InsetSource::Moved {

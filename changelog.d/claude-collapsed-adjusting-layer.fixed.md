@@ -1,0 +1,1 @@
+- An adjusting layer in a collapsed composition adjusts what the canvas the composition sits in drew below it, as transition presets expect; it adjusted only the composition's own layers ([D312](docs/design/decisions/D312-an-adjusting-layer-in-a-collapsed-composition-adjusts-what-is-below-it.md)).

@@ -5,8 +5,8 @@ use pretty_assertions::assert_eq;
 use super::*;
 use rstest::rstest;
 
-use crate::model::{AutoOrient, BlendMode, LayerKind, TrackMatte};
-use crate::test_support::{cdta, chunk, item, list, project, record};
+use crate::model::{AutoOrient, BlendMode, LayerKind, Platform, TrackMatte};
+use crate::test_support::{cdta, chunk, file, item, list, project, record};
 
 /// A `LIST:Pin` whose `sspc` has `code` and a 100 x 50 size, then `rest`.
 fn pin(code: &[u8; 4], rest: &[Vec<u8>]) -> Vec<u8> {
@@ -52,6 +52,20 @@ fn reads_the_version_and_the_colour_depth() {
     );
     assert_eq!(project.bits_per_channel, Some(16));
     assert!(project.items.is_empty());
+}
+
+#[rstest]
+#[case(0x0B00_06EB, Platform::Windows)]
+#[case(0x0B48_263B, Platform::Mac)]
+#[case(0x0B80_0000, Platform::Mac)]
+#[case(0, Platform::Other(0))]
+fn reads_the_platform_from_the_builds_bits(#[case] build: u32, #[case] platform: Platform) {
+    let head = record(20, &[(0, &93u16.to_be_bytes()), (4, &build.to_be_bytes())]);
+    let bytes = file(&[
+        chunk(b"head", &head),
+        list(b"Fold", &[chunk(b"fdta", &[0; 14])]),
+    ]);
+    assert_eq!(decoded(&bytes).platform, platform);
 }
 
 #[test]

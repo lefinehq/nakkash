@@ -278,8 +278,14 @@ pub struct CharacterStyle {
     /// Whether a bold is synthesised: layout adds [`FAUX_BOLD_TRACKING`]
     /// after each character, and the renderer thickens the glyphs.
     pub faux_bold: bool,
-    /// Whether an italic is synthesised; recorded for the renderer.
-    pub faux_italic: bool,
+    /// How far the renderer slants the glyphs for a synthesised italic, in
+    /// degrees; 0 for none. The layout does not change with it.
+    pub faux_italic: f64,
+    /// The outline format the glyphs are drawn as, which sets how much larger
+    /// than their design they are drawn
+    /// ([`GlyphRun::outline_scale`](crate::GlyphRun::outline_scale)). The
+    /// layout does not change with it.
+    pub outlines: Outlines,
     /// The language of the words, a tag such as `tr`: how capitals are made
     /// and which of the font's local forms are shaped.
     pub lang: Option<String>,
@@ -301,7 +307,8 @@ impl CharacterStyle {
             caps: Caps::Normal,
             script: Script::Normal,
             faux_bold: false,
-            faux_italic: false,
+            faux_italic: 0.0,
+            outlines: Outlines::Font,
             lang: None,
         }
     }
@@ -369,6 +376,18 @@ pub enum Script {
     Superscript,
     /// Reduced and shifted down below the baseline.
     Subscript,
+}
+
+/// The outline format glyphs are drawn as.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Outlines {
+    /// The format of the font the text is set in.
+    #[default]
+    Font,
+    /// Cubic outlines, as in a `CFF ` table.
+    Cff,
+    /// Quadratic outlines, as in a `glyf` table.
+    TrueType,
 }
 
 impl Script {

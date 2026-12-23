@@ -1,0 +1,1 @@
+- `check` layout fix hints now always keep every frame inside the rule's own area when a bleeding shape or image sits between the title-safe area and the canvas in size ([D329](docs/design/decisions/D329-a-layout-fix-always-clears-its-rules-area.md)).

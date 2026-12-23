@@ -2314,6 +2314,8 @@ dependencies = [
  "nakkash-encode",
  "nakkash-format",
  "nakkash-videotoolbox",
+ "nihav_core",
+ "nihav_duck",
  "openh264",
  "rstest",
  "zune-jpeg",
@@ -2370,6 +2372,25 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nihav_codec_support"
+version = "0.1.0"
+dependencies = [
+ "nihav_core",
+]
+
+[[package]]
+name = "nihav_core"
+version = "0.1.0"
+
+[[package]]
+name = "nihav_duck"
+version = "0.1.0"
+dependencies = [
+ "nihav_codec_support",
+ "nihav_core",
+]
 
 [[package]]
 name = "nix"

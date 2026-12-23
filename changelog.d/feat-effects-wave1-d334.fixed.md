@@ -1,0 +1,1 @@
+- Marked `wiggle-paths` and `wiggly` as `timed: true` in the format catalogue so tools inspecting `ItemKind::timed` (including the `still-blur` fuzz relation on `5b4c8c7be2f4`) recognise that they change over time without animated properties ([D334](docs/design/decisions/D334-wiggle-items-are-timed-in-the-format-catalogue.md)).

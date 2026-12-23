@@ -12,7 +12,7 @@
 
 use nakkash_format::shorthand::MATTE_MODES;
 use nakkash_format::text::{
-    ALIGNS, ANCHORS_BY, CAPS, KERNINGS, PAINT_ORDERS, PAINTS_ACROSS, SCRIPTS,
+    ALIGNS, ANCHORS_BY, CAPS, KERNINGS, OUTLINES, PAINT_ORDERS, PAINTS_ACROSS, SCRIPTS,
 };
 use nakkash_format::{BLEND_MODES, key};
 
@@ -51,6 +51,8 @@ pub enum Form {
     Bone,
     /// `true` or `false`.
     Flag,
+    /// `true`, `false` or an angle in degrees.
+    Slant,
     /// A font, `<family> <size> [<weight>]`.
     Font,
     /// An object of text style keys, each from the style table.
@@ -355,7 +357,7 @@ pub fn matte_modes() -> Vec<&'static str> {
 const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
 
 /// The text style keys, in `STYLE_KEYS` order.
-pub const STYLE: [Row; 32] = [
+pub const STYLE: [Row; 33] = [
     draw("font", Form::Font, 0.3),
     draw("italic", Form::Flag, 0.2),
     draw("fill", Form::Colour, 0.4),
@@ -371,7 +373,8 @@ pub const STYLE: [Row; 32] = [
     draw("caps", Form::Choice(|| names(&CAPS)), 0.15),
     draw("script", Form::Choice(|| names(&SCRIPTS)), 0.1),
     draw("faux-bold", Form::Flag, 0.1),
-    draw("faux-italic", Form::Flag, 0.1),
+    draw("faux-italic", Form::Slant, 0.1),
+    draw("outlines", Form::Choice(|| names(&OUTLINES)), 0.05),
     draw("lang", Form::Choice(|| LANGS.to_vec()), 0.1),
     draw("align", Form::Choice(|| names(&ALIGNS)), 0.3),
     draw("indent-first", Form::Number(-40.0, 60.0), 0.1),

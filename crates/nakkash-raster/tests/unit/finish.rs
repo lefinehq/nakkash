@@ -7,6 +7,7 @@ use vello_cpu::kurbo::{Affine, Rect, Shape};
 
 use super::*;
 use crate::blend::BlendMode;
+use crate::effect::{Effect, ParamValue};
 use crate::list::{Finish, Frame, Layer, Matte, MatteMode, Node, PathDraw, Projection};
 use crate::render::{Quality, RenderOptions, render_with};
 use crate::style::{Color, DrawStyle, FillRule, Paint};
@@ -31,6 +32,7 @@ fn default_shadow() -> ShadowFinish {
         noise: 0.0,
         mode: BlendMode::Normal,
         knockout: true,
+        range: 1.0,
     }
 }
 
@@ -151,6 +153,7 @@ fn shadow_size_matches_measured_gaussian_sigma_and_spread_expands_before_blur() 
         color: Color::BLACK,
         mode: BlendMode::Normal,
         knockout: true,
+        range: 1.0,
         noise: 0.0,
     })];
     let img = render_over_white(140, 120, vec![Node::Layer(layer)]);
@@ -246,6 +249,7 @@ fn knockout_and_blend_modes_follow_layer_opacity_and_backdrop() {
             color: Color::rgba(1.0, 0.0, 0.0, 1.0),
             mode: BlendMode::Normal,
             knockout,
+            range: 1.0,
             ..default_shadow()
         })];
         let frame = Frame {
@@ -288,6 +292,7 @@ fn knockout_and_blend_modes_follow_layer_opacity_and_backdrop() {
         color: Color::BLACK,
         mode: BlendMode::Multiply,
         knockout: true,
+        range: 1.0,
         ..default_shadow()
     })];
     let frame = Frame {
@@ -328,6 +333,7 @@ fn track_matte_cuts_layer_before_shadow_and_shadow_extends_beyond_matte() {
         color: Color::rgba(1.0, 0.0, 0.0, 1.0),
         mode: BlendMode::Normal,
         knockout: true,
+        range: 1.0,
         ..default_shadow()
     })];
     let img = render_over_white(80, 80, vec![Node::Layer(layer)]);
@@ -354,6 +360,7 @@ fn off_canvas_layer_casts_seamless_shadow_onto_frame_via_widened_grid() {
         color: Color::rgba(1.0, 0.0, 0.0, 1.0),
         mode: BlendMode::Normal,
         knockout: true,
+        range: 1.0,
         ..default_shadow()
     })];
     let img = render_over_white(60, 60, vec![Node::Layer(layer)]);
@@ -378,6 +385,7 @@ fn fast_quality_inside_clipped_parent_and_3d_projection_render_shadows() {
         color: Color::rgba(1.0, 0.0, 0.0, 1.0),
         mode: BlendMode::Normal,
         knockout: true,
+        range: 1.0,
         ..default_shadow()
     })];
     let mut outer = Layer::new(vec![Node::Layer(projected)]);
@@ -688,4 +696,113 @@ fn gradient_overlay_spans_landed_bounds_and_preserves_alpha() {
     assert!(bottom[0] > 200 && bottom[2] < 50, "bottom={bottom:?}");
     assert!(top[2] > 200 && top[0] < 50, "top={top:?}");
     assert_eq!(outside, [255, 255, 255, 255]);
+}
+
+#[test]
+fn finished_layer_with_pixel_children_keeps_stable_identities_across_reuse() {
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))])
+        .expect("gaussian-blur");
+    let blurred_rect = |rect: Rect, color: Color| {
+        let mut child = Layer::new(vec![fill_rect(rect, color)]);
+        child.effects = vec![blur.clone()];
+        Node::Layer(child)
+    };
+    let mut finished = Layer::new(vec![
+        blurred_rect(
+            Rect::new(4.0, 4.0, 24.0, 24.0),
+            Color::rgba(1.0, 0.0, 0.0, 1.0),
+        ),
+        blurred_rect(
+            Rect::new(36.0, 4.0, 56.0, 24.0),
+            Color::rgba(0.0, 0.0, 1.0, 1.0),
+        ),
+    ]);
+    finished.finishes = vec![Finish::Shadow(ShadowFinish {
+        distance: 2.0,
+        size: 1.0,
+        opacity: 0.5,
+        ..default_shadow()
+    })];
+    let outer = Layer::new(vec![Node::Layer(finished)]);
+    let mut matted = Layer::new(vec![fill_rect(
+        Rect::new(0.0, 0.0, 60.0, 30.0),
+        Color::rgba(0.0, 1.0, 0.0, 1.0),
+    )]);
+    matted.matte = Some(Matte {
+        source: Box::new(Node::Layer(outer.clone())),
+        mode: MatteMode::Alpha,
+    });
+    let frame = Frame {
+        background: Some(Color::BLACK),
+        nodes: vec![Node::Layer(outer), Node::Layer(matted)],
+        ..Frame::default()
+    };
+    for quality in [Quality::Precise, Quality::Fast] {
+        let options = RenderOptions {
+            quality,
+            ..RenderOptions::GOLDEN
+        };
+        let first = render_with(&frame, 60, 30, options).expect("renders");
+        let left = pixel_at(&first, 14, 14);
+        let right = pixel_at(&first, 46, 14);
+        assert!(left[1] > 200 && left[0] < 30, "{quality:?} left={left:?}");
+        assert!(
+            right[1] > 200 && right[2] < 30,
+            "{quality:?} right={right:?}"
+        );
+        for _ in 0..4 {
+            let next = render_with(&frame, 60, 30, options).expect("renders");
+            assert_eq!(first.pixels(), next.pixels(), "{quality:?} must be stable");
+        }
+    }
+}
+
+/// A glow's `range` divides its blurred coverage and caps it at 1 ([D316]):
+/// at 0.5 the faint tail lays twice as strong and the edge is full sooner,
+/// while a range of 1 leaves the blur as it is.
+///
+/// [D316]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D316-a-glow-s-range-lays-its-blur-stronger.md
+#[test]
+fn a_glows_range_lays_its_blurred_coverage_stronger() {
+    let make = |range: f32| {
+        let mut layer = Layer::new(vec![fill_rect(
+            Rect::new(-20.0, -20.0, 50.0, 140.0),
+            Color::WHITE,
+        )]);
+        layer.finishes = vec![Finish::Shadow(ShadowFinish {
+            size: 50.0,
+            range,
+            ..default_shadow()
+        })];
+        render_over_white(140, 120, vec![Node::Layer(layer)])
+    };
+    let cover = |img: &Image, x: u32| 1.0 - f64::from(pixel_at(img, x, 60)[0]) / 255.0;
+    let (full, half) = (make(1.0), make(0.5));
+    // Out in the tail (10, 21 and 35 px past the edge) the coverage doubles.
+    for x in [60_u32, 71, 85] {
+        let (one, two) = (cover(&full, x), cover(&half, x));
+        assert!(one < 0.45, "the tail at x={x} is below a half: {one:.4}");
+        assert!(
+            (two - 2.0 * one).abs() < 2.5 / 255.0,
+            "at x={x}: range 0.5 lays {two:.4}, twice {one:.4} is {:.4}",
+            2.0 * one
+        );
+    }
+    // Where a spread outline's blur covers more than half, it is full.
+    let spread = |range: f32| {
+        let mut layer = Layer::new(vec![fill_rect(
+            Rect::new(-20.0, -20.0, 50.0, 140.0),
+            Color::WHITE,
+        )]);
+        layer.finishes = vec![Finish::Shadow(ShadowFinish {
+            size: 50.0,
+            spread: 0.4,
+            range,
+            ..default_shadow()
+        })];
+        render_over_white(140, 120, vec![Node::Layer(layer)])
+    };
+    let (full, half) = (spread(1.0), spread(0.5));
+    assert!(cover(&full, 55) < 0.95, "{:.4}", cover(&full, 55));
+    assert!(cover(&half, 55) > 0.99, "{:.4}", cover(&half, 55));
 }

@@ -300,3 +300,33 @@ fn colour_cycles_match_by_every_choice() {
         }
     }
 }
+
+#[test]
+fn mattes_match_with_a_singular_transform() {
+    let pixels = with_ties(32, 24, 69);
+    let matte = with_ties(32, 24, 70);
+    let singular = reading(
+        &space(Affine::scale_non_uniform(0.0, 1.0)),
+        matte,
+        Some(Rect::new(0.0, 0.0, 32.0, 24.0)),
+    );
+    for channel in [0, 4] {
+        for composite in 0..2 {
+            for inverted in 0..2 {
+                let params = [
+                    ("channel", ParamValue::Choice(channel)),
+                    ("inverted", ParamValue::Choice(inverted)),
+                    ("composite", ParamValue::Choice(composite)),
+                ];
+                let effect = Effect::new("set-matte", &params).expect("a matte");
+                effect_matches(
+                    "set-matte",
+                    &format!("singular {params:?}"),
+                    &effect,
+                    &pixels,
+                    &singular,
+                );
+            }
+        }
+    }
+}

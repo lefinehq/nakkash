@@ -1,0 +1,1 @@
+- `nakkash fuzz` no longer reports `supersample` as broken for `find-edges`, whose lines are a px or two of the grid wide at any size, so twice the px averaged draws them half as dark ([D308](docs/design/decisions/D308-supersample-leaves-out-find-edges.md)).

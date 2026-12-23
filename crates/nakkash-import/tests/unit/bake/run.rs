@@ -882,3 +882,108 @@ fn omitted_vector_defaults_missing_markers_and_layer_source_bake() {
     let (_, pre_rot) = numbers(bake_of(&bakes, &project, "Pre", "ADBE Rotate Z"));
     assert_eq!(pre_rot[0][0], 200.0);
 }
+
+#[test]
+fn percent_effect_sliders_bake_from_percent_expressions() {
+    use crate::model::{Control, EffectDefinition, Parameter};
+
+    let slider_param = |match_name: &str, name: &str, min, max, default, percent| Parameter {
+        match_name: match_name.into(),
+        name: name.into(),
+        invisible: false,
+        animatable: true,
+        control: Control::Slider {
+            default,
+            min: Some(min),
+            max: Some(max),
+            percent,
+        },
+    };
+    let definition = EffectDefinition {
+        name: "Test Fx".into(),
+        parameters: vec![
+            slider_param("TEST-0001", "Level Opacity", 0.0, 255.0, 127.5, true),
+            slider_param("TEST-0002", "Unit Opacity", 0.0, 1.0, 1.0, true),
+            slider_param("TEST-0003", "Default Level", 0.0, 255.0, 127.5, true),
+        ],
+    };
+    let controls = layer(
+        1,
+        "CONTROL",
+        vec![Child::Group(group(
+            "ADBE Effect Parade",
+            vec![
+                Child::Group(Group {
+                    name: Some("Level".into()),
+                    ..group(
+                        "ADBE Slider Control",
+                        vec![Child::Property(property(
+                            "ADBE Slider Control-0001",
+                            number(75.0),
+                        ))],
+                    )
+                }),
+                Child::Group(Group {
+                    name: Some("Unit".into()),
+                    ..group(
+                        "ADBE Slider Control",
+                        vec![Child::Property(property(
+                            "ADBE Slider Control-0001",
+                            number(40.0),
+                        ))],
+                    )
+                }),
+            ],
+        ))],
+    );
+    let target = layer(
+        2,
+        "Target",
+        vec![
+            Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "TEST FX",
+                    vec![
+                        Child::Property(expressed(
+                            "TEST-0001",
+                            number(192.0),
+                            r#"thisComp.layer("CONTROL").effect("Level")(1)"#,
+                        )),
+                        Child::Property(expressed(
+                            "TEST-0002",
+                            number(1.0),
+                            r#"thisComp.layer("CONTROL").effect("Unit")(1)"#,
+                        )),
+                    ],
+                ))],
+            )),
+            transform(vec![expressed(
+                "ADBE Rotate Z",
+                number(0.0),
+                r#"effect("TEST FX")("Default Level")"#,
+            )]),
+        ],
+    );
+    let mut project = project(vec![(5, "Main", comp(vec![controls, target], 1.0))]);
+    project.effects.insert("TEST FX".into(), definition);
+    let bakes = bake(&project, Some(5));
+    let (_, level) = numbers(bake_of(&bakes, &project, "Target", "TEST-0001"));
+    assert!(
+        (level[0][0] - 191.25).abs() < 1e-9,
+        "75% of 255: {}",
+        level[0][0]
+    );
+    let (_, unit_pct) = numbers(bake_of(&bakes, &project, "Target", "TEST-0002"));
+    assert!(
+        (unit_pct[0][0] - 0.4).abs() < 1e-9,
+        "40% of 1: {}",
+        unit_pct[0][0]
+    );
+    let (_, def_rot) = numbers(bake_of(&bakes, &project, "Target", "ADBE Rotate Z"));
+    assert!(
+        (def_rot[0][0] - 50.0).abs() < 1e-9,
+        "omitted 127.5/255 default reads as 50%: {}",
+        def_rot[0][0]
+    );
+}

@@ -1,0 +1,35 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "split"
+    }
+  },
+  "frames": [],
+  "signature": "relation split",
+  "note": "found by the fuzz loop in case 423",
+  "reduction": {
+    "tests": 596,
+    "cached": 486,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 2,
+    "rounds": 4,
+    "before": {
+      "nodes": 113,
+      "fields": 83,
+      "bytes": 3564
+    },
+    "after": {
+      "nodes": 14,
+      "fields": 10,
+      "bytes": 556
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 3146.07968758
+  }
+}

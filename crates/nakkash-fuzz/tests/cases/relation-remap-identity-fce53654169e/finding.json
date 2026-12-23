@@ -1,0 +1,19 @@
+{
+  "violated": "relation",
+  "signature": "relation remap-identity",
+  "nodes": [
+    "animator",
+    "bevel-emboss",
+    "comp",
+    "key",
+    "layer",
+    "part",
+    "parts",
+    "track"
+  ],
+  "folder": "relation-remap-identity-69f368be",
+  "first": 192,
+  "cases": 1,
+  "reduced": true,
+  "note": "found by the fuzz loop in case 192"
+}

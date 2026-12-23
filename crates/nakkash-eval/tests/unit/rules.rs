@@ -442,7 +442,7 @@ proptest::proptest! {
     }
 }
 
-/// Every tracked file outside the crates' and the vendored crate's code
+/// Every tracked file outside the crates' and the vendored crates' code
 /// is classified by a rule, so none is global only for lack of one: a
 /// manifest by what changed in it, any other by its path.
 #[test]
@@ -464,6 +464,7 @@ fn every_file_beside_the_code_is_classified() {
         .filter_map(|path| std::str::from_utf8(path).ok())
         .filter(|path| !path.is_empty())
         .filter(|path| !path.starts_with("crates/") && !path.starts_with("vendor/vello_cpu/src/"))
+        .filter(|path| !(path.starts_with("vendor/nihav-vp6/") && path.ends_with(".rs")))
         .filter(|path| Path::new(path).file_name() != Some(std::ffi::OsStr::new("Cargo.toml")))
         .filter(|path| !classified(&RepoPath::try_from((*path).to_owned()).unwrap()))
         .map(str::to_owned)

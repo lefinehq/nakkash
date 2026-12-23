@@ -10,6 +10,7 @@ nakkash reads files from desktop compositing and editing tools by their file for
 | `.comp` and `.setting` compositions of nodes | **In development.** `nakkash inspect` reads and prints them ([what is read](design/comp-import.md)); they do not import as scenes yet. |
 | Edits back into `.aep` | **In development.** `nakkash export` patches changed values into the original project and lists what cannot go back. |
 | Vector footage (`.ai`, `.pdf`, `.eps`) | **Supported**, drawn by nakkash's own renderer, including a built-in PostScript interpreter. |
+| Video footage (`.mp4`, `.mov`, `.flv`) | **Supported** in H.264 (the system's decoder on macOS, a fetched library elsewhere), QuickTime Animation, Photo JPEG and, in FLV files, VP6 with or without alpha ([D313](design/decisions/D313-vp6-footage-in-flv-files-decodes-through-nihav.md)). |
 | `.drp` timelines | **Planned.** Not started. |
 
 What the import cannot do yet, it says: every import prints what it mapped, defaulted, ignored or could not support.

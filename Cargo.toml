@@ -180,7 +180,8 @@ opt-level = 3
 [profile.dev.package.nakkash-engine]
 opt-level = 3
 
-# The rasteriser as published (0.4.0, verbatim but for what D90 changes):
+# The rasteriser as published (0.4.0, verbatim but for what D90, D301 and
+# D310 change):
 # its highp `pack` converts tiles to bytes with SIMD, giving the same bits.
 [patch.crates-io]
 vello_cpu = { path = "vendor/vello_cpu" }

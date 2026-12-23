@@ -84,8 +84,21 @@ pub struct BlendSpec {
     vello: Option<peniko::BlendMode>,
     laying: Laying,
     /// How many times a change in the layer's colour its mix makes at most
-    /// in what is laid: 1 for most modes, 2 for one that doubles it.
+    /// in what is laid: 1 for most modes, 2 for one that doubles it, or
+    /// infinity when unbounded.
     slope: f32,
+    /// How many times a change in the backdrop's colour its mix makes at
+    /// most in what is laid: 1 for most modes, or infinity when unbounded.
+    below_slope: f32,
+}
+
+impl BlendSpec {
+    /// This mode with measured source and backdrop slopes.
+    const fn with_slopes(mut self, slope: f32, below_slope: f32) -> Self {
+        self.slope = slope;
+        self.below_slope = below_slope;
+        self
+    }
 }
 
 /// An unpremultiplied colour, red, green and blue from 0 to 1.
@@ -128,6 +141,7 @@ const fn spec(
         vello: Some(peniko::BlendMode { mix, compose }),
         laying,
         slope: 1.0,
+        below_slope: 1.0,
     }
 }
 
@@ -139,22 +153,7 @@ const fn floats_only(name: &'static str, mode: BlendMode, laying: Laying) -> Ble
         vello: None,
         laying,
         slope: 1.0,
-    }
-}
-
-/// A mode the float canvas lays whose mix moves what is laid `slope` times
-/// as far as the layer's colour moves ([D274]).
-///
-/// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
-const fn floats_only_steep(
-    name: &'static str,
-    mode: BlendMode,
-    laying: Laying,
-    slope: f32,
-) -> BlendSpec {
-    BlendSpec {
-        slope,
-        ..floats_only(name, mode, laying)
+        below_slope: 1.0,
     }
 }
 
@@ -183,7 +182,8 @@ pub const BLEND_MODES: &[BlendSpec] = &[
         BlendMode::Overlay,
         (Mix::Overlay, Laying::Over(overlay)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(1.0, 2.0),
     spec(
         "darken",
         BlendMode::Darken,
@@ -196,30 +196,36 @@ pub const BLEND_MODES: &[BlendSpec] = &[
         (Mix::Lighten, Laying::Over(lighten)),
         Compose::SrcOver,
     ),
+    // `b / (1 - s)`: unbounded as `s -> 1`.
     spec(
         "color-dodge",
         BlendMode::ColorDodge,
         (Mix::ColorDodge, Laying::Over(color_dodge)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(f32::INFINITY, f32::INFINITY),
+    // `1 - (1 - b) / s`: unbounded as `s -> 0`.
     spec(
         "color-burn",
         BlendMode::ColorBurn,
         (Mix::ColorBurn, Laying::Over(color_burn)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(f32::INFINITY, f32::INFINITY),
     spec(
         "hard-light",
         BlendMode::HardLight,
         (Mix::HardLight, Laying::Over(hard_light)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(2.0, 1.0),
     spec(
         "soft-light",
         BlendMode::SoftLight,
         (Mix::SoftLight, Laying::Over(soft_light)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(1.0, 4.0),
     spec(
         "difference",
         BlendMode::Difference,
@@ -232,30 +238,36 @@ pub const BLEND_MODES: &[BlendSpec] = &[
         (Mix::Exclusion, Laying::Over(exclusion)),
         Compose::SrcOver,
     ),
+    // `set_sat(s, sat(b))`: unbounded as `sat(s) -> 0`.
     spec(
         "hue",
         BlendMode::Hue,
         (Mix::Hue, Laying::Over(hue)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(f32::INFINITY, 5.3),
+    // `set_sat(b, sat(s))`: unbounded as `sat(b) -> 0`.
     spec(
         "saturation",
         BlendMode::Saturation,
         (Mix::Saturation, Laying::Over(saturation)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(1.0, f32::INFINITY),
     spec(
         "color",
         BlendMode::Color,
         (Mix::Color, Laying::Over(color)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(5.3, 5.4),
     spec(
         "luminosity",
         BlendMode::Luminosity,
         (Mix::Luminosity, Laying::Over(luminosity)),
         Compose::SrcOver,
-    ),
+    )
+    .with_slopes(8.9, 5.3),
     // Porter-Duff "plus": the sum of both, which the pipeline clamps.
     spec(
         "add",
@@ -264,12 +276,12 @@ pub const BLEND_MODES: &[BlendSpec] = &[
         Compose::Plus,
     ),
     // `b + 2s - 1`: twice the layer's colour.
-    floats_only_steep(
+    floats_only(
         "linear-light",
         BlendMode::LinearLight,
         Laying::Over(linear_light),
-        2.0,
-    ),
+    )
+    .with_slopes(2.0, 1.0),
     floats_only("subtract", BlendMode::Subtract, Laying::Over(subtract)),
     floats_only(
         "stencil-alpha",
@@ -327,11 +339,22 @@ impl BlendMode {
     /// Whether its mix moves what is laid farther than the layer's colour
     /// moves, so the 8-bit rounding of a layer drawn `fast` would show
     /// past a level: such a layer is drawn in floats at either quality
-    /// ([D274]).
+    /// ([D274], [D315]).
     ///
     /// [D274]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D274-a-layer-laid-by-a-steep-blend-is-drawn-in-floats.md
+    /// [D315]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D315-steep-blends-keep-float-precision-at-fast-quality.md
     pub fn steep(self) -> bool {
         self.spec().slope > 1.0
+    }
+
+    /// Whether its mix moves what is laid far enough for a change in the
+    /// backdrop's colour that 8-bit backdrop rounding at `fast` would show
+    /// past two levels: the pending backdrop is rendered in floats before
+    /// blending ([D315]).
+    ///
+    /// [D315]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D315-steep-blends-keep-float-precision-at-fast-quality.md
+    pub fn steep_below(self) -> bool {
+        self.spec().below_slope > 4.0
     }
 
     /// Whether it changes what is below also where the layer draws

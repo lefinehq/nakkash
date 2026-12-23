@@ -27,7 +27,8 @@ fn the_base_style_comes_from_font_fill_and_style() {
         (s.tracking, s.leading, s.baseline, s.caps),
         (25.0, Leading::Auto, -3.0, Caps::All)
     );
-    assert!(s.faux_bold && s.faux_italic && s.italic);
+    assert!(s.faux_bold && s.italic);
+    assert_eq!(s.faux_italic, 10.5);
     let p = t.paragraphs[0];
     assert_eq!(p.align, Align::Right);
     assert_eq!(
@@ -42,6 +43,34 @@ fn the_base_style_comes_from_font_fill_and_style() {
         [4.0, 5.0, 6.0, 7.0, 8.0, 1.5]
     );
     assert_eq!(t.frame, None);
+}
+
+#[test]
+fn a_faux_italic_is_a_flag_or_an_angle() {
+    let leans = |written: &str| {
+        text(&format!(
+            r#""text":"Hi","style":{{"faux-italic":{written}}}"#
+        ))
+        .first_style()
+        .faux_italic
+    };
+    assert_eq!(
+        ["true", "false", "0", "11.15", "45"].map(leans),
+        [10.5, 0.0, 0.0, 11.15, 45.0]
+    );
+    let key = crate::text::style_key("faux-italic").expect("the key");
+    assert!(key.is_default(&serde_json::json!(0)));
+    for wrong in [
+        serde_json::json!(-1),
+        serde_json::json!(45.5),
+        serde_json::json!("much"),
+    ] {
+        assert!(!key.is_default(&wrong));
+        let scene = format!(
+            r#"{{"nakkash":1,"size":"100x100","fps":25,"dur":"1s","layers":[{{"id":"t","text":"Hi","font":"Inter Variable 20","style":{{"faux-italic":{wrong}}}}}]}}"#
+        );
+        assert!(parse_document(&scene).is_err(), "{wrong}");
+    }
 }
 
 #[test]

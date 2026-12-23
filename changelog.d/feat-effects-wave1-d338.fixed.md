@@ -1,0 +1,1 @@
+- Fixed `stereo-3d` offset units (`pixels` vs `percent`), swap sign, and anaglyph alpha over transparency, and faded `displacement-map` colour channels toward neutral `0.5` on transparent map pixels on CPU and GPU (D338).
