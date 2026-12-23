@@ -21,6 +21,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
 
+# One-shot CI runs rarely reuse incremental compilation caches across commits,
+# and incremental artefacts inflate both disk use and the rust-cache archive.
+env:
+  CARGO_INCREMENTAL: "0"
+
 jobs:
   # Linux only, in the merge queue and on push to the default branch / main.
   check:

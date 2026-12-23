@@ -37,6 +37,7 @@ jobs:
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     env:
+      CARGO_INCREMENTAL: "0"
       INSTA_UPDATE: new
     steps:
       - uses: actions/checkout@v4
