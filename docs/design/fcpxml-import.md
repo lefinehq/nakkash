@@ -21,7 +21,7 @@ sequence "Main" 200x100, 25 fps
 
 ## How a file is laid out
 
-- **Resources** hold the formats (frame and rate), the assets (files), the effects (templates of titles, generators, transitions and filters, by the path or code the application knows them by) and the media (the sequences of compound and multicam clips). Clips name them by `id`.
+- **Resources** hold the formats (frame and rate), the assets (files, one each; a photo is held whatever length it is given, [D419](decisions/D419-a-still-of-an-fcpxml-is-held.md)), the effects (templates of titles, generators, transitions and filters, by the path or code the application knows them by) and the media (the sequences of compound and multicam clips). Clips name them by `id`.
 - **A sequence** has one spine: clips and gaps one after another. A clip can have others connected to it, in lanes over (positive) or under it, and a connected spine is a storyline.
 - **Times** are seconds as ratios, `1001/30000s`. A clip's `offset` is when it begins, on the clock of what it is in or connected to. Its `start` is what its own clock shows then; its keys, the points of its `timeMap`, its markers and the offsets of what hangs on it are on that clock.
 - **A `timeMap`** gives what the source shows at moments of the clip's clock. A `conform-rate` plays a source of another rate frame for frame unless it says `scaleEnabled="0"`.
