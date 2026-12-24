@@ -93,12 +93,21 @@ fn skill_names_are_unique_and_offered_in_order() {
     assert_eq!(offered.len(), unique.len(), "{offered:?}");
     assert_eq!(
         offered,
-        ["nakkash", "nakkash-template", "nakkash-gradient-bg"]
+        [
+            "nakkash",
+            "nakkash-direction",
+            "nakkash-motion",
+            "nakkash-3d",
+            "nakkash-media-ui",
+            "nakkash-review",
+            "nakkash-template",
+            "nakkash-gradient-bg",
+        ]
     );
 }
 
 #[rstest]
-#[case::none_is_every_skill(&[], &["nakkash", "nakkash-template", "nakkash-gradient-bg"])]
+#[case::none_is_every_skill(&[], &["nakkash", "nakkash-direction", "nakkash-motion", "nakkash-3d", "nakkash-media-ui", "nakkash-review", "nakkash-template", "nakkash-gradient-bg"])]
 #[case::one(&["nakkash-template"], &["nakkash-template"])]
 #[case::in_the_built_in_order(&["nakkash-template", "nakkash"], &["nakkash", "nakkash-template"])]
 #[case::each_once(&["nakkash", "nakkash"], &["nakkash"])]

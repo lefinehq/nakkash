@@ -33,26 +33,47 @@ fn nakkash_in(dir: &Path, home: &Path, args: &[&str]) -> Output {
         .expect("run nakkash")
 }
 
-/// The file `skill`'s `SKILL.md` is installed as under `folder`.
-/// The files of the gradient-backgrounds skill, in the order they install.
-const GRADIENT_BG_FILES: [&str; 17] = [
-    "SKILL.md",
-    "design.py",
-    "diffstats.py",
-    "edge.py",
-    "gradbg.py",
-    "motion_stats.py",
-    "rays.py",
-    "recipes/brand-exact.json",
-    "recipes/edge-hero.json",
-    "recipes/ember-story.json",
-    "recipes/rays-dawn.json",
-    "recipes/teal-mix.json",
-    "recipes/violet-wide.json",
-    "references/checks.md",
-    "references/edge.md",
-    "references/glow.md",
-    "references/rays.md",
+/// The files of every built-in skill, in the order they install.
+const ALL_SKILL_FILES: &[(&str, &[&str])] = &[
+    ("nakkash", &["SKILL.md", "references/scene-syntax.md"]),
+    ("nakkash-direction", &["SKILL.md"]),
+    ("nakkash-motion", &["SKILL.md"]),
+    ("nakkash-3d", &["SKILL.md"]),
+    (
+        "nakkash-media-ui",
+        &[
+            "SKILL.md",
+            "scripts/capture_ui.mjs",
+            "scripts/fetch_footage.py",
+        ],
+    ),
+    (
+        "nakkash-review",
+        &["SKILL.md", "scripts/check_video_integrity.py"],
+    ),
+    ("nakkash-template", &["SKILL.md"]),
+    (
+        "nakkash-gradient-bg",
+        &[
+            "SKILL.md",
+            "design.py",
+            "diffstats.py",
+            "edge.py",
+            "gradbg.py",
+            "motion_stats.py",
+            "rays.py",
+            "recipes/brand-exact.json",
+            "recipes/edge-hero.json",
+            "recipes/ember-story.json",
+            "recipes/rays-dawn.json",
+            "recipes/teal-mix.json",
+            "recipes/violet-wide.json",
+            "references/checks.md",
+            "references/edge.md",
+            "references/glow.md",
+            "references/rays.md",
+        ],
+    ),
 ];
 
 fn installed(folder: &Path, skill: &str) -> PathBuf {
@@ -64,17 +85,15 @@ fn install_writes_every_skill_into_the_folder() {
     let folder = scratch("skill_install_all").join("skills");
     let out = nakkash(&["skill", "install", "--dir", arg(&folder)]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let mut expected = format!(
-        "created {}\ncreated {}\n",
-        installed(&folder, "nakkash").display(),
-        installed(&folder, "nakkash-template").display()
-    );
-    for file in GRADIENT_BG_FILES {
-        let path = folder.join("nakkash-gradient-bg").join(file);
-        expected.push_str(&format!("created {}\n", path.display()));
+    let mut expected = String::new();
+    for (skill, files) in ALL_SKILL_FILES {
+        for file in *files {
+            let path = folder.join(skill).join(file);
+            expected.push_str(&format!("created {}\n", path.display()));
+        }
     }
     assert_eq!(stdout(&out), expected);
-    for skill in ["nakkash", "nakkash-template", "nakkash-gradient-bg"] {
+    for (skill, _) in ALL_SKILL_FILES {
         let text = fs::read_to_string(installed(&folder, skill)).expect("installed");
         assert_eq!(text, repo_skill(skill), "{skill}");
     }
@@ -89,7 +108,11 @@ fn installing_again_changes_nothing() {
     assert_eq!(again.status.code(), Some(0));
     assert_eq!(
         stdout(&again),
-        format!("unchanged {}\n", installed(&folder, "nakkash").display())
+        format!(
+            "unchanged {}\nunchanged {}\n",
+            installed(&folder, "nakkash").display(),
+            folder.join("nakkash/references/scene-syntax.md").display()
+        )
     );
 }
 
@@ -135,7 +158,11 @@ fn a_dry_run_prints_the_plan_and_writes_nothing() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),
-        format!("would create {}\n", installed(&folder, "nakkash").display())
+        format!(
+            "would create {}\nwould create {}\n",
+            installed(&folder, "nakkash").display(),
+            folder.join("nakkash/references/scene-syntax.md").display()
+        )
     );
     assert!(!folder.exists());
 }
@@ -168,7 +195,14 @@ fn a_differing_file_is_kept_unless_forced() {
         "--dry-run",
     ]);
     assert_eq!(dry.status.code(), Some(2));
-    assert_eq!(stdout(&dry), format!("differs {}\n", file.display()));
+    assert_eq!(
+        stdout(&dry),
+        format!(
+            "differs {}\nwould create {}\n",
+            file.display(),
+            folder.join("nakkash/references/scene-syntax.md").display()
+        )
+    );
 
     let forced = nakkash(&[
         "skill",
@@ -179,7 +213,14 @@ fn a_differing_file_is_kept_unless_forced() {
         "--force",
     ]);
     assert_eq!(forced.status.code(), Some(0), "{}", stderr(&forced));
-    assert_eq!(stdout(&forced), format!("replaced {}\n", file.display()));
+    assert_eq!(
+        stdout(&forced),
+        format!(
+            "replaced {}\ncreated {}\n",
+            file.display(),
+            folder.join("nakkash/references/scene-syntax.md").display()
+        )
+    );
     assert_eq!(
         fs::read_to_string(&file).expect("replaced"),
         repo_skill("nakkash")
@@ -212,7 +253,13 @@ fn the_project_convention_is_agents_skills_in_the_current_folder() {
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let file = Path::new(".agents/skills").join("nakkash").join("SKILL.md");
-    assert_eq!(stdout(&out), format!("created {}\n", file.display()));
+    let syntax = Path::new(".agents/skills")
+        .join("nakkash")
+        .join("references/scene-syntax.md");
+    assert_eq!(
+        stdout(&out),
+        format!("created {}\ncreated {}\n", file.display(), syntax.display())
+    );
     assert_eq!(
         fs::read_to_string(project.join(&file)).expect("installed"),
         repo_skill("nakkash")
@@ -230,8 +277,16 @@ fn the_home_convention_is_agents_skills_in_the_home_folder() {
         &["skill", "install", "nakkash", "--to", "home"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let file = installed(&home.join(".agents/skills"), "nakkash");
-    assert_eq!(stdout(&out), format!("created {}\n", file.display()));
+    let base = home.join(".agents/skills");
+    let file = installed(&base, "nakkash");
+    assert_eq!(
+        stdout(&out),
+        format!(
+            "created {}\ncreated {}\n",
+            file.display(),
+            base.join("nakkash/references/scene-syntax.md").display()
+        )
+    );
     assert!(file.is_file());
 }
 
@@ -246,8 +301,16 @@ fn the_claude_home_convention_is_claude_skills_in_the_home_folder() {
         &["skill", "install", "nakkash", "--to", "claude-home"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let file = installed(&home.join(".claude/skills"), "nakkash");
-    assert_eq!(stdout(&out), format!("created {}\n", file.display()));
+    let base = home.join(".claude/skills");
+    let file = installed(&base, "nakkash");
+    assert_eq!(
+        stdout(&out),
+        format!(
+            "created {}\ncreated {}\n",
+            file.display(),
+            base.join("nakkash/references/scene-syntax.md").display()
+        )
+    );
     assert!(file.is_file());
 }
 

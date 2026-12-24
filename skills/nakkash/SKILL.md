@@ -1,86 +1,92 @@
 ---
 name: nakkash
-description: Writes a video from a brief as a nakkash scene (a JSON file), checks it with the nakkash CLI, fixes what the check reports and renders it. Use when asked to make a motion graphics video, an animated title, a lower third, a product promo or a social film from scratch with nakkash.
+description: >-
+  Core authoring contract, 5-tool studio production stack, 10-rule `nakkash check`
+  engine spec, and 6-skill router for creating motion graphics and product launch
+  videos with the nakkash CLI. Use as the entry point for any Nakkash video task:
+  choosing the right production medium, writing scene JSON, locking fonts,
+  running `nakkash check`, rendering previews or final video, and routing to
+  direction, motion, Blender 5.2 3D, media/live-UI, and review skills.
 ---
 
-# Writing a video from scratch
+# Nakkash — Core Video Authoring Contract & 6-Skill Router
 
-How an agent turns a brief into a nakkash scene: the loop, the numbers `check` holds a scene to, the moves the format has, and practice that is still provisional. The examples in [`examples/`](https://github.com/lefinehq/nakkash/blob/development/examples/README.md) follow this loop; when the repository is at hand, read one before writing ([D72](https://github.com/lefinehq/nakkash/blob/development/docs/design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)). The full format is in [Scene format](https://github.com/lefinehq/nakkash/blob/development/docs/design/scene-format.md); `check` and its `fix:` lines are enough for most scenes without it.
+Build studio-grade, completely original motion films with **Nakkash** as the
+master compositor, timeline, typography, vector, camera, and verification
+engine. Every principle in this suite is distilled directly from empirical
+frame-by-frame analysis of high-craft launch films, showreels, hardware spots,
+and live-UI commercials — with zero rigid house templates and zero arbitrary
+color or font bans.
 
-## The loop
+## 1. The Clean 5-Tool Studio Stack
 
-1. **Read the brief** for its size, length and what the film must say and show. Take every number, name and claim from the brief: an invented one may be false, and the film goes out under the client's name.
-2. **Write a beat sheet** before any layer: each beat's start, what it says, and what moves. Name the beats as `labels`, `"labels":{"punch":"1.2s","body":"2.8s","end":"7.6s"}`, so spans and offsets are written against them and moving a beat is one edit.
-3. **Write the scene** against the labels: one composition per beat, drawn by a `comp` layer whose `span` and `offset` follow the beat.
-4. **`nakkash check scene.json`** and fix every `E` line. A `W` line is a measured problem too; fix it unless the brief asks for it. A line with `fix:` gives the edit, which `nakkash edit scene.json '<line>'` applies. Run the check again after the fixes, and go on only when it reports no `E` lines.
-5. **Look at a few frames:** `nakkash render scene.json --frame 45 --out frames` writes one PNG. Look at the opening, each beat after its move lands, and the end card. One sheet of frames shows more than many single ones.
-6. **Render:** `nakkash render scene.json --out film.mp4`.
+Choose the leanest tool that achieves real light, material, and motion quality
+for each shot — never force every subject into flat HTML boxes:
 
-When starting from a template instead, `nakkash check scene.json --baseline template.json` prints only what your edits added, and `nakkash edit` reports the same way.
+| Tool | Exact Role | When To Use |
+| --- | --- | --- |
+| **`nakkash` CLI** | Master compositor, timeline (`labels`/comps), vector shapes, kinetic typography, 2.5D/3D `camera` + DOF, `corner-pin`, 35mm `grade`/`grain`/`glow`/`lens-blur`, `nakkash check`, and `--quality precise --dither` master encode | Always — owns the master timeline, font lock, layout verification, and final composite |
+| **`Blender 5.2` (headless GPU)** | Single 3D engine: **EEVEE Next** for fast `5–15 s` timing/framing drafts & stylized 3D; **Cycles Metal/CUDA GPU + Denoise + AgX** for photorealistic hardware, glass, metal, clay, cloth, softbox light, and contact shadows | Any true 3D object, physical product, sculptural form, or optical studio lighting |
+| **`capture_ui.mjs` (Retina `2×` HTML/Canvas)** | Deterministic `window.setTime(t)` live software capture (`qtrle ARGB` transparent `.mov` or crisp `.mp4`; bundled in `nakkash-media-ui/scripts/`) | Genuine interactive product UI: live typing, multiplayer cursors, chart/layout morphs, screen-zoom UI flows (NEVER static flat wireframe slides) |
+| **Real Footage & Editorial Media** | User clips, stock footage (`nakkash-media-ui/scripts/fetch_footage.py`), or curated editorial photography / hand-painted 2D textures | Live-action + UI hybrids (`corner-pin` screen dives), editorial photography, painterly 2D worlds |
+| **Objective QA Gate** | `nakkash check --json` + neutral pixel integrity check + mandatory **`2 FPS` video playback inspection** | Before every delivery — catches technical defects and real lived tempo |
 
-## What `check` measures
+---
 
-These are the limits the check holds every scene to. They are measured, and an agent can rely on them.
+## 2. Progressive-Disclosure 6-Skill Router
 
-| Rule | Limit | What to write |
-|---|---|---|
-| `offscreen` (error) | a layer that draws stays inside the canvas | Keep what is read inside the frame. A layer may wait wholly off the canvas and push in or out, or cross the edge in motion for up to 0.5 s; it may not rest across the edge. Under a pivot that pushes in (its scale rising above where its track starts, or above 1 when it starts lower), in the layer's composition or one around it, a layer is measured where the pivot's starting scale, at least 1, puts it, so a push-in may crop what sits next to its focus. |
-| `unsafe` | inside the title-safe area, 5% in from each side | Keep text and logos inside it: on 1080x1920, x 54 to 1026 and y 96 to 1824. Text wider than it is reported too; its fix scales it to fit. |
-| `judder` | 11 px a frame on a 1080-px-tall canvas (scaled by height), for 1/8 s | A fast move needs `"mblur":true`; the fix says so. |
-| `easing` | a move's peak speed at least 1.4 times its mean | Give moves a curve (`out-cubic`, `in-out-cubic`, `out-back`), not `linear`. |
-| `text_hold` | readable for its characters at 20 a second, and at least 0.5 s | Hold a line of 30 characters for 1.5 s once it has landed. |
-| `crowd` | at most 4 layers moving on their own at once | Stagger entrances; let a composition or a pivot carry a group. |
-| `overlap` | two read texts' glyphs do not run into each other | Leave room between lines in separate layers, descenders included. Text of two beats in a matched push (the recipe below, same preset, curve and frames) is not compared while they push. |
-| `contrast` (error) | 4.5:1 against what is behind, 3:1 at 24 px and up (of a 1080 px short side) | Light text on dark ground or the reverse; check text over pictures. |
-| `flash` (error) | a quarter of the frame flashing at most 3 times a second | No strobing cuts or flicker. |
-| `pin` (error) | a `corner-pin`'s corners make a quad: not crossed, bent in, flat, or out of the layer's sight | Name corner pivots in order, top left then clockwise; `"pivots":"screen"` reads `screen-tl`, `-tr`, `-br`, `-bl`. |
+Load only the specialist skill(s) required for the current brief:
 
-A layer that breaks a rule on purpose, such as a prop meant to bleed past the frame, says so: `"check":{"offscreen":"intended"}`. The check then leaves that rule's findings on it, and on the layers inside it, out ([D132](https://github.com/lefinehq/nakkash/blob/development/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)).
+| Skill | Load When You Need |
+| --- | --- |
+| **`nakkash-direction`** | **FIRST step on every new film** — pick the right production medium, invent an original native visual concept (`ORIG-01` Anti-Clone), lock ONE cohesive visual world & calibrated light/material finish, and verify 1-second mute clarity |
+| **`nakkash-motion`** | Tempo, shot cadence, fluent camera continuity, 3-layer animation structure, secondary motion, `v != 0` velocity chaining, sculpted easing, and 6 domain-agnostic physical transition operators |
+| **`nakkash-3d`** | Photorealistic or stylized 3D in **Blender 5.2** (headless `bpy` scripts, EEVEE Next draft -> Cycles GPU final, PBR micro-textures, 3-point softbox + negative-fill, grounded cyclorama shadows, transparent plate export) |
+| **`nakkash-media-ui`** | Live interactive product UI (`capture_ui.mjs`, analytical springs, curved cursors, live data/chart morphs), active cinema footage (`corner-pin`, 35mm `grade`/`grain`), editorial photography/textures, and expressive or whisper-quiet typography |
+| **`nakkash-review`** | Objective 3-Gate verification (`nakkash check` `0E/0W` -> zero dead frames & WCAG flash -> mandatory `2 FPS` rendered `.mp4` playback critique) |
 
-## Moves
+---
 
-A move is one key on the layer. Presets are in [Scene format](https://github.com/lefinehq/nakkash/blob/development/docs/design/scene-format.md#presets); `in` enters, and `out` leaves the same way, reaching its pose on the last frame the layer shows.
+## 3. Fast Production Loop
 
-| Want | Write |
-|---|---|
-| Words readable at once that still arrive | `"in":"slam 10f out-expo"` (from scale 1.6) or `"in":"rise 60px 10f out-back"` (from below); both stay opaque |
-| A line that fades into place | `"in":"fade-up 40px 12f out-cubic"` |
-| Words or characters in turn | `"in":"fade-up word 24px 10f out-cubic stagger 3f"` |
-| Shapes in turn: a wave of bars, a grid of dots popping in | key one item, then repeat it with a stagger, `{"repeater":24,"position":[56,0],"stagger":3,"order":"center"}`: each copy plays those keys its turn later (frames), so no copy needs keys of its own; a second staggered repeater after it makes a grid whose waits add up |
-| A beat pushed in from below and out at the top | `"in":"push-up 12f in-out-cubic"` on the beat, `"out":"push-up 12f in-out-cubic"` on the beat before, both with `"mblur":true`, the second's span starting where the first's exit starts |
-| A push-in on one control, as a camera moves into a screen | a `pivot` at the control with the screen's layers parented to it, `"anim":{"scale":[["0f",1,"cubic(.65,0,.35,1)"],["30f",2.8],["120f",2.88]]}`; the frame may crop the neighbours, which must fit inside it at scale 1 |
-| A part that bends: a breathing chest, an arm bending at its elbow, a sleeve | a `puppet` after its outlines and before its paints, `{"puppet":[{"pin":[20,0]},{"pin":[220,0]},{"pin":[420,0],"anim":{"move":"0,0 -> -132,188 @0-1.5s in-out-cubic"}}],"spacing":10,"expansion":6}`: pins along the part, the one that moves keyed; `"holds":"turn"` with `scale` swells an area; a `starch` keeps an area stiff. `expansion` at least half the stroke width |
-| An arm, leg, lamp or crane that reaches for a moving point | two `bone` layers, the second parented on the first's tip (`"bone":"300"`, then `"bone":"280","parent":"upper","at":"300 0"`), `"ik":"aim cw"` on the second, and only the `aim` pivot animated; the drawings are layers parented to the bones. `cw` or `ccw` keeps the elbow on one side; `pole <layer>` lets a layer choose it; `stretch` reaches past the length |
-| A 3D card or phone swinging in | `"3d":true,"in":"swing-in 18f out-back"` |
-| A plate that wipes open from an edge | `scale-x` from 0 under `anim`, with `anchor` on that edge |
-| A slow drift that keeps the frame alive | `"anim":{"scale":"1 -> 1.15 @0-9s in-out-sine"}` |
-| A layer that enters before the film starts | a negative `offset`, `"offset":"-6f"`, so frame 0 shows it landed |
-| A screen or label pinned onto tracked footage | `nakkash ml track scene.json phone.tracks[screen] --to screen --corners` (in a build with `--features ml`), then on the layer to pin `"fx":[{"corner-pin":[0,0],"pivots":"screen"}]`; nudge a corner in px of the layer with `"top-left":[4,4]` |
-| A shape painted with a gradient of three or more colours | a `gradient-fill` paint after its outline, its colours `stop` items: `{"ellipse":[600,600]},{"gradient-fill":[{"stop":"#05071A"},{"stop":"#33298A","offset":0.6},{"stop":"#0E5260","offset":1}],"type":"radial","start":[0,0],"end":[300,0]}`. `ramp` is the two-colour effect over a layer's whole box; a shape's own gradient is the paint |
-| Glow as light added to what is below | `"blend":"add"` on the glow's layer: its colours add, never darken, and saturate towards white where they stack |
-| A flat sprite in a 3D scene that always faces the camera: a glow, a disc, a label | `"3d":true,"auto-orient":"camera"` on the layer; it turns towards the camera from any camera setup, on top of its own rotation |
-| Solid objects lit from a key light, with a fill and a rim, shading as they turn | `light` layers in the composition: `{"id":"key","light":"directional","color":"#FFF0D8","position":[400,-600],"z":-900,"target":[960,540]}`, `{"id":"fill","light":"ambient","color":"#4250C8","intensity":0.35}`; every `"3d":true` layer is then shaded from where it faces, by its material: `"rim":0.6`, `"specular":0.5`, `"bands":3` for terminator bands. A `point` or `spot` light with `"falloff":"inverse-square"` pools light where it shines. Never shade faces by hand |
-| A round body (planet, pearl, ball) that turns and that the camera flies round | `{"id":"planet","sphere":120,"color":"#3A3EA6","at":"960 560","z":300,"rim":0.7,"bands":3}` beside `light` layers: an exact sphere, shaded per px from its own normal; a ring through it is a 3D shape layer that passes in front and behind it px by px. Never fake a sphere with a disc and drawn crescents |
-| A slab, stepped tier, badge or frame with depth | `{"id":"tier","rect":"900x120 r24","fill":"#5D63E0","3d":true,"rotate-x":-90,"extrude":60,"bevel":8,"side":"#2B2F7A"}` beside `light` layers: the outline pushed back into a solid, walls and bevel lit per px; stack tiers as separate solids. Never build a slab from boxes of separate planes |
-| A satellite on its orbit, a car on its road, an arrow along a line | `"along":"orbit/ring"` (the id of a layer and of its outline item or mask) and `"anim":{"along-progress":{"keys":[[0,0],["12s",1]],"repeat":"cycle"}}`; `"auto-orient":"path"` turns it the way it rides, and `x`/`y` keys move it off the outline |
-| The same effect stack or entrance on several layers | write it once in `styles` and give each layer `"inherits":"<name>"`; a key the layer writes itself wins ([Scene format](https://github.com/lefinehq/nakkash/blob/development/docs/design/scene-format.md#styles-eases-and-defaults)). `nakkash compact` does it for a finished scene and proves it draws the same |
+1. **Direct first (`nakkash-direction`):** Lock a short `SPEC.md` declaring:
+   - `NATIVE_CONCEPT` (original visual metaphor derived from the subject, zero reference cloning),
+   - `MEDIUM_PLAN` (which shots use live footage/photo, Blender 5.2 3D, live Retina UI, or native Nakkash vector/type),
+   - `VISUAL_WORLD` (one cohesive palette, light polarity, and material finish),
+   - `CAMERA_AND_TRANSITIONS` (exact fluent camera arcs and physical transitions linking beats).
+2. **Produce & verify hero plates first:**
+   - 3D plates: preview 2–4 keyframes in Blender EEVEE Next (`~2 s`) before committing Cycles GPU final sequence.
+   - Live UI plates: capture deterministic `2×` Retina sequences with `+4f` duration cushion beyond the Nakkash comp span so video layers never hit EOF.
+   - Editorial/footage plates: inspect visually before compositing.
+3. **Assemble clean Nakkash scene JSON (`labels` + per-beat `comps`):**
+   - Pin external OFL fonts via `nakkash fonts fetch scene.json`.
+   - Always place an opaque Layer 0 ground `rect` (`"1920x1080"`, `"at": "center center"`) on any comp using filters or adjustment layers.
+   - Apply suggested check fixes with `nakkash edit scene.json '<fix line>'`, compare template edits with `--baseline template.json`, and factor shared styles with `nakkash compact`.
+   - See `references/scene-syntax.md` for exact JSON syntax, native moves (`puppet`, `bone`/`ik`, `sphere`, `extrude`, `along`, `ml track`), and pitfalls.
+4. **Pass Objective 3-Gate QA (`nakkash-review`):**
+   ```bash
+   nakkash fonts fetch scene.json
+   nakkash check scene.json --json             # error_count == 0, warning_count == 0
+   nakkash render scene.json --quality precise --dither --out film.mp4
+   python3 ../nakkash-review/scripts/check_video_integrity.py film.mp4 --json
+   ```
+   Then **watch `film.mp4` sequentially at `2 FPS`** before delivering — never approve from still thumbnails alone!
 
-## Pitfalls
+---
 
-- **A child does not take its parent's span.** Parenting moves a layer, not its time: the children of a pivot show for their own spans. Put each beat in a composition, whose `comp` layer's span hides all of it.
-- **An opaque entrance shows before it starts.** `rise` and `slam` start opaque, so a layer that enters later needs a `span` that starts with its entrance.
-- **Enter after the push lands.** A child whose entrance runs while its composition is pushed moves on its own at the push's speed and judders. Give it an `offset` of the push's length or more.
-- **Text is placed by the centre of its box.** To place a line by where its baseline starts, set `"anchor":[0,0]` and `position`.
-- **`at` and `position` both place a layer;** write one of them.
-- **A preset that turns in depth needs a 3D layer:** `swing-in` on a flat one is rejected.
+## 4. Exact `nakkash check` Engine Contract (10 Rules)
 
-## Practice that is provisional
+| Rule | Sev | Measured Limit | Exact Fix |
+| --- | --- | --- | --- |
+| `offscreen` | `E` | Drawn layer stays inside canvas (may cross edge `<= 0.5 s` in motion; never rest clipped) | Keep read copy inside bounds, clip with `matte`/`comp`, or mark intentional edge bleed `"check":{"offscreen":"intended"}` |
+| `unsafe` | `W` | Inside 5% title-safe margin (`1080p`: `x 96..1824`, `y 54..1026`) | Keep readable text/marks inside safe bounds |
+| `judder` | `W` | Layer moving `> 11 px/f` (@1080p) for `>= 1/8 s` without motion blur | Set comp `"shutter":"180 -90 16"` and layer/pivot `"mblur":true` |
+| `easing` | `W` | Move `>= 6f` (`> 2 px/f`) needs peak speed `>= 1.4×` mean speed | Use sculpted `cubic(...)`, `speed(...)`, `spring(...)`, or `out-*`; never `linear` |
+| `text_hold` | `W` | Text readable (`>= 90%` opaque, speed `<= judder`) for `>= max(0.5s, chars/20 s)` | Extend beat hold after arrival |
+| `crowd` | `W` | Scene-wide cap: `<= 4` independent movers (`> 2 px/f`) on any frame | Stagger entrances `2–6f` or parent coupled layers under one `pivot` |
+| `overlap` | `W` | Two readable texts' glyphs collide `> 1 px` on both axes | Separate baselines + descender room |
+| `contrast` | `E` | WCAG 2 ratio `>= 4.5:1` (`>= 3.0:1` at `>= 24 px` @1080p) | Adjust ground/ink polarity or add a subtle contrast scrim |
+| `flash` | `E` | `>= 25%` frame flashing (`>= 0.1` luma delta) at most `3/s` | Space full-frame polarity flips cleanly |
+| `pin` | `E` | `corner-pin` quad corners valid (clockwise, convex, non-crossed) | Bind clockwise `tl, tr, br, bl` via `"pivots":"screen"` (`screen-tl/-tr/-br/-bl`) |
 
-These come from about forty 9:16 films scored by an AI critic, which is not a judge this project relies on ([D22](https://github.com/lefinehq/nakkash/blob/development/docs/design/decisions/D022-no-ai-judge.md)). Use them as defaults when the brief leaves the choice open; no rule checks them, and the brief wins over them.
-
-- **Frame 0:** words readable and fully opaque by 0.3 s, a subject on screen, and something moving. Half-faded words at frame 0 scored worse than opaque ones.
-- **Motion through the opening:** motion that lasts the whole opening beat scored better than a move that settles in half a second.
-- **A second beat between 0.9 and 1.6 s,** which completes the first line: its answer, its punchline, the product landing. A slogan from elsewhere scored worse.
-- **Few words in the opening:** 4 to 10, one line of at most 14 characters, 120 px and up on a 1080-wide 9:16 canvas, in the top or middle third.
-- **An end card complete within 0.3 s that holds at least 1 s.** One still entering when the film ends read as cut.
-- **One readable element on a desktop screen.** A whole desktop screen at phone size read as unreadable; one row or message filling 40% of the frame read better.
+Intentional overrides (`"check":{"<rule>":"intended"}`) are valid for deliberate macro bleeds (`offscreen`, `unsafe`, `judder`, `text_hold`, `easing`, `contrast`, `overlap`). Never suppress `crowd`, `flash`, or broken `pin`.

@@ -46,8 +46,25 @@ macro_rules! skill {
 
 /// Every skill the binary carries, in the order they are installed.
 pub static SKILLS: &[Skill] = &[
-    // Writing a video from scratch: the loop and the limits `check` holds.
-    skill!("nakkash": "SKILL.md"),
+    // Writing a video from scratch: core contract, studio stack, router, and scene syntax.
+    skill!("nakkash": "SKILL.md", "references/scene-syntax.md"),
+    // Pre-production creative direction, medium selection, single-world cohesion, and originality.
+    skill!("nakkash-direction": "SKILL.md"),
+    // Tempo, fluent camera continuity, 3-layer animation structure, and physical transition operators.
+    skill!("nakkash-motion": "SKILL.md"),
+    // Single-engine headless Blender 5.2 studio 3D look-development and rendering pipeline.
+    skill!("nakkash-3d": "SKILL.md"),
+    // Live 2x Retina interactive UI capture, active cinema footage, editorial imagery, and typography.
+    skill!(
+        "nakkash-media-ui": "SKILL.md",
+        "scripts/capture_ui.mjs",
+        "scripts/fetch_footage.py",
+    ),
+    // Objective 3-gate QA: nakkash check, pixel integrity telemetry, and mandatory 2-FPS playback review.
+    skill!(
+        "nakkash-review": "SKILL.md",
+        "scripts/check_video_integrity.py",
+    ),
     // Filling a template through an instance, without reading the scene.
     skill!("nakkash-template": "SKILL.md"),
     // Gradient-background loops (soft glow, light rays or edge glows), drawn from a seed and edited end to end.
