@@ -33,11 +33,7 @@ tracing.workspace = true
 zune-jpeg = "0.5"
 # TIFF and WebP pictures (D418), private as well; BMP is read by the crate.
 image-webp = "0.2"
-tiff = { version = "0.11", default-features = false, features = [
-  "deflate",
-  "jpeg",
-  "lzw",
-] }
+tiff = { version = "0.11", default-features = false, features = ["deflate", "jpeg", "lzw"] }
 # Glyph boxes, for the region of a projected layer of text.
 skrifa.workspace = true
 # The rasteriser's SIMD layer; `force_support_fallback` gives the portable
