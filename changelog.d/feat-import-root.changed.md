@@ -1,0 +1,1 @@
+- `nakkash import` no longer asks which composition to import when only one of them holds a layer ([D416](docs/design/decisions/D416-an-empty-composition-is-not-a-choice.md)).
