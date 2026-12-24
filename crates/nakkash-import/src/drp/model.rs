@@ -21,6 +21,9 @@ pub struct Timeline {
     pub start: f64,
     /// How many frames it lasts.
     pub duration: f64,
+    /// Its picture has a grade of its own, which is not read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub graded: bool,
     /// Its tracks: those of pictures from the lowest up, then those of
     /// sounds.
     pub tracks: Vec<Track>,
@@ -103,6 +106,9 @@ pub struct Placed {
     pub composition: Option<usize>,
     /// How fast it plays.
     pub speed: Speed,
+    /// It has a grade, which is not read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub graded: bool,
     /// What is changed of it.
     #[serde(flatten)]
     pub settings: Settings,
