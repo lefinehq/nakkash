@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use crate::font::Slant;
+use crate::font::{Face, Slant};
 use crate::set::{FontQuery, FontSet};
 
 /// What a text's style asks for: the name its font gives, which may be a
@@ -27,12 +27,28 @@ pub struct FontAsk {
 }
 
 impl FontAsk {
-    /// How a render asks `fonts` for this face: by PostScript name when a
-    /// face of `fonts` has the name as its PostScript name, else by family,
-    /// weight and slant. A PostScript name finds its face at any weight.
+    /// How a render asks `fonts` for this face, by the first of these that
+    /// holds:
+    ///
+    /// 1. the name is a face's PostScript name, letter for letter;
+    /// 2. it is a family of `fonts`: by family, weight and slant;
+    /// 3. a face [answers to](crate::Face::answers_to) it, as the face
+    ///    `Lato-SemiBold` does to `Lato-Semibold` ([D403]): by that face's
+    ///    PostScript name.
+    ///
+    /// Else by family, which finds nothing. A name of a face finds it at any
+    /// weight.
+    ///
+    /// [D403]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D403-a-face-is-found-however-its-style-is-spelt.md
     pub fn query(&self, fonts: &FontSet) -> FontQuery {
-        if fonts.faces().iter().any(|f| f.postscript_name == self.name) {
-            return FontQuery::PostScript(self.name.clone());
+        let exact = |f: &&Face| f.postscript_name == self.name;
+        let face = fonts.faces().iter().find(exact).or_else(|| {
+            (!fonts.has_family(&self.name))
+                .then(|| fonts.named(&self.name))
+                .flatten()
+        });
+        if let Some(face) = face {
+            return FontQuery::PostScript(face.postscript_name.clone());
         }
         FontQuery::Family {
             family: self.name.clone(),

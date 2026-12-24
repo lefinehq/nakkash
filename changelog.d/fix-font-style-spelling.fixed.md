@@ -1,0 +1,1 @@
+- A font whose style is spelt otherwise than its file's, as `Semibold` or `Semi Bold` for `SemiBold`, is found by a render and by `nakkash fonts fetch`, not only by an import that was given it ([D403](docs/design/decisions/D403-a-face-is-found-however-its-style-is-spelt.md)).
