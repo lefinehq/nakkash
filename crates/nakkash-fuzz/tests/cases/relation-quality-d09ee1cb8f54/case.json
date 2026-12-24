@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "glass differentiates and refracts an 8-bit blurred input at height -591, amplifying half a level of rounding to 6 levels; quality leaves out glass past its rounding gain (D394)",
+  "reduction": {
+    "tests": 36,
+    "cached": 7,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 3,
+    "before": {
+      "nodes": 40,
+      "fields": 48,
+      "bytes": 1612
+    },
+    "after": {
+      "nodes": 3,
+      "fields": 1,
+      "bytes": 121
+    },
+    "frames": [
+      2,
+      1
+    ],
+    "seconds": 12.251914759
+  }
+}

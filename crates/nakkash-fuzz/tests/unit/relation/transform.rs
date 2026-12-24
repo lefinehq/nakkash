@@ -330,3 +330,24 @@ fn quality_skips_bevel_and_extrude_alpha_cuts() {
     valid(&extrude);
     assert!(fast(&extrude).is_none());
 }
+
+#[rstest::rstest]
+// Repro d09ee1cb8f54: blurred text under `glass: -591`, 6 levels apart.
+#[case::repro_d09ee1cb8f54(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"A","animate":[{"animator":[],"blur":[0,1]}],"fx":[{"glass":-591}]}]}), false)]
+#[case::default_glass_height_20(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":20}]}]}), false)]
+#[case::zero_softness_amplifies_height_1(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":1,"softness":0}]}]}), false)]
+#[case::animated_softness_dropping_to_zero(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":1,"anim":{"softness":[[0,20],[1,0]]}}]}]}), false)]
+#[case::high_displacement(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":1,"displacement":1000}]}]}), false)]
+#[case::high_light_intensity_at_zero_height(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":0,"light-intensity":10}]}]}), false)]
+#[case::high_ambient_at_zero_height(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":0,"ambient":3}]}]}), false)]
+#[case::normal_shading_without_refraction(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":15,"displacement":0,"softness":0,"specular":0}]}]}), false)]
+#[case::steep_glass_in_a_composition(json!({"nakkash":1,"dur":"1f","comps":{"c":{"size":"64x64","dur":"1f","layers":[{"id":"r","rect":"40x40","fx":[{"glass":20}]}]}},"layers":[{"id":"i","comp":"c"}]}), false)]
+// Gentle glass scenes stay compared, including D391 repro 42f2f5164415.
+#[case::repro_42f2f5164415_stays_compared(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","sphere":233.69,"fx":[{"glass":1}]},{"id":"l5","light":"ambient","color":"#C7C175"}]}), true)]
+#[case::flat_default_glass(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":0}]}]}), true)]
+#[case::gentle_unrefracted_glass(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":5,"displacement":0,"softness":0,"specular":0}]}]}), true)]
+#[case::comp_named_glass_without_effect(json!({"nakkash":1,"dur":"1f","comps":{"glass":{"size":"64x64","dur":"1f","layers":[{"id":"r","rect":"40x40"}]}},"layers":[{"id":"i","comp":"glass"}]}), true)]
+fn fast_leaves_out_glass_past_its_rounding_gain(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(fast(&scene).is_some(), compared);
+}

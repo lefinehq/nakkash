@@ -540,12 +540,16 @@ pub const MOST_LIGHT_GAIN: f64 = 2.0;
 /// The scene itself, to be drawn `fast`, unless an effect of [`GAINS`] in it
 /// is set past its most at any of its keys, its lights shade a layer by more
 /// than [`MOST_LIGHT_GAIN`], or it holds an effect of [`CUTS`] that reads a
-/// level or a `grade` steep near black.
+/// level, a `grade` steep near black, or a `glass` past its rounding gain
+/// ([D394]).
+///
+/// [D394]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D394-quality-leaves-out-glass-past-its-rounding-gain.md
 pub fn fast(scene: &Value) -> Option<Other> {
     if past_most(scene) > 1.0
         || light_gain(scene) > MOST_LIGHT_GAIN
         || cut_by_a_level(scene)
         || steep_near_black(scene)
+        || steep_glass(scene)
     {
         return None;
     }
@@ -619,6 +623,89 @@ fn steep_near_black(value: &Value) -> bool {
         Value::Array(items) => items.iter().any(steep_near_black),
         _ => false,
     }
+}
+
+/// Whether `value`, any part of a scene, holds a `glass` effect inside an
+/// `fx` list whose bump slope, refraction or lighting amplifies half a level
+/// of 8-bit input rounding past two levels ([D394]).
+///
+/// [D394]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D394-quality-leaves-out-glass-past-its-rounding-gain.md
+fn steep_glass(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            let hit = map
+                .get(key::FX)
+                .and_then(Value::as_array)
+                .is_some_and(|fx| {
+                    fx.iter().any(|item| {
+                        item.as_object()
+                            .is_some_and(|obj| obj.contains_key("glass") && glass_past_rule(obj))
+                    })
+                });
+            hit || map.values().any(steep_glass)
+        }
+        Value::Array(items) => items.iter().any(steep_glass),
+        _ => false,
+    }
+}
+
+/// The rest value of `glass` parameter `name` from `nakkash_format::item::GLASS`,
+/// or `fallback` if absent.
+fn glass_rest(name: &str, fallback: f64) -> f64 {
+    nakkash_format::item::GLASS
+        .rows
+        .iter()
+        .find(|spec| spec.name == name)
+        .and_then(|spec| match spec.rest {
+            Rest::Value(nakkash_format::Value::Number(n)) => Some(n),
+            _ => None,
+        })
+        .unwrap_or(fallback)
+}
+
+/// Whether a single `glass` effect's worst-case written or animated settings
+/// amplify half a level of 8-bit input rounding past `quality`'s 2-level rule
+/// ([D394]).
+///
+/// [D394]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D394-quality-leaves-out-glass-past-its-rounding-gain.md
+fn glass_past_rule(item: &Map<String, Value>) -> bool {
+    let max_abs = |param: &str, fallback: f64| -> f64 {
+        values_of(item, "glass", param)
+            .map(f64::abs)
+            .reduce(f64::max)
+            .unwrap_or_else(|| glass_rest(param, fallback).abs())
+    };
+    let max_pos = |param: &str, fallback: f64| -> f64 {
+        values_of(item, "glass", param)
+            .map(|v| v.max(0.0))
+            .reduce(f64::max)
+            .unwrap_or_else(|| glass_rest(param, fallback).max(0.0))
+    };
+    let min_clamped = |param: &str, fallback: f64, lo: f64, hi: f64| -> f64 {
+        values_of(item, "glass", param)
+            .map(|v| v.clamp(lo, hi))
+            .reduce(f64::min)
+            .unwrap_or_else(|| glass_rest(param, fallback).clamp(lo, hi))
+    };
+
+    let height = max_abs("height", 20.0);
+    let softness = min_clamped("softness", 20.0, 0.0, 500.0);
+    let displacement = max_abs("displacement", 100.0);
+    let light_intensity = max_pos("light-intensity", 1.0);
+    let ambient = max_pos("ambient", 0.2);
+    let diffuse = max_pos("diffuse", 0.8);
+    let specular = max_pos("specular", 0.4);
+    let roughness = min_clamped("roughness", 0.05, 0.005, 1.0);
+
+    let direct_levels = 0.5 * (ambient + (diffuse + specular) * light_intensity);
+    let sigma = softness * 0.35 * 0.3;
+    let normal_step = height * 0.25 / (1.0 + 1.25 * sigma);
+    let shininess = (2.0 / (roughness * roughness)).clamp(2.0, 256.0);
+    let refract_levels = 0.5 * normal_step * displacement * 0.25;
+    let shade_slope_levels = normal_step
+        * (diffuse + specular * (shininess / std::f64::consts::E).sqrt())
+        * light_intensity;
+    direct_levels + refract_levels + shade_slope_levels > 2.0
 }
 
 /// The most gain the lights of `scene` give any lit layer's colour, at any
