@@ -62,7 +62,8 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
 | `sDuplicate` | A `repeater` on the shape: `Copies` more of it, each a step of `XOffset`, `YOffset`, `XSize`, `YSize` and `ZRotation` further ([D400](decisions/D400-copies-of-shapes-and-texts-that-are-counted.md)) |
 | `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)). Tracking, colours and the write-on range that move are animators, a font that changes a layer for each ([D406](decisions/D406-what-moves-of-the-letters-of-a-composition-of-nodes.md)) |
-| `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather` and their borders as `expand`; one that is a line, as an outline with its ends apart is, is a matte ([D407](decisions/D407-masks-of-a-composition-of-nodes-move-and-may-be-lines.md)) |
+| `RectangleMask`, `EllipseMask`, `PolylineMask`, `TriangleMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather` and their borders as `expand`; one that is a line, as an outline with its ends apart is, is a matte ([D407](decisions/D407-masks-of-a-composition-of-nodes-move-and-may-be-lines.md)) |
+| A mask where a picture is taken, such as one a `Transform` moves | White, cut to the mask ([D415](decisions/D415-a-mask-of-a-composition-of-nodes-is-a-picture-too.md)) |
 | A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
 | `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
 | `AlphaMultiply` after a `ChannelBoolean` that set another alpha | The picture over black, cut to that alpha |

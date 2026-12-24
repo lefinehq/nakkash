@@ -824,6 +824,7 @@ impl<'c> Lowering<'c> {
             "ChannelBoolean" => self.recombined(id),
             "MatteControl" => self.controlled(id),
             "AlphaMultiply" => self.multiplied(id),
+            _ if mask::OUTLINES.contains(&kind) => Some(self.mask_picture(id)),
             _ => self.unlike(id),
         };
         if made.is_none() {

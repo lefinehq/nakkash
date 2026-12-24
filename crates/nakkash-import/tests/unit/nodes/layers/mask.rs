@@ -327,3 +327,64 @@ fn a_border_grows_a_mask_that_is_filled() {
     assert_eq!(grown, Some(Kept::Number(2.0)));
     assert_eq!(notes(&made), [format!("M: {BORDER_GUESSED}")]);
 }
+
+/// Three corners, the last at `last`.
+fn triangle(last: &str) -> String {
+    format!(
+        "M = TriangleMask {{ Inputs = {{ Point1 = Input {{ Value = {{ 0.25, 0.25 }} }},
+             Point2 = Input {{ Value = {{ 0.75, 0.25 }} }}, {last} }} }},"
+    )
+}
+
+#[test]
+fn a_triangle_goes_from_corner_to_corner() {
+    let made = cut(&triangle("Point3 = Input { Value = { 0.5, 1 } }"));
+    let [(_, _, points)] = masks(&top(&made)[0]).try_into().expect("one mask");
+    assert_eq!(rough(&points), [[250, 750], [750, 750], [500, 0]]);
+    assert_eq!(notes(&made), Vec::<String>::new());
+    // Where a corner is that the file leaves out is not known.
+    let made = cut(&triangle(""));
+    assert_eq!(
+        notes(&made),
+        ["M: a `TriangleMask` as a mask (drawn whole)"]
+    );
+}
+
+#[test]
+fn a_mask_that_is_moved_first_is_a_matte() {
+    let made = lowered(
+        "M = RectangleMask { Inputs = { Width = Input { Value = 0.5 }, Height = Input { Value = 0.5 },
+             MaskWidth = Input { Value = 200 }, MaskHeight = Input { Value = 100 } } },
+         Move = Transform { Inputs = { Size = Input { Value = 2 }, Input = Input { SourceOp = \"M\", Source = \"Mask\" } } },
+         Paint = Background { Inputs = { EffectMask = Input { SourceOp = \"Move\" } } },",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let [matte, paint] = top(&made) else {
+        panic!("a colour and its matte");
+    };
+    assert_eq!(paint.track_matte, TrackMatte::Alpha);
+    assert_eq!(paint.matte_layer, Some(matte.id));
+    // The matte is the mask on white, twice as large.
+    let white = stacks(&made)
+        .into_iter()
+        .flat_map(|(_, stack)| &stack.layers)
+        .find(|layer| !masks(layer).is_empty())
+        .expect("a layer with the mask");
+    let [(_, _, points)] = masks(white).try_into().expect("one mask");
+    assert_eq!(
+        rough(&points),
+        [[750, 250], [250, 250], [250, 750], [750, 750]]
+    );
+    let transform = white
+        .properties
+        .children
+        .iter()
+        .find_map(|child| match child {
+            Child::Group(group) if group.match_name == groups::TRANSFORM => Some(group),
+            _ => None,
+        });
+    let scale = transform
+        .and_then(|group| group.properties().find(|p| p.match_name == "ADBE Scale"))
+        .map(|scale| scale.value.value_at(0.0));
+    assert_eq!(scale, Some(Kept::Vector3([2.0, 2.0, 1.0])));
+}
