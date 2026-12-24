@@ -5,8 +5,8 @@ use super::stream::{self, Clock, is_guessed};
 use super::{Lowering, Place, Stage};
 use crate::fcpxml::model::{Crop, Fade, Fit, Level, Shape, Sides, Transform};
 use crate::model::{
-    BlendMode, Child, Composition, Group, ItemKind, Layer, LayerKind, MaskSettings, Path, Property,
-    Span, Spatial, Stream, Value, Vertex,
+    BlendMode, Child, Composition, Group, ItemKind, Layer, LayerKind, Property, Span, Spatial,
+    Stream, Value,
 };
 use crate::timeline::{self, Curve, Faded, Fades, centred, grouped, property, shown_at, straight};
 
@@ -342,31 +342,12 @@ fn position(stage: &Stage<'_>, [x, y]: [f64; 2]) -> Child {
 /// per cent of its height.
 fn trimmed(sides: Sides, size: [f64; 2]) -> Child {
     let share = size[1] / size[0] / 100.0;
-    let (left, right) = (sides.left * share, 1.0 - sides.right * share);
-    let (top, bottom) = (sides.top / 100.0, 1.0 - sides.bottom / 100.0);
-    // Sides that meet leave nothing.
-    let (right, bottom) = (right.max(left), bottom.max(top));
-    let vertices =
-        [[left, top], [right, top], [right, bottom], [left, bottom]].map(|point| Vertex {
-            point,
-            in_tangent: [0.0; 2],
-            out_tangent: [0.0; 2],
-        });
-    let outline = Value::Path(Path {
-        closed: true,
-        vertices: vertices.to_vec(),
-    });
-    Group {
-        mask: Some(MaskSettings {
-            inverted: false,
-            motion_blur: 0,
-            linear_falloff: false,
-            mode: 1,
-            id: 1,
-        }),
-        ..Group::new("ADBE Mask Atom", vec![property("ADBE Mask Shape", outline)])
-    }
-    .into()
+    timeline::cut([
+        sides.left * share,
+        sides.top / 100.0,
+        sides.right * share,
+        sides.bottom / 100.0,
+    ])
 }
 
 #[cfg(test)]

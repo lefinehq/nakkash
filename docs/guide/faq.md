@@ -26,7 +26,7 @@ No. Frames are drawn on the CPU, at float precision, and the same scene, version
 
 ## Can it open my existing projects?
 
-`.aep`, `.prproj`, `.fcpxml` and `.motn` projects, `.mogrt`, `.moti`, `.moef` and `.motr` templates, and `.comp` and `.setting` compositions of nodes, also those in a `.drfx` or on the clips of a `.drp`, import as scenes, and `nakkash export` writes an edited scene back into the `.aep` project it came from. Import is in development: every import prints what it mapped, defaulted, ignored or could not support yet ([Compatibility](../compatibility.md)).
+`.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt`, `.moti`, `.moef` and `.motr` templates, and `.comp` and `.setting` compositions of nodes, also those in a `.drfx`, import as scenes, and `nakkash export` writes an edited scene back into the `.aep` project it came from. Import is in development: every import prints what it mapped, defaulted, ignored or could not support yet ([Compatibility](../compatibility.md)).
 
 ## Which fonts can a scene use?
 

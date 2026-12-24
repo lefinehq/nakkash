@@ -1,24 +1,28 @@
-//! `.drp` projects ([D401]): a zip archive of XML, a file for each timeline
-//! and each folder of its media. A clip, a transition or a generator of
-//! theirs may keep a composition of nodes. [`read`] finds these, each under
-//! the name of its clip, and they import as those of `.comp` files do
-//! ([`crate::nodes`]). The timelines themselves are not read, which every
-//! import says.
+//! `.drp` projects: a zip archive of XML, a file for each timeline and each
+//! folder of its media. [`read`] finds two things in them:
+//!
+//! - **The timelines** ([D405]), with their tracks, clips and transitions,
+//!   and the files the clips show. Each imports as a
+//!   composition of layers.
+//! - **The compositions of nodes** ([D401]) that a clip, a transition or a
+//!   generator may keep, each under the name of its clip. They import as
+//!   those of `.comp` files do ([`crate::nodes`]), and a clip on a timeline
+//!   shows its own.
 //!
 //! [D401]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D401-the-compositions-of-a-project-of-timelines-import.md
+//! [D405]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D405-the-timelines-of-a-drp-import.md
 
 use std::borrow::Cow;
-use std::collections::HashSet;
-use std::fmt;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Cursor, Read, Seek};
 
 use nakkash_format::{Diagnostic, Kind, Result};
-use roxmltree::Node;
+use roxmltree::{Node, NodeId};
 use serde::Serialize;
 use serde_json::Value as Json;
 use zip::ZipArchive;
 
-use crate::format::{Format, Layered, Note, Opened};
+use crate::format::{Format, Layered, Opened};
 use crate::nodes::{self, Composition, Part};
 use crate::report::Report;
 use crate::template::DEFINITION;
@@ -26,12 +30,26 @@ use crate::unpack;
 use crate::xml::{self, Reach};
 
 mod kept;
+mod layers;
+mod message;
+mod model;
+mod settings;
+mod table;
+mod timelines;
+mod tree;
+
+use timelines::Timelines;
+
+pub use model::{
+    Media, Placed, Problem, Settings, Speed, Timeline, TimelineKind, Track, TrackKind, Transition,
+};
+pub use timelines::MAX_PLACED;
 
 /// The most bytes one file of the archive may inflate to.
 pub const MAX_ENTRY: u64 = 256 << 20;
 /// The most bytes the files that are read may inflate to together.
 pub const MAX_TOTAL: u64 = 1 << 30;
-/// The most bytes the compositions may unpack to together.
+/// The most bytes that what is packed in the files may unpack to together.
 pub const MAX_UNPACKED: usize = 256 << 20;
 /// The most clips with a composition.
 pub const MAX_CLIPS: usize = 10_000;
@@ -43,9 +61,16 @@ const BUNDLED: &str = "project.drp";
 /// What starts the element that keeps a clip's compositions.
 const KEPT: &str = "CompositionBA";
 
-/// A project: the compositions of nodes its clips keep.
+/// A project: its timelines, and the compositions of nodes its clips keep.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Project {
+    /// The timelines, and the compound and multicam clips.
+    pub timelines: Vec<Timeline>,
+    /// The files its clips show, by their ids.
+    pub media: BTreeMap<String, Media>,
+    /// What of the timelines the reader could not follow.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<Problem>,
     /// The clips with a composition, in the order of the archive.
     pub clips: Vec<Clip>,
 }
@@ -93,12 +118,12 @@ impl Format for Drp {
     }
 }
 
-/// Reads the compositions of a `.drp`.
+/// Reads the timelines and the compositions of a `.drp`.
 ///
 /// # Errors
-/// An invalid diagnostic when the archive, a file of it or a composition is
-/// damaged or passes one of the bounds; a missing one when no clip keeps a
-/// composition.
+/// An invalid diagnostic when the archive, a file of it, the place of a clip
+/// or a composition is damaged or passes one of the bounds; a missing one
+/// when no timeline has a clip and no clip keeps a composition.
 pub fn read(file: &[u8]) -> Result<Project> {
     let mut archive = ZipArchive::new(Cursor::new(file)).map_err(|e| {
         Diagnostic::new(Kind::Invalid, format!("the file is not a zip archive: {e}"))
@@ -106,7 +131,8 @@ pub fn read(file: &[u8]) -> Result<Project> {
     })?;
     let mut found = Found {
         clips: Vec::new(),
-        known: HashSet::new(),
+        known: HashMap::new(),
+        timelines: timelines::Reader::default(),
         left: kept::Left {
             bytes: MAX_UNPACKED,
             values: nodes::MAX_VALUES,
@@ -119,14 +145,26 @@ pub fn read(file: &[u8]) -> Result<Project> {
             found.file(&name, &bytes)?;
         }
     }
-    if found.clips.is_empty() {
-        return Err(Diagnostic::new(
-            Kind::Missing,
-            "the project holds no composition of nodes to import, and its timelines are not read yet",
-        )
-        .expected("a `.drp` with a composition of nodes on a clip"));
+    let Timelines {
+        timelines,
+        media,
+        problems,
+    } = found.timelines.done();
+    if found.clips.is_empty() && timelines.iter().all(Timeline::is_empty) {
+        let holds = match timelines.is_empty() {
+            true => "the project holds no timeline and no composition of nodes",
+            false => "the timelines of the project are empty",
+        };
+        return Err(Diagnostic::new(Kind::Missing, holds).expected(
+            "a `.drp` with a clip on a timeline, or a clip with a composition of nodes",
+        ));
     }
-    Ok(Project { clips: found.clips })
+    Ok(Project {
+        timelines,
+        media,
+        problems,
+        clips: found.clips,
+    })
 }
 
 /// The file `name` of `archive`, counted against `total`.
@@ -140,41 +178,54 @@ fn whole<R: Read + Seek>(
     Ok(bytes)
 }
 
-/// The clips found so far.
+/// What is found so far.
 struct Found {
     clips: Vec<Clip>,
-    /// The name and the packed compositions of each: one that is copied
-    /// along a timeline is one.
-    known: HashSet<(String, Vec<u8>)>,
+    /// The place among them of each, by its name and its packed
+    /// compositions: one that is copied along a timeline is one.
+    known: HashMap<(String, Vec<u8>), usize>,
+    timelines: timelines::Reader,
     left: kept::Left,
 }
 
 impl Found {
-    /// Adds the clips of the file `bytes`, called `file`.
+    /// Adds what the file `bytes`, called `file`, holds.
     fn file(&mut self, file: &str, bytes: &[u8]) -> Result<()> {
-        // Most files of a project keep none, and are not worth a tree.
-        let marked = |window: &[u8]| window == KEPT.as_bytes();
-        if !bytes.windows(KEPT.len()).any(marked) {
-            return Ok(());
-        }
         let within = |error: Diagnostic| {
             let message = format!("`{file}` in the project: {}", error.message);
             Diagnostic { message, ..error }
         };
-        let text = plain_names(xml::text(bytes).map_err(within)?);
+        // Some of a project's files say nothing of either, and are not worth
+        // a tree, whatever they are written in.
+        let Ok(plain) = std::str::from_utf8(bytes) else {
+            let marked = |window: &[u8]| window == KEPT.as_bytes();
+            return match bytes.windows(KEPT.len()).any(marked) {
+                true => xml::text(bytes).map(|_| ()).map_err(within),
+                false => Ok(()),
+            };
+        };
+        if !plain.contains(KEPT) && !timelines::Reader::wants(plain) {
+            return Ok(());
+        }
+        let text = plain_names(plain);
         let document = xml::parse(&text).map_err(within)?;
+        let mut composed: HashMap<NodeId, usize> = HashMap::new();
         for kept in document.descendants().filter(|n| n.has_tag_name(KEPT)) {
             let packed = kept.text().map(str::trim).unwrap_or_default();
-            if !packed.is_empty() {
-                self.clip(file, kept, packed)?;
+            if !packed.is_empty()
+                && let Some(at) = self.clip(file, kept, packed)?
+            {
+                composed.insert(kept.id(), at);
             }
         }
-        Ok(())
+        self.timelines
+            .file(document.root(), &composed, &mut self.left)
+            .map_err(within)
     }
 
     /// Adds the clip around the element `kept`, whose compositions are
-    /// `packed` in hexadecimal digits.
-    fn clip(&mut self, file: &str, kept: Node<'_, '_>, packed: &str) -> Result<()> {
+    /// `packed` in hexadecimal digits, and gives its place among them.
+    fn clip(&mut self, file: &str, kept: Node<'_, '_>, packed: &str) -> Result<Option<usize>> {
         let owner = kept
             .ancestors()
             .skip(1)
@@ -188,12 +239,13 @@ impl Found {
             Diagnostic { message, ..error }
         };
         let packed = unpack::hex(packed).map_err(within)?;
-        if !self.known.insert((name.clone(), packed.clone())) {
-            return Ok(());
+        let known = (name.clone(), packed);
+        if let Some(at) = self.known.get(&known) {
+            return Ok(Some(*at));
         }
-        let mut versions = kept::versions(&packed, &mut self.left).map_err(within)?;
+        let mut versions = kept::versions(&known.1, &mut self.left).map_err(within)?;
         if versions.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
         // Without a version it shows, as one that is switched off, the first
         // stands for it.
@@ -220,7 +272,9 @@ impl Found {
             others: versions.into_iter().map(|(name, _)| name).collect(),
             name,
         });
-        Ok(())
+        let at = self.clips.len() - 1;
+        self.known.insert(known, at);
+        Ok(Some(at))
     }
 }
 
@@ -246,52 +300,86 @@ fn plain_names(text: &str) -> Cow<'_, str> {
     Cow::Owned(plain)
 }
 
-impl fmt::Display for Project {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.clips.iter().try_for_each(|clip| {
-            write!(f, "clip {:?}", clip.name)?;
-            if let Some(kind) = &clip.kind {
-                write!(f, ", {kind}")?;
-            }
-            write!(f, ", in {}", clip.file)?;
-            if !clip.others.is_empty() {
-                write!(f, ", {} other versions", clip.others.len())?;
-            }
-            writeln!(f)?;
-            clip.composition.fmt(f)
-        })
-    }
-}
-
 impl Opened for Project {
     fn model(&self) -> Result<Json> {
         crate::format::json(self)
     }
 
     fn report(&self) -> Report {
-        Report::of_compositions(self.clips.iter().map(|clip| &clip.composition))
+        let mut report = Report::of_compositions(self.clips.iter().map(|clip| &clip.composition));
+        let placed = |count: fn(&Track) -> usize| -> usize {
+            let tracks = self.timelines.iter().flat_map(|timeline| &timeline.tracks);
+            tracks.map(count).sum()
+        };
+        for (name, count) in [
+            ("timeline", self.timelines.len()),
+            ("clip", placed(|track| track.clips.len())),
+            ("transition", placed(|track| track.transitions.len())),
+            ("file", self.media.len()),
+        ] {
+            if count > 0 {
+                report.items.insert(name.to_owned(), count);
+            }
+        }
+        report
     }
 
     fn layered(&self) -> Layered<'_> {
-        let parts = self.clips.iter().map(|clip| Part {
-            name: &clip.name,
-            composition: &clip.composition,
-            left_out: (!clip.others.is_empty()).then(|| {
-                format!(
-                    "{} other versions of its composition (left out)",
-                    clip.others.len()
-                )
-            }),
-        });
-        let timelines = Note {
-            item: None,
-            at: "project".to_owned(),
-            what: "its timelines: how clips follow, cover and fade into one another (each composition of nodes is imported by itself)".to_owned(),
-        };
-        nodes::layered(parts, vec![timelines])
+        let compositions = self.framed();
+        let parts = self
+            .clips
+            .iter()
+            .zip(&compositions)
+            .map(|(clip, composition)| Part {
+                name: &clip.name,
+                composition: composition.as_ref(),
+                left_out: (!clip.others.is_empty()).then(|| {
+                    format!(
+                        "{} other versions of its composition (left out)",
+                        clip.others.len()
+                    )
+                }),
+            });
+        let mut made = nodes::made(parts, Vec::new());
+        layers::add(self, &compositions, &mut made);
+        made.layered
     }
 }
 
+impl Project {
+    /// The compositions of nodes, in order. One that states no frame or rate
+    /// of its own has those of the timeline its clip is on.
+    fn framed<'p>(&'p self) -> Vec<Cow<'p, Composition>> {
+        let mut around: Vec<Option<&Timeline>> = vec![None; self.clips.len()];
+        for timeline in &self.timelines {
+            for clip in timeline.tracks.iter().flat_map(|track| &track.clips) {
+                if let Some(around) = clip.composition.and_then(|at| around.get_mut(at)) {
+                    around.get_or_insert(timeline);
+                }
+            }
+        }
+        let framed = |(clip, around): (&'p Clip, Option<&Timeline>)| {
+            let own = &clip.composition.frame;
+            let known = |around: &&Timeline| around.frame_rate > 0.0 && !around.size.contains(&0);
+            let Some(around) = around.filter(known) else {
+                return Cow::Borrowed(&clip.composition);
+            };
+            let mut composition = clip.composition.clone();
+            // Half a size says nothing.
+            if own.width.is_none() || own.height.is_none() {
+                composition.frame.width = Some(f64::from(around.size[0]));
+                composition.frame.height = Some(f64::from(around.size[1]));
+            }
+            composition.frame.rate = own.rate.or(Some(around.frame_rate));
+            Cow::Owned(composition)
+        };
+        self.clips.iter().zip(around).map(framed).collect()
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/drp/support.rs"]
+mod test_support;
 #[cfg(test)]
 #[path = "../tests/unit/drp.rs"]
 pub(crate) mod tests;

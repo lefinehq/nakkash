@@ -12,7 +12,7 @@ nakkash works on the scene itself:
 - **Edits are small.** `nakkash edit scene.json 'title fill=#FF0000'` changes one value and keeps the rest of the file as it was.
 - **Checks speak in numbers, not pictures.** `nakkash check` reports layers leaving the frame, text too faint or too brief to read, and flashing, each with the fix, so an agent never has to look at frames to find out.
 - **Rendering is native.** Layers are composited at float precision in the blending space the project uses (linear-light blending is planned), with true motion blur, and encoded straight to H.264, HEVC, ProRes or AV1.
-- **Existing projects come in.** nakkash imports `.aep`, `.prproj`, `.fcpxml` and `.motn` projects, `.mogrt`, `.moti`, `.moef` and `.motr` templates, and `.comp` and `.setting` compositions of nodes, also those in a `.drfx` or on the clips of a `.drp`, so work that already exists can become a programmable workflow (see [compatibility](../compatibility.md)).
+- **Existing projects come in.** nakkash imports `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt`, `.moti`, `.moef` and `.motr` templates, and `.comp` and `.setting` compositions of nodes, also those in a `.drfx`, so work that already exists can become a programmable workflow (see [compatibility](../compatibility.md)).
 
 ## What you can build with it
 

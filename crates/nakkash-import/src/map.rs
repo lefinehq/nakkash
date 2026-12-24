@@ -260,6 +260,14 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             })
             .collect(),
     );
+    let parts = project
+        .items
+        .iter()
+        .filter_map(|item| match &item.kind {
+            ItemKind::Composition(composition) => composition.part_of.map(|_| item.id),
+            _ => None,
+        })
+        .collect();
     let made = match options.plain {
         true => {
             variable::unmark(&mut json);
@@ -272,6 +280,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
                 layer_names: &walk.layer_names,
                 comp_names: &walk.comp_names,
                 comp_items: &walk.comp_items,
+                parts: &parts,
                 layer_items: &walk.layer_items,
                 texts: &walk.texts,
             },

@@ -1,0 +1,1 @@
+- `nakkash import` opens the timelines of `.drp` projects: tracks, clips, compound and multicam clips, position, zoom, a crop on the right, composite modes, cross dissolves and sound, with titles and generators made of nodes on them. `nakkash inspect` prints them, and the report names what is left out ([D405](docs/design/decisions/D405-the-timelines-of-a-drp-import.md)).

@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use super::layers::{Allowance, lower};
 use super::model::Composition;
 use crate::format::{Layered, Note, TextSize};
+use crate::layered::Numbers;
 use crate::model::{ItemKind, Project};
 
 /// One of the compositions.
@@ -18,17 +19,34 @@ pub(crate) struct Part<'a> {
     pub(crate) left_out: Option<String>,
 }
 
+/// The compositions of a file as one project.
+pub(crate) struct Made {
+    pub(crate) layered: Layered<'static>,
+    /// What each part became: the item of what it shows, the first of
+    /// several, or none.
+    pub(crate) shown: Vec<Option<u32>>,
+    /// The ids that are left, for items beside these.
+    pub(crate) numbers: Numbers,
+}
+
 /// `parts` as one project, and `notes` on the whole file.
 pub(crate) fn layered<'a>(
     parts: impl Iterator<Item = Part<'a>>,
-    mut notes: Vec<Note>,
+    notes: Vec<Note>,
 ) -> Layered<'static> {
+    made(parts, notes).layered
+}
+
+/// As [`layered`], with what each part became.
+pub(crate) fn made<'a>(parts: impl Iterator<Item = Part<'a>>, mut notes: Vec<Note>) -> Made {
+    let mut shown = Vec::new();
     let mut items = Vec::new();
     let mut panels = Vec::new();
     let mut expressions = Vec::new();
     let mut allowance = Allowance::default();
     for part in parts {
         let mut lowered = lower(part.composition, &mut allowance);
+        shown.push(lowered.shown.first().copied());
         let several = lowered.shown.len() > 1;
         for item in &mut lowered.project.items {
             let ItemKind::Composition(composition) = &mut item.kind else {
@@ -76,13 +94,17 @@ pub(crate) fn layered<'a>(
         expressions.extend(lowered.expressions);
         items.append(&mut lowered.project.items);
     }
-    Layered {
-        project: Cow::Owned(Project::of(items)),
-        panel: Cow::Borrowed(&[]),
-        panels,
-        notes,
-        expressions,
-        stores_lines: false,
-        text_size: TextSize::Line,
+    Made {
+        layered: Layered {
+            project: Cow::Owned(Project::of(items)),
+            panel: Cow::Borrowed(&[]),
+            panels,
+            notes,
+            expressions,
+            stores_lines: false,
+            text_size: TextSize::Line,
+        },
+        shown,
+        numbers: allowance.numbers,
     }
 }

@@ -250,6 +250,8 @@ fn lookup_error_messages() {
 #[rstest]
 #[case::its_family("Inter Variable", true)]
 #[case::in_another_case("INTER VARIABLE", true)]
+#[case::without_its_space("InterVariable", true)]
+#[case::no_name("", false)]
 #[case::a_postscript_name("InterVariable-Bold", false)]
 #[case::another_family("Inter", false)]
 fn a_set_knows_its_families(#[case] family: &str, #[case] has: bool) {

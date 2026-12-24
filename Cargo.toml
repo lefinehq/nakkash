@@ -44,6 +44,8 @@ binrw = "0.15"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # The pure Rust inflate behind it, the one the PNG decoder already uses.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# Unpacks what a `.drp` keeps of its clips.
+ruzstd = { version = "0.9", default-features = false, features = ["std", "hash"] }
 # The XML of the projects that are written in it (D350): a read-only tree,
 # with no entity expansion and a bound on its nodes.
 roxmltree = "0.21"

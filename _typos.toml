@@ -15,6 +15,11 @@ extend-exclude = [
 [default.extend-identifiers]
 # The element of a `.drp` that keeps a clip's compositions (D401).
 CompositionBA = "CompositionBA"
+# The elements of one that keep what a clip changes and how fast it plays
+# (D405).
+EffectFiltersBA = "EffectFiltersBA"
+MediaTimemapBA = "MediaTimemapBA"
+TracksBA = "TracksBA"
 
 [default.extend-words]
 # The condition function of `.comp` expressions (D362).

@@ -178,7 +178,7 @@ pub(super) struct Lowered {
 /// they may still become together.
 #[derive(Debug)]
 pub(super) struct Allowance {
-    numbers: Numbers,
+    pub(super) numbers: Numbers,
     /// How many more frames may be keyed one by one.
     budget: Budget,
     /// How many more layers may be made.
@@ -803,6 +803,7 @@ impl<'c> Lowering<'c> {
             "BrightnessContrast" => self.levelled(id, ["Gain", "Brightness"]),
             "ColorCorrector" => self.levelled(id, ["MasterRGBGain", "MasterRGBBrightness"]),
             "Blur" => self.blurred(id),
+            "FilmGrain" => self.grained(id),
             "ChannelBoolean" => self.recombined(id),
             "MatteControl" => self.controlled(id),
             "AlphaMultiply" => self.multiplied(id),

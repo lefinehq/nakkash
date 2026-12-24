@@ -10,5 +10,5 @@
 - **No composition is chosen silently.** Of several the import asks for one, as it does for an `.aep`.
 - **Bounds:** 256 MiB for a file of the archive and 1 GiB for all of them, 256 MiB for all compositions unpacked, 10,000 clips. Every length is checked against the bytes there are, and an unpacked size against the one stated. The bounds of a `.comp` on values, layers, keys and the steps of expressions hold for all compositions of a file together. A document type that declares anything is refused, as in the other XML formats.
 - **Damage is an error** that names the file of the archive and the clip. So is a kind of value in the table that is not known, since what follows it cannot be found.
-- **Not read:** the timelines, which every report says; the grades, fades and transforms of clips; and the picture size and rate of a timeline, which a composition that states none takes as a `.comp` would.
+- **Not read:** the grades, fades and transforms of clips. The timelines, and the size and rate a composition takes from them, came with [D405](D405-the-timelines-of-a-drp-import.md).
 - **Evidence:** all 34 projects at hand open or are refused for holding no composition. Of a template that is a project of ten clips, each gives the same scene, value for value, as its composition taken out by hand into a `.comp`.
