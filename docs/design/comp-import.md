@@ -64,7 +64,8 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)). Tracking, colours and the write-on range that move are animators, a font that changes a layer for each ([D406](decisions/D406-what-moves-of-the-letters-of-a-composition-of-nodes.md)) |
 | `RectangleMask`, `EllipseMask`, `PolylineMask`, `TriangleMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather` and their borders as `expand`; one that is a line, as an outline with its ends apart is, is a matte ([D407](decisions/D407-masks-of-a-composition-of-nodes-move-and-may-be-lines.md)) |
 | A mask where a picture is taken, such as one a `Transform` moves | White, cut to the mask ([D415](decisions/D415-a-mask-of-a-composition-of-nodes-is-a-picture-too.md)) |
-| A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
+| A picture as a mask, a `BitmapMask` of its alpha, a colour or its luminance, between `Low` and `High` | A matte by the picture's alpha, or by that channel made its alpha ([D421](decisions/D421-masks-made-of-pictures-and-lines-join-others.md)) |
+| Such a mask, or a line, wired with others | A matte of them all, joined as their paint modes say |
 | `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
 | `AlphaMultiply` after a `ChannelBoolean` that set another alpha | The picture over black, cut to that alpha |
 | `MatteControl`: a garbage matte, a cleared or solid matte, the foreground's alpha | A matte or a mask, or the picture over black |
@@ -89,7 +90,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 - **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters.
 - **Channels and mattes** in any other form: sums, products and differences of two pictures, an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
 - **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
-- **Of a mask**: masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
+- **Of a mask**: masks made of a B-spline; the soft edge of one made of a picture; a mask on a transform or an effect, which is then done everywhere.
 - **Glows**, a blur of some channels alone, and what a colour tool does besides gain and brightness.
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.

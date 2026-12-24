@@ -226,16 +226,7 @@ impl Lowering<'_> {
                 ]
             }
         };
-        let effect = Group::new(
-            LEVELS,
-            levels
-                .into_iter()
-                .map(|(parameter, value)| {
-                    Property::new(format!("{LEVELS}-{parameter}"), value).into()
-                })
-                .collect(),
-        );
-        affect(&mut picture, effect);
+        affect(&mut picture, level(levels));
         Some(self.masked_by(id, picture))
     }
 
@@ -259,6 +250,19 @@ impl Lowering<'_> {
             false => picture,
         }
     }
+}
+
+/// The effect that sets the levels `parameters` of all three colours.
+fn level(parameters: [(&str, Stream); 2]) -> Group {
+    let parameters = parameters
+        .into_iter()
+        .map(|(parameter, value)| Property::new(format!("{LEVELS}-{parameter}"), value).into());
+    Group::new(LEVELS, parameters.collect())
+}
+
+/// The effect that makes `low` black and `high` white.
+pub(super) fn levels([low, high]: [Stream; 2]) -> Group {
+    level([("0004", low), ("0005", high)])
 }
 
 /// Puts `effect` after those the first layer of `picture` has.

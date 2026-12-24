@@ -7,10 +7,10 @@
 //! is the picture over black, cut to that alpha, whatever its own was.
 
 use super::computed::Wants;
-use super::effect::affect;
-use super::place::{Move, Spot};
+use super::effect::{affect, levels};
+use super::place::{Move, Spot, number};
 use super::{Lowering, Picture};
-use crate::channel::Channel;
+use crate::channel::{Channel, Kind};
 use crate::model::{BlendMode, Color, Group, Property, Stream, Value as Kept};
 use crate::nodes::graph::{Id, Source};
 
@@ -215,21 +215,13 @@ impl Lowering<'_> {
             return picture;
         }
         let mut picture = self.settled(id, picture);
-        let parameter = |at: usize, code: f64| {
-            let value = Stream::Static(Kept::Number(code));
-            Property::new(format!("{SHIFT}-{at:04}"), value).into()
-        };
-        let mut parameters = vec![parameter(1, 1.0)];
-        for (at, from) in from.into_iter().enumerate() {
-            let code = match from {
-                // As much of a colour as there is alpha is all of it.
-                Taken::Own(ALPHA) => FULL,
-                Taken::Own(channel) => channel as f64 + 2.0,
-                _ => OFF,
-            };
-            parameters.push(parameter(at + 2, code));
-        }
-        affect(&mut picture, Group::new(SHIFT, parameters));
+        let [r, g, b] = from.map(|from| match from {
+            // As much of a colour as there is alpha is all of it.
+            Taken::Own(ALPHA) => FULL,
+            Taken::Own(channel) => channel as f64 + 2.0,
+            _ => OFF,
+        });
+        affect(&mut picture, shift([ITS_ALPHA, r, g, b]));
         picture
     }
 
@@ -342,43 +334,55 @@ impl Lowering<'_> {
         })
     }
 
-    /// The alpha of the picture the tool `id` gives, as one layer in the
-    /// middle of a frame of `size`, and whether what it leaves out is meant;
-    /// `None` where it gives none.
+    /// The mask the tool `id` makes of a picture, as the alpha of one layer
+    /// in the middle of a frame of `size`, and whether what it leaves out is
+    /// meant; `None` where it makes none.
     pub(super) fn picture_mask(&mut self, id: Id, size: [f64; 2]) -> Option<(Picture, bool)> {
-        let (from, inverted, level) = match self.graph.tool(id).kind == "BitmapMask" {
-            true => self.bitmap(id)?,
-            false if self.draws(id) => (id, false, Channel::Still(1.0)),
-            false => return None,
-        };
-        let picture = self.picture(from)?;
+        if self.graph.tool(id).kind != "BitmapMask" {
+            if !self.draws(id) {
+                return None;
+            }
+            let picture = self.picture(id)?;
+            let picture = self.whole(id, picture, true);
+            return Some((self.centred(id, picture, size), false));
+        }
+        let made = self.bitmap(id)?;
+        let picture = self.picture(made.from)?;
         let picture = self.whole(id, picture, true);
         let picture = self.centred(id, picture, size);
-        Some((self.faded(id, picture, &level, "Level"), inverted))
+        let picture = self.measured(id, picture, &made);
+        let picture = self.faded(id, picture, &made.level, "Level");
+        Some((picture, made.inverted))
     }
 
-    /// The picture the mask `id` is the alpha of, whether it is turned
-    /// inside out, and how much of it counts; `None` for one that is made
-    /// of something else, or changed.
-    fn bitmap(&mut self, id: Id) -> Option<(Id, bool, Channel)> {
-        let alpha = match self.choice(id, "Channel") {
-            Some(channel) => channel == "Alpha",
-            None => self.graph.input(id, "Channel").is_none(),
+    /// What the mask `id` is made of; `None` for one that is changed in a
+    /// way nothing here does.
+    fn bitmap(&mut self, id: Id) -> Option<Bitmap> {
+        let channel = match self.choice(id, "Channel") {
+            Some(channel) => CHANNELS
+                .iter()
+                .find(|(name, _)| *name == channel)
+                .map(|(_, code)| *code)?,
+            None if self.graph.input(id, "Channel").is_none() => ITS_ALPHA,
+            None => return None,
         };
-        let behind = self
-            .graph
-            .input(id, "EffectMask")
-            .is_some_and(|input| input.link.is_some());
-        let changed = [("SoftEdge", 0.0), ("Low", 0.0), ("High", 1.0)]
-            .iter()
-            .any(|(name, usual)| self.number(id, name, *usual).still() != Some(*usual));
-        let inverted = self.fixed(id, "Invert", 0.0) != 0.0;
-        let level = self.number(id, "Level", 1.0);
-        if !alpha || behind || changed || (inverted && level.still() != Some(1.0)) {
+        let limits =
+            [("Low", 0.0), ("High", 1.0)].map(|(name, usual)| self.number(id, name, usual));
+        let is_limited = limits[0].still() != Some(0.0) || limits[1].still() != Some(1.0);
+        if let (Some(low), Some(high)) = (limits[0].still(), limits[1].still())
+            && high <= low
+        {
             return None;
         }
-        // The size a mask is drawn at is that of its picture, and nothing
-        // is before it to be painted on.
+        let inverted = self.fixed(id, "Invert", 0.0) != 0.0;
+        let level = self.number(id, "Level", 1.0);
+        let soft = self.number(id, "SoftEdge", 0.0).still() != Some(0.0);
+        // Turning it inside out comes last here, so nothing may follow it.
+        if soft || (inverted && level.still() != Some(1.0)) {
+            return None;
+        }
+        // The size a mask is drawn at is that of its picture, and nothing is
+        // before the first to be painted on.
         self.seen(
             id,
             &[
@@ -387,14 +391,77 @@ impl Lowering<'_> {
                 "MaskHeight",
                 "MaskWidth",
                 "PaintMode",
+                "SoftEdge",
                 "UseFrameFormatSettings",
             ],
         );
         match self.read(id, "Image", Wants::Other) {
-            Source::Tool(port) => Some((port.tool, inverted, level)),
+            Source::Tool(port) => Some(Bitmap {
+                from: port.tool,
+                channel,
+                limits: is_limited.then_some(limits),
+                inverted,
+                level,
+            }),
             _ => None,
         }
     }
+
+    /// `picture` with what `made` measures of it as its alpha: a channel of
+    /// it over black, between its limits.
+    fn measured(&mut self, id: Id, picture: Picture, made: &Bitmap) -> Picture {
+        if made.channel == ITS_ALPHA && made.limits.is_none() {
+            return picture;
+        }
+        // The levels change colours, so what is measured is one until the
+        // end: a grey, and opaque.
+        let mut picture = match made.channel == ITS_ALPHA {
+            true => self.settled(id, picture),
+            false => self.blackened(id, picture),
+        };
+        let [channel, opaque] = [made.channel, FULL];
+        affect(&mut picture, shift([opaque, channel, channel, channel]));
+        if let Some([low, high]) = &made.limits {
+            let limits = [low, high].map(|limit| self.stream(&[limit], Kind::Numbers, number));
+            affect(&mut picture, levels(limits));
+        }
+        const RED: f64 = 2.0;
+        affect(&mut picture, shift([RED, FULL, FULL, FULL]));
+        picture
+    }
+}
+
+/// The effect that takes alpha, red, green and blue from the channels
+/// `codes` number.
+fn shift(codes: [f64; 4]) -> Group {
+    let parameters = codes.iter().enumerate().map(|(at, code)| {
+        let value = Stream::Static(Kept::Number(*code));
+        Property::new(format!("{SHIFT}-{:04}", at + 1), value).into()
+    });
+    Group::new(SHIFT, parameters.collect())
+}
+
+/// The channels a mask can be of, as [`SHIFT`] numbers them.
+const CHANNELS: [(&str, f64); 5] = [
+    ("Alpha", ITS_ALPHA),
+    ("Red", 2.0),
+    ("Green", 3.0),
+    ("Blue", 4.0),
+    ("Luminance", 5.0),
+];
+const ITS_ALPHA: f64 = 1.0;
+
+/// A mask made of a picture.
+struct Bitmap {
+    from: Id,
+    /// The channel it is of, as [`SHIFT`] numbers it.
+    channel: f64,
+    /// What of the channel is nothing, and what is all, where it says.
+    limits: Option<[Channel; 2]>,
+    /// It is turned inside out.
+    inverted: bool,
+    /// How much of it counts.
+    level: Channel,
 }
 
 #[cfg(test)]
