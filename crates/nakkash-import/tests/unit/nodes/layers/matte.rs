@@ -5,7 +5,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
-use crate::model::{Layer, TrackMatte};
+use crate::model::{Child, Layer, TrackMatte};
 use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{lowered, notes, stacks, top};
 
@@ -244,7 +244,10 @@ fn a_picture_as_a_mask_cuts_by_its_alpha() {
 
 #[rstest]
 #[case::its_alpha("", &[])]
-#[case::its_lightness("Channel = Input { Value = FuID { \"Luminance\" } },", &["Bits: a `BitmapMask` as a mask (drawn whole)"])]
+#[case::its_lightness("Channel = Input { Value = FuID { \"Luminance\" } },", &[])]
+#[case::between_limits("Low = Input { Value = 0.2 }, High = Input { Value = 0.6 },", &[])]
+#[case::of_what_is_not_seen("Channel = Input { Value = FuID { \"Z\" } },", &["Bits: a `BitmapMask` as a mask (drawn whole)"])]
+#[case::between_none("Low = Input { Value = 0.6 }, High = Input { Value = 0.6 },", &["Bits: a `BitmapMask` as a mask (drawn whole)"])]
 #[case::softened("SoftEdge = Input { Value = 0.1 },", &["Bits: a `BitmapMask` as a mask (drawn whole)"])]
 fn a_mask_made_of_a_picture(#[case] inputs: &str, #[case] named: &[&str]) {
     let made = made(&format!(
@@ -256,4 +259,85 @@ fn a_mask_made_of_a_picture(#[case] inputs: &str, #[case] named: &[&str]) {
     if named.is_empty() {
         assert_eq!(top(&made)[1].track_matte, TrackMatte::AlphaInverted);
     }
+}
+
+/// The numbers of the parameters of the effects on `layer`, in order.
+fn effects(layer: &Layer) -> Vec<Vec<f64>> {
+    let mut all = Vec::new();
+    for child in &layer.properties.children {
+        let Child::Group(group) = child else { continue };
+        if group.match_name != crate::layered::groups::EFFECTS {
+            continue;
+        }
+        for effect in &group.children {
+            let Child::Group(effect) = effect else {
+                continue;
+            };
+            all.push(
+                effect
+                    .properties()
+                    .map(|p| match p.value.value_at(0.0) {
+                        Kept::Number(n) => n,
+                        _ => f64::NAN,
+                    })
+                    .collect(),
+            );
+        }
+    }
+    all
+}
+
+#[test]
+fn a_mask_of_a_channel_is_measured_between_its_limits() {
+    let made = made(
+        "Bits = BitmapMask { Inputs = { Image = Input { SourceOp = \"B\" },
+             Channel = Input { Value = FuID { \"Green\" } },
+             Low = Input { Value = 0.25 }, High = Input { Value = 0.5 } } },
+         T = Background { Inputs = { EffectMask = Input { SourceOp = \"Bits\", Source = \"Mask\" } } },",
+    );
+    assert_eq!(
+        effects(&top(&made)[0]),
+        [
+            vec![FULL, 3.0, 3.0, 3.0],
+            vec![0.25, 0.5],
+            vec![2.0, FULL, FULL, FULL],
+        ]
+    );
+}
+
+/// How many layers the composition of the mask `name` of `made` has, or 1
+/// where it is none.
+fn layers_of(made: &Lowered, name: &str) -> usize {
+    let all = stacks(made);
+    let found = all.iter().find(|(kept, _)| *kept == name);
+    found.map_or(1, |(_, stack)| stack.layers.len())
+}
+
+const BEHIND: &str = "Behind = RectangleMask { Inputs = { Width = Input { Value = 0.5 } } },";
+const WIRED: &str = "EffectMask = Input { SourceOp = \"Behind\", Source = \"Mask\" }";
+
+#[rstest]
+#[case::added("Merge")]
+#[case::shared("Minimum")]
+#[case::taken_away("Subtract")]
+fn a_mask_of_a_picture_joins_the_one_behind_it(#[case] mode: &str) {
+    let made = made(&format!(
+        "{BEHIND} Bits = BitmapMask {{ Inputs = {{ Image = Input {{ SourceOp = \"B\" }}, {WIRED},
+             PaintMode = Input {{ Value = FuID {{ \"{mode}\" }} }} }} }},
+         T = Background {{ Inputs = {{ EffectMask = Input {{ SourceOp = \"Bits\", Source = \"Mask\" }} }} }},"
+    ));
+    assert_eq!(notes(&made), Vec::<String>::new());
+    assert_eq!(layers_of(&made, "Bits"), 2);
+    assert_eq!(top(&made)[1].track_matte, TrackMatte::Alpha);
+}
+
+#[test]
+fn a_line_joins_the_mask_behind_it() {
+    let made = made(&format!(
+        "{BEHIND} Line = EllipseMask {{ Inputs = {{ Solid = Input {{ Value = 0 }}, {WIRED},
+             BorderWidth = Input {{ Value = 0.01 }} }} }},
+         T = Background {{ Inputs = {{ EffectMask = Input {{ SourceOp = \"Line\", Source = \"Mask\" }} }} }},"
+    ));
+    assert_eq!(notes(&made), Vec::<String>::new());
+    assert_eq!(top(&made)[1].track_matte, TrackMatte::Alpha);
 }
