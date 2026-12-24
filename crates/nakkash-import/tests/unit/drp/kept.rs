@@ -131,7 +131,7 @@ fn compositions_share_how_many_values_they_hold() {
 proptest! {
     #[test]
     fn any_bytes_end(bytes in prop::collection::vec(any::<u8>(), 0..200), at in 0_usize..60, byte: u8) {
-        let _ = entries(&bytes);
+        let _ = super::super::table::entries(&bytes);
         let _ = versions(&bytes, &mut { LEFT });
         let _ = composition(&bytes, &mut { LEFT });
         let mut table = table(&[("count", Entry::Number(1)), ("0_name", Entry::Text("A")), ("0_data", Entry::Bytes(b"{ }"))]);

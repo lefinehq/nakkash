@@ -8,6 +8,7 @@ use pretty_assertions::assert_eq;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
+use super::test_support::{film, timeline};
 use super::*;
 use crate::map::{Import, Options};
 
@@ -152,9 +153,6 @@ fn notes(made: &Import) -> Vec<String> {
     findings.map(|f| format!("{}: {}", f.at, f.what)).collect()
 }
 
-const TIMELINES: &str = "project: its timelines: how clips follow, cover and fade into one another \
-                         (each composition of nodes is imported by itself)";
-
 #[test]
 fn it_is_told_from_a_template_by_what_is_in_the_archive() {
     let taken = |file: &[u8]| crate::format::recognise(file).map(|format| format.extension());
@@ -178,7 +176,7 @@ fn the_composition_of_a_clip_imports_under_its_name() {
     assert_eq!(read.clips[0].file, "SeqContainer/one.xml");
     let made = imported(&file, None).expect("imports");
     assert_eq!(made.mapping.scene, "Opening");
-    assert_eq!(notes(&made), [TIMELINES]);
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[test]
@@ -213,10 +211,7 @@ fn a_clip_shows_the_version_it_says_and_the_rest_are_named() {
     assert_eq!(others, ["One"]);
     assert_eq!(
         told,
-        [
-            TIMELINES,
-            "Title: 1 other versions of its composition (left out)"
-        ]
+        ["Title: 1 other versions of its composition (left out)"]
     );
     // One that is switched off, or is not there.
     assert_eq!(shown(-1).0, ["Two"]);
@@ -232,13 +227,102 @@ fn a_clip_copied_along_a_timeline_is_one() {
 }
 
 #[test]
-fn a_project_without_a_composition_says_so() {
-    let error = read(&project(&[])).expect_err("nothing to import");
-    assert_eq!(error.kind, Kind::Missing);
+fn a_project_with_nothing_to_show_says_so() {
+    let refused = |file: &[u8]| {
+        let error = read(file).expect_err("nothing to import");
+        assert_eq!(error.kind, Kind::Missing);
+        error.message
+    };
     assert_eq!(
-        error.message,
-        "the project holds no composition of nodes to import, and its timelines are not read yet"
+        refused(&project(&[])),
+        "the project holds no timeline and no composition of nodes"
     );
+    let empty = [test_support::track("Film", 0, &[], "")];
+    assert_eq!(
+        refused(&film(&[timeline("Film", 0.0)], &empty)),
+        "the timelines of the project are empty"
+    );
+}
+
+/// The digits of a composition of a square that states neither its frame nor
+/// its rate, and has its frames from `first` on.
+fn bare(first: i32) -> String {
+    let head = format!("Composition {{ GlobalRange = {{ {first}, 40 }}, Compressed = true, }}");
+    let tools = "{ Square = Background { Inputs = { TopLeftRed = Input { Value = 0.5 } } },
+                   Out = MediaOut { Inputs = { Input = Input { SourceOp = \"Square\" } } } }";
+    let bytes = packed(&head, tools);
+    let table = table(&[
+        ("count", Entry::Number(1)),
+        ("0_name", Entry::Text("One")),
+        ("0_data", Entry::Bytes(&bytes)),
+    ]);
+    test_support::digits(&stored(&table, u32::to_be_bytes))
+}
+
+/// A clip of the timeline over `[start, frames, in]`, of the kind `kind`,
+/// that keeps the composition `kept`.
+fn of_nodes(kind: &str, kept: &str, [start, frames, from]: [i64; 3], more: &str) -> String {
+    format!(
+        "<Element><Sm2TiVideoClip><Name>{kind}</Name><PrettyType>{kind}</PrettyType><Start>{start}</Start>\
+         <Duration>{frames}</Duration><In>{from}</In>{more}<CompositionTable><Table>\
+         <CompositionBA>{kept}</CompositionBA></Table></CompositionTable></Sm2TiVideoClip></Element>"
+    )
+}
+
+#[test]
+fn a_clip_of_nodes_is_placed_on_its_timeline_in_its_frame() {
+    let file = film(
+        &[timeline("Film", 5.0)],
+        &[test_support::track(
+            "Film",
+            0,
+            &[of_nodes("Title", &bare(-10), [36_020, 30, -10], "")],
+            "",
+        )],
+    );
+    let read = read(&file).expect("reads");
+    assert_eq!(read.timelines[0].tracks[0].clips[0].composition, Some(0));
+    let made = imported(&file, None).expect("imports");
+    // Not the title, which the timeline shows.
+    assert_eq!(made.mapping.scene, "Film");
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let title = &made.json["comps"]["title"];
+    assert_eq!(title["size"], "200x100");
+    let layer = &made.json["layers"][0];
+    assert_eq!(layer["comp"], "title");
+    // It shows its first frame, -10, on the frame it starts on, 20.
+    assert_eq!(
+        (&layer["span"], &layer["offset"]),
+        (&"2s-5s".into(), &"2s".into())
+    );
+}
+
+#[test]
+fn a_composition_over_what_a_clip_shows_is_said_and_the_clip_shown() {
+    let shown = "<MediaRef>a</MediaRef>";
+    let file = film(
+        &[
+            timeline("Film", 5.0),
+            test_support::file("a", [200, 100], 100, 10.0, false),
+        ],
+        &[test_support::track(
+            "Film",
+            0,
+            &[
+                of_nodes("Clip", &bare(0), [36_000, 20, 0], shown),
+                of_nodes("Adjustment Clip", &bare(1), [36_020, 20, 0], ""),
+            ],
+            "",
+        )],
+    );
+    let made = imported(&file, Some("Film")).expect("imports");
+    let what = "its composition of nodes, on what it shows (it is imported by itself)";
+    let notes = notes(&made);
+    for clip in ["Clip", "Adjustment Clip"] {
+        let told = format!("Film/video 1/{clip}: {what}");
+        assert!(notes.contains(&told), "{notes:?}");
+    }
+    assert_eq!(made.json["layers"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -285,4 +369,31 @@ fn it_is_inspected_and_counted_clip_by_clip() {
     assert_eq!(report.items["composition"], 1);
     assert_eq!(report.effects["Background"], 1);
     assert_eq!(read.model().expect("JSON")["clips"][0]["name"], "Title");
+}
+
+#[test]
+fn a_timeline_is_inspected_and_counted_track_by_track() {
+    use test_support::{Set, clip, file, set, track, transition};
+    let moved = set(&[
+        (2, &[(0, Set::Choice(4))]),
+        (
+            4,
+            &[(40, Set::Real(0.25)), (42, Set::Real(2.0)), (46, Set::Keys)],
+        ),
+        (6, &[(55, Set::Real(0.5))]),
+    ]);
+    let items = [
+        clip("a", [36_000, 20, 5], &moved),
+        of_nodes("Title", &bare(0), [36_020, 30, 0], ""),
+        transition("Cross Dissolve", [36_015, 10]),
+    ];
+    let read = read(&film(
+        &[
+            timeline("Film", 5.0),
+            file("a", [200, 100], 100, 10.0, false),
+        ],
+        &[track("Film", 0, &items, "<Flags>4</Flags>")],
+    ))
+    .expect("reads");
+    insta::assert_snapshot!(format!("{read}{}", Opened::report(&read)));
 }

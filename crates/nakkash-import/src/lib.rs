@@ -16,9 +16,9 @@
 //!   templates ([`motn`]): XML, objects inside one another.
 //! - **`.comp`** compositions of nodes and **`.setting`** files of their tools
 //!   ([`nodes`]): one table of text, read as data.
-//! - **`.drp`** projects ([`drp`]): a zip archive of XML, whose clips keep
-//!   compositions of nodes, and **`.drfx`** bundles ([`drfx`]) of `.setting`
-//!   files.
+//! - **`.drp`** projects ([`drp`]): a zip archive of XML, timelines whose
+//!   clips may keep compositions of nodes, and **`.drfx`** bundles
+//!   ([`drfx`]) of `.setting` files.
 //!
 //! It reads bytes only: it never touches files, pixels or the scene format.
 //! The layout of `.aep` follows the open format notes in `aep_parser`'s

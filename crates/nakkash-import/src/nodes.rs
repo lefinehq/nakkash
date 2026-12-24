@@ -30,7 +30,7 @@ pub use model::{
     Body, Clip, Composition, Frame, Group, Input, Key, Link, Output, PathPoint, Polyline,
     Published, Stop, Styled, Tool, Value,
 };
-pub(crate) use several::{Part, layered};
+pub(crate) use several::{Made, Part, layered, made};
 pub use table::{MAX_BYTES, MAX_DEPTH, MAX_VALUES};
 
 /// How many bytes tell a composition by its first words, past a comment.

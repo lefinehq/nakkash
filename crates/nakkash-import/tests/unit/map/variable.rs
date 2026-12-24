@@ -52,6 +52,7 @@ fn made(mut scene: Json, media: &[MediaFact]) -> (Json, Variables) {
         comp_names: &names,
         texts: &[],
         comp_items: &comp_items,
+        parts: &HashSet::new(),
         layer_items: &layer_items,
     };
     let variables = make(&mut scene, &known);
@@ -243,12 +244,14 @@ fn an_empty_placeholder_composition_becomes_a_screen_slot() {
             "placeholder-01": {"size": "960x1920", "dur": "4s", "layers": [{"id": "rig", "pivot": true}]},
             "placeholder-01-2": {"size": "960x1920", "dur": "8s", "layers": []},
             "spare": {"size": "100x100", "dur": "4s", "layers": []},
+            "sound": {"size": "100x100", "dur": "4s", "layers": []},
             "plate": {"size": "100x100", "dur": "4s", "layers": [{"id": "dot", "rect": "10x10"}]}
         },
         "layers": [
             {"id": "phone", "comp": "placeholder-01"},
             {"id": "phone-2", "comp": "placeholder-01-2"},
             {"id": "spare", "comp": "spare"},
+            {"id": "sound", "comp": "sound"},
             {"id": "plate", "comp": "plate"}
         ]
     });
@@ -263,9 +266,13 @@ fn an_empty_placeholder_composition_becomes_a_screen_slot() {
             "Placeholder_01".to_owned(),
         ),
         (Some("spare".to_owned()), "Spare".to_owned()),
+        (Some("sound".to_owned()), "Split Screen sound".to_owned()),
         (Some("plate".to_owned()), "Screen plate".to_owned()),
     ]);
-    let comp_items = HashMap::from([(Some("placeholder-01".to_owned()), 29)]);
+    let comp_items = HashMap::from([
+        (Some("placeholder-01".to_owned()), 29),
+        (Some("sound".to_owned()), 31),
+    ]);
     let (layer_names, layer_items) = (HashMap::new(), HashMap::new());
     let known = Known {
         media: &[],
@@ -273,6 +280,7 @@ fn an_empty_placeholder_composition_becomes_a_screen_slot() {
         comp_names: &names,
         texts: &[],
         comp_items: &comp_items,
+        parts: &HashSet::from([31]),
         layer_items: &layer_items,
     };
     let made = make(&mut scene, &known);
@@ -291,5 +299,10 @@ fn an_empty_placeholder_composition_becomes_a_screen_slot() {
         );
     }
     assert_eq!(scene["comps"]["spare"]["layers"], json!([]));
+    assert_eq!(
+        scene["comps"]["sound"]["layers"],
+        json!([]),
+        "a part of another"
+    );
     nakkash_format::Document::from_value(scene).expect("the scene stays valid");
 }

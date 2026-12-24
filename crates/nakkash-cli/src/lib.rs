@@ -605,11 +605,10 @@ enum Command {
     },
     /// Import a project file as a scene, and print what the import mapped,
     /// defaulted, ignored or could not support yet: an `.aep`, `.prproj`,
-    /// `.fcpxml` or `.motn` project, a `.moti`, `.moef` or `.motr` template,
-    /// a `.comp` composition of nodes or one on a clip of a `.drp` project, or
-    /// a `.mogrt` template, a `.setting` file or one in a `.drfx` bundle,
-    /// whose controls become the scene's slots. What a file holds says
-    /// which it is, not its name.
+    /// `.fcpxml`, `.motn` or `.drp` project, a `.moti`, `.moef` or `.motr`
+    /// template, a `.comp` composition of nodes, or a `.mogrt` template, a
+    /// `.setting` file or one in a `.drfx` bundle, whose controls become the
+    /// scene's slots. What a file holds says which it is, not its name.
     Import {
         /// Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`,
         /// `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting`, `.drfx` or `.drp`
