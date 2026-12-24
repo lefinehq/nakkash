@@ -93,8 +93,8 @@ pub use directional::{DirectionalBlur, Parallels};
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
     MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,
-    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp,
-    Wrap, distortion_box,
+    TileJoints, Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning,
+    WaveShape, WaveWarp, Wrap, distortion_box,
 };
 pub use echo::{EchoSample, TIME_DISPLACE_MOST_STEPS, time_displace_steps};
 pub use effect::{

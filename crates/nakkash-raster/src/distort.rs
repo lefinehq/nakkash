@@ -524,6 +524,66 @@ pub(crate) fn motion_tile_box(bounds: Rect, values: &[ParamValue]) -> Rect {
     Rect::from_center_size(bounds.center(), (bounds.width() * w, bounds.height() * h))
 }
 
+/// How `motion-tile` reads the box where two tiles meet ([D412]).
+///
+/// The box may end inside a px of the grid, which its drawing then covers
+/// in part, and a point within half a px of its edge reads the clear px
+/// past it: either would show through where two tiles meet. There the
+/// tiles read the px the box fills instead. Where the tiles end, the box's
+/// edge is their edge, and is read as it is.
+///
+/// [D412]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D412-where-two-tiles-meet-nothing-shows-through.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TileJoints {
+    /// The least a tile reads, in the layer's coordinates.
+    pub least: [f32; 2],
+    /// The most it reads.
+    pub most: [f32; 2],
+    /// How far from the middle of the tiles this holds, each way; nothing
+    /// is that near where it never does.
+    pub within: [f32; 2],
+}
+
+impl TileJoints {
+    /// The joints of tiles of the size `tile` over `output`, of the box
+    /// `bounds` drawn on a grid in `space`. A box that lies slanted on the
+    /// grid, or fills no px, is read as it is.
+    pub fn new(space: &Space, bounds: Rect, tile: [f32; 2], output: [f32; 2]) -> TileJoints {
+        /// So a px read at its centre is not moved by rounding.
+        const HAIR: f64 = 1.0 / 256.0;
+        let [a, b, c, d, e, f] = space.transform.as_coeffs();
+        let mut joints = TileJoints {
+            least: [0.0; 2],
+            most: [0.0; 2],
+            within: [-1.0; 2],
+        };
+        if b != 0.0 || c != 0.0 || a == 0.0 || d == 0.0 {
+            return joints;
+        }
+        for (k, (scale, shift, from, to)) in
+            [(a, e, bounds.x0, bounds.x1), (d, f, bounds.y0, bounds.y1)]
+                .into_iter()
+                .enumerate()
+        {
+            let ends = [from * scale + shift, to * scale + shift];
+            // The centres of the first and the last px it fills.
+            let first = (ends[0].min(ends[1]) - HAIR).ceil() + 0.5 - HAIR;
+            let last = (ends[0].max(ends[1]) + HAIR).floor() - 0.5 + HAIR;
+            if first >= last {
+                continue;
+            }
+            let back = |px: f64| (px - shift) / scale;
+            let (one, other) = (back(first), back(last));
+            let (least, most) = (one.min(other), one.max(other));
+            let margin = (least - from).max(to - most) / (to - from) * f64::from(tile[k]);
+            joints.least[k] = least as f32;
+            joints.most[k] = most as f32;
+            joints.within[k] = (f64::from(output[k]) / 2.0 - margin) as f32;
+        }
+        joints
+    }
+}
+
 /// `motion-tile`: the layer's box shrunk to `tile-width` by `tile-height`
 /// of itself and repeated around `center`, drawn over `output-width` by
 /// `output-height` of the box about its middle; with `mirror`, every other
@@ -546,6 +606,7 @@ pub(crate) fn motion_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     let tile = [size[0] * tile_w, size[1] * tile_h].map(|t| t.max(1e-3));
     let output = [size[0] * out_w, size[1] * out_h];
     let middle = [origin[0] + size[0] / 2.0, origin[1] + size[1] / 2.0];
+    let joints = TileJoints::new(space, bounds, tile, output);
     remap(pixels, space, |[x, y]| {
         if (x - middle[0]).abs() > output[0] / 2.0 || (y - middle[1]).abs() > output[1] / 2.0 {
             return None;
@@ -562,7 +623,11 @@ pub(crate) fn motion_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         let at: [f32; 2] = std::array::from_fn(|i| {
             let f = u[i].rem_euclid(1.0);
             let flipped = mirror && u[i].floor().rem_euclid(2.0) == 1.0;
-            origin[i] + (if flipped { 1.0 - f } else { f }) * size[i]
+            let at = origin[i] + (if flipped { 1.0 - f } else { f }) * size[i];
+            match ([x, y][i] - middle[i]).abs() < joints.within[i] {
+                true => at.max(joints.least[i]).min(joints.most[i]),
+                false => at,
+            }
         });
         Some(at)
     });
