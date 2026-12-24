@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::ask::FontAsk;
-use crate::font::{Bytes, Face, Slant, faces};
+use crate::font::{Bytes, Face, Slant, faces, name_key};
 
 /// The file extensions read as fonts when a folder is added.
 const FONT_EXTENSIONS: &[&str] = &["ttf", "otf", "ttc", "otc"];
@@ -248,10 +248,10 @@ impl Extend<Face> for FontSet {
     }
 }
 
-/// Whether `face` is of `family`, as a query by family compares them: the
-/// same name in any case.
+/// Whether `face` is of `family`, as names are compared ([`name_key`]).
 fn of_family(face: &Face, family: &str) -> bool {
-    face.family.eq_ignore_ascii_case(family)
+    let family = name_key(family);
+    !family.is_empty() && name_key(&face.family) == family
 }
 
 /// How a face is listed among its family's: its PostScript name and weight,
