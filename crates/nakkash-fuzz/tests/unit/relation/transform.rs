@@ -82,6 +82,9 @@ fn supersample_doubles_the_canvas_and_the_instance() {
 #[case::an_animated_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"2f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","dash":6,"anim":{"gap":[[0,1],[1,8]]}}]}]}), false)]
 // Edges found on a letter's 3x3 px (repro 8bc9366709b1).
 #[case::find_edges_on_a_letter(json!({"nakkash":1,"size":"25x150","dur":"1f","layers":[{"id":"l0","text":"Ş","fx":[{"find-edges":"dark-on-light"}]}]}), false)]
+// A disc resampled off the grid and magnified by pi/2 (repro 5891e6af8026).
+#[case::spherize_on_a_rect(json!({"nakkash":1,"size":"146x57","dur":"1f","layers":[{"id":"l0","rect":"245x69 r23","anim":{"position":[[0,[102.26,69.88],"linear"]]},"fx":[{"spherize":2580}]}]}), false)]
+#[case::spherize_in_a_composition(json!({"nakkash":1,"size":"146x57","dur":"1f","comps":{"c0":{"size":"146x57","dur":"1f","layers":[{"id":"l0","rect":"100x30","fx":[{"spherize":400}]}]}},"layers":[{"id":"l1","comp":"c0"}]}), false)]
 // An extrusion a point light shades (repro 1235e9b7089f), and a sphere a 2D collapsed instance hands to the
 // root's camera (repro 1c757d2f4d40 is the same sphere in the root).
 #[case::a_point_lit_extrusion(json!({"nakkash":1,"dur":"1f","comps":{"w0":{"size":"144x254","dur":"2f","layers":[{"id":"l0","text":"AVAWAY Away","fill":"#875B58","fx":[{"extrude":14494,"ambient":0,"light-intensity":88,"light-offset":[-0.24,0.16],"light-type":"point"}]}]}},"layers":[{"id":"l0","comp":"w0"}]}), false)]

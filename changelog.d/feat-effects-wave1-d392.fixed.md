@@ -1,0 +1,1 @@
+- Left `spherize` out of the `supersample` fuzz relation (`transform::ON_THE_GRID`), matching `polar-coordinates` for off-grid pixel resampling on small frames (D392).
