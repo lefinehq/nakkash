@@ -1,0 +1,1 @@
+- A layer with motion blur and an effect that reads its whole box, such as `motion-tile`, `lens` or `polar`, no longer loses what lies past the edge of the frame ([D410](docs/design/decisions/D410-a-moved-drawing-whose-effects-read-its-whole-box-is-drawn-whole.md)).

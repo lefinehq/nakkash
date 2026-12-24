@@ -1603,6 +1603,22 @@ impl<'a> Painter<'a> {
             .flatten();
         if let Some(flat) = self.whole_box(layer, parent) {
             let density = own.map_or(Density::AtLeast(0.0), Density::Exactly);
+            if !flat.samples.is_empty() {
+                // The projection lays the drawing at each move, so the
+                // drawing itself has none left.
+                let once = Layer {
+                    motion: Vec::new(),
+                    ..layer.clone()
+                };
+                let steps = Steps::of(
+                    &once,
+                    children_floated(&once, body_floats) || holds_own,
+                    body_floats,
+                );
+                return self.projected(
+                    &once, &flat, &steps, opacity, blend, parent, density, as_body,
+                );
+            }
             return self.projected(
                 layer, &flat, &steps, opacity, blend, parent, density, as_body,
             );
@@ -1870,16 +1886,45 @@ impl<'a> Painter<'a> {
     /// layer does. On the canvas's grid, the part of the box off the canvas
     /// would never be drawn, and an effect that reads it (a polar
     /// conversion, a wrap, a lens) would read nothing there. `None` for any
-    /// other layer, and for one with motion-blur moves, which a projected
-    /// layer takes as samples of its projection instead.
+    /// other layer.
+    ///
+    /// A layer with motion-blur moves takes them as samples of the
+    /// projection, which lays the whole drawing at each ([D410]). They
+    /// bring in what its effects drew past the canvas too, so the box its
+    /// last effect leaves counts among those read. One with a corner pin
+    /// keeps its moves: its pin lays it at each moment by itself.
+    ///
+    /// [D410]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D410-a-moved-drawing-whose-effects-read-its-whole-box-is-drawn-whole.md
     fn whole_box(&self, layer: &Layer, parent: Affine) -> Option<Projection> {
-        if !layer.motion.is_empty() || projected::grid_reach(layer).is_some() {
+        if projected::grid_reach(layer).is_some() {
             return None;
         }
-        let landed = (parent * layer.transform).transform_rect_bbox(read_box(layer)?);
+        let moves = !layer.motion.is_empty();
+        if moves && layer.effects.iter().any(Effect::pins) {
+            return None;
+        }
+        let read = read_box(layer)?;
+        let read = match moves {
+            true => layer
+                .effects
+                .iter()
+                .fold(layer.bounds?, |b, effect| effect.grown(b))
+                .union(read),
+            false => read,
+        };
+        let landed = (parent * layer.transform).transform_rect_bbox(read);
         let canvas = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
-        let inside = landed.union(canvas) == canvas;
-        (!inside).then(|| Projection::new(Homography::from(layer.transform)))
+        if landed.union(canvas) == canvas {
+            return None;
+        }
+        Some(Projection {
+            samples: layer
+                .motion
+                .iter()
+                .map(|step| Homography::from(*step * layer.transform))
+                .collect(),
+            ..Projection::new(Homography::from(layer.transform))
+        })
     }
 
     /// The grid a flat layer whose effects on its pixels read a few px
