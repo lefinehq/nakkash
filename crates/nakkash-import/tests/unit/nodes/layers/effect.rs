@@ -170,3 +170,100 @@ fn a_mask_cuts_the_blur_not_what_is_blurred() {
     assert_eq!(blurs(&made, 0.0), []);
     assert_eq!(notes(&made), Vec::<String>::new());
 }
+
+fn grained(inputs: &str) -> Lowered {
+    lowered(&format!(
+        "A = Background {{ }},
+         Dust = FilmGrain {{ Inputs = {{ Input = Input {{ SourceOp = \"A\" }}, {inputs} }} }},
+         Grow = BezierSpline {{ KeyFrames = {{ [0] = {{ 0, Flags = {{ Linear = true }} }}, [10] = {{ 0.1 }} }} }},"
+    ))
+}
+
+/// The grain on the first layer at `time`: its strength, how coloured it is,
+/// and how often it changes.
+fn grain(made: &Lowered, time: f64) -> Option<[f64; 3]> {
+    let effect = top(made)[0]
+        .properties
+        .children
+        .iter()
+        .find_map(|child| match child {
+            Child::Group(group) if group.match_name == groups::EFFECTS => {
+                group.children.iter().find_map(|effect| match effect {
+                    Child::Group(effect) if effect.match_name == GRAIN => Some(effect),
+                    _ => None,
+                })
+            }
+            _ => None,
+        })?;
+    Some(["Strength", "Colour", "Rate"].map(|name| {
+        let property = effect
+            .properties()
+            .find(|property| property.match_name == format!("{GRAIN}-{name}"));
+        match property.map(|property| property.value.value_at(time)) {
+            Some(Value::Number(n)) => n,
+            other => panic!("a number: {other:?}"),
+        }
+    }))
+}
+
+#[rstest]
+#[case::of_one_colour(
+    "MasterStrength = Input { Value = 0.0045 }, Monochrome = Input { Value = 1 }, LogProcessing = Input { Value = 0 }",
+    [0.0045, 0.0]
+)]
+#[case::of_each_colour(
+    "MasterStrength = Input { Value = 0.02 }, LogProcessing = Input { Value = 0 }",
+    [0.02, 1.0]
+)]
+#[case::growing(
+    "MasterStrength = Input { SourceOp = \"Grow\" }, LogProcessing = Input { Value = 0 }",
+    [0.05, 1.0]
+)]
+fn a_film_grain_is_a_grain_and_what_is_assumed_is_told(
+    #[case] inputs: &str,
+    #[case] expected: [f64; 2],
+) {
+    let [strength, colour] = expected;
+    let made = grained(inputs);
+    let [amount, chroma, rate] = grain(&made, 0.5).expect("a grain");
+    assert!((amount - strength).abs() < 1e-9, "{amount}");
+    assert_eq!(chroma, colour);
+    assert_eq!(rate, 10.0);
+    assert_eq!(notes(&made), [format!("Dust: {GRAIN_GUESSED}")]);
+}
+
+#[test]
+fn a_grain_of_no_strength_draws_none() {
+    let made = grained("MasterStrength = Input { Value = 0 }, LogProcessing = Input { Value = 0 }");
+    assert_eq!(grain(&made, 0.0), None);
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_grain_whose_strength_the_file_does_not_state_is_left_out() {
+    let made = grained("Monochrome = Input { Value = 1 }");
+    assert_eq!(grain(&made, 0.0), None);
+    assert_eq!(
+        notes(&made),
+        ["Dust: `FilmGrain` (its input goes through as it is)"]
+    );
+}
+
+#[test]
+fn what_else_shapes_a_grain_is_named() {
+    let made = grained(
+        "MasterStrength = Input { Value = 0.1 }, LogProcessing = Input { Value = 1 },
+         Complexity = Input { Value = 3 }",
+    );
+    let notes = notes(&made);
+    assert!(
+        notes.contains(&"Dust: `LogProcessing`".to_owned()),
+        "{notes:?}"
+    );
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.starts_with("Dust: `Complexity`")),
+        "{notes:?}"
+    );
+}
