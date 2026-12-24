@@ -1,0 +1,1 @@
+- A picture file may be TIFF, WebP or BMP as well as PNG or JPEG, in a scene and as the footage of an imported project ([D418](docs/design/decisions/D418-more-still-formats.md)).

@@ -53,7 +53,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `text` | Text, with full shaping for any script |
 | `rect` | A rectangle the size of its box, with an optional corner radius (`"300x100 r12"`) |
 | `shapes` | Shape items: groups, rectangles, ellipses, stars and polygons, and free paths, drawn by fills and strokes (see [Shapes](#shapes-masks-effects-and-compositions)) |
-| `image` | A PNG or JPEG file, or vector footage (PDF, an `.ai` file that is PDF inside, or EPS), stretched over the layer's `box` (see [Images](#images)) |
+| `image` | A PNG, JPEG, TIFF, WebP or BMP file, or vector footage (PDF, an `.ai` file that is PDF inside, or EPS), stretched over the layer's `box` (see [Images](#images)) |
 | `video` | A video clip played in the layer's own time and stretched over its `box` (see [Videos](#videos)) |
 | `comp` | A composition from `comps`, drawn in the layer's box at the layer's own time; `overrides` changes its layers and its slot values for this layer alone, and `collapse` draws them straight into the canvas the layer sits in |
 | `pivot` | An invisible layer (`"pivot":true`) that only carries a position, rotation and scale. Other layers can use it as a parent. |
@@ -65,7 +65,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `bevel-shape` | The profile of a solid's bevel: `"round"` (a quarter circle, the default) or `"flat"` (one band at 45°); needs `bevel` (see [Solids](#solids)) |
 | `audio` | A sound file played in the layer's own time; it draws nothing (see [Audio](#audio)) |
 
-There is no layer kind for a flat colour: it is a `rect` the size of the canvas, or the scene's `bg`. An SVG file is not read; a picture comes in as an `image` (PNG, JPEG or vector footage). 3D models (glTF) are not built; lights, spheres and extruded solids are (see [Lights](#lights), [Spheres](#spheres) and [Solids](#solids)).
+There is no layer kind for a flat colour: it is a `rect` the size of the canvas, or the scene's `bg`. An SVG file is not read; a picture comes in as an `image` (PNG, JPEG, TIFF, WebP, BMP or vector footage). 3D models (glTF) are not built; lights, spheres and extruded solids are (see [Lights](#lights), [Spheres](#spheres) and [Solids](#solids)).
 
 Every layer can also have:
 
@@ -773,7 +773,7 @@ An instance fills a template without copying it: a small file of slot values, pi
 
 ## Images
 
-An image layer draws a picture file: `image` names a PNG or JPEG file, or vector footage (a PDF file, an `.ai` file that is PDF inside, or an EPS file, whose PostScript program nakkash runs itself, [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md)), relative to the scene file (an absolute path also works), and `box` says where it goes in the layer's own coordinates, `[width, height]` from the origin or `[x, y, width, height]`, as for box text. By default the picture is stretched to fill the box, so its size in the file does not have to match; an import writes the size the project gave it.
+An image layer draws a picture file: `image` names a PNG, JPEG, TIFF, WebP or BMP file, or vector footage (a PDF file, an `.ai` file that is PDF inside, or an EPS file, whose PostScript program nakkash runs itself, [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md)), relative to the scene file (an absolute path also works), and `box` says where it goes in the layer's own coordinates, `[width, height]` from the origin or `[x, y, width, height]`, as for box text. By default the picture is stretched to fill the box, so its size in the file does not have to match; an import writes the size the project gave it.
 
 ```json
 {"id":"photo","image":"photos/beach.jpg","box":[1920,1080],"at":"center center","opacity":0.8}
@@ -787,8 +787,8 @@ An image layer draws a picture file: `image` names a PNG or JPEG file, or vector
 - **No file yet:** `"image": null` is an image layer with its box and no picture. It draws nothing and reads no file, so `check` finds nothing to say about it; otherwise it is a layer like any other, which can be a parent, be matted and be a matte (one that shows nothing). A template writes it through a slot whose value is `null` ([D77](decisions/D077-every-imported-template-names-what-a-designer-would-vary.md)), so a variant can give it a file later.
 - **Vector footage** ([D70](decisions/D070-vector-footage-is-drawn-from-its-outlines.md)) is drawn by nakkash from its outlines, paints, gradients, images and text, never converted to pixels outside the engine. By default its part is drawn once into a picture the box's size (one pixel per unit of the box), which is then transformed like any picture: scaled up, it softens, as a raster picture would. What it holds that cannot be drawn is reported at import.
 - **`continuous`:** `true` draws vector footage through the layer's transform at the output's resolution every frame, so it stays sharp however far it is scaled. It changes nothing for a raster picture.
-- **Files.** A render reads and decodes each file once, the first time a frame shows it, and draws every later frame from that. A file that is missing, or is not a PNG, JPEG, PDF or EPS file, is an error that names the file; a file no frame shows is never read. The format is recognised by the file's first bytes, not its name.
-- **Colour.** PNG keeps its transparency; JPEG is opaque. Pixels are read as sRGB, and sampled bilinearly. Vector footage's colours are converted to sRGB as it is read: device grey and RGB as they are, CMYK through a built-in press profile, ICC-based colours through the file's own profile.
+- **Files.** A render reads and decodes each file once, the first time a frame shows it, and draws every later frame from that. A file that is missing, or is not a PNG, JPEG, TIFF, WebP, BMP, PDF or EPS file, is an error that names the file; a file no frame shows is never read. The format is recognised by the file's first bytes, not its name.
+- **Colour.** Transparency is kept where the file has it: in a TIFF, the channel its tags call alpha; in a BMP, what its header has a mask for ([D418](decisions/D418-more-still-formats.md)). Pixels are read as sRGB, and sampled bilinearly. Vector footage's colours are converted to sRGB as it is read: device grey and RGB as they are, CMYK through a built-in press profile, ICC-based colours through the file's own profile.
 - Like any layer, an image has a transform, parent, opacity, span and time, can be a matte, and can be matted. Video files are not image layers; they are [video layers](#videos).
 
 ## Videos

@@ -79,7 +79,7 @@ fn a_missing_file_names_its_path_and_what_was_expected() {
     assert!(e.message.contains(&path.display().to_string()), "{e}");
     assert_eq!(
         e.expected.as_deref(),
-        Some("a PNG, JPEG or PDF file, relative to the scene file's folder")
+        Some("a PNG, JPEG, TIFF, WebP, BMP or PDF file, relative to the scene file's folder")
     );
 }
 
@@ -90,5 +90,8 @@ fn a_file_that_is_not_a_picture_names_its_path_and_the_formats() {
     let e = Pictures::default().get(&path).unwrap_err();
     assert_eq!(e.kind, Kind::Invalid);
     assert!(e.message.contains(&path.display().to_string()), "{e}");
-    assert_eq!(e.expected.as_deref(), Some("a PNG, JPEG or PDF file"));
+    assert_eq!(
+        e.expected.as_deref(),
+        Some("a PNG, JPEG, TIFF, WebP, BMP or PDF file")
+    );
 }

@@ -1699,7 +1699,7 @@ fn image(doc: &LayerDoc, path: Option<&str>) -> Result<Content> {
         return Err(Diagnostic::new(Kind::Invalid, "an empty image path")
             .at(IMAGE)
             .expected(
-                "a PNG, JPEG or PDF file, relative to the scene file, e.g. `photos/beach.jpg`, or null for none yet",
+                "a PNG, JPEG, TIFF, WebP, BMP or PDF file, relative to the scene file, e.g. `photos/beach.jpg`, or null for none yet",
             ));
     }
     let frame = doc.frame.as_ref().ok_or_else(|| {
