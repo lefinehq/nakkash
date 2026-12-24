@@ -77,6 +77,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `KeyStretcher` on a picture | Its input as it is, which the report names |
 | `PipeRouter`, `ChangeDepth`, a tool that is switched off | Its input as it is |
 | Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input, itself or through expressions that only name it |
+| `LUTLookup`, `Calculation`, modifiers that give a number | Keys, as of an expression ([D414](decisions/D414-modifiers-that-compute-a-number-are-run.md)) |
 | An expression | Its value, or keys that hold it at every frame ([D362](decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md)) |
 
 ## What is reported and left out
@@ -116,6 +117,7 @@ Each of these is a choice of ours, which no source or original frame confirms:
 - **A motion blur that states no `ShutterAngle`** has a shutter that is open for half a frame. The report names it.
 - **Filters of a blur** other than a Gaussian are drawn as one of the same size. Each is named in the report.
 - **A film grain** has its strength as the standard deviation of the levels, from 0 to 1, in cells of 1 px. It is as strong in the dark and the light as between them. Each is named in the report.
+- **An ease in and one out on the same `LUTLookup`** have half of the way each, along the usual curves of their names.
 - **Copies of a shape that move and turn or grow at once**: copy `n` takes `n` times the move and `n` times the turn, both from the first. Each is named in the report.
 - **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
 - **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
@@ -146,6 +148,7 @@ Angles are in radians. `gsub` takes plain characters, not patterns that stand fo
 | Names, wires, groups and instances | `nodes/graph.rs` |
 | Splines into streams with eases | `channel.rs` |
 | One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
+| Modifiers that compute a number | `nodes/modifier.rs`, `nodes/layers/computed.rs` |
 | Outputs into compositions, and the report | `nodes/layers.rs` |
 | The compositions on the clips of a `.drp` | `drp.rs`, `drp/kept.rs` |
 | The files of a `.drfx` | `drfx.rs` |
