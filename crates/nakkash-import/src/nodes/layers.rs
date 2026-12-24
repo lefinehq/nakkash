@@ -555,6 +555,13 @@ impl<'c> Lowering<'c> {
         match self.computed(id, name, wants) {
             Some(Ok(computed)) => return Source::Computed(computed),
             Some(Err(Refusal(why))) => {
+                if let Some(kind) = self.modified(id, name) {
+                    self.note(
+                        id,
+                        format!("a `{kind}` modifier on `{name}` {why} (it stays as by default)"),
+                    );
+                    return Source::Nothing;
+                }
                 let stored = self
                     .graph
                     .input(id, name)
