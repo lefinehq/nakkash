@@ -1076,6 +1076,7 @@ The layer's box is the box its lines cover, which for point text starts above an
 | `faux-bold` | character | `true` or `false` |
 | `faux-italic` | character | `true`, `false` or an angle from 0 to 45, e.g. `11` |
 | `outlines` | character | `font`, `cff` or `truetype` |
+| `missing-glyphs` | character | `error` or `box` |
 | `lang` | character | a language tag such as `tr` or `pt-BR` |
 | `align` | paragraph | `left`, `right`, `center`, `justify-left`, `justify-right`, `justify-center` or `justify-all` |
 | `indent-first` | paragraph | a number of px |
@@ -1104,6 +1105,8 @@ The layer's box is the box its lines cover, which for point text starts above an
 `paint-across` stacks fills and strokes across characters. With `each`, the default, every character draws its two paints in its own `paint` order over the characters before it, so a wide stroke can cover a neighbour's fill. `fills-over` draws every stroke and then every fill, so no stroke covers a fill; `strokes-over` draws every fill and then every stroke.
 
 `path` sets the text along the outline of one of its layer's masks, named by its `id`, instead of on straight lines ([D302](decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md)). The mask still cuts by its `mode`, so a guide is usually `"mode": "none"`. Each character's middle goes as far along the outline, by arc length, as it is along its line from the line's alignment point; that point goes to the first margin (left), the last (right) or halfway between them (centred), the margins being `path-margins` px in from the outline's start and end. The baseline lies on the outline, each character turned square to it, or upright with `path-perpendicular` `false`. Past the ends of an open outline the characters go on straight; round a closed one they wrap. `path-reverse` runs the text from the outline's end back to its start, on its other side, and `path-force-align` spreads the characters so the first starts at the first margin and the last ends at the last. An animator's move across slides a character along the outline and its move down lifts it off it. The outline animates with its mask.
+
+`missing-glyphs` says what becomes of a character the font has no glyph for: `error` (the default) refuses the text and names the character, and `box` draws the sign the font has for a missing glyph, mostly a box, as wide as the font makes it ([D417](decisions/D417-a-text-may-draw-boxes-for-characters-its-font-lacks.md)).
 
 `lang` says what language the words are in. Capitals follow it: with `caps` `all`, Turkish and Azerbaijani (`tr`, `az`) keep the dot on i, so `ücretsiz` is set `ÜCRETSİZ`, where the default makes `ÜCRETSIZ`. The shaper also uses the font's local forms for the language, such as the Turkish forms that keep `fi` apart. Without it, text is cased and shaped as no particular language.
 
@@ -1195,7 +1198,7 @@ nakkash never goes to the network while rendering. A render depends only on the 
 - **A fetch finds a face as a render does:** `"font":"IBMPlexMono-Medium 56"` by its PostScript name, `"font":"IBM Plex Mono 56 500"` by family, weight and slant (`style.italic`), a variable font's named instances included ([D61](decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md)). A style spelt otherwise, `Semibold` or `Semi Bold` for `SemiBold`, is the same face ([D403](decisions/D403-a-face-is-found-however-its-style-is-spelt.md)). A face it does not find is printed as `not found:`, with the faces its family has, their weights and slants, and how far its variable fonts' weight axes reach, so the `font` can be corrected; the command then exits 1.
 - **A lock in `fonts`** loads each face it pins from the cache and checks the file's hash. A face the cache lacks is an error that names `nakkash fonts fetch`.
 - **System fonts** work, but the checker warns about them, because the result then depends on the machine.
-- **A missing font or glyph** is an error, never a silent fallback. Only an import substitutes a font it does not have, by writing another face's name into the scene and reporting it ([D40](decisions/D040-missing-fonts-are-substituted-at-import.md)).
+- **A missing font or glyph** is an error, never a silent fallback, unless the text's style asks for boxes (`missing-glyphs`). Only an import substitutes a font it does not have, by writing another face's name into the scene and reporting it ([D40](decisions/D040-missing-fonts-are-substituted-at-import.md)), and asks for boxes where that face lacks a character.
 
 ## Styles, eases and defaults
 
