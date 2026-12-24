@@ -4,6 +4,7 @@ use super::computed::Wants;
 use super::{Lowering, Picture, Single, transform_of};
 use crate::channel::{Channel, Kind};
 use crate::layered::groups;
+use crate::map::holds_one_picture;
 use crate::model::{
     AlphaStop, Child, Color, ColorStop, Footage, GradientStops, Group, ItemKind, LayerKind,
     Property, Source as Media, Span, Stream, Value as Kept,
@@ -12,11 +13,6 @@ use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Body, Clip, Stop, Value};
 
 use super::place::{Spot, number, vector};
-
-/// The ending of a file name that holds one picture.
-const STILLS: [&str; 12] = [
-    "png", "jpg", "jpeg", "tif", "tiff", "exr", "tga", "dpx", "bmp", "psd", "hdr", "gif",
-];
 
 /// A corner of a background, whose colour's inputs start with its name, and
 /// what they are by default.
@@ -365,11 +361,7 @@ impl Lowering<'_> {
 
 /// How many frames `clip` lasts; 0 for one picture.
 fn lasts(clip: &Clip) -> f64 {
-    let still = clip.path.rsplit_once('.').is_some_and(|(_, ending)| {
-        STILLS
-            .iter()
-            .any(|still| ending.eq_ignore_ascii_case(still))
-    });
+    let still = holds_one_picture(&clip.path);
     match clip.length {
         Some(length) if length > 1.0 => length,
         _ if still => 0.0,

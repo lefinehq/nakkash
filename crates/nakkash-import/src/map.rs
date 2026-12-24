@@ -44,6 +44,7 @@ pub(crate) mod sources;
 mod text;
 mod variable;
 
+pub(crate) use footage::holds_one_picture;
 pub use footage::{STILL_EXTENSIONS, file_name};
 pub use report::{
     ControlReport, Counts, ExpressionReport, Finding, Mapping, MediaKind, MediaReport, Named,

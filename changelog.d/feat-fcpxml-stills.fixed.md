@@ -1,0 +1,1 @@
+- A photo in an `.fcpxml` project whose asset states a length is drawn; it was left out as an image sequence ([D419](docs/design/decisions/D419-a-still-of-an-fcpxml-is-held.md)).
