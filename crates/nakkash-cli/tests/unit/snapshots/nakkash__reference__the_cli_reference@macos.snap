@@ -2358,7 +2358,7 @@ expression: text
       "name": "trace",
       "path": "nakkash trace",
       "usage": "Usage: nakkash trace [OPTIONS] --out <FILE> <INPUT>",
-      "about": "Trace a flat-colour picture (PNG or JPEG) into a layered scene: one shape layer a colour, their boundaries shared, the ink on top",
+      "about": "Trace a flat-colour picture (PNG, JPEG, TIFF, WebP or BMP) into a layered scene: one shape layer a colour, their boundaries shared, the ink on top",
       "long_about": null,
       "args": [
         {

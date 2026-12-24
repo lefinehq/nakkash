@@ -18,7 +18,7 @@ use super::{Sound, Vector, Video};
 use crate::model::{Footage, Source};
 
 /// The file extensions of the still pictures an image layer draws.
-pub const STILL_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
+pub const STILL_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "tif", "tiff", "webp", "bmp"];
 
 /// The file extensions of formats that hold one picture, whether an image
 /// layer draws them or not.

@@ -20,6 +20,7 @@ mod accel;
 mod allocator;
 mod blend;
 mod blur;
+mod bmp;
 mod channel;
 mod colour;
 mod composite;
@@ -70,6 +71,7 @@ mod solid;
 mod sound;
 mod sphere;
 mod starfield;
+mod stills;
 mod stroke;
 mod style;
 mod stylize;
@@ -127,7 +129,7 @@ pub use list::{
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
 pub use noise::{Clipping as NoiseClipping, Noise};
-pub use picture::{Picture, decode_image};
+pub use picture::Picture;
 pub use pixels::{Pixel, Pixels, footprint};
 pub use plan::{
     Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, PLANS, Passes, Plan,
@@ -143,6 +145,7 @@ pub use roughen::{RoughenEdge, RoughenEdges};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;
+pub use stills::decode_image;
 pub use style::{
     CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FINEST_DASH_PERIOD, FillRule, Gradient,
     GradientShape, JOINS, Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,

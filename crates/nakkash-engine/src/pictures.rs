@@ -2,7 +2,7 @@
 //! read and decoded once per session, when a frame first needs it, however
 //! many frames and threads draw it. A file no frame shows is never read.
 //!
-//! A file is a raster picture (PNG, JPEG) or vector footage (PDF, and the
+//! A file is a raster picture (PNG, JPEG, TIFF, WebP, BMP) or vector footage (PDF, and the
 //! `.ai` files that are PDF inside, [D70]), told apart by how it starts.
 //! Vector footage is read into a [`Drawing`] once; the pictures drawn of it
 //! at each size are kept with it.
@@ -61,15 +61,16 @@ impl Pictures {
 /// starts as a vector format does, else a raster picture.
 fn read(path: &Path) -> Result<Still> {
     let bytes = fs::read(path).map_err(|e| {
-        Diagnostic::io("read", path, &e)
-            .expected("a PNG, JPEG or PDF file, relative to the scene file's folder")
+        Diagnostic::io("read", path, &e).expected(
+            "a PNG, JPEG, TIFF, WebP, BMP or PDF file, relative to the scene file's folder",
+        )
     })?;
     let still = match nakkash_vector::recognise(&bytes) {
         Some(format) => (format.read)(&bytes).map(|drawing| Still::Drawing(Arc::new(drawing))),
         None => Picture::decode(&bytes).map(Still::Picture).map_err(|d| {
             match d.message == "a file of no picture format" {
                 // Vector formats are pictures too.
-                true => d.expected("a PNG, JPEG or PDF file"),
+                true => d.expected("a PNG, JPEG, TIFF, WebP, BMP or PDF file"),
                 false => d,
             }
         }),
