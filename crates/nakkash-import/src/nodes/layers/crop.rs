@@ -13,7 +13,7 @@ impl Lowering<'_> {
     /// window's size. Its corner is counted in px from the bottom left of
     /// the picture, and it may reach past it.
     pub(super) fn cropped(&mut self, id: Id) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         // The panel kept the window in the middle while it was sized; where
         // that put it is in the offsets.
         self.seen(id, &["AutoCrop", "KeepCentered", "ResetOffset"]);
@@ -75,7 +75,7 @@ impl Lowering<'_> {
             self.seen(id, &["Input"]);
             return Some(Picture::empty(self.size_of(id)));
         }
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         let past = |at: usize, low: bool| match still(at) {
             Some(side) if low => side <= 0.0,
             Some(side) => side >= 1.0,
