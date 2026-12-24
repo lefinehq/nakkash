@@ -1559,9 +1559,10 @@ impl<'a> Painter<'a> {
         };
         let body_floats = self.floats() || self.steep_depth > 0 || blend.steep();
         // A layer that holds one drawn on its own px is laid in floats when
-        // the context would otherwise hold it open ([D122]).
-        let holds_own = body_floats
-            && self.open == 0
+        // the context would otherwise hold it open ([D122], [D393]).
+        //
+        // [D393]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D393-magnified-uncollapsed-compositions-resample-at-fast.md
+        let holds_own = self.open == 0
             && isolated
             && projected::holds_own_px(&layer.children, parent * layer.transform);
         let steps = Steps::of(
@@ -1583,9 +1584,9 @@ impl<'a> Painter<'a> {
                 layer, projection, &steps, opacity, blend, parent, density, as_body,
             );
         }
-        // Precise colours draw a layer rasterised as pixels, where
-        // it lands magnified, on its own px ([D122]).
-        let own = (self.floats() && self.open == 0)
+        // A layer rasterised as pixels, where it lands magnified, is drawn on
+        // its own px at either quality ([D122], [D393]).
+        let own = (self.open == 0)
             .then(|| projected::own_px(layer, parent))
             .flatten();
         if let Some(flat) = self.whole_box(layer, parent) {
@@ -2386,8 +2387,7 @@ impl<'a> Painter<'a> {
         let Some((path, rule)) = clip.map(Clip::outline) else {
             return self.content(layer, steps, local, parent);
         };
-        let holds_own =
-            self.floats() && self.open == 0 && projected::holds_own_px(&layer.children, local);
+        let holds_own = self.open == 0 && projected::holds_own_px(&layer.children, local);
         let makes_px = if as_body {
             makes_body_pixels(layer)
         } else {

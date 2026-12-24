@@ -7,7 +7,7 @@ use crate::BlendMode;
 use crate::effect::{EFFECTS, ParamValue};
 use crate::image::Image;
 use crate::list::{Frame, LayerMask, MaskMode, PathDraw, Projection};
-use crate::render::{RenderOptions, render_with};
+use crate::render::{Quality, RenderOptions, render_with};
 use crate::style::{Color, FillRule, Paint};
 use nakkash_format::Kind;
 use rstest::rstest;
@@ -1614,6 +1614,180 @@ fn a_magnified_layer_drawn_as_pixels_is_resampled_inside_a_layer_at_its_size() {
         8,
     );
     assert_eq!(twice, alone);
+}
+
+/// `nodes` drawn on a `w` by `h` canvas at `quality`.
+fn draw_with(nodes: Vec<Node>, w: u32, h: u32, quality: Quality) -> Image {
+    let frame = Frame {
+        nodes,
+        ..Frame::default()
+    };
+    render_with(
+        &frame,
+        w,
+        h,
+        RenderOptions {
+            quality,
+            ..RenderOptions::GOLDEN
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_magnified_layer_drawn_as_pixels_matches_precise_at_fast_quality() {
+    // Uniform 4x magnification matches `precise` and shows the bilinear ramp
+    // rather than sharp 0/255 edges at row 8.
+    let fast = draw_with(
+        vec![Node::Layer(halves(true, Affine::scale(4.0)))],
+        16,
+        16,
+        Quality::Fast,
+    );
+    let precise = draw_with(
+        vec![Node::Layer(halves(true, Affine::scale(4.0)))],
+        16,
+        16,
+        Quality::Precise,
+    );
+    assert!(difference(&fast, &precise).0 <= 1);
+    let soft: Vec<u8> = (0..16).map(|x| fast.pixel(x, 8).unwrap()[0]).collect();
+    for x in 0..16 {
+        let u = (f64::from(x) + 0.5) / 4.0;
+        let expected = ((2.5 - u).clamp(0.0, 1.0) * 255.0).round();
+        let got = f64::from(soft[x as usize]);
+        assert!(
+            (got - expected).abs() <= 2.0,
+            "px {x}: {got} where bilinear sampling gives {expected} ({soft:?})"
+        );
+    }
+
+    // Non-uniform negative X / positive Y magnification matching fuzz repro 7582bae35fa7.
+    let non_uniform = Affine::translate((8.0, 2.0)) * Affine::scale_non_uniform(-0.22, 2.0);
+    let fast_nu = draw_with(
+        vec![Node::Layer(halves(true, non_uniform))],
+        16,
+        16,
+        Quality::Fast,
+    );
+    let precise_nu = draw_with(
+        vec![Node::Layer(halves(true, non_uniform))],
+        16,
+        16,
+        Quality::Precise,
+    );
+    assert!(difference(&fast_nu, &precise_nu).0 <= 1);
+
+    let solid = Layer {
+        transform: Affine::translate((8.0, 0.0)) * Affine::scale_non_uniform(-0.22, 2.0),
+        isolate: true,
+        rasterized: true,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, 4.0, 8.0))),
+        bounds: Some(Rect::new(0.0, 0.0, 4.0, 8.0)),
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 4.0, 8.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let fast_solid = render_with(
+        &Frame {
+            background: Some(Color::BLACK),
+            nodes: vec![Node::Layer(solid.clone())],
+            ..Frame::default()
+        },
+        16,
+        16,
+        RenderOptions {
+            quality: Quality::Fast,
+            ..RenderOptions::GOLDEN
+        },
+    )
+    .unwrap();
+    let precise_solid = render_with(
+        &Frame {
+            background: Some(Color::BLACK),
+            nodes: vec![Node::Layer(solid)],
+            ..Frame::default()
+        },
+        16,
+        16,
+        RenderOptions {
+            quality: Quality::Precise,
+            ..RenderOptions::GOLDEN
+        },
+    )
+    .unwrap();
+    assert!(difference(&fast_solid, &precise_solid).0 <= 1);
+}
+
+#[test]
+fn a_magnified_layer_inside_a_layer_at_its_size_matches_precise_at_fast_quality() {
+    let alone = draw_with(
+        vec![Node::Layer(halves(true, Affine::scale(4.0)))],
+        16,
+        16,
+        Quality::Fast,
+    );
+    for wrapped in [
+        held(halves(true, Affine::scale(4.0)), Affine::IDENTITY),
+        held(
+            held(halves(true, Affine::scale(4.0)), Affine::IDENTITY),
+            Affine::IDENTITY,
+        ),
+    ] {
+        let fast = draw_with(vec![Node::Layer(wrapped.clone())], 16, 16, Quality::Fast);
+        let precise = draw_with(vec![Node::Layer(wrapped)], 16, 16, Quality::Precise);
+        assert!(difference(&fast, &precise).0 <= 1);
+        // `held` stays on the float canvas via `holds_own` while `alone` goes
+        // through `to_pixmap`, so straight RGB at edge alpha can differ by 1.
+        assert!(difference(&fast, &alone).0 <= 1);
+    }
+
+    // A non-normal sibling above a wrapper promoted by `holds_own` still blends on the canvas.
+    let blended = vec![
+        Node::Layer(held(halves(true, Affine::scale(4.0)), Affine::IDENTITY)),
+        Node::Layer(Layer {
+            blend: BlendMode::named("multiply").unwrap(),
+            ..Layer::new(vec![fill(
+                Rect::new(0.0, 0.0, 16.0, 16.0).to_path(0.1),
+                Color::rgba(0.5, 0.25, 0.75, 1.0),
+            )])
+        }),
+    ];
+    let fast_b = draw_with(blended.clone(), 16, 16, Quality::Fast);
+    let precise_b = draw_with(blended, 16, 16, Quality::Precise);
+    assert!(difference(&fast_b, &precise_b).0 <= 1);
+}
+
+#[test]
+fn a_magnified_layer_inside_a_clipped_magnified_layer_matches_precise_at_fast_quality() {
+    // Covers `Painter::on_plane_in`'s `holds_own` branch at `Quality::Fast`:
+    // outer rasterises at its own 8x8 grid (`local` scale 1), while its child
+    // magnifies 2x inside that buffer.
+    let outer = Layer {
+        transform: Affine::scale(2.0),
+        isolate: true,
+        rasterized: true,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, 8.0, 8.0))),
+        bounds: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+        ..Layer::new(vec![Node::Layer(halves(true, Affine::scale(2.0)))])
+    };
+    let fast = draw_with(vec![Node::Layer(outer.clone())], 16, 16, Quality::Fast);
+    let precise = draw_with(vec![Node::Layer(outer)], 16, 16, Quality::Precise);
+    assert!(difference(&fast, &precise).0 <= 1);
+}
+
+#[test]
+fn a_magnified_layer_with_whole_box_effect_matches_precise_at_fast_quality() {
+    // Partially off-canvas with a `repeat-tile` effect so `whole_box` returns
+    // `Some(flat)` and pairs it with `Density::Exactly(1.0)` from `own_px`.
+    let tiled = Layer {
+        effects: vec![Effect::new("repeat-tile", &[("down", ParamValue::Number(4.0))]).unwrap()],
+        ..halves(true, Affine::translate((10.0, 2.0)) * Affine::scale(2.0))
+    };
+    let fast = draw_with(vec![Node::Layer(tiled.clone())], 16, 16, Quality::Fast);
+    let precise = draw_with(vec![Node::Layer(tiled)], 16, 16, Quality::Precise);
+    assert!(difference(&fast, &precise).0 <= 1);
 }
 
 /// A box an effect grows the layer's to leaves the canvas although the

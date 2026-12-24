@@ -1,0 +1,15 @@
+### D393. Magnified uncollapsed compositions resample at `fast`
+
+**Status:** accepted, 2026-12-24.
+
+**Context.** The fuzz relation `quality` holds a scene drawn `fast` within 2 levels of the same scene drawn `precise` ([D301](D301-fast-quality-rounds-each-8-bit-product-to-the-nearest-level.md)). Repro `7582bae35fa7` from the campaign at `5cbb2845` is an empty `36x200` `#FFFFFF` uncollapsed composition scaled `[-0.22, 2]`. It breaks the rule with a largest premultiplied difference of `64` levels (mean `0.003601`, `0.000300` past 2 levels across `8,294,400` channels). A two-tone `20x20` uncollapsed composition scaled `8x` differs by `163` levels (mean `3.821388`, `0.072213` past 2 levels).
+
+[D122](D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md) drew a magnified uncollapsed composition on its own pixels and resampled them bilinearly only at `Quality::Precise` (`self.floats()` / `body_floats`), leaving `Quality::Fast` previews to draw sharp outlines where the layer lands.
+
+**Decision.** Drop the `self.floats()` and `body_floats` gates on `projected::own_px` and `projected::holds_own_px` in `Painter::layer_body` and `Painter::on_plane_in` (`crates/nakkash-raster/src/render.rs`), so magnified uncollapsed compositions are drawn on their own pixels and resampled bilinearly at either quality when `self.open == 0`. `self.projected` keeps `in_floats = self.floats() || blend.steep()`, so normal `fast` magnified compositions still render onto 8-bit `Buffer::Bytes`. [D76](D076-a-composition-is-drawn-at-the-size-it-lands-at.md)'s `whole_scale` path for shrunk layers stays `Quality::Precise`-only.
+
+**Why.** Unlike shrunk layers under [D76](D076-a-composition-is-drawn-at-the-size-it-lands-at.md), a magnified uncollapsed composition allocates a *smaller* own-pixel buffer than the area it covers on the canvas, and `fast` previews and contact sheets should show the same resampling softness as `precise` rather than sharp outlines 64–163 levels away. Any outer wrapper layer holding one is promoted through `holds_own` at `self.open == 0` so the child lands on the float canvas and preserves blend ordering with siblings ([D336](D336-a-projected-layer-blends-with-the-float-canvas-at-fast-quality.md)).
+
+**What is verified.** Repro `7582bae35fa7` replays as `open` before the change and `fixed` after (`64 -> 0` levels, `past 0.0`, rendered `fast` and `precise` frames byte-identical); the two-tone `20x20` composition scaled `8x` drops from `163 -> 1` level (`mean 3.821388 -> 0.017563`, `past 0.0`). New unit tests in `crates/nakkash-raster/tests/unit/projected.rs` cover uniform and non-uniform magnification, nested unclipped wrappers (including a `multiply` sibling above), nested clipped magnified wrappers (`on_plane_in`), and magnified layers with `whole_box` effects.
+
+**Consequences.** `Quality::Precise` is untouched and bit-identical, so the fidelity corpus does not change. `Quality::Fast` previews now match `precise` softness for magnified uncollapsed compositions.

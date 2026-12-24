@@ -1,0 +1,1 @@
+- Magnified uncollapsed compositions now rasterise on their own pixels and resample bilinearly at `fast` quality too, matching `precise` previews instead of drawing sharp outlines (D393).
