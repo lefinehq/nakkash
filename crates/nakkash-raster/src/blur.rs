@@ -11,6 +11,7 @@
 
 use vello_cpu::kurbo::{Affine, Vec2};
 
+use crate::channel::{Level, Reading};
 use crate::colour::{choice, number, rgb};
 
 use crate::composite::Operation;
@@ -548,9 +549,10 @@ pub(crate) fn image_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     }
 }
 
-/// `glass`: blurs a bump height channel by `softness`, computes central-
-/// difference surface normals scaled by `height`, refracts samples by
-/// `displacement`, and applies Blinn-Phong lighting.
+/// `glass`: blurs a bump height channel read over black by `softness`,
+/// computes central-difference surface normals scaled by `height`, refracts
+/// premultiplied samples by `displacement`, and applies Blinn-Phong lighting
+/// in premultiplied RGBA without dividing by faint edge alpha.
 pub(crate) fn glass(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let height_val = number(values, 0);
     let softness = number(values, 1).max(0.0);
@@ -580,35 +582,18 @@ pub(crate) fn glass(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
             &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat),
         );
     }
+    let level = match prop {
+        1 => Level::Red,
+        2 => Level::Green,
+        3 => Level::Blue,
+        4 => Level::Luminance,
+        5 => Level::Lightness,
+        _ => Level::Alpha,
+    };
     let heights: Vec<f32> = map
         .data()
         .iter()
-        .map(|p| {
-            let a = p[3].clamp(0.0, 1.0);
-            let (r, g, b) = if a > 1e-5 {
-                (
-                    (p[0] / a).clamp(0.0, 1.0),
-                    (p[1] / a).clamp(0.0, 1.0),
-                    (p[2] / a).clamp(0.0, 1.0),
-                )
-            } else {
-                (0.0, 0.0, 0.0)
-            };
-            match prop {
-                // red
-                1 => r,
-                // green
-                2 => g,
-                // blue
-                3 => b,
-                // luminance
-                4 => 0.299 * r + 0.587 * g + 0.114 * b,
-                // lightness
-                5 => 0.5 * (r.max(g).max(b) + r.min(g).min(b)),
-                // alpha (default)
-                _ => a,
-            }
-        })
+        .map(|p| level.of(*p, Reading::OverBlack))
         .collect();
 
     // Unit light direction vector
@@ -646,28 +631,26 @@ pub(crate) fn glass(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         let sx = (x as f64 + 0.5 + f64::from(nx * disp_scale)).clamp(0.5, w as f64 - 0.5);
         let sy = (y as f64 + 0.5 + f64::from(ny * disp_scale)).clamp(0.5, h as f64 - 0.5);
         let refracted = source.sample(sx, sy);
-        let a = source.data()[i][3];
-        if a <= 1e-6 {
+        let ra = refracted[3].clamp(0.0, 1.0);
+        if !ra.is_finite() || ra <= 0.0 {
             return [0.0; 4];
         }
-        let ra = refracted[3].max(1e-5);
-        let base = [
-            (refracted[0] / ra).clamp(0.0, 1.0),
-            (refracted[1] / ra).clamp(0.0, 1.0),
-            (refracted[2] / ra).clamp(0.0, 1.0),
-        ];
         let ndotl = (nx * lx + ny * ly + nz * lz).max(0.0);
         let ndoth = (nx * half_vec[0] + ny * half_vec[1] + nz * half_vec[2]).max(0.0);
         let spec = ndoth.powf(shininess) * specular * light_intensity;
         let diff = (ambient + diffuse * ndotl * light_intensity).max(0.0);
         let mut out = [0.0f32; 4];
         for c in 0..3 {
-            let spec_tint = 1.0 - metal + metal * base[c];
-            let lit = (base[c] * diff * light_color[c] + spec * spec_tint * light_color[c])
-                .clamp(0.0, 1.0);
-            out[c] = lit * a;
+            let rp = if refracted[c].is_finite() {
+                refracted[c].clamp(0.0, ra)
+            } else {
+                0.0
+            };
+            let spec_tint = (1.0 - metal) * ra + metal * rp;
+            out[c] =
+                (rp * diff * light_color[c] + spec * spec_tint * light_color[c]).clamp(0.0, ra);
         }
-        out[3] = a;
+        out[3] = ra;
         out
     });
     *pixels = drawn;

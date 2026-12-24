@@ -1625,3 +1625,170 @@ fn cross_blur_spreads_along_horizontal_and_vertical_axes() {
     // Diagonal remains zero since horizontal and vertical passes are independent.
     assert_eq!(img.get(6, 6)[3], 0.0);
 }
+
+fn glass_values(height: f32, softness: f32, displacement: f32, property: u8) -> Vec<ParamValue> {
+    vec![
+        ParamValue::Number(height),
+        ParamValue::Number(softness),
+        ParamValue::Number(displacement),
+        ParamValue::Number(1.0),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        ParamValue::Number(45.0),
+        ParamValue::Number(-45.0),
+        ParamValue::Number(0.2),
+        ParamValue::Number(0.8),
+        ParamValue::Number(0.4),
+        ParamValue::Number(0.05),
+        ParamValue::Number(0.5),
+        ParamValue::Choice(property),
+    ]
+}
+
+#[test]
+fn glass_shades_refracted_pixels_in_premultiplied_alpha_without_amplifying_faint_edges() {
+    let base_rgb = [199.0_f32 / 255.0, 193.0 / 255.0, 117.0 / 255.0];
+    let make = |quantize: bool| {
+        Pixels::made(32, 32, |i| {
+            let (x, y) = (i % 32, i / 32);
+            if (10..=21).contains(&x) && (10..=21).contains(&y) {
+                [base_rgb[0], base_rgb[1], base_rgb[2], 1.0]
+            } else if (9..=22).contains(&x) && (9..=22).contains(&y) {
+                let a = 1.0 / 255.0;
+                // Mimic 8-bit straight-rounding drift on a faint alpha-1 edge pixel.
+                if quantize {
+                    [a, a, a, a]
+                } else {
+                    [base_rgb[0] * a, base_rgb[1] * a, base_rgb[2] * a, a]
+                }
+            } else {
+                [0.0; 4]
+            }
+        })
+    };
+    let mut exact = make(false);
+    let mut rounded = make(true);
+    let params = glass_values(1.0, 20.0, 100.0, 0);
+    glass(&mut exact, &params, &ONE);
+    glass(&mut rounded, &params, &ONE);
+
+    let mut worst = 0.0_f32;
+    for (a, b) in exact.data().iter().zip(rounded.data()) {
+        for p in [a, b] {
+            assert!(p[3] >= 0.0 && p[3] <= 1.0, "alpha out of bounds: {p:?}");
+            for c in 0..3 {
+                assert!(
+                    p[c] >= 0.0 && p[c] <= p[3] + 1e-6,
+                    "not premultiplied: {p:?}"
+                );
+            }
+        }
+        for c in 0..4 {
+            worst = worst.max((a[c] - b[c]).abs());
+        }
+    }
+    assert!(
+        worst <= 2.0 / 255.0,
+        "faint edge rounding amplified past 2 levels: {worst}"
+    );
+}
+
+#[test]
+fn glass_refracting_past_the_layer_edge_stays_transparent_without_black_halo() {
+    let mut img = Pixels::made(40, 40, |i| {
+        let (x, y) = (i % 40, i / 40);
+        if (12..=27).contains(&x) && (12..=27).contains(&y) {
+            [0.78, 0.76, 0.46, 1.0]
+        } else {
+            [0.0; 4]
+        }
+    });
+    let params = glass_values(20.0, 6.0, 100.0, 0);
+    glass(&mut img, &params, &ONE);
+
+    let mut saw_transparent_inside_square = false;
+    let mut saw_lit_interior = false;
+    for y in 12..=27 {
+        for x in 12..=27 {
+            let p = img.get(x, y);
+            assert!(
+                !(p[3] > 0.5 && p[0] < 0.05 && p[1] < 0.05 && p[2] < 0.05),
+                "unexpected opaque black halo at ({x}, {y}): {p:?}"
+            );
+            if p[3] == 0.0 {
+                saw_transparent_inside_square = true;
+            }
+            if p[3] == 1.0 && p[0] > 0.2 {
+                saw_lit_interior = true;
+            }
+        }
+    }
+    assert!(
+        saw_transparent_inside_square,
+        "expected edge refraction outside shape"
+    );
+    assert!(saw_lit_interior, "expected lit opaque interior");
+}
+
+#[test]
+fn glass_preserves_translucent_alpha_and_handles_over_black_heights_and_nan() {
+    // Translucent flat layer with zero height preserves alpha and premultiplied shading.
+    let mut flat = Pixels::made(8, 8, |_| [0.4, 0.2, 0.1, 0.5]);
+    let mut flat_params = glass_values(0.0, 0.0, 0.0, 0);
+    flat_params[7] = ParamValue::Number(0.4); // ambient
+    flat_params[8] = ParamValue::Number(0.0); // diffuse
+    flat_params[9] = ParamValue::Number(0.0); // specular
+    glass(&mut flat, &flat_params, &ONE);
+    let px = flat.get(4, 4);
+    assert!((px[3] - 0.5).abs() < 1e-6, "alpha changed: {px:?}");
+    assert!((px[0] - 0.16).abs() < 1e-6, "red mismatch: {px:?}");
+    assert!((px[1] - 0.08).abs() < 1e-6, "green mismatch: {px:?}");
+    assert!((px[2] - 0.04).abs() < 1e-6, "blue mismatch: {px:?}");
+
+    // Over-black height reading has no cliff across alpha = 1e-5 for colour channels.
+    for prop in [1, 4] {
+        let mut edge = Pixels::made(5, 3, |i| {
+            let x = i % 5;
+            let a = match x {
+                0 => 0.0,
+                1 => 0.5e-5,
+                2 => 1.5e-5,
+                3 => 2.5e-5,
+                _ => 3.5e-5,
+            };
+            [a, 0.0, 0.0, a]
+        });
+        let params = glass_values(100.0, 0.0, 0.0, prop);
+        glass(&mut edge, &params, &ONE);
+        for x in 1..4 {
+            let p = edge.get(x, 1);
+            assert!(
+                p.iter().all(|v| v.is_finite()),
+                "non-finite at x={x}: {p:?}"
+            );
+            assert!(
+                p[0] <= p[3] + 1e-6 && p[1] <= p[3] + 1e-6 && p[2] <= p[3] + 1e-6,
+                "invalid premultiplied colour at x={x}: {p:?}"
+            );
+        }
+        // Without the old a > 1e-5 cliff, pixel x=2 does not swing to zero or saturate.
+        let p2 = edge.get(2, 1);
+        assert!(p2[0] > 0.0 && p2[0] <= p2[3]);
+    }
+
+    // Non-finite samples become finite transparent or clamped premultiplied values.
+    let mut nan_img = Pixels::made(5, 5, |i| match i {
+        12 => [f32::NAN, f32::NAN, f32::NAN, f32::NAN],
+        13 => [f32::NAN, 0.25, 0.25, 0.5],
+        _ => [0.5, 0.5, 0.5, 1.0],
+    });
+    let params = glass_values(20.0, 0.0, 0.0, 0);
+    glass(&mut nan_img, &params, &ONE);
+    assert_eq!(nan_img.get(2, 2), [0.0; 4]);
+    let p_nan_r = nan_img.get(3, 2);
+    assert!(
+        p_nan_r.iter().all(|v| v.is_finite()),
+        "non-finite: {p_nan_r:?}"
+    );
+    assert_eq!(p_nan_r[3], 0.5);
+    assert_eq!(p_nan_r[0], 0.0);
+}

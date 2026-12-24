@@ -1,0 +1,1 @@
+- Fixed `glass` refraction to shade in premultiplied alpha and read bump heights over black (`Reading::OverBlack`), removing faint-edge rounding amplification between `fast` and `precise`, opaque black rim halos, and rim speckles (D391).
