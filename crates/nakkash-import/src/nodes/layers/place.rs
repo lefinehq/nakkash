@@ -232,7 +232,7 @@ impl<'c> Lowering<'c> {
 
     /// The picture `id` moves within its own frame.
     pub(super) fn transform(&mut self, id: Id) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         let moved = self.movement(id, true, picture.size);
         if moved.is_rest() {
             self.seen(id, &["Edges"]);
@@ -281,7 +281,7 @@ impl<'c> Lowering<'c> {
 
     /// The picture of `id` made another size, all of it stretched to it.
     pub(super) fn resize(&mut self, id: Id) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         let [width, height] = picture.size;
         let to = match self.graph.tool(id).kind.as_str() {
             "Scale" => {

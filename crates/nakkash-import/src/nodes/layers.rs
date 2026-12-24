@@ -286,6 +286,9 @@ struct Lowering<'c> {
     frame: [f64; 2],
     /// The first and last frame it renders.
     range: [f64; 2],
+    /// The file is tools alone, saved to be put after others: it states no
+    /// timeline, which a whole composition always does.
+    loose: bool,
     formulas: Formulas,
     /// What each expression met became.
     evaluated: Vec<(Id, ExpressionReport)>,
@@ -366,6 +369,7 @@ impl<'c> Lowering<'c> {
                 end: start + (last - start + 1.0).min(LONGEST),
             },
             frame,
+            loose: composition.global_range.is_none() && composition.render_range.is_none(),
             range: composition
                 .render_range
                 .filter(|[first, last]| first.is_finite() && last.is_finite())
@@ -863,6 +867,22 @@ impl<'c> Lowering<'c> {
                 || self.graph.publishes(id, name)
         })?;
         self.wired(id, name)
+    }
+
+    /// The picture `id`, a tool that does nothing but change one, works on.
+    /// In a file of loose tools one that nothing is wired to waits for the
+    /// picture it is put after, which is someone's to give.
+    fn taken(&mut self, id: Id) -> Option<Picture> {
+        let tool = self.graph.tool(id);
+        let waits = self.loose
+            && pictures(&tool.kind).all(|name| {
+                !self.graph.publishes(id, name)
+                    && self.graph.input(id, name).is_none_or(|i| i.link.is_none())
+            });
+        match waits {
+            true => Some(self.placeholder(id, &tool.name)),
+            false => self.passed(id),
+        }
     }
 
     // --- building --------------------------------------------------------

@@ -1,0 +1,1 @@
+- An effect saved as loose tools in a `.setting`, and a loader without a file, get a slot for the picture they wait for; they were drawn as nothing ([D420](docs/design/decisions/D420-what-loose-tools-are-put-after-is-a-placeholder.md)).
