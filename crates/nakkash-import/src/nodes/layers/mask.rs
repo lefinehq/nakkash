@@ -8,10 +8,12 @@ use super::effect::{affect, is_blurred, softened};
 use super::motion::{moves, moves_in};
 use super::place::number;
 use super::shape::{Drawn, Lines};
-use super::{Lowering, Picture, Single, group_of};
+use super::{LARGEST, Lowering, Picture, Single, group_of};
 use crate::channel::{Channel, Kind};
 use crate::layered::groups;
-use crate::model::{Child, Group, MaskSettings, Path, Property, TrackMatte, Value as Kept, Vertex};
+use crate::model::{
+    Child, Color, Group, MaskSettings, Path, Property, TrackMatte, Value as Kept, Vertex,
+};
 use crate::nodes::graph::{Id, Source};
 use crate::outline::{ellipse, rounded};
 
@@ -35,7 +37,44 @@ const CUT: [&str; 7] = [
     "sRender",
 ];
 
+/// The masks that are an outline here.
+pub(super) const OUTLINES: [&str; 4] = [
+    "EllipseMask",
+    "PolylineMask",
+    "RectangleMask",
+    "TriangleMask",
+];
+/// The corners of a `TriangleMask`, which leaves out those at their usual
+/// places.
+const CORNERS: [&str; 3] = ["Point1", "Point2", "Point3"];
+
 impl<'c> Lowering<'c> {
+    /// The mask `id` as a picture, which is what a tool that moves, joins
+    /// or shows one takes: white where the mask lets a picture through.
+    pub(super) fn mask_picture(&mut self, id: Id) -> Picture {
+        let size = match self.fixed(id, "UseFrameFormatSettings", 0.0) != 0.0 {
+            true => self.frame,
+            false => [("MaskWidth", 0), ("MaskHeight", 1)].map(|(side, axis)| {
+                match self.graph.input(id, side).is_some() {
+                    true => self
+                        .fixed(id, side, self.frame[axis])
+                        .round()
+                        .clamp(1.0, LARGEST),
+                    false => self.frame[axis],
+                }
+            }),
+        };
+        let white = Color {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 1.0,
+        };
+        let span = self.span();
+        let picture = self.plain(id, size, white, span);
+        self.cut_to(id, picture, id, false)
+    }
+
     /// `picture`, one that `id` draws or puts over another, cut to the mask
     /// on `id`.
     pub(super) fn masked_by(&mut self, id: Id, picture: Picture) -> Picture {
@@ -123,7 +162,7 @@ impl<'c> Lowering<'c> {
                 self.asked.remove(&id);
                 continue;
             }
-            if !["RectangleMask", "EllipseMask", "PolylineMask"].contains(&kind) {
+            if !OUTLINES.contains(&kind) || kind == "TriangleMask" && !self.has_corners(id) {
                 self.note(id, format!("a `{kind}` as a mask (drawn whole)"));
                 self.asked.remove(&id);
                 return None;
@@ -179,6 +218,14 @@ impl<'c> Lowering<'c> {
             return None;
         }
         Some(masks)
+    }
+
+    /// Whether the file states every corner of the triangle `id`: where one
+    /// is that it does not state is not known.
+    fn has_corners(&self, id: Id) -> bool {
+        CORNERS
+            .iter()
+            .all(|corner| self.graph.input(id, corner).is_some())
     }
 
     /// Whether the mask `id` is drawn by hand from one end to another, with
@@ -309,6 +356,9 @@ impl<'c> Lowering<'c> {
         size: [f64; 2],
         into: impl Fn([f64; 2]) -> [f64; 2],
     ) -> Option<Property> {
+        if self.graph.tool(id).kind == "TriangleMask" {
+            return Some(self.triangle(id, size, into));
+        }
         let [cx, cy] = self.mask_center(id, size);
         // From a point about the mask's middle, y up, to the layer's space.
         let placed = |vertices: Vec<Vertex>, turn: f64, x: f64, y: f64| {
@@ -396,6 +446,32 @@ impl<'c> Lowering<'c> {
             }
         };
         Some(Property::new("ADBE Mask Shape", value))
+    }
+
+    /// The outline of the triangle `id`, as [`Self::mask_outline`].
+    fn triangle(
+        &mut self,
+        id: Id,
+        size: [f64; 2],
+        into: impl Fn([f64; 2]) -> [f64; 2],
+    ) -> Property {
+        let sides = CORNERS.map(|corner| {
+            let spot = self.spot(id, corner, [0.5, 0.5]);
+            self.sides_of(spot, size)
+        });
+        let channels: Vec<&Channel> = sides.iter().flatten().collect();
+        let value = self.stream(&channels, Kind::Straight, |v| {
+            let corner = |at: &[f64]| Vertex {
+                point: into([at[0] * size[0], (1.0 - at[1]) * size[1]]),
+                in_tangent: [0.0; 2],
+                out_tangent: [0.0; 2],
+            };
+            Kept::Path(Path {
+                closed: true,
+                vertices: v.chunks_exact(2).map(corner).collect(),
+            })
+        });
+        Property::new("ADBE Mask Shape", value)
     }
 
     /// The width and height of the mask `id` in px of a picture of `size`:
