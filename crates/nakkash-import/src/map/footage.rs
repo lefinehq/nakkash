@@ -33,19 +33,6 @@ pub(crate) fn holds_one_picture(stored: &str) -> bool {
     has_extension(stored, &PICTURE_EXTENSIONS)
 }
 
-/// The file extensions of formats that hold one picture, whether an image
-/// layer draws them or not.
-const PICTURE_EXTENSIONS: [&str; 13] = [
-    "png", "jpg", "jpeg", "tif", "tiff", "webp", "exr", "tga", "dpx", "bmp", "psd", "hdr", "gif",
-];
-
-/// Whether the file at `stored` holds one picture, by its extension: what
-/// lasts in a project that names it is then the time it is shown for, or a
-/// sequence it is the first file of.
-pub(crate) fn holds_one_picture(stored: &str) -> bool {
-    has_extension(stored, &PICTURE_EXTENSIONS)
-}
-
 /// What one footage file becomes.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Media<'a> {
