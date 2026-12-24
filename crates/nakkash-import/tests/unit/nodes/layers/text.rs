@@ -193,3 +193,46 @@ fn an_expression_may_take_the_words_of_another_text() {
     );
     assert_eq!(document(&made, 0.0).text, "Both");
 }
+
+#[test]
+fn a_text_that_changes_its_font_is_one_for_each() {
+    let made = text(
+        "StyledText = Input { Value = \"Hello\" }, Center = Input { Value = { 0.25, 0.5 } },
+         Font = Input { SourceOp = \"Family\", Source = \"Value\" },
+         Style = Input { SourceOp = \"Cut\", Source = \"Value\" }",
+        "Family = BezierSpline { KeyFrames = {
+             [0] = { 0, Value = Text { Value = \"Roboto\" } },
+             [4] = { 1, Value = Text { Value = \"Open Sans\" } },
+             [6] = { 2, Value = Text { Value = \"Open Sans\" } } } },
+         Cut = BezierSpline { KeyFrames = {
+             [0] = { 0, Value = Text { Value = \"Regular\" } },
+             [4] = { 1, Value = Text { Value = \"Bold\" } } } },",
+    );
+    let set: Vec<(String, f64, f64)> = made
+        .project
+        .items
+        .iter()
+        .filter_map(|item| match &item.kind {
+            crate::model::ItemKind::Composition(stack) => Some(&stack.layers),
+            _ => None,
+        })
+        .flatten()
+        .filter(|layer| layer.kind == LayerKind::Text)
+        .map(|layer| {
+            let Some(Kept::Text(document)) = value(layer, "ADBE Text Document", 0.0) else {
+                panic!("a text");
+            };
+            let font = document.characters[0].style.font.clone();
+            (font, layer.in_point, layer.out_point)
+        })
+        .collect();
+    let end = top(&made)[0].out_point;
+    assert_eq!(
+        set,
+        [
+            ("Roboto-Regular".to_owned(), 0.0, 0.4),
+            ("OpenSans-Bold".to_owned(), 0.4, end)
+        ]
+    );
+    assert_eq!(notes(&made), [READING]);
+}
