@@ -9,6 +9,9 @@ use nakkash_format::fmt_num;
 use super::Project;
 use super::model::{Placed, Settings, Speed, Timeline, TimelineKind, TrackKind};
 
+/// What is said of a grade.
+const GRADE: &str = "a colour grade (not read)";
+
 impl fmt::Display for Project {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for timeline in &self.timelines {
@@ -51,6 +54,9 @@ impl Project {
             fmt_num(timeline.duration),
             fmt_num(timeline.start)
         )?;
+        if timeline.graded {
+            writeln!(f, "  {GRADE}")?;
+        }
         for track in &timeline.tracks {
             if track.clips.is_empty() && track.transitions.is_empty() {
                 continue;
@@ -115,6 +121,9 @@ impl Project {
         }
         if clip.composition.is_some() {
             writeln!(f, "      a composition of nodes")?;
+        }
+        if clip.graded {
+            writeln!(f, "      {GRADE}")?;
         }
         fmt::Display::fmt(&clip.settings, f)
     }

@@ -6,7 +6,7 @@ use rstest::rstest;
 
 use super::super::read;
 use super::super::test_support::{
-    Set, clip, file, film, holds, sequence, set, shows, sound, timeline, track, transition,
+    Set, clip, file, film, grade, holds, sequence, set, shows, sound, timeline, track, transition,
 };
 use super::*;
 use crate::format::{Layered, Opened};
@@ -495,4 +495,36 @@ fn a_whole_project_imports_as_a_scene() {
     let import = imported(&file, None);
     let scene = nakkash_format::write_document(&import.json);
     insta::assert_snapshot!(format!("{scene}\n{}", import.mapping));
+}
+
+#[rstest]
+#[case::the_active_version_corrects(grade("b", &[("a", false), ("b", true)]), true)]
+#[case::only_another_does(grade("b", &[("a", true), ("b", false)]), false)]
+#[case::none_is_said_to_be_active(grade("", &[("a", false), ("b", true)]), true)]
+#[case::it_has_no_versions(String::new(), false)]
+fn a_grade_is_named_where_it_is_left_out(#[case] versions: String, #[case] graded: bool) {
+    let film = film(
+        &[
+            timeline("Film", 5.0).replace("</Sm2Sequence>", &format!("{versions}</Sm2Sequence>")),
+            file("wide", [400, 200], 100, 10.0, true),
+        ],
+        &[
+            track("Film", 0, &[clip("wide", [36_000, 50, 0], &versions)], ""),
+            track("Film", 1, &[clip("wide", [36_000, 50, 0], &versions)], ""),
+        ],
+    );
+    let expected: &[&str] = match graded {
+        true => &[
+            "Film: its colour grade, which is not read (left out)",
+            "Film/video 1/wide: its colour grade, which is not read (left out)",
+        ],
+        false => &[],
+    };
+    assert_eq!(told(&layered(&film)), expected);
+    let printed = read(&film).expect("reads").to_string();
+    assert_eq!(
+        printed.contains("a colour grade (not read)"),
+        graded,
+        "{printed}"
+    );
 }

@@ -39,6 +39,8 @@ const POOLED: &str = "Sm2Mp";
 const TRACK: &str = "Sm2TiTrack";
 /// The element of a transition.
 const TRANSITION: &str = "Sm2TiTransition";
+/// The element of one version of a grade.
+const VERSION: &str = "ListMgt..LmVersion";
 /// The two ways from a clip of the media to the timeline it is.
 const TO_TIMELINE: [&[&str]; 2] = [
     &["Sequence", "Sm2Sequence"],
@@ -219,6 +221,7 @@ impl Reader {
             frame_rate,
             start,
             duration,
+            graded: graded(sequence),
             tracks: Vec::new(),
         }
     }
@@ -390,10 +393,27 @@ impl Reader {
                 &bytes(node.text_of("MediaTimemapBA")).unwrap_or_default(),
                 bytes(node.text_of("MediaFrameRate")).and_then(|rate| real(&rate, 0)),
             ),
+            graded: graded(node),
             settings,
             name: name.to_owned(),
             kind,
         })
+    }
+}
+
+/// Whether the clip or the timeline `node` has a grade: it keeps versions
+/// of one, of which one is active, and each says whether it corrects
+/// anything. Where none is said to be active, any that does counts.
+fn graded(node: Node<'_, '_>) -> bool {
+    let Some(table) = node.down(&["pLmVerTable", "ListMgt..LmVersionTable"]) else {
+        return false;
+    };
+    let versions = || table.descendants().filter(|n| n.has_tag_name(VERSION));
+    let corrects = |version: Node<'_, '_>| version.text_of("HasCorrection") == Some("true");
+    let active = table.text_of("pActive");
+    match versions().find(|version| active.is_some() && version.attribute("DbId") == active) {
+        Some(version) => corrects(version),
+        None => versions().any(corrects),
     }
 }
 
