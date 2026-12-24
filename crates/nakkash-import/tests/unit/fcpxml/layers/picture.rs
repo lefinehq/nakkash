@@ -2,7 +2,7 @@
 
 use pretty_assertions::assert_eq;
 
-use super::super::tests::{layers, made, whats};
+use super::super::tests::{composition, layers, made, whats};
 use crate::fcpxml::test_support::File;
 use crate::model::{ItemKind, Source};
 
@@ -52,6 +52,27 @@ fn any_other_generator_is_named_and_left_out() {
 fn a_still_has_no_time_of_its_own() {
     let (layers, _) = layers("<video ref=\"still\" offset=\"0s\" start=\"5s\" duration=\"1s\"/>");
     assert_eq!((layers[0].start_time, layers[0].stretch), (0.0, 1.0));
+}
+
+#[test]
+fn a_still_that_states_a_length_is_held_not_played() {
+    let file = File::of("<asset-clip ref=\"q\" offset=\"0s\" start=\"5s\"/>").with(
+        "<asset id=\"q\" name=\"q\" duration=\"8s\" hasVideo=\"1\" format=\"half\" src=\"q.JPG\"/>",
+    );
+    let (project, _) = made(&file);
+    let footage = project
+        .items
+        .iter()
+        .find_map(|item| match &item.kind {
+            ItemKind::Footage(footage) if footage.width == 100 => Some(footage),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(footage.duration, 0.0);
+    let layer = &composition(&project, "Main").layers[0];
+    assert_eq!((layer.start_time, layer.stretch), (0.0, 1.0));
+    // A clip that states no length of its own still lasts as long as said.
+    assert_eq!(layer.out_point - layer.in_point, 8.0);
 }
 
 #[test]

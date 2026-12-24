@@ -20,6 +20,19 @@ use crate::model::{Footage, Source};
 /// The file extensions of the still pictures an image layer draws.
 pub const STILL_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "tif", "tiff", "webp", "bmp"];
 
+/// The file extensions of formats that hold one picture, whether an image
+/// layer draws them or not.
+const PICTURE_EXTENSIONS: [&str; 13] = [
+    "png", "jpg", "jpeg", "tif", "tiff", "webp", "exr", "tga", "dpx", "bmp", "psd", "hdr", "gif",
+];
+
+/// Whether the file at `stored` holds one picture, by its extension: what
+/// lasts in a project that names it is then the time it is shown for, or a
+/// sequence it is the first file of.
+pub(crate) fn holds_one_picture(stored: &str) -> bool {
+    has_extension(stored, &PICTURE_EXTENSIONS)
+}
+
 /// What one footage file becomes.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Media<'a> {
@@ -109,10 +122,15 @@ pub(super) fn report(name: &str, footage: &Footage, file: &Media<'_>) -> MediaRe
 /// Whether the file at `stored` is a still picture an image layer draws, by
 /// its extension.
 fn is_still(stored: &str) -> bool {
+    has_extension(stored, &STILL_EXTENSIONS)
+}
+
+/// Whether the file at `stored` has one of `extensions`, in any case.
+fn has_extension(stored: &str, extensions: &[&str]) -> bool {
     extension(stored).is_some_and(|extension| {
-        STILL_EXTENSIONS
+        extensions
             .iter()
-            .any(|still| extension.eq_ignore_ascii_case(still))
+            .any(|known| extension.eq_ignore_ascii_case(known))
     })
 }
 

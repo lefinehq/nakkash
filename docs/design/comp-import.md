@@ -72,7 +72,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `Blur` | `gaussian-blur` of the picture ([D389](decisions/D389-blurs-and-soft-edges-of-a-composition-of-nodes.md)) |
 | `FilmGrain` | `grain`, new at every frame ([D404](decisions/D404-the-film-grain-of-a-composition-of-nodes.md)) |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
-| `MediaIn`, a picture a macro takes from outside | A placeholder |
+| `MediaIn`, a picture a macro takes from outside, a `Loader` without a file, the first of the loose tools of a `.setting` | A placeholder ([D420](decisions/D420-what-loose-tools-are-put-after-is-a-placeholder.md)) |
 | `TimeStretcher` | `remap` |
 | `BezierSpline`, `PolyPath`, `XYPath` | Keys with their eases; a position along a path, or with keys for each side |
 | `KeyStretcher` on a picture | Its input as it is, which the report names |
