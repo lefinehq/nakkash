@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"480x200","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"boxed","at":"240 80","text":"Go 日本","font":"Inter Variable 56 700","fill":"#1E3A5F","style":{"align":"center","missing-glyphs":"box"}},
+{"id":"covered","at":"240 160","text":"Go on","font":"Inter Variable 56 700","fill":"#101010","style":{"align":"center","missing-glyphs":"error"}}
+]}

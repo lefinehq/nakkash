@@ -10,7 +10,7 @@
 //!
 //! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D035-fidelity-is-measured-against-reference-renders.md
 
-use nakkash_format::text::{Align, TextContent};
+use nakkash_format::text::{Align, MissingGlyphs, TextContent};
 use nakkash_format::{Address, Content, Diagnostic, Kind, Result, Scene};
 use nakkash_import::map::StoredText;
 use nakkash_scene::{NodeContent, SceneGraph, set_text, set_text_as_written};
@@ -195,6 +195,43 @@ pub fn written_text_size(
 ) -> Result<nakkash_raster::kurbo::Size> {
     let node = set_text_as_written(text_at(scene, layer)?, typesetter)?;
     Ok(node.layout.size())
+}
+
+/// The characters the text layer at `layer` shows, its own and those of its
+/// keys, that their font in `typesetter` has no glyph for, each once in the
+/// order shown; none for a text that cannot be set for another reason.
+///
+/// # Errors
+/// A missing-value diagnostic when the scene has no such text layer.
+pub(crate) fn missing_glyphs(
+    scene: &Scene,
+    layer: &Address,
+    typesetter: &mut Typesetter,
+) -> Result<Vec<char>> {
+    let content = text_at(scene, layer)?;
+    let keyed = content.keys.iter().map(|key| content.with_words(&key.text));
+    let mut missing = Vec::new();
+    for mut content in std::iter::once(content.clone()).chain(keyed) {
+        if set_text_as_written(&content, typesetter).is_ok() {
+            continue;
+        }
+        for run in &mut content.runs {
+            run.style.missing_glyphs = MissingGlyphs::Box;
+        }
+        let Ok(node) = set_text_as_written(&content, typesetter) else {
+            continue;
+        };
+        let glyphs = node.layout.runs.iter().flat_map(|run| &run.glyphs);
+        for glyph in glyphs.filter(|glyph| glyph.id == 0) {
+            let shown = content.text.get(glyph.cluster.clone()).unwrap_or_default();
+            for character in shown.chars() {
+                if !missing.contains(&character) {
+                    missing.push(character);
+                }
+            }
+        }
+    }
+    Ok(missing)
 }
 
 /// How much wider than its own [`box_for_breaks`] may make a box.

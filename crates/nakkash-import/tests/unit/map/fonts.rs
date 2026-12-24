@@ -70,6 +70,29 @@ fn a_substituted_font_is_written_and_reported_where_it_is_used() {
 }
 
 #[test]
+fn characters_without_a_glyph_are_boxes_and_reported() {
+    let mut import = imported();
+    let before = import.json.clone();
+    import.box_missing_glyphs(|_, _| Vec::new()).expect("valid");
+    assert_eq!(import.json, before);
+    let many: Vec<char> = ('ก'..='ท').collect();
+    let first: String = many[..16].iter().collect();
+    import
+        .box_missing_glyphs(|_, layer| match layer.to_string().as_str() {
+            "title" => many.clone(),
+            other => panic!("only the title is text, not {other}"),
+        })
+        .expect("valid");
+    assert_eq!(import.json["layers"][1]["style"]["missing-glyphs"], "box");
+    let finding = import.mapping.unsupported.last().expect("a finding");
+    assert_eq!(finding.at, "title");
+    assert_eq!(
+        finding.what,
+        format!("characters its font has no glyph for, drawn as boxes (`{first}` and 7 more)")
+    );
+}
+
+#[test]
 fn a_font_the_scene_does_not_use_or_keeps_changes_nothing() {
     let before = imported();
     for substitutes in [

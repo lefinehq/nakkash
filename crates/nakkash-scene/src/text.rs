@@ -9,7 +9,8 @@ use nakkash_format::Result;
 use crate::animate::Parts;
 use nakkash_format::key::{ANIM, FONT, RUNS, TEXT};
 use nakkash_format::text::{
-    Align, Caps, CharacterStyle, Kerning, Leading, Outlines, Script, TextContent, TextFit,
+    Align, Caps, CharacterStyle, Kerning, Leading, MissingGlyphs, Outlines, Script, TextContent,
+    TextFit,
 };
 use nakkash_text::{
     Fit, FontAsk, FontQuery, FontSet, Slant, StyledRun, StyledText, TextFrame, TextLayout,
@@ -276,6 +277,10 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
         Outlines::Font => nakkash_text::Outlines::Font,
         Outlines::Cff => nakkash_text::Outlines::Cff,
         Outlines::TrueType => nakkash_text::Outlines::TrueType,
+    };
+    out.missing_glyphs = match style.missing_glyphs {
+        MissingGlyphs::Error => nakkash_text::MissingGlyphs::Error,
+        MissingGlyphs::Box => nakkash_text::MissingGlyphs::Box,
     };
     out.lang.clone_from(&style.lang);
     out

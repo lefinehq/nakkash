@@ -286,6 +286,8 @@ pub struct CharacterStyle {
     /// ([`GlyphRun::outline_scale`](crate::GlyphRun::outline_scale)). The
     /// layout does not change with it.
     pub outlines: Outlines,
+    /// What becomes of a character the font has no glyph for.
+    pub missing_glyphs: MissingGlyphs,
     /// The language of the words, a tag such as `tr`: how capitals are made
     /// and which of the font's local forms are shaped.
     pub lang: Option<String>,
@@ -309,6 +311,7 @@ impl CharacterStyle {
             faux_bold: false,
             faux_italic: 0.0,
             outlines: Outlines::Font,
+            missing_glyphs: MissingGlyphs::Error,
             lang: None,
         }
     }
@@ -376,6 +379,16 @@ pub enum Script {
     Superscript,
     /// Reduced and shifted down below the baseline.
     Subscript,
+}
+
+/// What becomes of a character its font has no glyph for.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum MissingGlyphs {
+    /// Layout fails, naming the character.
+    #[default]
+    Error,
+    /// The font's glyph 0, its sign for a missing glyph, stands for it.
+    Box,
 }
 
 /// The outline format glyphs are drawn as.

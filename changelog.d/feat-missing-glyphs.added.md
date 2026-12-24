@@ -1,0 +1,1 @@
+- An imported text with characters its font has no glyph for no longer keeps the scene from being drawn: they are drawn as boxes, by the new style key `missing-glyphs`, and named in the report ([D417](docs/design/decisions/D417-a-text-may-draw-boxes-for-characters-its-font-lacks.md)).

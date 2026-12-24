@@ -832,6 +832,21 @@ fn error_messages() {
 }
 
 #[test]
+fn a_character_without_a_glyph_may_be_the_fonts_own_box() {
+    let mut text = StyledText::plain("a日b", style(REGULAR, 10.0));
+    text.runs[0].style.missing_glyphs = MissingGlyphs::Box;
+    let layout = lay(&text);
+    let glyphs: Vec<_> = layout.runs.iter().flat_map(|run| &run.glyphs).collect();
+    let [a, box_of_it, b] = glyphs.as_slice() else {
+        panic!("{glyphs:?}");
+    };
+    assert_eq!((box_of_it.id, box_of_it.cluster.clone()), (0, 1..4));
+    // It takes its place in the line as any other does.
+    assert!(box_of_it.advance > 0.0 && a.x < box_of_it.x && box_of_it.x < b.x);
+    assert!(a.id != 0 && b.id != 0);
+}
+
+#[test]
 fn glyph_runs_draw_with_the_renderer() {
     use vello_cpu::peniko::color::palette::css::BLACK;
     use vello_cpu::{Pixmap, RenderContext, Resources};

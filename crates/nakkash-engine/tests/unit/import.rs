@@ -530,3 +530,25 @@ fn a_text_of_a_composition_of_nodes_is_sized_by_the_font_it_gets() {
     let tracking = layer["style"]["tracking"].as_f64().expect("a tracking");
     assert!((tracking * size / 1000.0 - 19.2).abs() < 1e-3, "{tracking}");
 }
+
+#[test]
+fn a_text_with_a_character_no_font_has_is_still_drawn() {
+    let words = "TextPlus { Inputs = { StyledText = Input { Value = \"go 日\" } } }";
+    let file = scratch_file(
+        "glyphs",
+        format!(
+            "Composition {{ Tools = {{ T = {words}, \
+             Out = Saver {{ Inputs = {{ Input = Input {{ SourceOp = \"T\" }} }} }} }} }}"
+        )
+        .as_bytes(),
+    );
+    let scene = file.with_file_name("scene.json");
+    let mut import = import_scene(&file, &plain(), Some(&scene)).expect("imports");
+    substitute_fonts(&mut import, &FontSet::builtin()).expect("substituted");
+    let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+    let boxes = "characters its font has no glyph for, drawn as boxes (`日`)";
+    assert!(what.contains(&boxes), "{what:?}");
+    fs::write(&scene, nakkash_format::write_document(&import.json)).unwrap();
+    let session = crate::Session::open(&scene).expect("a scene");
+    session.display_list(0.0).expect("a frame");
+}
