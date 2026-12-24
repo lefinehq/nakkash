@@ -51,6 +51,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `Merge` | Its foreground over the layers of its background: `Center`, `Size`, `Angle`, `Blend` as `position`, `scale`, `rotate`, `opacity`, `ApplyMode` as `blend` |
 | `MultiMerge` | Its layers over its background, the first of `LayerOrder` lowest; `LayerEnabled` as `opacity` where it is keyed |
 | `Transform` | The layer's transform about `Pivot`, sizes per axis and flips too. Those after the first are null layers it hangs from |
+| `MotionBlur` of a transform, merge, text or mask | `mblur` on its layer, over its own shutter ([D408](decisions/D408-each-tool-of-a-composition-of-nodes-blurs-its-own-motion.md)) |
 | `Dissolve` | Its foreground fading in by `Mix` |
 | `Scale`, `BetterResize` | A composition of the new size with the picture stretched to it |
 | `Crop` | A composition of the window's size, `XOffset` and `YOffset` px from the bottom left of the picture |
@@ -111,6 +112,7 @@ Each of these is a choice of ours, which no source or original frame confirms:
 - **A text turned about `AngleX` or `AngleY`** is as low or narrow as from far away, without perspective. Each is named in the report.
 - **The last letter of a write-on range** fades in as the range reaches over it.
 - **The border of a filled mask** grows it by half its width. Each is named in the report.
+- **A motion blur that states no `ShutterAngle`** has a shutter that is open for half a frame. The report names it.
 - **Filters of a blur** other than a Gaussian are drawn as one of the same size. Each is named in the report.
 - **A film grain** has its strength as the standard deviation of the levels, from 0 to 1, in cells of 1 px. It is as strong in the dark and the light as between them. Each is named in the report.
 - **Copies of a shape that move and turn or grow at once**: copy `n` takes `n` times the move and `n` times the turn, both from the first. Each is named in the report.

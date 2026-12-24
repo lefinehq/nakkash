@@ -324,7 +324,7 @@ impl Lowering<'_> {
     }
 
     /// Notes `what` once for the whole file.
-    fn stated_once(&mut self, what: &str) {
+    pub(super) fn stated_once(&mut self, what: &str) {
         if !self.stated.iter().any(|stated| stated == what) {
             self.stated.push(what.to_owned());
         }

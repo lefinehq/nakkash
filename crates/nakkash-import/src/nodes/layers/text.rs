@@ -11,6 +11,7 @@
 
 use super::computed::{Computed, Wants};
 use super::letters::Letters;
+use super::motion::moves;
 use super::place::Move;
 use super::{Lowering, Picture, Single, transform_of};
 use crate::channel::straight;
@@ -199,11 +200,16 @@ impl Lowering<'_> {
             unit: None,
             free: false,
         });
-        let picture = Picture {
+        let mut picture = Picture {
             size,
             layers,
             single,
         };
+        if let Some(blur) = self.shutter(id)
+            && picture.layers.iter().any(moves)
+        {
+            self.blur_motion(&mut picture.layers, blur);
+        }
         let picture = self.whole(id, picture, false);
         let alpha = self.number(id, "Alpha1", 1.0);
         let picture = self.masked_by(id, picture);

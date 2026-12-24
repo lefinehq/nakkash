@@ -19,8 +19,8 @@ use crate::layered::{Numbers, groups};
 use crate::map::ExpressionReport;
 use crate::marks::Marks;
 use crate::model::{
-    Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, Project, Property, Span,
-    Stream, Value as Kept,
+    Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, MotionBlur, Project,
+    Property, Span, Stream, Value as Kept,
 };
 use crate::template::Control;
 
@@ -37,6 +37,7 @@ mod fill;
 mod letters;
 mod mask;
 mod matte;
+mod motion;
 mod place;
 mod shape;
 mod slots;
@@ -307,6 +308,9 @@ struct Lowering<'c> {
     asked: HashMap<Id, HashSet<String>>,
     /// The inputs published for others to set.
     slots: Marks<(Id, String)>,
+    /// The motion blur of each layer that has one, and of the nulls it
+    /// hangs from, by their ids.
+    blurs: HashMap<u32, MotionBlur>,
 }
 
 impl<'c> Lowering<'c> {
@@ -377,6 +381,7 @@ impl<'c> Lowering<'c> {
             open: HashSet::new(),
             budget: allowed.budget,
             layers: allowed.layers,
+            blurs: HashMap::new(),
         }
     }
 
@@ -896,6 +901,7 @@ impl<'c> Lowering<'c> {
     fn item(&mut self, name: &str, picture: Picture) -> u32 {
         let size = picture.size.map(|side| side as u16);
         let mut stack = Stack::new(size, self.clock.rate, self.span().end);
+        stack.motion_blur = self.shutter_of(&picture.layers);
         stack.layers = picture.layers;
         self.add(name, ItemKind::Composition(stack))
     }

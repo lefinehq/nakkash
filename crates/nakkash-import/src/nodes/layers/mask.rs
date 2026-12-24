@@ -5,6 +5,7 @@
 
 use super::computed::Wants;
 use super::effect::{affect, is_blurred, softened};
+use super::motion::{moves, moves_in};
 use super::place::number;
 use super::shape::{Drawn, Lines};
 use super::{Lowering, Picture, Single, group_of};
@@ -206,7 +207,15 @@ impl<'c> Lowering<'c> {
     /// `picture` with `masks` on its layer.
     fn cut(&mut self, id: Id, picture: Picture, masks: &[Cut]) -> Picture {
         let size = picture.size;
-        self.outlined(id, picture, |lowering, single| {
+        let mut blur = None;
+        for mask in masks {
+            blur = self.shutter(mask.id).or(blur);
+        }
+        let picture = match blur.is_some() && picture.layers.iter().any(moves) {
+            true => self.unblurred(id, picture, blur),
+            false => picture,
+        };
+        let mut picture = self.outlined(id, picture, |lowering, single| {
             let unit = single.unit.unwrap_or([1.0; 2]);
             let mut atoms = Vec::new();
             for (at, mask) in masks.iter().enumerate() {
@@ -246,7 +255,14 @@ impl<'c> Lowering<'c> {
                 atoms.push(atom.into());
             }
             atoms
-        })
+        });
+        if let Some(blur) = blur
+            && let Some(layer) = picture.layers.first_mut()
+            && moves_in(group_of(layer, groups::MASKS))
+        {
+            self.blur_motion(&mut picture.layers, blur);
+        }
+        picture
     }
 
     /// `picture` as one layer that has not moved, with the masks `make`
@@ -463,6 +479,11 @@ impl<'c> Lowering<'c> {
             affect(&mut matte, blur);
         }
         self.unless(line.id, &[("Level", 1.0)]);
+        if let Some(blur) = self.shutter(line.id)
+            && matte.layers.iter().any(moves)
+        {
+            self.blur_motion(&mut matte.layers, blur);
+        }
         self.matted_with(id, picture, matte, line.inverted)
     }
 
