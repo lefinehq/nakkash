@@ -86,6 +86,53 @@ impl Lowering<'_> {
         Some(self.masked_by(id, picture))
     }
 
+    /// The picture of `id` with a grain over it ([D404]).
+    ///
+    /// The strength is taken as the grain's standard deviation, its cells as
+    /// one px each, and it is new at every frame: none of which the file or
+    /// an original frame settles, so each is told.
+    ///
+    /// [D404]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D404-the-film-grain-of-a-composition-of-nodes.md
+    pub(super) fn grained(&mut self, id: Id) -> Option<Picture> {
+        // Its default is in no file, so without a strength nothing is known.
+        if self.graph.input(id, STRENGTH).is_none() {
+            return self.unlike(id);
+        }
+        let picture = self.passed(id)?;
+        let strength = self.number(id, STRENGTH, 0.0);
+        // One of its own for each colour, unless they share it.
+        let alike = self.fixed(id, "Monochrome", 0.0) != 0.0;
+        self.unless(id, &[("LogProcessing", 0.0), ("Blend", 1.0)]);
+        if strength.still().is_some_and(|strength| strength <= 0.0) {
+            return Some(picture);
+        }
+        self.note(id, GRAIN_GUESSED);
+        let amount = self.stream(&[&strength], Kind::Numbers, |v| {
+            number(&[v.first().copied().unwrap_or_default().clamp(0.0, 1.0)])
+        });
+        let still = |value: f64| Stream::Static(number(&[value]));
+        let values = [
+            ("Strength", amount),
+            ("Colour", still(f64::from(u8::from(!alike)))),
+            // As much in the dark and the light as between them.
+            ("Shadows", still(1.0)),
+            ("Highlights", still(1.0)),
+            ("Rate", still(self.clock.rate)),
+        ];
+        let effect = Group::new(
+            GRAIN,
+            values
+                .into_iter()
+                .map(|(name, value)| Property::new(format!("{GRAIN}-{name}"), value).into())
+                .collect(),
+        );
+        // Its cells are the frame's pixels, wherever what it lies on moved.
+        let picture = self.whole(id, picture, true);
+        let mut picture = self.settled(id, picture);
+        affect(&mut picture, effect);
+        Some(self.masked_by(id, picture))
+    }
+
     /// Notes the filter `id` softens with where it is no Gaussian.
     pub(super) fn filtered(&mut self, id: Id) {
         self.seen(id, &["Passes"]);
@@ -236,6 +283,13 @@ pub(super) fn is_blurred(layer: &Layer) -> bool {
 
 /// The match name of the effect that sets black and white.
 const LEVELS: &str = "ADBE Pro Levels2";
+/// The match name of the effect that grains, and of the tool.
+const GRAIN: &str = "FilmGrain";
+/// The input that says how strong a grain is.
+const STRENGTH: &str = "MasterStrength";
+/// What of a grain is a choice of ours.
+const GRAIN_GUESSED: &str = "how strong and how fine its grain is, which no original confirms (its \
+                             strength as a standard deviation, a cell of 1 px, new at every frame)";
 /// The match name of the effect that blurs.
 const BLUR: &str = "ADBE Gaussian Blur 2";
 /// The least gain that is divided by.

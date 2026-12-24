@@ -9553,6 +9553,27 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // The grain of a composition of nodes, which no effect of a layered
+    // project is: the match name is ours, after the tool's (D404).
+    Kind {
+        match_name: "FilmGrain",
+        item: "grain",
+        table: &EFFECTS,
+        rows: &[
+            row("FilmGrain-Strength", To::Prop("amount"), Number, Absent),
+            row("FilmGrain-Colour", To::Prop("chroma"), Number, Absent),
+            row("FilmGrain-Shadows", To::Prop("shadows"), Number, Absent),
+            row(
+                "FilmGrain-Highlights",
+                To::Prop("highlights"),
+                Number,
+                Absent,
+            ),
+            row("FilmGrain-Rate", To::Prop("rate"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Fast Blur",
         item: "gaussian-blur",

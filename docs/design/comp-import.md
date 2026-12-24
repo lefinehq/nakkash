@@ -68,6 +68,7 @@ A `.drp` is a zip archive of XML: a file for each timeline and for each folder o
 | `MatteControl`: a garbage matte, a cleared or solid matte, the foreground's alpha | A matte or a mask, or the picture over black |
 | `BrightnessContrast`, `ColorCorrector` | Gain and brightness, as `levels` |
 | `Blur` | `gaussian-blur` of the picture ([D389](decisions/D389-blurs-and-soft-edges-of-a-composition-of-nodes.md)) |
+| `FilmGrain` | `grain`, new at every frame ([D404](decisions/D404-the-film-grain-of-a-composition-of-nodes.md)) |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
 | `MediaIn`, a picture a macro takes from outside | A placeholder |
 | `TimeStretcher` | `remap` |
@@ -109,6 +110,7 @@ Each of these is a choice of ours, which no source or original frame confirms:
 
 - **A text that hangs from its middle or top** is placed by its capitals. Each is named in the report.
 - **Filters of a blur** other than a Gaussian are drawn as one of the same size. Each is named in the report.
+- **A film grain** has its strength as the standard deviation of the levels, from 0 to 1, in cells of 1 px. It is as strong in the dark and the light as between them. Each is named in the report.
 - **Copies of a shape that move and turn or grow at once**: copy `n` takes `n` times the move and `n` times the turn, both from the first. Each is named in the report.
 - **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
 - **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
