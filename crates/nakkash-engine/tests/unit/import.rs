@@ -271,6 +271,22 @@ fn still_footage_that_cannot_be_found_is_reported_with_its_file() {
         what.contains(&"image footage it cannot find (drawn as nothing)"),
         "{what:?}"
     );
+    // The report names the file to look for, whatever became of it.
+    let lost: Vec<_> = import
+        .mapping
+        .media
+        .iter()
+        .filter(|media| media.why.is_some())
+        .collect();
+    let [heart, ..] = lost.as_slice() else {
+        panic!("{:?}", import.mapping.media)
+    };
+    let path = heart.path.as_deref().expect("a stored path");
+    assert!(path.ends_with("Heart-80.png"), "{path}");
+    assert_eq!((heart.size, &heart.file), (Some([80, 80]), &None));
+    let line = format!("{path} (image, 80x80): image footage it cannot find");
+    let printed = import.mapping.to_string();
+    assert!(printed.contains(&line), "{printed}");
 }
 
 #[test]

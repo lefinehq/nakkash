@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nakkash_format::{parse_document, write_document};
-use nakkash_import::map::{Options, import};
+use nakkash_import::map::{Options, file_name, import};
 use nakkash_import::{ItemKind, Project, decode};
 
 /// The fixture folder.
@@ -85,7 +85,16 @@ fn every_fixture_imports_as_its_snapshot() {
         };
         let import = import(&project, &options).expect("the composition imports");
         let scene = write_document(&import.json);
-        insta::assert_snapshot!(name, format!("{scene}\n{}", import.mapping));
+        // A project stores where its files were, on someone's machine.
+        let mapping = import
+            .mapping
+            .media
+            .iter()
+            .filter_map(|media| media.path.as_deref())
+            .fold(import.mapping.to_string(), |mapping, path| {
+                mapping.replace(path, &format!("[folder]/{}", file_name(path)))
+            });
+        insta::assert_snapshot!(name, format!("{scene}\n{mapping}"));
     }
 }
 

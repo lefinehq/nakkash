@@ -153,7 +153,7 @@ Chunks outside the property tree that the reader does not need yet (views, rende
 - **Roles.** A role of text (`headline`, `subhead`, `body`, `cta`, `price`, `date`) whose words only one text control's name has is proposed on that slot, `headline $title (from its control's name)`. This comes after a layer named for a role and before a layer id that matches.
 - **Export.** `nakkash export` refuses a `.mogrt` as the project to write into until writing a template back has a reason.
 
-The report has four counts per match name (mapped, defaulted, ignored, unsupported), the reasons things were ignored, the values clamped into range, and every unsupported feature with where it was met, substituted fonts among them, and the fonts found under another name of their face.
+The report has four counts per match name (mapped, defaulted, ignored, unsupported), the reasons things were ignored, the values clamped into range, and every unsupported feature with where it was met, substituted fonts among them, and the fonts found under another name of their face. `media` lists every footage file the scene's layers show or play, with the path, size, rate and length the project states, and the file the scene uses or why it uses none; the printed report names each one without a file ([D413](decisions/D413-the-import-report-names-every-footage-file.md)).
 
 ## What a designer would vary
 
