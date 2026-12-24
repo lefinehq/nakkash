@@ -34,6 +34,7 @@ pub(super) mod computed;
 mod crop;
 mod effect;
 mod fill;
+mod letters;
 mod mask;
 mod matte;
 mod place;
@@ -661,6 +662,16 @@ impl<'c> Lowering<'c> {
             Source::Computed(Computed::Text(texts)) => {
                 let (_, choice) = texts.first()?;
                 Some(choice.to_string().into())
+            }
+            Source::Keys(keys) => {
+                let first = keys.iter().find_map(|key| match &key.value {
+                    Some(Value::Choice(choice) | Value::Text(choice)) => Some(choice),
+                    _ => None,
+                })?;
+                if keys.len() > 1 {
+                    self.note(id, format!("keys on `{name}` (its first value is used)"));
+                }
+                Some(first.into())
             }
             _ => None,
         }

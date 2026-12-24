@@ -59,7 +59,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
 | `sDuplicate` | A `repeater` on the shape: `Copies` more of it, each a step of `XOffset`, `YOffset`, `XSize`, `YSize` and `ZRotation` further ([D400](decisions/D400-copies-of-shapes-and-texts-that-are-counted.md)) |
-| `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)) |
+| `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)). Tracking, colours and the write-on range that move are animators, a font that changes a layer for each ([D406](decisions/D406-what-moves-of-the-letters-of-a-composition-of-nodes.md)) |
 | `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather`; one that is a line is a matte |
 | A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
 | `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
@@ -108,6 +108,8 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 Each of these is a choice of ours, which no source or original frame confirms:
 
 - **A text that hangs from its middle or top** is placed by its capitals. Each is named in the report.
+- **A text turned about `AngleX` or `AngleY`** is as low or narrow as from far away, without perspective. Each is named in the report.
+- **The last letter of a write-on range** fades in as the range reaches over it.
 - **Filters of a blur** other than a Gaussian are drawn as one of the same size. Each is named in the report.
 - **A film grain** has its strength as the standard deviation of the levels, from 0 to 1, in cells of 1 px. It is as strong in the dark and the light as between them. Each is named in the report.
 - **Copies of a shape that move and turn or grow at once**: copy `n` takes `n` times the move and `n` times the turn, both from the first. Each is named in the report.
@@ -144,4 +146,4 @@ Angles are in radians. `gsub` takes plain characters, not patterns that stand fo
 | The compositions on the clips of a `.drp` | `drp.rs`, `drp/kept.rs` |
 | The files of a `.drfx` | `drfx.rs` |
 | Several compositions as one project | `nodes/several.rs` |
-| Merges and transforms, windows, colours and files, shapes, texts, masks, mattes and channels, effects, time, slots | `nodes/layers/` |
+| Merges and transforms, windows, colours and files, shapes, texts and their letters, masks, mattes and channels, effects, time, slots | `nodes/layers/` |
