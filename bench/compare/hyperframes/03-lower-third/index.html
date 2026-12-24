@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Inter"; src: url("assets/InterVariable.ttf") format("truetype"); font-weight: 100 900; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #24303A; }
+      #root { position: relative; width: 1920px; height: 1080px; font-family: "Inter"; line-height: 1; }
+      .abs { position: absolute; }
+      .row { position: absolute; left: 0; width: 1920px; text-align: center; white-space: nowrap; }
+      #plate { left: 120px; top: 785px; width: 760px; height: 150px; border-radius: 12px; background: #101418; opacity: 0.92; transform-origin: 0 50%; }
+      #accent { left: 120px; top: 785px; width: 10px; height: 150px; background: #F2A541; }
+      #name { left: 170px; top: 800px; font-size: 64px; font-weight: 700; color: #FFFFFF; white-space: nowrap; }
+      #role { left: 172px; top: 880px; font-size: 34px; font-weight: 500; color: #C9D2DA; white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080">
+      <div id="plate" class="abs"></div>
+      <div id="accent" class="abs"></div>
+      <div id="name" class="abs">Dana Okafor</div>
+      <div id="role" class="abs">Head of Research, Northwind Labs</div>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#plate", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power2.out" }, 0);
+      tl.to("#plate", { scaleX: 0, duration: 0.4, ease: "power2.in" }, 4.4);
+      tl.fromTo("#accent", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none" }, 0);
+      tl.to("#accent", { opacity: 0, duration: 0.2, ease: "none" }, 4.5);
+      tl.fromTo("#name", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.4, ease: "power2.out" }, 0.25);
+      tl.fromTo("#role", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.4, ease: "power2.out" }, 0.4);
+      tl.to(["#name", "#role"], { opacity: 0, x: -30, duration: 0.25, ease: "power2.in" }, 4.2);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Inter"; src: url("assets/InterVariable.ttf") format("truetype"); font-weight: 100 900; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0F172A; }
+      #root { position: relative; width: 1920px; height: 1080px; font-family: "Inter"; line-height: 1; }
+      .abs { position: absolute; }
+      .row { position: absolute; left: 0; width: 1920px; text-align: center; white-space: nowrap; }
+      #title { left: 160px; top: 110px; font-size: 64px; font-weight: 700; color: #F8FAFC; white-space: nowrap; }
+      #axis { left: 160px; top: 900px; width: 1600px; height: 4px; background: #475569; transform-origin: 0 50%; }
+      .bar { width: 200px; bottom: 180px; background: #38BDF8; transform-origin: 50% 100%; }
+      .bar.last { background: #F59E0B; }
+      .value, .quarter { width: 200px; text-align: center; white-space: nowrap; }
+      .value { font-size: 40px; font-weight: 600; color: #E2E8F0; }
+      .quarter { top: 924px; font-size: 32px; font-weight: 500; color: #94A3B8; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="6" data-width="1920" data-height="1080">
+      <div id="title" class="abs">Revenue by quarter</div>
+      <div id="axis" class="abs"></div>
+      <div class="abs bar" style="left: 240px; height: 252px"></div>
+      <div class="abs bar" style="left: 560px; height: 348px"></div>
+      <div class="abs bar" style="left: 880px; height: 306px"></div>
+      <div class="abs bar" style="left: 1200px; height: 444px"></div>
+      <div class="abs bar last" style="left: 1520px; height: 540px"></div>
+      <div class="abs value" style="left: 240px; top: 588px">$4.2M</div>
+      <div class="abs value" style="left: 560px; top: 492px">$5.8M</div>
+      <div class="abs value" style="left: 880px; top: 534px">$5.1M</div>
+      <div class="abs value" style="left: 1200px; top: 396px">$7.4M</div>
+      <div class="abs value" style="left: 1520px; top: 300px">$9.0M</div>
+      <div class="abs quarter" style="left: 240px">Q1 2025</div>
+      <div class="abs quarter" style="left: 560px">Q2 2025</div>
+      <div class="abs quarter" style="left: 880px">Q3 2025</div>
+      <div class="abs quarter" style="left: 1200px">Q4 2025</div>
+      <div class="abs quarter" style="left: 1520px">Q1 2026</div>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0);
+      tl.fromTo("#axis", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power2.out" }, 0.3);
+      tl.fromTo(".quarter", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "none" }, 0.6);
+      tl.fromTo(".bar", { scaleY: 0 }, { scaleY: 1, duration: 0.6, ease: "power2.out", stagger: 0.12 }, 0.8);
+      tl.fromTo(".value", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none", stagger: 0.12 }, 1.4);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
