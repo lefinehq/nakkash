@@ -56,16 +56,14 @@ pub(crate) fn spotlight(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let inner_cone = half_cone * (1.0 - 0.5 * softness);
     let outer_cone = half_cone * (1.0 + 0.5 * softness);
 
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let width = usize::from(pixels.width());
     for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
         let a = pixel[3];
         if a <= 0.0 {
             continue;
         }
-        let gx = (i % width) as f64 + 0.5;
-        let gy = (i / width) as f64 + 0.5;
-        let lp = back * Point::new(gx, gy);
+        let lp = back.pixel(i % width, i / width);
         let rx = lp.x as f32 - lx;
         let ry = lp.y as f32 - ly;
         let rz = -z_h;
@@ -206,16 +204,14 @@ pub(crate) fn vignette(pixels: &mut Pixels, values: &[ParamValue], space: &Space
         }
     };
 
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let width = usize::from(pixels.width());
     for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
         let a = pixel[3];
         if a <= 0.0 {
             continue;
         }
-        let gx = (i % width) as f64 + 0.5;
-        let gy = (i / width) as f64 + 0.5;
-        let lp = back * Point::new(gx, gy);
+        let lp = back.pixel(i % width, i / width);
         let drop = falloff.at([lp.x as f32, lp.y as f32]) * amount;
         let mut factor = (1.0 - drop).max(0.0);
         if pin_highlights > 0.0 && factor < 1.0 {
@@ -462,7 +458,7 @@ pub(crate) fn timecode(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     let bx1 = x0 + total_w + pad;
     let by1 = y0 + total_h + pad * 0.7;
 
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let width = usize::from(pixels.width());
     let height = usize::from(pixels.height());
 
@@ -501,7 +497,7 @@ pub(crate) fn timecode(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     let data = pixels.data_mut();
     for gy in gy0..gy1 {
         for gx in gx0..gx1 {
-            let lp = back * Point::new(gx as f64 + 0.5, gy as f64 + 0.5);
+            let lp = back.pixel(gx, gy);
             let lx = lp.x as f32;
             let ly = lp.y as f32;
             if lx < bx0 || lx > bx1 || ly < by0 || ly > by1 {

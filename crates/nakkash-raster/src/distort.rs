@@ -6,7 +6,7 @@
 //! ([`Space::bounds`]); a layer without one, such as shapes or text, uses
 //! the frame's box seen from the layer.
 
-use vello_cpu::kurbo::{Affine, Point, Rect, Shape, Vec2};
+use vello_cpu::kurbo::{Affine, Point, Rect, Vec2};
 
 use crate::blur::Edges;
 use crate::channel::{Level, Reading};
@@ -35,7 +35,7 @@ pub(crate) fn layer_box(pixels: &Pixels, space: &Space) -> Rect {
 pub fn distortion_box(space: &Space, width: u16, height: u16) -> Rect {
     space.layer_box().unwrap_or_else(|| {
         let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-        (space.transform.inverse() * frame.to_path(0.1)).bounding_box()
+        space.to_layer().bounding_box(frame)
     })
 }
 
@@ -476,16 +476,16 @@ fn remap_with(
 ) -> Pixels {
     let source = &*pixels;
     let to: Affine = space.transform;
-    let back = to.inverse();
+    let back = space.to_layer();
     // A transform with no inverse flattens the layer to a line or a point:
     // no pixel shows any point of it, so the distortion draws nothing.
-    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+    if !back.is_finite() {
         let drawn = Pixels::made(source.width(), source.height(), |_| [0.0; 4]);
         return std::mem::replace(pixels, drawn);
     }
     let width = usize::from(source.width());
     let drawn = Pixels::made(source.width(), source.height(), |i| {
-        let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
+        let at = back.pixel(i % width, i / width);
         match from([at.x as f32, at.y as f32], source) {
             Some([x, y]) => {
                 let there = to * Point::new(f64::from(x), f64::from(y));
@@ -2144,8 +2144,8 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         return;
     }
     let to: Affine = space.transform;
-    let back = to.inverse();
-    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+    let back = space.to_layer();
+    if !back.is_finite() {
         return;
     }
     let scale_x = if units_percent { w } else { 1.0 };
@@ -2168,7 +2168,7 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let drawn = Pixels::made(source.width(), source.height(), |i| {
         let px = i % width;
         let py = i / width;
-        let at = back * Point::new(px as f64 + 0.5, py as f64 + 0.5);
+        let at = back.pixel(px, py);
         let (x, y) = (at.x as f32, at.y as f32);
         let l = sample_at(x - dx * 0.5, y);
         let r = sample_at(x + dx * 0.5, y + dy);
@@ -2549,8 +2549,8 @@ pub(crate) fn sphere_map(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     let x0 = bounds.x0 as f32;
     let y0 = bounds.y0 as f32;
     let to: Affine = space.transform;
-    let back = to.inverse();
-    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+    let back = space.to_layer();
+    if !back.is_finite() {
         return;
     }
 
@@ -2575,7 +2575,7 @@ pub(crate) fn sphere_map(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     let drawn = Pixels::made(source.width(), source.height(), |i| {
         let px = i % width;
         let py = i / width;
-        let at = back * Point::new(px as f64 + 0.5, py as f64 + 0.5);
+        let at = back.pixel(px, py);
         let nx = (at.x as f32 - offset[0]) / radius;
         let ny = (at.y as f32 - offset[1]) / radius;
         let r2 = nx * nx + ny * ny;

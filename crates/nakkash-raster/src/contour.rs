@@ -386,7 +386,7 @@ pub(crate) fn contour_strokes(pixels: &mut Pixels, values: &[ParamValue], space:
             f64::from(1.0 - number(values, 10)),
             [color, color],
         );
-        let back = space.transform.inverse();
+        let back = space.to_layer();
         for (index, contour) in chosen {
             let length = contour.length();
             if length <= 0.0 || share <= 0.0 {
@@ -409,7 +409,7 @@ pub(crate) fn contour_strokes(pixels: &mut Pixels, values: &[ParamValue], space:
                 };
                 let points: Vec<Point> = stretch(contour, from, to)
                     .into_iter()
-                    .map(|p| back * p)
+                    .map(|p| back.point(p))
                     .collect();
                 pen.trail(&points, opacity);
             }
@@ -457,12 +457,12 @@ fn outlined(outline: &BezPath, space: &Space) -> Vec<Contour> {
 /// layer's box ([`layer_box`]), seen through its transform.
 fn in_box(pixels: &Pixels, space: &Space) -> Vec<bool> {
     let bounds = layer_box(pixels, space);
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
     let mut held = Vec::with_capacity(width * height);
     for y in 0..height {
         for x in 0..width {
-            let at = back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+            let at = back.pixel(x, y);
             held.push(
                 at.x >= bounds.x0 && at.x < bounds.x1 && at.y >= bounds.y0 && at.y < bounds.y1,
             );

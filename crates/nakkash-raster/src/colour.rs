@@ -7,7 +7,9 @@
 //! the function.
 
 use nakkash_format::spline::Spline;
-use vello_cpu::kurbo::{Affine, Point, Rect};
+use vello_cpu::kurbo::{Point, Rect};
+
+use crate::ToLayer;
 
 use crate::effect::{Curve, ParamValue, Space};
 use crate::par;
@@ -70,7 +72,7 @@ fn channels(choice: usize) -> &'static [usize] {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BoxTest {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The box, in the layer's own coordinates.
     pub bounds: Rect,
 }
@@ -79,7 +81,7 @@ impl BoxTest {
     /// The centre of the pixel at column `x`, row `y`, in the layer's own
     /// coordinates.
     pub fn centre(&self, x: usize, y: usize) -> Point {
-        self.back * Point::new(x as f64 + 0.5, y as f64 + 0.5)
+        self.back.pixel(x, y)
     }
 
     /// Whether the centre of the pixel at column `x`, row `y` lies in the
@@ -128,7 +130,7 @@ pub(crate) fn fill_plan(values: &[ParamValue], space: &Space) -> Fill {
         inverted,
         inside: match inverted {
             true => space.bounds.map(|bounds| BoxTest {
-                back: space.transform.inverse(),
+                back: space.to_layer(),
                 bounds,
             }),
             false => None,

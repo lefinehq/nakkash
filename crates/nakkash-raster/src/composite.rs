@@ -21,7 +21,9 @@
 
 use nakkash_format::{Diagnostic, Result};
 
-use vello_cpu::kurbo::{Affine, Point, Rect};
+use vello_cpu::kurbo::Rect;
+
+use crate::ToLayer;
 
 use crate::blend::BlendMode;
 use crate::colour::{choice, number, rgb};
@@ -248,7 +250,7 @@ pub struct SolidComposite {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BoxCover {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The box, in the layer's own coordinates.
     pub bounds: Rect,
     /// How far the layer's x and y move for one px of the grid.
@@ -258,8 +260,8 @@ pub struct BoxCover {
 impl BoxCover {
     /// The cover of the box of `space`, if it has one.
     pub(crate) fn of(space: &Space) -> Option<BoxCover> {
-        let back = space.transform.inverse();
-        let [a, b, c, d, ..] = back.as_coeffs();
+        let back = space.to_layer();
+        let [a, b, c, d] = back.linear();
         space.bounds.map(|bounds| BoxCover {
             back,
             bounds,
@@ -270,7 +272,7 @@ impl BoxCover {
     /// How much of the pixel `at` (column, row) the box covers, 0 to 1.
     pub fn at(&self, [x, y]: [u32; 2]) -> f32 {
         let (r, [gx, gy]) = (self.bounds, self.step);
-        let q = self.back * Point::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        let q = self.back.pixel(x as usize, y as usize);
         let side = |from: f64, to: f64, at: f64, g: f64| {
             let (near, far) = ((at - from) / g, (to - at) / g);
             (near.min(0.5) + far.min(0.5)).clamp(0.0, 1.0)

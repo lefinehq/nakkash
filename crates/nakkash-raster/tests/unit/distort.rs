@@ -1683,3 +1683,50 @@ fn displacement_map_blends_colour_levels_toward_neutral_by_alpha() {
     assert_eq!(half_px.get(2, 0), [1.0; 4]);
     assert_eq!(half_px.get(3, 0), [1.0, 0.0, 0.0, 1.0]);
 }
+
+#[test]
+fn repeat_tile_on_half_pixel_edge_is_invariant_under_integer_translation() {
+    let make = |dx: i64, dy: i64, tiling: u8| {
+        let mut pixels = Pixels::transparent(314, 230);
+        for y in [114 + dy, 115 + dy] {
+            for x in (88 + dx)..(226 + dx) {
+                pixels.data_mut()[(y * 314 + x) as usize] = [0.5, 0.5, 0.5, 0.5];
+            }
+        }
+        let tx = 157.0 + dx as f64 - (-0.44) * 156.5;
+        let ty = 114.5 + dy as f64;
+        let space = Space {
+            transform: Affine::new([-0.44, 0.0, 0.0, 1.0, tx, ty]),
+            bounds: Some(Rect::new(0.0, 0.0, 313.0, 1.0)),
+            frame: None,
+            input: None,
+            time: 0.0,
+            sound: None,
+            outline: None,
+            totals: Vec::new(),
+            original: None,
+        };
+        let values = [
+            Number(100.0),
+            Number(100.0),
+            Number(100.0),
+            Number(100.0),
+            Choice(tiling),
+        ];
+        repeat_tile(&mut pixels, &values, &space);
+        pixels
+    };
+    for tiling in 0..4 {
+        let base = make(0, 0, tiling);
+        let shifted = make(3, 2, tiling);
+        for y in 32..(230 - 34) {
+            for x in 32..(314 - 35) {
+                assert_eq!(
+                    base.get(x, y),
+                    shifted.get(x + 3, y + 2),
+                    "tiling {tiling} at ({x}, {y})"
+                );
+            }
+        }
+    }
+}

@@ -10,6 +10,7 @@
 
 use vello_cpu::kurbo::{Affine, Point, Rect};
 
+use crate::ToLayer;
 use crate::colour::{choice, number};
 use crate::distort::distortion_box;
 use crate::effect::{ParamValue, Space};
@@ -30,7 +31,9 @@ pub enum BlockColor {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Mosaic {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
+    /// From the layer's own coordinates to pixels of the grid.
+    pub transform: Affine,
     /// The layer's box; `None` for the frame's, as the layer sees it.
     pub bounds: Option<Rect>,
     /// How many blocks across and down, each at least 1.
@@ -43,7 +46,9 @@ pub struct Mosaic {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cells {
     /// From pixels of the grid to the layer's own coordinates.
-    back: Affine,
+    back: ToLayer,
+    /// From the layer's own coordinates to pixels of the grid.
+    to: Affine,
     /// The box the blocks divide, in the layer's own coordinates.
     area: Rect,
     /// How many blocks across and down.
@@ -60,7 +65,8 @@ pub const MOST_BLOCKS: u32 = 4000;
 pub(crate) fn mosaic_plan(values: &[ParamValue], space: &Space) -> Mosaic {
     let count = |i| (number(values, i).round().clamp(1.0, MOST_BLOCKS as f32)) as u32;
     Mosaic {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
+        transform: space.transform,
         bounds: space.layer_box(),
         blocks: [count(0), count(1)],
         color: match choice(values, 2) {
@@ -74,12 +80,13 @@ impl Mosaic {
     /// Its blocks on a grid of `width` by `height` pixels.
     pub fn cells(&self, width: u16, height: u16) -> Cells {
         let space = Space {
-            transform: self.back.inverse(),
+            transform: self.transform,
             bounds: self.bounds,
             ..Space::default()
         };
         Cells {
             back: self.back,
+            to: self.transform,
             area: distortion_box(&space, width, height),
             blocks: self.blocks,
             size: [width, height],
@@ -116,8 +123,7 @@ impl Cells {
     /// a pixel's block column depends on its column alone and its block row
     /// on its row alone ([`Cells::columns`], [`Cells::rows`]).
     pub fn upright(&self) -> bool {
-        let [_, b, c, ..] = self.back.as_coeffs();
-        b == 0.0 && c == 0.0
+        self.back.upright()
     }
 
     /// The block, along `axis` (0 across, 1 down), that `v`, a coordinate
@@ -137,8 +143,7 @@ impl Cells {
     /// `None` when its centre is outside the box.
     pub fn block(&self, i: usize) -> Option<u32> {
         let width = usize::from(self.size[0]);
-        let centre = Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
-        let at = self.back * centre;
+        let at = self.back.pixel(i % width, i / width);
         let (column, row) = (self.along(at.x, 0)?, self.along(at.y, 1)?);
         Some(row * self.blocks[0] + column)
     }
@@ -162,7 +167,7 @@ impl Cells {
 
     /// Axis `axis` of the block `centre`, a pixel's centre, maps into.
     fn line_block(&self, centre: Point, axis: usize) -> u32 {
-        let at = self.back * centre;
+        let at = self.back.point(centre);
         let v = [at.x, at.y][axis];
         self.along(v, axis).unwrap_or(OUTSIDE)
     }
@@ -182,7 +187,7 @@ impl Cells {
             x0 + (f64::from(column) + 0.5) * self.area.width() / f64::from(columns),
             y0 + (f64::from(row) + 0.5) * self.area.height() / f64::from(rows),
         );
-        let at = self.back.inverse() * middle;
+        let at = self.to * middle;
         let [x, y] = [at.x, at.y].map(|v| (v + 1e-6).floor());
         let [width, height] = self.size.map(f64::from);
         (x >= 0.0 && x < width && y >= 0.0 && y < height)

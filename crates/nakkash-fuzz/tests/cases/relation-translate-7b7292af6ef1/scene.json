@@ -1,0 +1,4 @@
+{"nakkash":1,"size":"314x230","dur":"17f",
+"layers":[
+{"id":"l1","rect":"313x1","anim":{"scale-x":[[16,-0.44]]},"fx":[{"repeat-tile":"brick"}]}
+]}

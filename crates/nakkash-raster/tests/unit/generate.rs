@@ -339,7 +339,7 @@ fn block_dissolve_shows_all_at_the_start_and_nothing_at_the_end() {
 #[test]
 fn block_dissolve_hides_whole_blocks_and_never_shows_one_again() {
     let plan = BlockDissolve {
-        back: Affine::IDENTITY,
+        back: crate::ToLayer::IDENTITY,
         completion: 0.0,
         block: [10.0, 6.0],
     };

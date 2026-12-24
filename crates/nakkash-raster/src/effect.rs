@@ -293,6 +293,13 @@ impl Space {
         self.bounds.or(self.frame)
     }
 
+    /// Grid-to-layer coordinate inversion measured from the layer's origin ([D395]).
+    ///
+    /// [D395]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D395-invert-layer-transforms-from-the-layer-origin.md
+    pub fn to_layer(&self) -> crate::ToLayer {
+        crate::ToLayer::of(self.transform)
+    }
+
     /// The running total of parameter `param`, if it has one.
     pub fn total(&self, param: usize) -> Option<&Total> {
         self.totals

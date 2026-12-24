@@ -609,3 +609,34 @@ fn displacement_maps_read_a_shifted_input_as_on_the_cpu() {
         }
     }
 }
+
+#[test]
+fn repeat_tile_brick_matches_on_half_pixel_edge_with_non_binary_x_scale() {
+    let mut pixels = Pixels::transparent(314, 230);
+    for y in [114, 115] {
+        for x in 88..226 {
+            pixels.data_mut()[y * 314 + x] = [0.5, 0.5, 0.5, 0.5];
+        }
+    }
+    let effect = Effect::new(
+        "repeat-tile",
+        &[
+            ("right", ParamValue::Number(100.0)),
+            ("left", ParamValue::Number(100.0)),
+            ("down", ParamValue::Number(100.0)),
+            ("up", ParamValue::Number(100.0)),
+            ("tiling", ParamValue::Choice(2)),
+        ],
+    )
+    .expect("an effect");
+    for (name, dx, dy) in [("unshifted", 0.0, 0.0), ("shifted", 3.0, 2.0)] {
+        let tx = 157.0 + dx - (-0.44) * 156.5;
+        let ty = 114.5 + dy;
+        let space = Space {
+            transform: Affine::new([-0.44, 0.0, 0.0, 1.0, tx, ty]),
+            bounds: Some(Rect::new(0.0, 0.0, 313.0, 1.0)),
+            ..Space::default()
+        };
+        effect_matches("repeat-tile", name, &effect, &pixels, &space);
+    }
+}

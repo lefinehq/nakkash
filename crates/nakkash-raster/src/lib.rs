@@ -74,6 +74,7 @@ mod stroke;
 mod style;
 mod stylize;
 pub mod taper;
+mod to_layer;
 mod total;
 mod vector;
 
@@ -148,6 +149,7 @@ pub use style::{
     GradientShape, JOINS, Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
 };
 pub use taper::{TAPER_UNITS, Taper, TaperEnd, TaperUnits, WAVE_UNITS, Wave, WaveUnits};
+pub use to_layer::ToLayer;
 pub use total::{Total, TotalPiece};
 pub use vector::{Level as VectorLevel, Streak as VectorStreak, VectorBlur};
 /// The geometry and font types display lists are made of: vocabulary crates

@@ -6,7 +6,9 @@
 //! A generator draws where the layer is: where what the layer drew has
 //! alpha, which for a solid, the usual canvas of a generator, is its box.
 
-use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
+use vello_cpu::kurbo::{Affine, Point, Rect};
+
+use crate::ToLayer;
 
 use crate::colour::{choice, number, rgb};
 use crate::composite::Operation;
@@ -38,16 +40,19 @@ fn alpha(values: &[ParamValue], i: usize) -> f32 {
 /// the layer's there.
 fn each_in_layer(
     pixels: &mut Pixels,
-    back: Affine,
+    back: ToLayer,
     paint: impl Fn([f32; 2], [f32; 4], [u32; 2]) -> [f32; 4] + Sync,
 ) {
+    if !back.is_finite() {
+        return;
+    }
     let width = usize::from(pixels.width());
     par::each(pixels.data_mut(), |i, pixel| {
         let coverage = pixel[3];
         if coverage.is_nan() || coverage <= 0.0 {
             return;
         }
-        let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
+        let at = back.pixel(i % width, i / width);
         if !at.x.is_finite() || !at.y.is_finite() {
             return;
         }
@@ -155,7 +160,7 @@ pub const RAMP_SCATTER_DIVISOR: f32 = 65_536.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ramp {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// Where the ramp starts, in the layer's coordinates.
     pub start: [f32; 2],
     /// From `start` to where the ramp ends.
@@ -185,7 +190,7 @@ pub(crate) fn ramp_plan(values: &[ParamValue], space: &Space) -> Ramp {
     let (from_a, to_a) = (alpha(values, 1), alpha(values, 3));
     let d = [end[0] - start[0], end[1] - start[1]];
     Ramp {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         start,
         direction: d,
         length2: d[0] * d[0] + d[1] * d[1],
@@ -241,7 +246,7 @@ pub(crate) fn ramp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FourColor {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// Where each colour is, in the layer's coordinates.
     pub points: [[f32; 2]; 4],
     /// The straight colours.
@@ -266,7 +271,7 @@ pub const FOUR_COLOR_SOFT: f32 = 100.0;
 /// [`FourColor`] from `four-color`'s values in `space`.
 pub(crate) fn four_color_plan(values: &[ParamValue], space: &Space) -> FourColor {
     FourColor {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         points: std::array::from_fn(|i| point(values, 2 * i)),
         colors: std::array::from_fn(|i| rgb(values, 2 * i + 1)),
         power: 2.0 * 100.0 / number(values, 8).max(1.0),
@@ -316,7 +321,7 @@ pub(crate) fn four_color(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GridLines {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// Where a corner of the cells is, in the layer's coordinates.
     pub anchor: [f32; 2],
     /// A cell's width and height, at least 0.001 px.
@@ -344,7 +349,7 @@ pub(crate) fn grid_plan(values: &[ParamValue], space: &Space) -> GridLines {
     }
     .map(|c| c.max(1e-3));
     GridLines {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         anchor,
         cell,
         border,
@@ -387,7 +392,7 @@ pub(crate) fn grid(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VenetianBlinds {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The layer's box; `None` for the frame's, as the layer sees it. The
     /// stripes are counted from its centre.
     pub bounds: Option<Rect>,
@@ -409,7 +414,7 @@ impl VenetianBlinds {
     pub fn centre(&self, width: u16, height: u16) -> [f32; 2] {
         let bounds = self.bounds.unwrap_or_else(|| {
             let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-            (self.back * frame.to_path(0.1)).bounding_box()
+            self.back.bounding_box(frame)
         });
         let centre = bounds.center();
         [centre.x as f32, centre.y as f32]
@@ -420,7 +425,7 @@ impl VenetianBlinds {
 pub(crate) fn venetian_blinds_plan(values: &[ParamValue], space: &Space) -> VenetianBlinds {
     let (sin, cos) = number(values, 1).to_radians().sin_cos();
     VenetianBlinds {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         bounds: space.layer_box(),
         completion: number(values, 0),
         across: [cos, sin],
@@ -472,7 +477,7 @@ pub const BLOCK_SEED: u32 = 0xB10C_D155;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BlockDissolve {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The share of the blocks hidden, 0 to 1.
     pub completion: f32,
     /// A block's width and height, at least 1 px.
@@ -504,7 +509,7 @@ impl BlockDissolve {
 /// [`BlockDissolve`] from `block-dissolve`'s values in `space`.
 pub(crate) fn block_dissolve_plan(values: &[ParamValue], space: &Space) -> BlockDissolve {
     BlockDissolve {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         completion: number(values, 0),
         block: [number(values, 1).max(1.0), number(values, 2).max(1.0)],
     }
@@ -530,7 +535,7 @@ pub(crate) fn block_dissolve(pixels: &mut Pixels, values: &[ParamValue], space: 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LinearWipe {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The layer's box; `None` for the frame's, as the layer sees it.
     pub bounds: Option<Rect>,
     /// How far the edge has crossed the box.
@@ -553,7 +558,7 @@ impl LinearWipe {
     pub fn edge(&self, width: u16, height: u16) -> f32 {
         let bounds = self.bounds.unwrap_or_else(|| {
             let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-            (self.back * frame.to_path(0.1)).bounding_box()
+            self.back.bounding_box(frame)
         });
         let corners = [
             [bounds.x0, bounds.y0],
@@ -575,7 +580,7 @@ impl LinearWipe {
 pub(crate) fn linear_wipe_plan(values: &[ParamValue], space: &Space) -> LinearWipe {
     let (sin, cos) = number(values, 1).to_radians().sin_cos();
     LinearWipe {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         bounds: space.layer_box(),
         completion: number(values, 0),
         turn: [sin, cos],
@@ -614,7 +619,7 @@ fn shown(beyond: f32, feather: f32) -> f32 {
 #[derive(Debug, Clone, PartialEq)]
 pub struct IrisWipe {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The hole's corners in order, in the layer's coordinates; `None`
     /// when its radii leave no hole.
     pub outline: Option<Vec<[f32; 2]>>,
@@ -638,7 +643,7 @@ pub(crate) fn iris_wipe_plan(values: &[ParamValue], space: &Space) -> IrisWipe {
         .collect();
     let hides_nothing = outer <= 0.0 && (!star || inner <= 0.0);
     IrisWipe {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         outline: (!hides_nothing).then_some(outline),
         feather: number(values, 5),
     }
@@ -709,7 +714,7 @@ pub(crate) fn radial_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         1 => start - wedge,
         _ => start - wedge / 2.0,
     };
-    each_in_layer(pixels, space.transform.inverse(), |at, under, _| {
+    each_in_layer(pixels, space.to_layer(), |at, under, _| {
         let shown = match completion >= 1.0 {
             true => 0.0,
             false => shown(wedge_distance(at, center, from, wedge), feather),
@@ -810,7 +815,7 @@ pub enum Overflow {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FractalNoise {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// How far levels spread from mid grey.
     pub contrast: f32,
     /// What is added to every level.
@@ -862,7 +867,7 @@ pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> Fracta
         [(b.x0 + b.x1) as f32 * 0.5, (b.y0 + b.y1) as f32 * 0.5]
     });
     FractalNoise {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         contrast: number(values, 0),
         brightness: number(values, 1),
         rotation: number(values, 2).to_radians(),
@@ -950,7 +955,7 @@ pub(crate) fn cell_pattern(pixels: &mut Pixels, values: &[ParamValue], space: &S
         2 => Overflow::WrapBack,
         _ => Overflow::Clip,
     };
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let hash_u32 = |cx: i32, cy: i32, s: u32| -> u32 {
         let mut h = (cx as u32).wrapping_mul(0x9E37_79B9)
             ^ (cy as u32).wrapping_mul(0x85EB_CA6B)
@@ -1094,7 +1099,7 @@ pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
             ],
         ),
     };
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     each_in_layer(pixels, back, |p, under, _at| {
         let dx = p[0] - center[0];
         let dy = p[1] - center[1];

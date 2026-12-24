@@ -4,7 +4,7 @@
 //!
 //! [D170]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D170-roughen-edges-modulates-blurred-alpha-with-fractal-noise.md
 
-use vello_cpu::kurbo::{Affine, Point};
+use crate::ToLayer;
 
 use crate::blur::{self, Edges};
 use crate::colour::{choice, number, rgb};
@@ -48,7 +48,7 @@ pub enum RoughenEdge {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RoughenEdges {
     /// From grid pixel coordinates to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// Blur standard deviation along the grid's x and y axes, in grid px.
     pub sigma: [f32; 2],
     /// Straight RGB edge tint used in colour edge modes.
@@ -99,7 +99,7 @@ pub(crate) fn roughen_edges_plan(values: &[ParamValue], space: &Space) -> Roughe
         _ => RoughenEdge::Roughen,
     };
     RoughenEdges {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         sigma: [base_sigma * sx, base_sigma * sy],
         color: rgb(values, 1),
         sharpness: number(values, 2).max(0.0),
@@ -286,7 +286,7 @@ pub(crate) fn roughen_edges(pixels: &mut Pixels, values: &[ParamValue], space: &
     if !plan.sigma[0].is_finite()
         || !plan.sigma[1].is_finite()
         || (plan.sigma[0] <= 0.0 && plan.sigma[1] <= 0.0)
-        || !plan.back.as_coeffs().iter().all(|c| c.is_finite())
+        || !plan.back.is_finite()
         || pixels.width() == 0
         || pixels.height() == 0
     {
@@ -317,7 +317,7 @@ pub(crate) fn roughen_edges(pixels: &mut Pixels, values: &[ParamValue], space: &
                     continue;
                 }
 
-                let lp = plan.back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+                let lp = plan.back.pixel(x, y);
                 let u = (lp.x as f32 - plan.offset[0]) / plan.cell[0];
                 let v = (lp.y as f32 - plan.offset[1]) / plan.cell[1];
                 let (a_out, color_mix) = eval_edge(ab, u, v, &plan);

@@ -5,8 +5,6 @@
 
 use std::sync::Arc;
 
-use vello_cpu::kurbo::Point;
-
 use crate::effect::{ParamValue, Space};
 use crate::lens::{LensMap, Level};
 use crate::list::Node;
@@ -386,11 +384,11 @@ pub(crate) fn time_steps(values: &[ParamValue], space: &Space, own: &Pixels) -> 
         origin: input.origin,
     };
     let target = map.target(own.width(), own.height());
-    let back = map.transform.inverse();
+    let back = crate::ToLayer::of(map.transform);
     let source = input.pixels();
     (0..own.data().len())
         .map(|i| {
-            let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
+            let at = back.pixel(i % width, i / width);
             let there = map.read_at(at, target);
             step(map.level_of(source.sample(there.x, there.y)))
         })

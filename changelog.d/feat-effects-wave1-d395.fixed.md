@@ -1,0 +1,1 @@
+- Fixed grid-to-layer transform inversion across CPU and GPU spatial effects by subtracting the layer origin before applying the inverse linear map (`ToLayer`), keeping half-pixel-aligned edges invariant under integer translations (D395).

@@ -1,8 +1,6 @@
 //! Light sweep (`light-sweep`): sweeps a directional beam of light across a
 //! layer's pixels and highlights its alpha edges.
 
-use vello_cpu::kurbo::Point;
-
 use crate::colour::{choice, number, rgb};
 use crate::effect::{ParamValue, Space};
 use crate::par;
@@ -111,9 +109,8 @@ pub(crate) fn light_sweep(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         return;
     }
 
-    let back = space.transform.inverse();
-    let coeffs = back.as_coeffs();
-    if coeffs.iter().any(|c| !c.is_finite()) {
+    let back = space.to_layer();
+    if !back.is_finite() {
         return;
     }
 
@@ -140,9 +137,7 @@ pub(crate) fn light_sweep(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         if alpha <= 0.0 {
             return;
         }
-        let px = (idx % w) as f64 + 0.5;
-        let py = (idx / w) as f64 + 0.5;
-        let lp = back * Point::new(px, py);
+        let lp = back.pixel(idx % w, idx / w);
         let dist = ((lp.x - cx) * nx + (lp.y - cy) * ny).abs();
         let u = (dist / half_width) as f32;
         let beam = profile(shape, u);

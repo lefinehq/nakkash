@@ -9,7 +9,9 @@
 
 use std::borrow::Cow;
 
-use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
+use vello_cpu::kurbo::{Affine, Point, Rect};
+
+use crate::ToLayer;
 
 use crate::colour::{BoxTest, LUMA, choice};
 use crate::distort::Lay;
@@ -148,14 +150,14 @@ impl LayerBox {
     pub fn rect(&self, width: u16, height: u16) -> Rect {
         self.bounds.unwrap_or_else(|| {
             let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-            (self.transform.inverse() * frame.to_path(0.1)).bounding_box()
+            ToLayer::of(self.transform).bounding_box(frame)
         })
     }
 
     /// Which pixels of a grid of `width` by `height` lie in the box.
     pub fn test(&self, width: u16, height: u16) -> BoxTest {
         BoxTest {
-            back: self.transform.inverse(),
+            back: ToLayer::of(self.transform),
             bounds: self.rect(width, height),
         }
     }

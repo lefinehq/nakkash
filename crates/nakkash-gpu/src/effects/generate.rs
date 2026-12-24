@@ -9,11 +9,11 @@
 //! at an edge in a layer the transform turns, the CPU gives the point at
 //! every pixel instead.
 
-use nakkash_raster::kurbo::{Affine, Point};
+use nakkash_raster::kurbo::Point;
 use nakkash_raster::{
     BLOCK_SEED, Beam, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines, IrisWipe,
     LinearWipe, NOISE_CELL, NoiseKind, Operation, Plan, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
-    Ramp, VenetianBlinds,
+    Ramp, ToLayer, VenetianBlinds,
 };
 use rayon::prelude::*;
 
@@ -29,14 +29,13 @@ use crate::record::Batch;
 /// row's centre adds to them. Each is worked out in 64 bits in the order
 /// the CPU's point is, so where the transform keeps the layer upright,
 /// adding a row's to a column's gives the CPU's point exactly.
-pub(crate) fn layer_lines(back: Affine, width: u16, height: u16) -> Vec<f32> {
-    let [a, b, c, d, e, f] = back.as_coeffs();
+pub(crate) fn layer_lines(back: ToLayer, width: u16, height: u16) -> Vec<f32> {
     let centre = |i: u16| f64::from(i) + 0.5;
     let mut lines = Vec::with_capacity(2 * (usize::from(width) + usize::from(height)));
-    lines.extend((0..width).map(|i| (a * centre(i) + e) as f32));
-    lines.extend((0..width).map(|i| (b * centre(i)) as f32));
-    lines.extend((0..height).map(|j| (c * centre(j)) as f32));
-    lines.extend((0..height).map(|j| (d * centre(j) + f) as f32));
+    lines.extend((0..width).map(|i| back.column(centre(i))[0] as f32));
+    lines.extend((0..width).map(|i| back.column(centre(i))[1] as f32));
+    lines.extend((0..height).map(|j| back.row(centre(j))[0] as f32));
+    lines.extend((0..height).map(|j| back.row(centre(j))[1] as f32));
     lines
 }
 
@@ -86,9 +85,8 @@ pub(crate) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &Grid, plan: &Plan) ->
 
 /// Whether `back` turns or skews the layer, so a row moves its x or a
 /// column its y.
-fn turns(back: Affine) -> bool {
-    let [_, b, c, ..] = back.as_coeffs();
-    b != 0.0 || c != 0.0
+fn turns(back: ToLayer) -> bool {
+    !back.upright()
 }
 
 /// What a generator's kernel reads the layer's points from, on a grid
@@ -97,7 +95,7 @@ fn turns(back: Affine) -> bool {
 /// result jumps or turns within a pixel somewhere (`exact`) in a layer
 /// `back` turns, every point. Adding a row's line to a column's rounds
 /// once more than the CPU does, which only a sharp edge would show.
-fn layer(back: Affine, width: u16, height: u16, exact: bool) -> (Vec<f32>, bool) {
+fn layer(back: ToLayer, width: u16, height: u16, exact: bool) -> (Vec<f32>, bool) {
     match exact && turns(back) {
         true => (layer_points(back, width, height), true),
         false => (layer_lines(back, width, height), false),
@@ -164,9 +162,9 @@ fn per_pixel<const N: usize>(
 
 /// The layer's point at every pixel of a grid `width` by `height` that
 /// `back` maps to the layer, x then y, as `each_in_layer` works each out.
-fn layer_points(back: Affine, width: u16, height: u16) -> Vec<f32> {
+fn layer_points(back: ToLayer, width: u16, height: u16) -> Vec<f32> {
     per_pixel(width, height, |x, y| {
-        let at = back * Point::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        let at = back.pixel(usize::from(x), usize::from(y));
         [at.x as f32, at.y as f32]
     })
 }
@@ -179,8 +177,7 @@ impl Gpu {
         // transform keeps the layer upright, and within a rounding where it
         // turns it, which only block noise would show: it takes the layer's
         // point at every pixel there.
-        let [_, b, c, ..] = noise.back.as_coeffs();
-        let (lines, points) = match noise.kind == NoiseKind::Block && (b != 0.0 || c != 0.0) {
+        let (lines, points) = match noise.kind == NoiseKind::Block && !noise.back.upright() {
             true => (layer_points(noise.back, width, height), true),
             false => (layer_lines(noise.back, width, height), false),
         };
@@ -526,8 +523,9 @@ fn beam_box(beam: &Beam, width: u16, height: u16) -> (Vec<f32>, u32) {
     let Some(bounds) = beam.bounds else {
         return (Vec::new(), 0);
     };
-    let back = beam.transform.inverse();
-    let inside = |x: f64, y: f64| f32::from(u8::from(bounds.contains(back * Point::new(x, y))));
+    let back = ToLayer::of(beam.transform);
+    let inside =
+        |x: f64, y: f64| f32::from(u8::from(bounds.contains(back.point(Point::new(x, y)))));
     let centre = |i: u16| f64::from(i) + 0.5;
     if turns(back) {
         return (
@@ -537,7 +535,7 @@ fn beam_box(beam: &Beam, width: u16, height: u16) -> (Vec<f32>, u32) {
     }
     // Upright: a column's x and a row's y are the pixel's, whatever its
     // row and column.
-    let at = |x: f64, y: f64| back * Point::new(x, y);
+    let at = |x: f64, y: f64| back.point(Point::new(x, y));
     let mut flags: Vec<f32> = (0..width)
         .map(|x| {
             let q = at(centre(x), 0.5);
