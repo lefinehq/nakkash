@@ -43,11 +43,11 @@ impl Spot<'_> {
 
 /// How a picture is moved: about `pivot`, to `spot`, both in fractions.
 pub(super) struct Move<'c> {
-    pivot: [Channel; 2],
-    spot: Spot<'c>,
-    size: [Channel; 2],
+    pub(super) pivot: [Channel; 2],
+    pub(super) spot: Spot<'c>,
+    pub(super) size: [Channel; 2],
     /// Counter-clockwise, in degrees.
-    turn: Channel,
+    pub(super) turn: Channel,
 }
 
 impl<'c> Move<'c> {
@@ -138,6 +138,7 @@ impl<'c> Lowering<'c> {
         }
         let moved = self.movement(id, false, to);
         let mut above = self.whole(id, above, false);
+        above = self.beyond(id, above, &moved, to);
         above = self.moved(id, above, &moved, to);
         above = self.masked_by(id, above);
         if above.single.is_none() {
@@ -233,15 +234,14 @@ impl<'c> Lowering<'c> {
     pub(super) fn transform(&mut self, id: Id) -> Option<Picture> {
         let picture = self.passed(id)?;
         let moved = self.movement(id, true, picture.size);
-        if self.fixed(id, "Edges", 0.0) != 0.0 {
-            self.note(id, "filling past the edges (left empty)");
-        }
         if moved.is_rest() {
+            self.seen(id, &["Edges"]);
             self.shutter(id);
             return Some(picture);
         }
         let to = picture.size;
         let mut picture = self.whole(id, picture, false);
+        picture = self.beyond(id, picture, &moved, to);
         picture = self.moved(id, picture, &moved, to);
         Some(self.masked_by(id, picture))
     }

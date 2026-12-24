@@ -32,6 +32,7 @@ use computed::{Computed, Formulas, Wants};
 
 pub(super) mod computed;
 mod crop;
+mod edges;
 mod effect;
 mod fill;
 mod letters;
