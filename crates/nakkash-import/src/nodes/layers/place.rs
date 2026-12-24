@@ -61,6 +61,16 @@ impl<'c> Move<'c> {
         }
     }
 
+    /// Whether it changes over time.
+    fn moves(&self) -> bool {
+        let spot = match &self.spot {
+            Spot::Sides(x, y) => [x, y],
+            Spot::Path(_, along) => [along, along],
+        };
+        let mut all = self.pivot.iter().chain(&self.size).chain(spot);
+        all.any(|channel| channel.still().is_none()) || self.turn.still().is_none()
+    }
+
     /// Whether it leaves a picture in the middle of another as it is.
     fn is_rest(&self) -> bool {
         let still = |channel: &Channel, value: f64| channel.still() == Some(value);
@@ -227,6 +237,7 @@ impl<'c> Lowering<'c> {
             self.note(id, "filling past the edges (left empty)");
         }
         if moved.is_rest() {
+            self.shutter(id);
             return Some(picture);
         }
         let to = picture.size;
@@ -425,11 +436,16 @@ impl<'c> Lowering<'c> {
         by: &Move<'_>,
         to: [f64; 2],
     ) -> Picture {
+        let blur = self.shutter(id);
         let from = picture.size;
-        picture.size = to;
         if by.is_rest() && from == to {
             return picture;
         }
+        let moves = by.moves();
+        if moves {
+            picture = self.unblurred(id, picture, blur);
+        }
+        picture.size = to;
         let free = picture.single.filter(|single| single.free);
         // The pivot in the px of what moves: the layer's own space, or the
         // frame the null's children are placed in.
@@ -460,6 +476,9 @@ impl<'c> Lowering<'c> {
                 free: false,
                 ..single
             });
+            if let Some(blur) = blur.filter(|_| moves) {
+                self.blur_motion(&mut picture.layers, blur);
+            }
             return picture;
         }
         let name = self.graph.tool(id).name.clone();
@@ -474,6 +493,9 @@ impl<'c> Lowering<'c> {
             }
         }
         picture.layers.push(null);
+        if let Some(blur) = blur.filter(|_| moves) {
+            self.blur_motion(&mut picture.layers, blur);
+        }
         picture
     }
 
