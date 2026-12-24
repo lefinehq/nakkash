@@ -51,6 +51,8 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `Merge` | Its foreground over the layers of its background: `Center`, `Size`, `Angle`, `Blend` as `position`, `scale`, `rotate`, `opacity`, `ApplyMode` as `blend` |
 | `MultiMerge` | Its layers over its background, the first of `LayerOrder` lowest; `LayerEnabled` as `opacity` where it is keyed |
 | `Transform` | The layer's transform about `Pivot`, sizes per axis and flips too. Those after the first are null layers it hangs from |
+| `MotionBlur` of a transform, merge, text or mask | `mblur` on its layer, over its own shutter ([D408](decisions/D408-each-tool-of-a-composition-of-nodes-blurs-its-own-motion.md)) |
+| `Edges` of a transform or merge | The picture repeated or mirrored past its edges by `motion-tile`, as far as the frame shows it ([D409](decisions/D409-past-its-edges-a-moved-picture-goes-on.md)) |
 | `Dissolve` | Its foreground fading in by `Mix` |
 | `Scale`, `BetterResize` | A composition of the new size with the picture stretched to it |
 | `Crop` | A composition of the window's size, `XOffset` and `YOffset` px from the bottom left of the picture |
@@ -59,9 +61,11 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `sRectangle`, `sEllipse`, `sNGon`, `sStar`, `sPolygon` | A rectangle, an ellipse or a path in a shape layer, filled or outlined, with joins, caps and `WriteLength` as a trim |
 | `sMerge`, `sTransform`, `sRender` | Groups in the shape layer, and the layer itself |
 | `sDuplicate` | A `repeater` on the shape: `Copies` more of it, each a step of `XOffset`, `YOffset`, `XSize`, `YSize` and `ZRotation` further ([D400](decisions/D400-copies-of-shapes-and-texts-that-are-counted.md)) |
-| `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)) |
-| `RectangleMask`, `EllipseMask`, `PolylineMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather`; one that is a line is a matte |
-| A picture as a mask, a `BitmapMask` of its alpha | A matte by the picture's alpha |
+| `TextPlus` | A text layer: its words, keyed ones too, font, size, colour, alignment, tracking and line spacing ([D388](decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)). Tracking, colours and the write-on range that move are animators, a font that changes a layer for each ([D406](decisions/D406-what-moves-of-the-letters-of-a-composition-of-nodes.md)) |
+| `RectangleMask`, `EllipseMask`, `PolylineMask`, `TriangleMask` | Masks of the layer, combined as their paint modes say, with their soft edges as `feather` and their borders as `expand`; one that is a line, as an outline with its ends apart is, is a matte ([D407](decisions/D407-masks-of-a-composition-of-nodes-move-and-may-be-lines.md)) |
+| A mask where a picture is taken, such as one a `Transform` moves | White, cut to the mask ([D415](decisions/D415-a-mask-of-a-composition-of-nodes-is-a-picture-too.md)) |
+| A picture as a mask, a `BitmapMask` of its alpha, a colour or its luminance, between `Low` and `High` | A matte by the picture's alpha, or by that channel made its alpha ([D421](decisions/D421-masks-made-of-pictures-and-lines-join-others.md)) |
+| Such a mask, or a line, wired with others | A matte of them all, joined as their paint modes say |
 | `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
 | `AlphaMultiply` after a `ChannelBoolean` that set another alpha | The picture over black, cut to that alpha |
 | `MatteControl`: a garbage matte, a cleared or solid matte, the foreground's alpha | A matte or a mask, or the picture over black |
@@ -69,12 +73,13 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `Blur` | `gaussian-blur` of the picture ([D389](decisions/D389-blurs-and-soft-edges-of-a-composition-of-nodes.md)) |
 | `FilmGrain` | `grain`, new at every frame ([D404](decisions/D404-the-film-grain-of-a-composition-of-nodes.md)) |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
-| `MediaIn`, a picture a macro takes from outside | A placeholder |
+| `MediaIn`, a picture a macro takes from outside, a `Loader` without a file, the first of the loose tools of a `.setting` | A placeholder ([D420](decisions/D420-what-loose-tools-are-put-after-is-a-placeholder.md)) |
 | `TimeStretcher` | `remap` |
 | `BezierSpline`, `PolyPath`, `XYPath` | Keys with their eases; a position along a path, or with keys for each side |
 | `KeyStretcher` on a picture | Its input as it is, which the report names |
 | `PipeRouter`, `ChangeDepth`, a tool that is switched off | Its input as it is |
 | Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input, itself or through expressions that only name it |
+| `LUTLookup`, `Calculation`, modifiers that give a number | Keys, as of an expression ([D414](decisions/D414-modifiers-that-compute-a-number-are-run.md)) |
 | An expression | Its value, or keys that hold it at every frame ([D362](decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md)) |
 
 ## What is reported and left out
@@ -85,7 +90,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 - **Of a text**: outlines, shadows and its other shading elements after the letters themselves, styles of single characters.
 - **Channels and mattes** in any other form: sums, products and differences of two pictures, an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
 - **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
-- **Of a mask**: masks made of a B-spline or of a picture's lightness; a mask on a transform or an effect, which is then done everywhere.
+- **Of a mask**: masks made of a B-spline; the soft edge of one made of a picture; a mask on a transform or an effect, which is then done everywhere.
 - **Glows**, a blur of some channels alone, and what a colour tool does besides gain and brightness.
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
@@ -108,8 +113,13 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 Each of these is a choice of ours, which no source or original frame confirms:
 
 - **A text that hangs from its middle or top** is placed by its capitals. Each is named in the report.
+- **A text turned about `AngleX` or `AngleY`** is as low or narrow as from far away, without perspective. Each is named in the report.
+- **The last letter of a write-on range** fades in as the range reaches over it.
+- **The border of a filled mask** grows it by half its width. Each is named in the report.
+- **A motion blur that states no `ShutterAngle`** has a shutter that is open for half a frame. The report names it.
 - **Filters of a blur** other than a Gaussian are drawn as one of the same size. Each is named in the report.
 - **A film grain** has its strength as the standard deviation of the levels, from 0 to 1, in cells of 1 px. It is as strong in the dark and the light as between them. Each is named in the report.
+- **An ease in and one out on the same `LUTLookup`** have half of the way each, along the usual curves of their names.
 - **Copies of a shape that move and turn or grow at once**: copy `n` takes `n` times the move and `n` times the turn, both from the first. Each is named in the report.
 - **A picture as a mask** cuts by its alpha, unless the file names another channel, which is reported.
 - **The layers of a `MultiMerge`** lie in the order it states, from the lowest up. Every file at hand states them as they count.
@@ -140,8 +150,9 @@ Angles are in radians. `gsub` takes plain characters, not patterns that stand fo
 | Names, wires, groups and instances | `nodes/graph.rs` |
 | Splines into streams with eases | `channel.rs` |
 | One-line expressions | `nodes/formula.rs`, `nodes/layers/computed.rs` |
+| Modifiers that compute a number | `nodes/modifier.rs`, `nodes/layers/computed.rs` |
 | Outputs into compositions, and the report | `nodes/layers.rs` |
 | The compositions on the clips of a `.drp` | `drp.rs`, `drp/kept.rs` |
 | The files of a `.drfx` | `drfx.rs` |
 | Several compositions as one project | `nodes/several.rs` |
-| Merges and transforms, windows, colours and files, shapes, texts, masks, mattes and channels, effects, time, slots | `nodes/layers/` |
+| Merges and transforms, windows, colours and files, shapes, texts and their letters, masks, mattes and channels, effects, time, slots | `nodes/layers/` |

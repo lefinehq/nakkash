@@ -8,7 +8,7 @@ use nakkash_format::Address;
 use nakkash_format::property::LAYER;
 use serde_json::{Value as Json, json};
 
-use super::footage::{Media, media, vector_region};
+use super::footage::{Media, MediaKey, media, vector_region};
 use super::items::{Out, Place, Sink};
 use super::keys::{Clock, num};
 use super::report::Fate;
@@ -480,56 +480,30 @@ impl<'p> Walk<'p> {
                 self.mapping.count("footage: solid", Fate::Mapped);
             }
             Source::File { path: Some(stored) } => {
-                let (key, path) = match media(footage, stored, self.files) {
-                    Media::Still(path) => ("image", path),
+                let file = media(footage, stored, self.files);
+                self.media_report(item, footage, &file, place);
+                if let Some(why) = file.why() {
+                    // Footage without a picture is a sound, which no layer
+                    // draws.
+                    return match footage.has_picture() {
+                        true => self.no_file((item, footage), Some(stored), &why, out, place),
+                        false => pivot(self, out, Some(&why)),
+                    };
+                }
+                let (key, path) = match file {
                     Media::Vector(path, vector) => {
                         self.vector(footage, vector, continuous, out, place);
-                        ("image", path)
+                        (IMAGE, path)
                     }
-                    Media::VectorFormat(format) => {
-                        let why = format!("vector footage in {format} it cannot read");
-                        return self.no_file(
-                            (item, footage),
-                            Some(stored),
-                            IMAGE,
-                            &why,
-                            out,
-                            place,
-                        );
-                    }
-                    Media::Clip(path) => ("video", path),
+                    Media::Clip(path) => (VIDEO, path),
                     // A sound draws nothing, so it has no box.
                     Media::Sound(path) => {
                         out.keys.insert(AUDIO.into(), json!(path));
                         self.mapping.count("footage: audio", Fate::Mapped);
                         return;
                     }
-                    Media::Codec(codec) => {
-                        let why = format!("video footage in {codec}");
-                        return self.no_file(
-                            (item, footage),
-                            Some(stored),
-                            VIDEO,
-                            &why,
-                            out,
-                            place,
-                        );
-                    }
-                    Media::SoundFormat(format) => {
-                        return pivot(self, out, Some(&format!("audio footage in {format}")));
-                    }
-                    // Footage without a picture is a sound, which no layer
-                    // draws.
-                    Media::Unsupported(why) if footage.width == 0 || footage.height == 0 => {
-                        return pivot(self, out, Some(why));
-                    }
-                    Media::Unsupported(why) => {
-                        let key = match footage.duration > 0.0 {
-                            true => VIDEO,
-                            false => IMAGE,
-                        };
-                        return self.no_file((item, footage), Some(stored), key, why, out, place);
-                    }
+                    Media::Still(path) => (IMAGE, path),
+                    Media::Unusable(_) => return,
                 };
                 out.keys.insert(key.into(), json!(path));
                 out.keys
@@ -541,22 +515,46 @@ impl<'p> Walk<'p> {
                         .unsupported(&place.at, "non-square pixels (drawn square)");
                 }
             }
-            Source::File { path: None } => {
-                pivot(self, out, Some("footage whose file path it cannot read"))
-            }
-            Source::Placeholder if footage.width > 0 && footage.height > 0 => {
-                let key = match footage.duration > 0.0 {
-                    true => VIDEO,
-                    false => IMAGE,
+            Source::File { path: None } | Source::Placeholder => {
+                let why = match footage.source {
+                    Source::Placeholder => "missing footage",
+                    _ => "footage whose file path it cannot read",
                 };
-                self.no_file((item, footage), None, key, "missing footage", out, place);
+                let file = Media::Unusable(why.into());
+                self.media_report(item, footage, &file, place);
+                match footage.source {
+                    Source::Placeholder if footage.has_picture() => {
+                        self.no_file((item, footage), None, why, out, place);
+                    }
+                    _ => pivot(self, out, Some(why)),
+                }
             }
-            Source::Placeholder => pivot(self, out, Some("missing footage")),
         }
     }
 
-    /// A layer of footage the scene cannot draw, `why`: an image or video
-    /// layer (`key`) of no file yet, the footage's size, which draws nothing
+    /// Lists the footage `item` in the report as the `file` it became, once
+    /// however many layers show it and however many items name its file.
+    fn media_report(
+        &mut self,
+        item: &Item,
+        footage: &Footage,
+        file: &Media<'_>,
+        place: &Place<'_>,
+    ) {
+        let report = super::footage::report(&item.name, footage, file);
+        let key = match &report.path {
+            Some(path) => MediaKey::File(path.clone(), report.kind, report.size),
+            None => MediaKey::Item(item.id),
+        };
+        let index = *self.media_met.entry(key).or_insert_with(|| {
+            self.mapping.media.push(report);
+            self.mapping.media.len() - 1
+        });
+        self.mapping.media[index].at.push(place.at.clone());
+    }
+
+    /// A layer of footage the scene cannot draw, `why`: an image layer,
+    /// or a video layer where the footage lasts, of no file yet, the footage's size, which draws nothing
     /// until a variant gives its slot a file ([D77]); reported as drawn as
     /// nothing.
     ///
@@ -565,11 +563,14 @@ impl<'p> Walk<'p> {
         &mut self,
         (item, footage): (&Item, &Footage),
         stored: Option<&str>,
-        key: &'static str,
         why: &str,
         out: &mut Out,
         place: &Place<'_>,
     ) {
+        let key = match footage.duration > 0.0 {
+            true => VIDEO,
+            false => IMAGE,
+        };
         self.mapping
             .count(&format!("layer: {why}"), Fate::Unsupported);
         self.mapping
@@ -744,7 +745,7 @@ impl<'p> Walk<'p> {
             let source = layer.source.and_then(|id| self.items.get(&id));
             layer.switches.audio
                 && match source.map(|item| &item.kind) {
-                    Some(ItemKind::Footage(footage)) => footage.width == 0 || footage.height == 0,
+                    Some(ItemKind::Footage(footage)) => !footage.has_picture(),
                     Some(ItemKind::Composition(c)) => self.sounds_in(c, depth + 1),
                     _ => false,
                 }

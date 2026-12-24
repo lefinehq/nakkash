@@ -47,26 +47,6 @@ fn a_jpeg_is_opaque_rgb_whatever_its_colour_model(
 }
 
 #[rstest]
-#[case::empty(b"")]
-#[case::text(b"not a picture")]
-#[case::gif(b"GIF89a\x01\x00\x01\x00")]
-fn bytes_of_no_format_are_told_the_formats(#[case] bytes: &[u8]) {
-    let e = Picture::decode(bytes).unwrap_err();
-    assert_eq!(e.kind, Kind::Invalid);
-    assert_eq!(e.expected.as_deref(), Some("a PNG or JPEG file"));
-}
-
-#[rstest]
-#[case::png(pair().to_png().unwrap(), "a PNG")]
-#[case::jpeg(HALVES.to_vec(), "a JPEG")]
-fn a_cut_file_is_its_decoders_error(#[case] whole: Vec<u8>, #[case] expected: &str) {
-    let cut = &whole[..whole.len() / 2];
-    let e = Picture::decode(cut).unwrap_err();
-    assert_eq!(e.kind, Kind::Invalid);
-    assert_eq!(e.expected.as_deref(), Some(expected));
-}
-
-#[rstest]
 #[case::empty(0, 0)]
 #[case::too_wide(65_536, 1)]
 fn a_picture_the_rasteriser_cannot_hold_is_out_of_range(#[case] width: u32, #[case] height: u32) {

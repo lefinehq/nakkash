@@ -21,6 +21,7 @@ mod formula;
 mod graph;
 mod layers;
 mod model;
+mod modifier;
 mod several;
 mod table;
 mod tree;

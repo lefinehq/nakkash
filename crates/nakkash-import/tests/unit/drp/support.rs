@@ -241,3 +241,19 @@ pub(super) fn film(media: &[String], tracks: &[String]) -> Vec<u8> {
         ("SeqContainer/one.xml", tracks.as_bytes()),
     ])
 }
+
+/// The versions of a grade, each its id and whether it corrects anything,
+/// of which `active` is.
+pub(super) fn grade(active: &str, versions: &[(&str, bool)]) -> String {
+    let version = |(id, corrects): &(&str, bool)| {
+        format!(
+            "<Element><ListMgt::LmVersion DbId=\"{id}\"><HasCorrection>{corrects}</HasCorrection>\
+             <Body>00</Body></ListMgt::LmVersion></Element>"
+        )
+    };
+    let versions: String = versions.iter().map(version).collect();
+    format!(
+        "<pLmVerTable><ListMgt::LmVersionTable><pActive>{active}</pActive><Locals>{versions}</Locals>\
+         </ListMgt::LmVersionTable></pLmVerTable>"
+    )
+}

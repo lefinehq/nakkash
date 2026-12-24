@@ -10,13 +10,28 @@
 //!
 //! [D41]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D041-image-layers-name-their-file-and-carry-their-box.md
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use super::report::{MediaKind, MediaReport};
 use super::{Sound, Vector, Video};
-use crate::model::Footage;
+use crate::model::{Footage, Source};
 
 /// The file extensions of the still pictures an image layer draws.
-pub const STILL_EXTENSIONS: [&str; 3] = ["png", "jpg", "jpeg"];
+pub const STILL_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "tif", "tiff", "webp", "bmp"];
+
+/// The file extensions of formats that hold one picture, whether an image
+/// layer draws them or not.
+const PICTURE_EXTENSIONS: [&str; 13] = [
+    "png", "jpg", "jpeg", "tif", "tiff", "webp", "exr", "tga", "dpx", "bmp", "psd", "hdr", "gif",
+];
+
+/// Whether the file at `stored` holds one picture, by its extension: what
+/// lasts in a project that names it is then the time it is shown for, or a
+/// sequence it is the first file of.
+pub(crate) fn holds_one_picture(stored: &str) -> bool {
+    has_extension(stored, &PICTURE_EXTENSIONS)
+}
 
 /// What one footage file becomes.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,21 +43,95 @@ pub(super) enum Media<'a> {
     ///
     /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
     Vector(&'a str, &'a Vector),
-    /// Vector footage found in a format it could not read, by the format's
-    /// name.
-    VectorFormat(&'a str),
     /// A clip in a codec with a decoder, found at this path for the
     /// scene's `video`.
     Clip(&'a str),
-    /// A clip found in a codec without a decoder, by the codec's name.
-    Codec(&'a str),
     /// A sound in a format with a decoder, found at this path for the
     /// scene's `audio`.
     Sound(&'a str),
-    /// A sound found in a format without a decoder, by the format's name.
-    SoundFormat(&'a str),
-    /// Something the scene cannot draw yet, and why, as the report says it.
-    Unsupported(&'static str),
+    /// Something the scene cannot draw or play yet, and why, as the report
+    /// says it.
+    Unusable(Cow<'static, str>),
+}
+
+impl<'a> Media<'a> {
+    /// Footage the scene cannot use because of the format or codec, `name`,
+    /// it is in: `what` it is.
+    fn unread(what: &str, name: &str) -> Self {
+        Media::Unusable(format!("{what} {name}").into())
+    }
+
+    /// The path the scene names the file by, when it uses it.
+    pub(super) fn file(&self) -> Option<&'a str> {
+        match self {
+            Media::Still(path)
+            | Media::Vector(path, _)
+            | Media::Clip(path)
+            | Media::Sound(path) => Some(path),
+            Media::Unusable(_) => None,
+        }
+    }
+
+    /// Why the scene cannot use it, when it cannot.
+    pub(super) fn why(&self) -> Option<String> {
+        match self {
+            Media::Unusable(why) => Some(why.to_string()),
+            _ => None,
+        }
+    }
+}
+
+/// What makes two footage items one file in the report.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) enum MediaKey {
+    /// The same stored path, read as the same kind and size.
+    File(String, MediaKind, Option<[u32; 2]>),
+    /// An item that names no file, by its id.
+    Item(u32),
+}
+
+/// What the report says of the footage called `name`, which became `file`;
+/// no layer is on it yet.
+pub(super) fn report(name: &str, footage: &Footage, file: &Media<'_>) -> MediaReport {
+    let path = match &footage.source {
+        Source::File { path } => path.clone(),
+        _ => None,
+    };
+    let lasts = footage.duration > 0.0;
+    let kind = match (footage.has_picture(), lasts) {
+        (false, _) => MediaKind::Audio,
+        (true, true) if path.as_deref().is_some_and(is_still) => MediaKind::Sequence,
+        (true, true) => MediaKind::Video,
+        (true, false) => MediaKind::Image,
+    };
+    MediaReport {
+        name: name.to_owned(),
+        path,
+        kind,
+        size: footage
+            .has_picture()
+            .then_some([footage.width, footage.height]),
+        frame_rate: (footage.frame_rate > 0.0).then_some(footage.frame_rate),
+        duration: lasts.then_some(footage.duration),
+        file: file.file().map(str::to_owned),
+        why: file.why(),
+        at: Vec::new(),
+    }
+}
+
+/// Whether the file at `stored` is a still picture an image layer draws, by
+/// its extension.
+fn is_still(stored: &str) -> bool {
+    has_extension(stored, &STILL_EXTENSIONS)
+}
+
+/// Whether the file at `stored` has one of `extensions`, in any case.
+fn has_extension(stored: &str, extensions: &[&str]) -> bool {
+    extension(stored).is_some_and(|extension| {
+        extensions
+            .iter()
+            .any(|known| extension.eq_ignore_ascii_case(known))
+    })
 }
 
 /// The footage files found on disk, by the path the project stores, and
@@ -76,38 +165,32 @@ pub(super) fn media<'a>(footage: &Footage, stored: &str, files: Files<'a>) -> Me
     ) {
         return match vector.reads {
             true => Media::Vector(path, vector),
-            false => Media::VectorFormat(&vector.format),
+            false => Media::Unusable(
+                format!("vector footage in {} it cannot read", vector.format).into(),
+            ),
         };
     }
-    let still = extension(stored).is_some_and(|extension| {
-        STILL_EXTENSIONS
-            .iter()
-            .any(|still| extension.eq_ignore_ascii_case(still))
-    });
+    let still = is_still(stored);
     // Stills last no time; anything that does is a clip or a sequence.
-    match (
-        footage.width == 0 || footage.height == 0,
-        footage.duration > 0.0,
-        still,
-    ) {
+    match (!footage.has_picture(), footage.duration > 0.0, still) {
         // Footage without a picture is a sound.
         (true, _, _) => match (found.get(stored), sounds.get(stored)) {
-            (None, _) => Media::Unsupported("audio footage it cannot find"),
+            (None, _) => Media::Unusable("audio footage it cannot find".into()),
             (Some(path), Some(sound)) if sound.decodes => Media::Sound(path),
-            (Some(_), Some(sound)) => Media::SoundFormat(&sound.format),
-            (Some(_), None) => Media::Unsupported("audio footage in a format it cannot read"),
+            (Some(_), Some(sound)) => Media::unread("audio footage in", &sound.format),
+            (Some(_), None) => Media::Unusable("audio footage in a format it cannot read".into()),
         },
-        (false, true, true) => Media::Unsupported("image sequences"),
+        (false, true, true) => Media::Unusable("image sequences".into()),
         (false, true, false) => match (found.get(stored), videos.get(stored)) {
-            (None, _) => Media::Unsupported("video footage it cannot find"),
+            (None, _) => Media::Unusable("video footage it cannot find".into()),
             (Some(path), Some(video)) if video.decodes => Media::Clip(path),
-            (Some(_), Some(video)) => Media::Codec(&video.codec),
-            (Some(_), None) => Media::Unsupported("video footage"),
+            (Some(_), Some(video)) => Media::unread("video footage in", &video.codec),
+            (Some(_), None) => Media::Unusable("video footage".into()),
         },
-        (false, false, false) => Media::Unsupported("footage in a format it cannot read"),
+        (false, false, false) => Media::Unusable("footage in a format it cannot read".into()),
         (false, false, true) => match found.get(stored) {
             Some(path) => Media::Still(path),
-            None => Media::Unsupported("image footage it cannot find"),
+            None => Media::Unusable("image footage it cannot find".into()),
         },
     }
 }

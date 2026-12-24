@@ -195,8 +195,19 @@ impl Lowering<'_> {
                 })
             }
         };
+        let solid = self.fixed(id, "Solid", 1.0) != 0.0;
         let [x, y] = ["Translate.X", "Translate.Y"].map(|name| self.number(id, name, 0.0));
-        self.painted(id, outline, trimmed, [&x, &y], "Angle", width)
+        self.painted(
+            id,
+            Drawn {
+                outline,
+                trimmed,
+                solid,
+            },
+            [&x, &y],
+            "Angle",
+            width,
+        )
     }
 
     /// An ellipse, as one or, where only a part of it is drawn, as a path.
@@ -272,7 +283,18 @@ impl Lowering<'_> {
             }
         };
         let center = [&center[0], &center[1]];
-        Some(self.painted(id, outline, trimmed, center, "ZRotation", width))
+        let solid = self.fixed(id, "Solid", 1.0) != 0.0;
+        Some(self.painted(
+            id,
+            Drawn {
+                outline,
+                trimmed,
+                solid,
+            },
+            center,
+            "ZRotation",
+            width,
+        ))
     }
 
     /// The path of `lines` sized by `size`, in px from the middle, each
@@ -309,18 +331,21 @@ impl Lowering<'_> {
         path(value)
     }
 
-    /// `outline` with the paints of `id`, moved to `center` and turned by
-    /// its input `turn`.
+    /// `drawn` with the paints of `id`, moved to `center` and turned by its
+    /// input `turn`.
     pub(super) fn painted(
         &mut self,
         id: Id,
-        outline: Group,
-        trimmed: Option<[Channel; 2]>,
+        drawn: Drawn,
         center: [&Channel; 2],
         turn: &str,
         width: f64,
     ) -> Child {
-        let solid = self.fixed(id, "Solid", 1.0) != 0.0;
+        let Drawn {
+            outline,
+            trimmed,
+            solid,
+        } = drawn;
         let caps = self.fixed(id, "CapStyle", 1.0);
         let mut contents: Vec<Child> = vec![outline.into()];
         if let Some([position, length]) = trimmed {
@@ -328,9 +353,17 @@ impl Lowering<'_> {
                 true => 0.0,
                 false => SLIVER,
             };
-            let end = length.scaled(100.0 - least, least);
             let offset = position.scaled(360.0, 0.0);
-            let end = self.stream(&[&end], Kind::Numbers, number);
+            // Less than nothing of it is nothing.
+            let end = match length.keys().any(|(_, length)| length < 0.0) {
+                true => self.stream(&[&length], Kind::Bent, |v| {
+                    number(&[v[0].max(0.0) * (100.0 - least) + least])
+                }),
+                false => {
+                    let end = length.scaled(100.0 - least, least);
+                    self.stream(&[&end], Kind::Numbers, number)
+                }
+            };
             let offset = self.stream(&[&offset], Kind::Numbers, number);
             contents.push(
                 Group::new(
@@ -441,6 +474,16 @@ impl Lowering<'_> {
         group.name = Some(self.graph.tool(id).name.clone());
         group.into()
     }
+}
+
+/// An outline, and how it is drawn.
+pub(super) struct Drawn {
+    pub(super) outline: Group,
+    /// Where the drawn part of it starts and how long that is, when it is
+    /// not all of it.
+    pub(super) trimmed: Option<[Channel; 2]>,
+    /// It is filled, not a line.
+    pub(super) solid: bool,
 }
 
 /// An outline drawn by hand, over time: how far through its shapes it is,

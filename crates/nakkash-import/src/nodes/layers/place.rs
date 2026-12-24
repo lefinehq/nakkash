@@ -5,7 +5,7 @@
 
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
 
-use super::computed::{Computed, Wants};
+use super::computed::{CLOSE, Computed, Wants};
 use super::{Lowering, Picture, Single, transform_of};
 use crate::channel::{Channel, Kind, frames, straight};
 use crate::layered::groups;
@@ -19,6 +19,9 @@ const ARC: f64 = 1e-9;
 /// How far a key on a path may lie from one of its points and still be at
 /// it, as a share of the path's length.
 const ON_POINT: f64 = 1e-3;
+/// How far from the line between its ends a path may bend and still be
+/// straight, as a share of how far it reaches.
+const STRAIGHT: f64 = 1e-9;
 /// The most layers looked for in a merge that does not state their order.
 const MOST_LAYERS: u32 = 64;
 
@@ -40,11 +43,11 @@ impl Spot<'_> {
 
 /// How a picture is moved: about `pivot`, to `spot`, both in fractions.
 pub(super) struct Move<'c> {
-    pivot: [Channel; 2],
-    spot: Spot<'c>,
-    size: [Channel; 2],
+    pub(super) pivot: [Channel; 2],
+    pub(super) spot: Spot<'c>,
+    pub(super) size: [Channel; 2],
     /// Counter-clockwise, in degrees.
-    turn: Channel,
+    pub(super) turn: Channel,
 }
 
 impl<'c> Move<'c> {
@@ -56,6 +59,16 @@ impl<'c> Move<'c> {
             size: [Channel::Still(1.0), Channel::Still(1.0)],
             turn: Channel::Still(0.0),
         }
+    }
+
+    /// Whether it changes over time.
+    fn moves(&self) -> bool {
+        let spot = match &self.spot {
+            Spot::Sides(x, y) => [x, y],
+            Spot::Path(_, along) => [along, along],
+        };
+        let mut all = self.pivot.iter().chain(&self.size).chain(spot);
+        all.any(|channel| channel.still().is_none()) || self.turn.still().is_none()
     }
 
     /// Whether it leaves a picture in the middle of another as it is.
@@ -123,8 +136,9 @@ impl<'c> Lowering<'c> {
                 format!("the operator `{operator}` (put over its background)"),
             ),
         }
-        let moved = self.movement(id, false);
+        let moved = self.movement(id, false, to);
         let mut above = self.whole(id, above, false);
+        above = self.beyond(id, above, &moved, to);
         above = self.moved(id, above, &moved, to);
         above = self.masked_by(id, above);
         if above.single.is_none() {
@@ -218,16 +232,16 @@ impl<'c> Lowering<'c> {
 
     /// The picture `id` moves within its own frame.
     pub(super) fn transform(&mut self, id: Id) -> Option<Picture> {
-        let picture = self.passed(id)?;
-        let moved = self.movement(id, true);
-        if self.fixed(id, "Edges", 0.0) != 0.0 {
-            self.note(id, "filling past the edges (left empty)");
-        }
+        let picture = self.taken(id)?;
+        let moved = self.movement(id, true, picture.size);
         if moved.is_rest() {
+            self.seen(id, &["Edges"]);
+            self.shutter(id);
             return Some(picture);
         }
         let to = picture.size;
         let mut picture = self.whole(id, picture, false);
+        picture = self.beyond(id, picture, &moved, to);
         picture = self.moved(id, picture, &moved, to);
         Some(self.masked_by(id, picture))
     }
@@ -267,7 +281,7 @@ impl<'c> Lowering<'c> {
 
     /// The picture of `id` made another size, all of it stretched to it.
     pub(super) fn resize(&mut self, id: Id) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         let [width, height] = picture.size;
         let to = match self.graph.tool(id).kind.as_str() {
             "Scale" => {
@@ -302,17 +316,15 @@ impl<'c> Lowering<'c> {
 
     /// How `id` moves its picture. A transform turns and sizes about its
     /// pivot and then shifts the picture by how far its centre is from the
-    /// middle; a merge does both about the middle of its foreground.
-    fn movement(&mut self, id: Id, pivots: bool) -> Move<'c> {
+    /// middle; a merge does both about the middle of its foreground. The
+    /// picture it is moved in is of the size `size`.
+    fn movement(&mut self, id: Id, pivots: bool, size: [f64; 2]) -> Move<'c> {
         let spot = self.spot(id, "Center", [0.5, 0.5]);
         let pivot = match pivots {
-            true => match self.spot(id, "Pivot", [0.5, 0.5]) {
-                Spot::Sides(x, y) => [x, y],
-                Spot::Path(..) => {
-                    self.note(id, "a path on `Pivot` (it stays in the middle)");
-                    [Channel::Still(0.5), Channel::Still(0.5)]
-                }
-            },
+            true => {
+                let spot = self.spot(id, "Pivot", [0.5, 0.5]);
+                self.sides_of(spot, size)
+            }
             false => [Channel::Still(0.5), Channel::Still(0.5)],
         };
         let mut size = match pivots && self.fixed(id, "UseSizeAndAspect", 1.0) == 0.0 {
@@ -374,6 +386,47 @@ impl<'c> Lowering<'c> {
         }
     }
 
+    /// The two sides of `spot` in a picture of `size`, for what moves its
+    /// sides apart. Between two points it goes straight, so each side does
+    /// as far along; any other path is followed at every frame.
+    pub(super) fn sides_of(&mut self, spot: Spot<'_>, size: [f64; 2]) -> [Channel; 2] {
+        let (line, along) = match spot {
+            Spot::Sides(x, y) => return [x, y],
+            Spot::Path(line, along) => (line, along),
+        };
+        let path = Track::new(line, size, [0.0; 2]);
+        let at = |part: f64| {
+            let [x, y] = path.at(part);
+            [x / size[0], 1.0 - y / size[1]]
+        };
+        if let Some(part) = along.still() {
+            return at(part).map(Channel::Still);
+        }
+        let within = along.keys().all(|(_, part)| (0.0..=1.0).contains(&part));
+        if within && along.is_between_keys() && path.is_straight() {
+            let (from, to) = (at(0.0), at(1.0));
+            return [0, 1].map(|side| along.scaled(to[side] - from[side], from[side]));
+        }
+        let ends = || along.keys().map(|(frame, _)| frame);
+        let first = ends()
+            .fold(f64::INFINITY, f64::min)
+            .max(self.clock.start - 1.0);
+        let last = ends()
+            .fold(f64::NEG_INFINITY, f64::max)
+            .min(self.clock.end + 1.0);
+        let (first, last) = (first.floor(), last.ceil());
+        let count = (last - first).max(0.0) as usize + 1;
+        if last <= first || count > self.budget.0 {
+            return at(along.at(self.clock.start)).map(Channel::Still);
+        }
+        self.budget.0 -= count;
+        let points: Vec<[f64; 2]> = (0..count).map(|i| at(along.at(first + i as f64))).collect();
+        [0, 1].map(|side| {
+            let values: Vec<f64> = points.iter().map(|point| point[side]).collect();
+            Channel::sampled(first, &values, CLOSE / size[side]).0
+        })
+    }
+
     /// `picture` moved by `by` onto a frame of the size `to`: as its one
     /// layer, or all of its layers by a null they hang from.
     pub(super) fn moved(
@@ -383,11 +436,16 @@ impl<'c> Lowering<'c> {
         by: &Move<'_>,
         to: [f64; 2],
     ) -> Picture {
+        let blur = self.shutter(id);
         let from = picture.size;
-        picture.size = to;
         if by.is_rest() && from == to {
             return picture;
         }
+        let moves = by.moves();
+        if moves {
+            picture = self.unblurred(id, picture, blur);
+        }
+        picture.size = to;
         let free = picture.single.filter(|single| single.free);
         // The pivot in the px of what moves: the layer's own space, or the
         // frame the null's children are placed in.
@@ -418,6 +476,9 @@ impl<'c> Lowering<'c> {
                 free: false,
                 ..single
             });
+            if let Some(blur) = blur.filter(|_| moves) {
+                self.blur_motion(&mut picture.layers, blur);
+            }
             return picture;
         }
         let name = self.graph.tool(id).name.clone();
@@ -432,6 +493,9 @@ impl<'c> Lowering<'c> {
             }
         }
         picture.layers.push(null);
+        if let Some(blur) = blur.filter(|_| moves) {
+            self.blur_motion(&mut picture.layers, blur);
+        }
         picture
     }
 
@@ -694,6 +758,19 @@ impl Track {
     /// How long the path is, in px.
     fn length(&self) -> f64 {
         self.lengths.last().copied().unwrap_or_default() * self.reach
+    }
+
+    /// Whether it goes straight from its first point to its last.
+    fn is_straight(&self) -> bool {
+        let [curve] = self.curves.as_slice() else {
+            return false;
+        };
+        let way = curve.p3 - curve.p0;
+        [curve.p1, curve.p2].iter().all(|handle| {
+            let to = *handle - curve.p0;
+            to.cross(way).abs() <= STRAIGHT
+                && (0.0..=way.hypot2() + STRAIGHT).contains(&to.dot(way))
+        })
     }
 
     /// The point `part` of the way along.

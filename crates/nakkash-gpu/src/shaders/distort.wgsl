@@ -298,7 +298,8 @@ fn angle_of(y: f32, x: f32) -> f32 {
 }
 
 // `motion_tile`. v0: centre, phase; v1: tile size, output size; v2: the
-// box's middle. a: mirror; b: the phase shifts rows.
+// box's middle, how far from it `TileJoints` hold; v3: the least and the
+// most a tile reads there. a: mirror; b: the phase shifts rows.
 @compute @workgroup_size(256)
 fn motion_tile(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = pixel_of(gid);
@@ -334,6 +335,9 @@ fn motion_tile(@builtin(global_invocation_id) gid: vec3<u32>) {
             g = 1.0 - f;
         }
         at[k] = params.origin[k] + g * params.origin[k + 2];
+        if abs(p.at[k] - middle[k]) < params.v2[k + 2] {
+            at[k] = min(max(at[k], params.v3[k]), params.v3[k + 2]);
+        }
     }
     dst[p.i] = read_at(p, at);
 }

@@ -68,6 +68,9 @@ const MODES: [(u64, BlendMode); 21] = [
     (24, BlendMode::HardMix),
 ];
 
+/// What the report says of a grade.
+const GRADE: &str = "its colour grade, which is not read (left out)";
+
 /// How much of a timeline a composition holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Part<'p> {
@@ -256,6 +259,9 @@ impl<'p> Lowering<'p> {
             true => timeline.frame_rate,
             false => FALLBACK_RATE,
         };
+        if timeline.graded && !part.deaf {
+            self.note(&timeline.name, GRADE);
+        }
         let mut stage = Stage {
             timeline,
             index: part.index,
@@ -356,6 +362,9 @@ impl<'p> Lowering<'p> {
     ) {
         for what in &clip.settings.left_out {
             self.note(at, format!("{what} (left out)"));
+        }
+        if clip.graded && !sound {
+            self.note(at, GRADE);
         }
         let Some(shown) = self.shown(stage, clip, span, sound, at) else {
             return;

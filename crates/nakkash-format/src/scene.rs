@@ -503,7 +503,7 @@ pub struct CompContent {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImageContent {
     /// The picture file, as written: relative to the scene file's folder,
-    /// or absolute. A PNG or JPEG file, or vector footage (a PDF file, an
+    /// or absolute. A PNG, JPEG, TIFF, WebP or BMP file, or vector footage (a PDF file, an
     /// `.ai` file that is PDF inside, or an EPS file), recognised by how it
     /// starts. `None` for a layer with no file yet (`"image": null`), which
     /// draws nothing.

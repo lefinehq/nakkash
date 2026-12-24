@@ -1,5 +1,6 @@
 //! Texts, which stay text: their words, font and colour, and where their
-//! lines stand about their centre.
+//! lines stand about their centre. What of their letters moves is done by
+//! animators ([`letters`](super::letters)).
 //!
 //! The file states the height of a line in widths of the picture, times
 //! 1.25 ([D388]): the font's ascent and descent together fill it, so how
@@ -9,13 +10,15 @@
 //! [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
 
 use super::computed::{Computed, Wants};
-use super::place::{Move, vector};
+use super::letters::Letters;
+use super::motion::moves;
+use super::place::Move;
 use super::{Lowering, Picture, Single, transform_of};
-use crate::channel::{Channel, Kind, straight};
+use crate::channel::straight;
 use crate::layered::groups;
 use crate::model::{
-    CharacterStyle, Color, Group, Interpolation, Justification, LayerKind, ParagraphStyle,
-    Property, Run, Stream, TextDocument, TextFrame, Value as Kept,
+    CharacterStyle, Group, Interpolation, Justification, LayerKind, ParagraphStyle, Property, Run,
+    Span, Stream, TextDocument, TextFrame, Value as Kept,
 };
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::Value;
@@ -25,7 +28,7 @@ const SIZE: f64 = 0.08;
 /// The font of a text that states none.
 const FONT: [&str; 2] = ["Open Sans", "Bold"];
 /// How high a line is, in widths of the picture times the text's size.
-const LINE: f64 = 0.8;
+pub(super) const LINE: f64 = 0.8;
 /// How high a capital stands, in lines: 0.7 em in a line of 1.2.
 const CAPITAL: f64 = 0.7 / 1.2;
 /// The most modifiers a text's words are followed through.
@@ -33,17 +36,24 @@ const MAX_MODIFIERS: usize = 16;
 /// How many shading elements a text has; the first is its letters.
 const ELEMENTS: std::ops::RangeInclusive<usize> = 2..=8;
 
+/// The group of a text's animators.
+const ANIMATORS: &str = "ADBE Text Animators";
+
 /// The inputs that only say which part of its panel is open.
-const PANEL: [&str; 13] = [
+const PANEL: [&str; 17] = [
     "AdvancedFontControls",
     "CharacterSpacingClone",
     "HorizontalJustificationNew",
     "LayoutRotation",
     "LineSpacingClone",
     "ManualFontKerningPlacement",
+    "Position1",
+    "Rotation1",
     "Select",
     "SelectElement",
     "SelectTransform",
+    "Shear1",
+    "Size1",
     "TransformRotation",
     "TransformShear",
     "TransformSize",
@@ -83,11 +93,12 @@ impl Lowering<'_> {
             .filter(|tall| *tall > 0.0)
             .unwrap_or(1.0);
         let spacing = self.fixed(id, "LineSpacing", 1.0);
-        // Between letters, a share of `Size`; the scene's is of the letters'
-        // size, in thousandths.
-        let apart = (self.fixed(id, "CharacterSpacing", 1.0) - 1.0) / LINE * 1000.0;
-        let font = self.font(id);
-        let paint = self.letters(id);
+        let fonts = self.fonts(id);
+        let Letters {
+            apart,
+            paint,
+            animators,
+        } = self.letters(id, base);
         let across = self.fixed(id, "HorizontalLeftCenterRight", 0.0);
         let up = self.fixed(id, "VerticalTopCenterBottom", 0.0);
         if up < 1.0 {
@@ -106,14 +117,14 @@ impl Lowering<'_> {
             leading: base * spacing,
             tracking: apart,
             fill: paint,
-            ..CharacterStyle::plain(font, base)
+            ..CharacterStyle::plain("", base)
         };
         let lines = texts
             .iter()
             .map(|(_, text)| text.split('\n').count())
             .max()
             .unwrap_or(1);
-        let document = |text: &str| {
+        let document = |text: &str, font: &str| {
             Kept::Text(Box::new(TextDocument {
                 text: text.to_owned(),
                 paragraphs: vec![Run {
@@ -122,31 +133,40 @@ impl Lowering<'_> {
                 }],
                 characters: vec![Run {
                     range: 0..text.len(),
-                    style: style.clone(),
+                    style: CharacterStyle {
+                        font: font.to_owned(),
+                        ..style.clone()
+                    },
                 }],
                 frame: TextFrame::Point,
                 lines: Vec::new(),
             }))
         };
-        let words = match texts.as_slice() {
-            [(_, text)] => Stream::Static(document(text)),
+        let words = |font: &str| match texts.as_slice() {
+            [(_, text)] => Stream::Static(document(text, font)),
             keys => Stream::Animated(
                 keys.iter()
                     .map(|(frame, text)| {
-                        let mut key = straight(self.clock.seconds(*frame), document(text));
+                        let mut key = straight(self.clock.seconds(*frame), document(text, font));
                         key.out_interpolation = Interpolation::Hold;
                         key
                     })
                     .collect(),
             ),
         };
-        let name = self.graph.tool(id).name.clone();
-        let mut layer = self.layer(&name, LayerKind::Text, span);
-        let words = self.driven(id, "StyledText", "ADBE Text Document", words);
-        layer
-            .properties
-            .children
-            .push(Group::new(groups::TEXT, vec![words]).into());
+        // A text is set in one font, so one that changes it is as many.
+        let sets: Vec<(Span, Stream)> = (0..fonts.len())
+            .map(|i| {
+                let at = |i: usize| fonts.get(i).map(|(frame, _)| self.clock.seconds(*frame));
+                let start = at(i).filter(|_| i > 0).unwrap_or(span.start);
+                let set = Span {
+                    start: start.clamp(span.start, span.end),
+                    end: at(i + 1).map_or(span.end, |end| end.clamp(span.start, span.end)),
+                };
+                (set, words(&fonts[i].1))
+            })
+            .filter(|(set, _)| fonts.len() == 1 || set.end > set.start)
+            .collect();
         // The block of lines about its centre, from the first line's foot. A
         // text that hangs from its bottom stands on its last line's foot.
         let (top, bottom) = (-CAPITAL * base, (lines - 1) as f64 * base * spacing);
@@ -160,22 +180,37 @@ impl Lowering<'_> {
             .into(),
         ];
         children.extend(self.positions(id, &by, size));
-        if tall.still().is_none() {
-            let scale = tall.scaled(1.0 / base, 0.0);
-            let one = Channel::Still(1.0);
-            let scale = self.stream(&[&scale, &scale, &one], Kind::Numbers, vector);
-            children.push(Property::new("ADBE Scale", scale).into());
+        children.extend(self.turned_text(id, &tall.scaled(1.0 / base, 0.0)));
+        let name = self.graph.tool(id).name.clone();
+        let mut layers = Vec::with_capacity(sets.len());
+        for (set, words) in sets {
+            let mut layer = self.layer(&name, LayerKind::Text, set);
+            let words = self.driven(id, "StyledText", "ADBE Text Document", words);
+            let mut text = Group::new(groups::TEXT, vec![words]);
+            if !animators.is_empty() {
+                let animators = Group::new(ANIMATORS, animators.clone());
+                text.children.push(animators.into());
+            }
+            layer.properties.children.push(text.into());
+            transform_of(&mut layer).children.clone_from(&children);
+            layers.push(layer);
         }
-        transform_of(&mut layer).children = children;
-        let picture = Picture {
+        let single = (layers.len() == 1).then_some(Single {
+            origin: [0.0; 2],
+            unit: None,
+            free: false,
+        });
+        let mut picture = Picture {
             size,
-            layers: vec![layer],
-            single: Some(Single {
-                origin: [0.0; 2],
-                unit: None,
-                free: false,
-            }),
+            layers,
+            single,
         };
+        if let Some(blur) = self.shutter(id)
+            && picture.layers.iter().any(moves)
+        {
+            self.blur_motion(&mut picture.layers, blur);
+        }
+        let picture = self.whole(id, picture, false);
         let alpha = self.number(id, "Alpha1", 1.0);
         let picture = self.masked_by(id, picture);
         Some(self.faded(id, picture, &alpha, "Alpha1"))
@@ -246,23 +281,67 @@ impl Lowering<'_> {
         Vec::new()
     }
 
-    /// The font of `id` by its PostScript name, as fonts mostly make it of
-    /// their family and style.
-    fn font(&mut self, id: Id) -> String {
+    /// The fonts of `id` by their PostScript names, as fonts mostly make
+    /// them of their family and style, each with the frame it starts at;
+    /// never none.
+    fn fonts(&mut self, id: Id) -> Vec<(f64, String)> {
         let [family, style] = [("Font", FONT[0]), ("Style", FONT[1])]
-            .map(|(name, usual)| self.choice(id, name).unwrap_or(usual.into()))
-            .map(|name| name.split_whitespace().collect::<String>());
-        match style.is_empty() {
-            true => family,
-            false => format!("{family}-{style}"),
+            .map(|(name, usual)| self.named(id, name, usual));
+        // The name that holds at `frame`: that of the last key at or before
+        // it, or the first.
+        let at = |names: &[(f64, String)], frame: f64| {
+            let after = names.partition_point(|(start, _)| *start <= frame);
+            let name = names.get(after.saturating_sub(1));
+            name.map_or_else(String::new, |(_, name)| name.split_whitespace().collect())
+        };
+        let mut frames: Vec<f64> = family
+            .iter()
+            .chain(&style)
+            .map(|(frame, _)| *frame)
+            .collect();
+        frames.sort_by(f64::total_cmp);
+        let mut fonts: Vec<(f64, String)> = Vec::new();
+        for frame in frames {
+            let (family, style) = (at(&family, frame), at(&style, frame));
+            let font = match style.is_empty() {
+                true => family,
+                false => format!("{family}-{style}"),
+            };
+            match fonts.last_mut() {
+                Some((_, last)) if *last == font => {}
+                // Both changed at once, and the first of the two was read.
+                Some((start, last)) if *start == frame => *last = font,
+                _ => fonts.push((frame, font)),
+            }
         }
+        fonts
     }
 
-    /// The colour of the letters of `id`, when they are drawn.
-    fn letters(&mut self, id: Id) -> Option<Color> {
-        let on = self.fixed(id, "Enabled1", 1.0) != 0.0;
-        let [r, g, b] = ["Red1", "Green1", "Blue1"].map(|name| self.fixed(id, name, 1.0));
-        on.then(|| super::fill::clamped(Color { r, g, b, a: 1.0 }))
+    /// The names the input `name` of `id` holds, each with the frame it
+    /// starts at, in order; never none.
+    fn named(&mut self, id: Id, name: &str, usual: &str) -> Vec<(f64, String)> {
+        let start = self.clock.start;
+        let names: Vec<(f64, String)> = match self.read(id, name, Wants::Text) {
+            Source::Value(Value::Choice(name) | Value::Text(name)) => vec![(start, name.clone())],
+            Source::Computed(Computed::Text(texts)) => texts
+                .iter()
+                .map(|(frame, name)| (*frame, name.to_string()))
+                .collect(),
+            Source::Keys(keys) => keys
+                .iter()
+                .filter_map(|key| match &key.value {
+                    Some(Value::Text(name) | Value::Choice(name)) => {
+                        Some((key.frame, name.clone()))
+                    }
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        match names.is_empty() {
+            true => vec![(start, usual.to_owned())],
+            false => names,
+        }
     }
 }
 

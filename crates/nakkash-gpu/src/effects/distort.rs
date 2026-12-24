@@ -4,8 +4,8 @@
 use nakkash_raster::kurbo::{Point, Rect, Vec2};
 use nakkash_raster::{
     DisplacementMap, Distortion, LUMA, Lay, LensDistortion, MapLevel, Mirror, MotionTile,
-    PolarCoordinates, RepeatTile, Space, Spherize, TURBULENCE_Y_SEED, Tiling, Turbulence,
-    TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
+    PolarCoordinates, RepeatTile, Space, Spherize, TURBULENCE_Y_SEED, TileJoints, Tiling,
+    Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
 };
 
 use crate::Gpu;
@@ -203,7 +203,7 @@ impl Gpu {
         let mut mesh = None;
         let entry = match distortion {
             Distortion::MotionTile(plan) => {
-                motion_tile(&mut p, plan);
+                motion_tile(&mut p, plan, space, bounds);
                 "motion_tile"
             }
             Distortion::Wrap(plan) => {
@@ -345,7 +345,7 @@ impl Gpu {
 }
 
 /// `distort::motion_tile`'s values on the box.
-fn motion_tile(p: &mut DistortParams, plan: &MotionTile) {
+fn motion_tile(p: &mut DistortParams, plan: &MotionTile, space: &Space, bounds: Rect) {
     let [ox, oy, sw, sh] = p.origin;
     let (origin, size) = ([ox, oy], [sw, sh]);
     let tile = [size[0] * plan.tile[0], size[1] * plan.tile[1]].map(|t| t.max(1e-3));
@@ -353,7 +353,13 @@ fn motion_tile(p: &mut DistortParams, plan: &MotionTile) {
     let middle = [origin[0] + size[0] / 2.0, origin[1] + size[1] / 2.0];
     p.v[0] = [plan.center[0], plan.center[1], plan.phase, 0.0];
     p.v[1] = [tile[0], tile[1], output[0], output[1]];
-    p.v[2] = [middle[0], middle[1], 0.0, 0.0];
+    let TileJoints {
+        least,
+        most,
+        within,
+    } = TileJoints::new(space, bounds, tile, output);
+    p.v[2] = [middle[0], middle[1], within[0], within[1]];
+    p.v[3] = [least[0], least[1], most[0], most[1]];
     p.choices[0] = u32::from(plan.mirror);
     p.choices[1] = u32::from(plan.rows);
 }

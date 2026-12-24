@@ -46,7 +46,8 @@ Several timelines are a choice: the import lists them, and `--comp` takes one by
 
 - **Settings of a clip** other than those above, each by its number and value: keyed ones, opacity, rotation, anchor and the other sides of a crop, scaling, stabilisation, volume. No file at hand shows which number is which.
 - **Speed.** A clip that does not play as fast as its source plays at 100 %; the report says how fast it should, where a straight line gives that.
-- **Effects**, plug-ins and grades: effects by their names. Grades are not looked at.
+- **Effects** and plug-ins, by their names.
+- **Colour grades**, of a clip or of a whole timeline: that there is one, not what it does ([D411](decisions/D411-a-drp-import-says-where-it-leaves-out-a-grade.md)). Those of groups of clips, and of a generator in the media, are not looked at.
 - **Adjustment clips**, and a composition of nodes over what a clip shows. The composition can be imported by itself.
 - **Transitions** other than the two above, which are cuts, and the curve of any.
 - **Composite modes** without a counterpart: subtract, divide, lighter and darker colour, and those that make a matte.

@@ -20,6 +20,7 @@ mod accel;
 mod allocator;
 mod blend;
 mod blur;
+mod bmp;
 mod channel;
 mod colour;
 mod composite;
@@ -70,6 +71,7 @@ mod solid;
 mod sound;
 mod sphere;
 mod starfield;
+mod stills;
 mod stroke;
 mod style;
 mod stylize;
@@ -93,8 +95,8 @@ pub use directional::{DirectionalBlur, Parallels};
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
     MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,
-    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp,
-    Wrap, distortion_box,
+    TileJoints, Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning,
+    WaveShape, WaveWarp, Wrap, distortion_box,
 };
 pub use echo::{EchoSample, TIME_DISPLACE_MOST_STEPS, time_displace_steps};
 pub use effect::{
@@ -127,7 +129,7 @@ pub use list::{
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
 pub use noise::{Clipping as NoiseClipping, Noise};
-pub use picture::{Picture, decode_image};
+pub use picture::Picture;
 pub use pixels::{Pixel, Pixels, footprint};
 pub use plan::{
     Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, PLANS, Passes, Plan,
@@ -143,6 +145,7 @@ pub use roughen::{RoughenEdge, RoughenEdges};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;
+pub use stills::decode_image;
 pub use style::{
     CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FINEST_DASH_PERIOD, FillRule, Gradient,
     GradientShape, JOINS, Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,

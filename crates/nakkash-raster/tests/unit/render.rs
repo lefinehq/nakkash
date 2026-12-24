@@ -912,6 +912,91 @@ fn an_effect_that_grows_the_box_grows_the_clip_with_it() {
 }
 
 #[test]
+fn a_moved_drawing_shows_the_tiles_of_a_box_past_the_canvas() {
+    // A white box that stands wholly left of the canvas, tiled five times
+    // as wide, so its tiles cover the canvas, and moved 2 px either way.
+    let tiled = |motion: Vec<Affine>| Layer {
+        bounds: Some(Rect::new(-10.0, 0.0, -2.0, 8.0)),
+        effects: vec![
+            Effect::new(
+                "motion-tile",
+                &[
+                    ("center", ParamValue::Point([-6.0, 4.0])),
+                    ("output-width", ParamValue::Number(5.0)),
+                ],
+            )
+            .unwrap(),
+        ],
+        motion,
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path: Rect::new(-10.0, 0.0, -2.0, 8.0).to_path(0.1),
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        })])
+    };
+    let by = |x: f64| Affine::translate((x, 0.0));
+    for motion in [vec![], vec![by(-2.0), by(2.0)]] {
+        let image = render_with(
+            &Frame {
+                nodes: vec![Node::Layer(tiled(motion.clone()))],
+                ..Frame::default()
+            },
+            8,
+            8,
+            RenderOptions::GOLDEN,
+        )
+        .unwrap();
+        for x in 0..8 {
+            assert_eq!(
+                image.pixel(x, 4),
+                Some([255, 255, 255, 255]),
+                "{x} {motion:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn nothing_shows_through_where_two_tiles_meet() {
+    // A white box that begins and ends inside a px, tiled past the canvas,
+    // on a canvas it lies in, so that it is drawn on the canvas's own px.
+    let bounds = Rect::new(3.3, 0.0, 9.7, 12.0);
+    let tiled = |output: f64| Layer {
+        bounds: Some(bounds),
+        effects: vec![
+            Effect::new(
+                "motion-tile",
+                &[
+                    ("center", ParamValue::Point([6.5, 6.0])),
+                    ("output-width", ParamValue::Number(output as f32)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path: bounds.to_path(0.1),
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        })])
+    };
+    let row = |output: f64| -> Vec<u8> {
+        let frame = Frame {
+            nodes: vec![Node::Layer(tiled(output))],
+            ..Frame::default()
+        };
+        let image = render_with(&frame, 12, 12, RenderOptions::GOLDEN).unwrap();
+        (0..12)
+            .map(|x| image.pixel(x, 6).expect("on the canvas")[3])
+            .collect()
+    };
+    assert_eq!(row(5.0), [255; 12]);
+    // One tile alone keeps the soft edges of its box.
+    let alone = row(1.0);
+    assert!((1..255).contains(&alone[9]), "{alone:?}");
+    assert_eq!(alone[5], 255);
+}
+
+#[test]
 fn motion_tile_shows_its_tiles_past_the_clip_over_its_output() {
     // A composition's 2 by 2 canvas, white on its left column, clipped to
     // the canvas as an uncollapsed composition is, and tiled 3 times as

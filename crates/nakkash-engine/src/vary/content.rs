@@ -14,6 +14,7 @@ use std::fs;
 use std::path::Path;
 
 use nakkash_format::{Content, Diagnostic, Document, Kind, Result, RoleTarget};
+use nakkash_raster::decode_image;
 use serde_json::{Value as Json, json};
 
 use super::places::Held;
@@ -242,7 +243,8 @@ fn round(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
-/// The size in px of a PNG or JPEG file, read from its header.
+/// The size in px of a picture file: from its header for a PNG or JPEG, by
+/// decoding it for the rarer formats.
 fn image_size(path: &Path) -> Option<(f64, f64)> {
     let bytes = fs::read(path).ok()?;
     if bytes.starts_with(b"\x89PNG") && bytes.len() >= 24 {
@@ -266,8 +268,10 @@ fn image_size(path: &Path) -> Option<(f64, f64)> {
             }
             i += 2 + len;
         }
+        return None;
     }
-    None
+    let image = decode_image(&bytes).ok()?;
+    Some((f64::from(image.width()), f64::from(image.height())))
 }
 
 #[cfg(test)]

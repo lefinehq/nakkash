@@ -44,9 +44,11 @@ pub(crate) mod sources;
 mod text;
 mod variable;
 
+pub(crate) use footage::holds_one_picture;
 pub use footage::{STILL_EXTENSIONS, file_name};
 pub use report::{
-    ControlReport, Counts, ExpressionReport, Finding, Mapping, Named, Outcome, PanelReport,
+    ControlReport, Counts, ExpressionReport, Finding, Mapping, MediaKind, MediaReport, Named,
+    Outcome, PanelReport,
 };
 pub use sources::Sources;
 pub use variable::{TOLERANCE, Variables};
@@ -402,8 +404,10 @@ const COMP_EXPECTED: &str =
     "the composition to import, by name or item id (`--comp <name>`, `--comp <id>`)";
 
 /// The composition `name` names, or else the one composition no layer
-/// draws. A name is a composition's name or, when no composition is called
+/// draws; of several, the one that holds a layer ([D416]). A name is a composition's name or, when no composition is called
 /// that, its item id; a name several compositions share is refused.
+///
+/// [D416]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D416-an-empty-composition-is-not-a-choice.md
 fn root<'p>(project: &'p Project, name: Option<&str>) -> Result<(&'p Item, &'p Composition)> {
     let compositions: Vec<(&Item, &Composition)> = project
         .items
@@ -434,7 +438,16 @@ fn root<'p>(project: &'p Project, name: Option<&str>) -> Result<(&'p Item, &'p C
         .filter(|(item, _)| !drawn.contains(&item.id))
         .copied()
         .collect();
-    match roots.as_slice() {
+    let filled: Vec<(&Item, &Composition)> = roots
+        .iter()
+        .filter(|(_, composition)| !composition.layers.is_empty())
+        .copied()
+        .collect();
+    let choices = match filled.is_empty() {
+        true => roots,
+        false => filled,
+    };
+    match choices.as_slice() {
         [root] => Ok(*root),
         [] => Err(Diagnostic::new(
             Kind::Missing,
@@ -566,6 +579,8 @@ struct Walk<'p> {
     /// The footage each media layer draws, or would draw, by the number its
     /// mark holds ([`variable::MEDIA`]).
     media: Vec<variable::MediaFact>,
+    /// Where the report lists each footage file met.
+    media_met: HashMap<footage::MediaKey, usize>,
 }
 
 impl<'p> Walk<'p> {
@@ -604,6 +619,7 @@ impl<'p> Walk<'p> {
             comp_items: HashMap::new(),
             layer_items: HashMap::new(),
             media: Vec::new(),
+            media_met: HashMap::new(),
         }
     }
 

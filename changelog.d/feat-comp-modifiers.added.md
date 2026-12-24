@@ -1,0 +1,1 @@
+- `nakkash import` runs the `LUTLookup` and `Calculation` modifiers of a `.comp`, `.setting` or `.drp`: what they lead along the composition, ease or compute moves as it did ([D414](docs/design/decisions/D414-modifiers-that-compute-a-number-are-run.md)).

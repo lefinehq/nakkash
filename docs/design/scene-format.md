@@ -53,7 +53,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `text` | Text, with full shaping for any script |
 | `rect` | A rectangle the size of its box, with an optional corner radius (`"300x100 r12"`) |
 | `shapes` | Shape items: groups, rectangles, ellipses, stars and polygons, and free paths, drawn by fills and strokes (see [Shapes](#shapes-masks-effects-and-compositions)) |
-| `image` | A PNG or JPEG file, or vector footage (PDF, an `.ai` file that is PDF inside, or EPS), stretched over the layer's `box` (see [Images](#images)) |
+| `image` | A PNG, JPEG, TIFF, WebP or BMP file, or vector footage (PDF, an `.ai` file that is PDF inside, or EPS), stretched over the layer's `box` (see [Images](#images)) |
 | `video` | A video clip played in the layer's own time and stretched over its `box` (see [Videos](#videos)) |
 | `comp` | A composition from `comps`, drawn in the layer's box at the layer's own time; `overrides` changes its layers and its slot values for this layer alone, and `collapse` draws them straight into the canvas the layer sits in |
 | `pivot` | An invisible layer (`"pivot":true`) that only carries a position, rotation and scale. Other layers can use it as a parent. |
@@ -65,7 +65,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `bevel-shape` | The profile of a solid's bevel: `"round"` (a quarter circle, the default) or `"flat"` (one band at 45°); needs `bevel` (see [Solids](#solids)) |
 | `audio` | A sound file played in the layer's own time; it draws nothing (see [Audio](#audio)) |
 
-There is no layer kind for a flat colour: it is a `rect` the size of the canvas, or the scene's `bg`. An SVG file is not read; a picture comes in as an `image` (PNG, JPEG or vector footage). 3D models (glTF) are not built; lights, spheres and extruded solids are (see [Lights](#lights), [Spheres](#spheres) and [Solids](#solids)).
+There is no layer kind for a flat colour: it is a `rect` the size of the canvas, or the scene's `bg`. An SVG file is not read; a picture comes in as an `image` (PNG, JPEG, TIFF, WebP, BMP or vector footage). 3D models (glTF) are not built; lights, spheres and extruded solids are (see [Lights](#lights), [Spheres](#spheres) and [Solids](#solids)).
 
 Every layer can also have:
 
@@ -773,7 +773,7 @@ An instance fills a template without copying it: a small file of slot values, pi
 
 ## Images
 
-An image layer draws a picture file: `image` names a PNG or JPEG file, or vector footage (a PDF file, an `.ai` file that is PDF inside, or an EPS file, whose PostScript program nakkash runs itself, [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md)), relative to the scene file (an absolute path also works), and `box` says where it goes in the layer's own coordinates, `[width, height]` from the origin or `[x, y, width, height]`, as for box text. By default the picture is stretched to fill the box, so its size in the file does not have to match; an import writes the size the project gave it.
+An image layer draws a picture file: `image` names a PNG, JPEG, TIFF, WebP or BMP file, or vector footage (a PDF file, an `.ai` file that is PDF inside, or an EPS file, whose PostScript program nakkash runs itself, [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md)), relative to the scene file (an absolute path also works), and `box` says where it goes in the layer's own coordinates, `[width, height]` from the origin or `[x, y, width, height]`, as for box text. By default the picture is stretched to fill the box, so its size in the file does not have to match; an import writes the size the project gave it.
 
 ```json
 {"id":"photo","image":"photos/beach.jpg","box":[1920,1080],"at":"center center","opacity":0.8}
@@ -787,8 +787,8 @@ An image layer draws a picture file: `image` names a PNG or JPEG file, or vector
 - **No file yet:** `"image": null` is an image layer with its box and no picture. It draws nothing and reads no file, so `check` finds nothing to say about it; otherwise it is a layer like any other, which can be a parent, be matted and be a matte (one that shows nothing). A template writes it through a slot whose value is `null` ([D77](decisions/D077-every-imported-template-names-what-a-designer-would-vary.md)), so a variant can give it a file later.
 - **Vector footage** ([D70](decisions/D070-vector-footage-is-drawn-from-its-outlines.md)) is drawn by nakkash from its outlines, paints, gradients, images and text, never converted to pixels outside the engine. By default its part is drawn once into a picture the box's size (one pixel per unit of the box), which is then transformed like any picture: scaled up, it softens, as a raster picture would. What it holds that cannot be drawn is reported at import.
 - **`continuous`:** `true` draws vector footage through the layer's transform at the output's resolution every frame, so it stays sharp however far it is scaled. It changes nothing for a raster picture.
-- **Files.** A render reads and decodes each file once, the first time a frame shows it, and draws every later frame from that. A file that is missing, or is not a PNG, JPEG, PDF or EPS file, is an error that names the file; a file no frame shows is never read. The format is recognised by the file's first bytes, not its name.
-- **Colour.** PNG keeps its transparency; JPEG is opaque. Pixels are read as sRGB, and sampled bilinearly. Vector footage's colours are converted to sRGB as it is read: device grey and RGB as they are, CMYK through a built-in press profile, ICC-based colours through the file's own profile.
+- **Files.** A render reads and decodes each file once, the first time a frame shows it, and draws every later frame from that. A file that is missing, or is not a PNG, JPEG, TIFF, WebP, BMP, PDF or EPS file, is an error that names the file; a file no frame shows is never read. The format is recognised by the file's first bytes, not its name.
+- **Colour.** Transparency is kept where the file has it: in a TIFF, the channel its tags call alpha; in a BMP, what its header has a mask for ([D418](decisions/D418-more-still-formats.md)). Pixels are read as sRGB, and sampled bilinearly. Vector footage's colours are converted to sRGB as it is read: device grey and RGB as they are, CMYK through a built-in press profile, ICC-based colours through the file's own profile.
 - Like any layer, an image has a transform, parent, opacity, span and time, can be a matte, and can be matted. Video files are not image layers; they are [video layers](#videos).
 
 ## Videos
@@ -1076,6 +1076,7 @@ The layer's box is the box its lines cover, which for point text starts above an
 | `faux-bold` | character | `true` or `false` |
 | `faux-italic` | character | `true`, `false` or an angle from 0 to 45, e.g. `11` |
 | `outlines` | character | `font`, `cff` or `truetype` |
+| `missing-glyphs` | character | `error` or `box` |
 | `lang` | character | a language tag such as `tr` or `pt-BR` |
 | `align` | paragraph | `left`, `right`, `center`, `justify-left`, `justify-right`, `justify-center` or `justify-all` |
 | `indent-first` | paragraph | a number of px |
@@ -1104,6 +1105,8 @@ The layer's box is the box its lines cover, which for point text starts above an
 `paint-across` stacks fills and strokes across characters. With `each`, the default, every character draws its two paints in its own `paint` order over the characters before it, so a wide stroke can cover a neighbour's fill. `fills-over` draws every stroke and then every fill, so no stroke covers a fill; `strokes-over` draws every fill and then every stroke.
 
 `path` sets the text along the outline of one of its layer's masks, named by its `id`, instead of on straight lines ([D302](decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md)). The mask still cuts by its `mode`, so a guide is usually `"mode": "none"`. Each character's middle goes as far along the outline, by arc length, as it is along its line from the line's alignment point; that point goes to the first margin (left), the last (right) or halfway between them (centred), the margins being `path-margins` px in from the outline's start and end. The baseline lies on the outline, each character turned square to it, or upright with `path-perpendicular` `false`. Past the ends of an open outline the characters go on straight; round a closed one they wrap. `path-reverse` runs the text from the outline's end back to its start, on its other side, and `path-force-align` spreads the characters so the first starts at the first margin and the last ends at the last. An animator's move across slides a character along the outline and its move down lifts it off it. The outline animates with its mask.
+
+`missing-glyphs` says what becomes of a character the font has no glyph for: `error` (the default) refuses the text and names the character, and `box` draws the sign the font has for a missing glyph, mostly a box, as wide as the font makes it ([D417](decisions/D417-a-text-may-draw-boxes-for-characters-its-font-lacks.md)).
 
 `lang` says what language the words are in. Capitals follow it: with `caps` `all`, Turkish and Azerbaijani (`tr`, `az`) keep the dot on i, so `ücretsiz` is set `ÜCRETSİZ`, where the default makes `ÜCRETSIZ`. The shaper also uses the font's local forms for the language, such as the Turkish forms that keep `fi` apart. Without it, text is cased and shaped as no particular language.
 
@@ -1195,7 +1198,7 @@ nakkash never goes to the network while rendering. A render depends only on the 
 - **A fetch finds a face as a render does:** `"font":"IBMPlexMono-Medium 56"` by its PostScript name, `"font":"IBM Plex Mono 56 500"` by family, weight and slant (`style.italic`), a variable font's named instances included ([D61](decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md)). A style spelt otherwise, `Semibold` or `Semi Bold` for `SemiBold`, is the same face ([D403](decisions/D403-a-face-is-found-however-its-style-is-spelt.md)). A face it does not find is printed as `not found:`, with the faces its family has, their weights and slants, and how far its variable fonts' weight axes reach, so the `font` can be corrected; the command then exits 1.
 - **A lock in `fonts`** loads each face it pins from the cache and checks the file's hash. A face the cache lacks is an error that names `nakkash fonts fetch`.
 - **System fonts** work, but the checker warns about them, because the result then depends on the machine.
-- **A missing font or glyph** is an error, never a silent fallback. Only an import substitutes a font it does not have, by writing another face's name into the scene and reporting it ([D40](decisions/D040-missing-fonts-are-substituted-at-import.md)).
+- **A missing font or glyph** is an error, never a silent fallback, unless the text's style asks for boxes (`missing-glyphs`). Only an import substitutes a font it does not have, by writing another face's name into the scene and reporting it ([D40](decisions/D040-missing-fonts-are-substituted-at-import.md)), and asks for boxes where that face lacks a character.
 
 ## Styles, eases and defaults
 

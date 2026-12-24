@@ -12,7 +12,8 @@
 
 use nakkash_format::shorthand::MATTE_MODES;
 use nakkash_format::text::{
-    ALIGNS, ANCHORS_BY, CAPS, KERNINGS, OUTLINES, PAINT_ORDERS, PAINTS_ACROSS, SCRIPTS,
+    ALIGNS, ANCHORS_BY, CAPS, KERNINGS, MISSING_GLYPHS, OUTLINES, PAINT_ORDERS, PAINTS_ACROSS,
+    SCRIPTS,
 };
 use nakkash_format::{BLEND_MODES, key};
 
@@ -357,7 +358,7 @@ pub fn matte_modes() -> Vec<&'static str> {
 const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
 
 /// The text style keys, in `STYLE_KEYS` order.
-pub const STYLE: [Row; 33] = [
+pub const STYLE: [Row; 34] = [
     draw("font", Form::Font, 0.3),
     draw("italic", Form::Flag, 0.2),
     draw("fill", Form::Colour, 0.4),
@@ -375,6 +376,11 @@ pub const STYLE: [Row; 33] = [
     draw("faux-bold", Form::Flag, 0.1),
     draw("faux-italic", Form::Slant, 0.1),
     draw("outlines", Form::Choice(|| names(&OUTLINES)), 0.05),
+    draw(
+        "missing-glyphs",
+        Form::Choice(|| names(&MISSING_GLYPHS)),
+        0.05,
+    ),
     draw("lang", Form::Choice(|| LANGS.to_vec()), 0.1),
     draw("align", Form::Choice(|| names(&ALIGNS)), 0.3),
     draw("indent-first", Form::Number(-40.0, 60.0), 0.1),

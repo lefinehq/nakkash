@@ -271,6 +271,22 @@ fn still_footage_that_cannot_be_found_is_reported_with_its_file() {
         what.contains(&"image footage it cannot find (drawn as nothing)"),
         "{what:?}"
     );
+    // The report names the file to look for, whatever became of it.
+    let lost: Vec<_> = import
+        .mapping
+        .media
+        .iter()
+        .filter(|media| media.why.is_some())
+        .collect();
+    let [heart, ..] = lost.as_slice() else {
+        panic!("{:?}", import.mapping.media)
+    };
+    let path = heart.path.as_deref().expect("a stored path");
+    assert!(path.ends_with("Heart-80.png"), "{path}");
+    assert_eq!((heart.size, &heart.file), (Some([80, 80]), &None));
+    let line = format!("{path} (image, 80x80): image footage it cannot find");
+    let printed = import.mapping.to_string();
+    assert!(printed.contains(&line), "{printed}");
 }
 
 #[test]
@@ -513,4 +529,26 @@ fn a_text_of_a_composition_of_nodes_is_sized_by_the_font_it_gets() {
     assert!((size * line - 153.6).abs() < 1e-3, "{size} by {line}");
     let tracking = layer["style"]["tracking"].as_f64().expect("a tracking");
     assert!((tracking * size / 1000.0 - 19.2).abs() < 1e-3, "{tracking}");
+}
+
+#[test]
+fn a_text_with_a_character_no_font_has_is_still_drawn() {
+    let words = "TextPlus { Inputs = { StyledText = Input { Value = \"go 日\" } } }";
+    let file = scratch_file(
+        "glyphs",
+        format!(
+            "Composition {{ Tools = {{ T = {words}, \
+             Out = Saver {{ Inputs = {{ Input = Input {{ SourceOp = \"T\" }} }} }} }} }}"
+        )
+        .as_bytes(),
+    );
+    let scene = file.with_file_name("scene.json");
+    let mut import = import_scene(&file, &plain(), Some(&scene)).expect("imports");
+    substitute_fonts(&mut import, &FontSet::builtin()).expect("substituted");
+    let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+    let boxes = "characters its font has no glyph for, drawn as boxes (`日`)";
+    assert!(what.contains(&boxes), "{what:?}");
+    fs::write(&scene, nakkash_format::write_document(&import.json)).unwrap();
+    let session = crate::Session::open(&scene).expect("a scene");
+    session.display_list(0.0).expect("a frame");
 }

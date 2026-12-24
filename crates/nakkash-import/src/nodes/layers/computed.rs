@@ -10,7 +10,12 @@
 //! cannot be evaluated keeps the value stored with it, and the report says
 //! why.
 //!
+//! A modifier is a tool that gives a number instead of a picture. The two
+//! that compute one of the frame and other numbers are run the same way,
+//! wherever an input is wired to one ([D414]).
+//!
 //! [D362]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md
+//! [D414]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D414-modifiers-that-compute-a-number-are-run.md
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -21,6 +26,7 @@ use crate::map::{ExpressionReport, Outcome};
 use crate::nodes::formula::{Formula, Name, Refusal, Scope, Val};
 use crate::nodes::graph::{Graph, Id, Source};
 use crate::nodes::model::Value;
+use crate::nodes::modifier::{Operation, Shape, output};
 
 /// How many inputs may read one another in a row.
 const MAX_READS: usize = 48;
@@ -34,7 +40,7 @@ const MAX_SAMPLED: usize = 2_000_000;
 const MAX_LETTERS: usize = 1_000_000;
 /// How far, in px, the keys may put something from where an expression has
 /// it, as for an `.aep`'s.
-const CLOSE: f64 = 0.01;
+pub(super) const CLOSE: f64 = 0.01;
 /// The tools whose picture has another size than the one they take, which
 /// is not followed.
 const RESIZING: [&str; 2] = ["Letterbox", "Scale"];
@@ -135,6 +141,8 @@ enum Spring {
     Sides([usize; 2]),
     /// An expression, and what each of its names means.
     Formula(Formula, Vec<Target>),
+    /// What a modifier of this kind makes of its own inputs.
+    Modifier(Id, &'static str),
     Refused(Refusal),
 }
 
@@ -254,6 +262,11 @@ impl Formulas {
 
     fn look_up(&mut self, around: &Around<'_, '_>, id: Id, name: &str) -> Spring {
         let graph = around.graph;
+        if let Some((kind, given)) = output(&graph.tool(id).kind)
+            && given == name
+        {
+            return Spring::Modifier(id, kind);
+        }
         let refused = |why: String| Spring::Refused(Refusal::new(why));
         if let Some(text) = graph.input(id, name).and_then(|i| i.expression.as_deref()) {
             return match Formula::read(text) {
@@ -287,6 +300,7 @@ impl Formulas {
             Source::Tool(port) => match graph.tool(port.tool).kind.as_str() {
                 "PublishNumber" => Spring::Same(self.place(port.tool, "Value")),
                 "XYPath" => Spring::Sides(["X", "Y"].map(|side| self.place(port.tool, side))),
+                kind if output(kind).is_some() => Spring::Same(self.place(port.tool, &port.output)),
                 kind => refused(format!("that reads what a `{kind}` gives")),
             },
             Source::Missing(_) => refused("that reads a tool the file does not hold".to_owned()),
@@ -435,8 +449,88 @@ impl Formulas {
                     targets,
                 },
             ),
+            Spring::Modifier(id, "Calculation") => self.calculated(around, *id, frame),
+            Spring::Modifier(id, _) => self.eased(around, *id, frame),
             Spring::Refused(why) => Err(why.clone()),
         }
+    }
+
+    /// The number the input `name` of the modifier `id` is at `frame`.
+    fn operand(
+        &mut self,
+        around: &Around<'_, '_>,
+        id: Id,
+        name: &str,
+        frame: f64,
+    ) -> Result<f64, Refusal> {
+        let at = self.place(id, name);
+        match self.value(around, at, frame)? {
+            Val::Number(n) => Ok(n),
+            _ => Err(Refusal::new(format!("whose `{name}` is no number"))),
+        }
+    }
+
+    /// The choice the input `name` of the modifier `id` is at `frame`.
+    fn chosen(
+        &mut self,
+        around: &Around<'_, '_>,
+        id: Id,
+        name: &str,
+        frame: f64,
+    ) -> Result<Rc<str>, Refusal> {
+        let at = self.place(id, name);
+        match self.value(around, at, frame)? {
+            Val::Text(choice) => Ok(choice),
+            _ => Err(Refusal::new(format!("whose `{name}` is no choice"))),
+        }
+    }
+
+    /// What the modifier `id` gives at `frame`, which leads a number that
+    /// goes from 0 to 1 along a curve.
+    fn eased(&mut self, around: &Around<'_, '_>, id: Id, frame: f64) -> Result<Val, Refusal> {
+        let along = match &*self.chosen(around, id, "Source", frame)? {
+            // The part of the composition's frames that has passed: the
+            // frame after the last is at 1.
+            "Duration" => {
+                self.moving = true;
+                let [first, last] = around.range;
+                (frame - first) / (last - first + 1.0).max(1.0)
+            }
+            "Custom" => self.operand(around, id, "Input", frame)?,
+            other => {
+                return Err(Refusal::new(format!("that follows its `{other}`")));
+            }
+        };
+        let curve = self.chosen(around, id, "Curve", frame)?;
+        let [enters, leaves] = match &*curve {
+            "Easing" => [
+                self.chosen(around, id, "EaseIn", frame)?,
+                self.chosen(around, id, "EaseOut", frame)?,
+            ],
+            _ => ["Linear"; 2].map(Rc::from),
+        };
+        let shape = Shape::named(&curve, &enters, &leaves)?;
+        let mut number = |name: &str| self.operand(around, id, name, frame);
+        let passed = (along - number("TimeOffset")?) * number("TimeScale")?;
+        let eased = shape.at(passed.clamp(0.0, 1.0));
+        let eased = match number("Invert")? {
+            0.0 => eased,
+            _ => 1.0 - eased,
+        };
+        Ok(Val::Number(eased * number("Scale")? + number("Offset")?))
+    }
+
+    /// What the modifier `id` gives at `frame`, which does a sum with two
+    /// numbers, each at a frame of its own.
+    fn calculated(&mut self, around: &Around<'_, '_>, id: Id, frame: f64) -> Result<Val, Refusal> {
+        let operation = Operation::numbered(self.operand(around, id, "Operator", frame)?)?;
+        let mut sides = [0.0; 2];
+        for (side, name) in sides.iter_mut().zip(["FirstOperand", "SecondOperand"]) {
+            let scale = self.operand(around, id, &format!("{name}TimeScale"), frame)?;
+            let offset = self.operand(around, id, &format!("{name}TimeOffset"), frame)?;
+            *side = self.operand(around, id, name, frame * scale + offset)?;
+        }
+        Ok(Val::Number(operation.of(sides)))
     }
 
     /// The width or height, by its `axis`, of the picture `id` gives at
@@ -609,7 +703,8 @@ fn states(around: &Around<'_, '_>, id: Id, name: &str) -> Option<(Id, String)> {
     {
         return graph.behind(id, &published.tool, &published.input);
     }
-    let own = graph.input(id, name).is_some() || usual(around, id, name).is_some();
+    let given = output(&graph.tool(id).kind).is_some_and(|(_, given)| given == name);
+    let own = given || graph.input(id, name).is_some() || usual(around, id, name).is_some();
     own.then(|| (id, name.to_owned()))
 }
 
@@ -633,6 +728,18 @@ fn usual(around: &Around<'_, '_>, id: Id, name: &str) -> Option<Val> {
         ("Merge", "Blend") => Val::Number(1.0),
         ("TextPlus", "LineSpacing" | "CharacterSpacing") => Val::Number(1.0),
         ("XYPath", "X" | "Y") => Val::Number(0.5),
+        ("LUTLookup", "Curve" | "EaseIn" | "EaseOut") => Val::Text("Linear".into()),
+        ("LUTLookup", "Scale" | "TimeScale")
+        | ("Calculation", "FirstOperandTimeScale" | "SecondOperandTimeScale") => Val::Number(1.0),
+        ("LUTLookup", "Input" | "Offset" | "TimeOffset" | "Invert")
+        | (
+            "Calculation",
+            "FirstOperand"
+            | "SecondOperand"
+            | "Operator"
+            | "FirstOperandTimeOffset"
+            | "SecondOperandTimeOffset",
+        ) => Val::Number(0.0),
         ("Background" | "TextPlus" | "sRender" | "Renderer3D", "Width") => {
             Val::Number(around.frame[0])
         }
@@ -668,16 +775,32 @@ fn setting(around: &Around<'_, '_>, path: &[String]) -> Option<f64> {
 }
 
 impl Lowering<'_> {
-    /// What the expression on the input `name` of `id` gives, as `wants`
-    /// takes it. `None` where it has none; the refusal of one that is not
-    /// evaluated.
+    /// The kind of the modifier that computes the input `name` of `id`,
+    /// where it is wired to one that is run and has no expression.
+    pub(super) fn modified(&self, id: Id, name: &str) -> Option<&'static str> {
+        if self.graph.input(id, name)?.expression.is_some() {
+            return None;
+        }
+        let Source::Tool(port) = self.graph.source(id, name) else {
+            return None;
+        };
+        let (kind, given) = output(&self.graph.tool(port.tool).kind)?;
+        (given == port.output).then_some(kind)
+    }
+
+    /// What the expression on the input `name` of `id`, or the modifier it is
+    /// wired to, gives, as `wants` takes it. `None` where it has neither; the
+    /// refusal of one that is not evaluated.
     pub(super) fn computed(
         &mut self,
         id: Id,
         name: &str,
         wants: Wants,
     ) -> Option<Result<Computed, Refusal>> {
-        let source = self.graph.input(id, name)?.expression.clone()?;
+        let source = self.graph.input(id, name)?.expression.clone();
+        if source.is_none() {
+            self.modified(id, name)?;
+        }
         let at = self.formulas.place(id, name);
         if let Some(computed) = &self.formulas.places[at].computed {
             return Some(computed.clone());
@@ -689,8 +812,25 @@ impl Lowering<'_> {
             range: self.range,
         };
         let made = self.formulas.compute(&around, at, wants);
+        if let Some(source) = source {
+            self.evaluated_at(id, name, source, &made);
+        }
+        let made = made.map(|(computed, _)| computed);
+        self.formulas.places[at].computed = Some(made.clone());
+        Some(made)
+    }
+
+    /// Reports what the expression `source` on the input `name` of `id`
+    /// became: `made`.
+    fn evaluated_at(
+        &mut self,
+        id: Id,
+        name: &str,
+        source: String,
+        made: &Result<(Computed, Vec<f64>), Refusal>,
+    ) {
         let frames = (self.clock.end - self.clock.start).ceil() as usize;
-        let (frames, outcome) = match &made {
+        let (frames, outcome) = match made {
             Ok((computed, max_error)) => {
                 let keys = match computed {
                     Computed::Number(channel) => channel.keys().count(),
@@ -719,9 +859,6 @@ impl Lowering<'_> {
             outcome,
         };
         self.evaluated.push((id, report));
-        let made = made.map(|(computed, _)| computed);
-        self.formulas.places[at].computed = Some(made.clone());
-        Some(made)
     }
 
     /// The size of the picture `id` gives, without making it; the frame's

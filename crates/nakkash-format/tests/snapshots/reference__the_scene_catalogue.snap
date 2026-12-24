@@ -16880,6 +16880,12 @@ expression: text
       "on_layer": false
     },
     {
+      "name": "missing-glyphs",
+      "form": "`error` or `box`",
+      "doc": "what becomes of a character the font has no glyph for: an error (the default), or the box the font has for it",
+      "on_layer": false
+    },
+    {
       "name": "lang",
       "form": "a language tag such as `tr` or `pt-BR`",
       "doc": "the language of the words: capitals in Turkish and Azerbaijani keep the dot on i (İ), and the font's local forms for the language are used",

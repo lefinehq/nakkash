@@ -19,8 +19,8 @@ use crate::layered::{Numbers, groups};
 use crate::map::ExpressionReport;
 use crate::marks::Marks;
 use crate::model::{
-    Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, Project, Property, Span,
-    Stream, Value as Kept,
+    Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, MotionBlur, Project,
+    Property, Span, Stream, Value as Kept,
 };
 use crate::template::Control;
 
@@ -32,10 +32,13 @@ use computed::{Computed, Formulas, Wants};
 
 pub(super) mod computed;
 mod crop;
+mod edges;
 mod effect;
 mod fill;
+mod letters;
 mod mask;
 mod matte;
+mod motion;
 mod place;
 mod shape;
 mod slots;
@@ -283,6 +286,9 @@ struct Lowering<'c> {
     frame: [f64; 2],
     /// The first and last frame it renders.
     range: [f64; 2],
+    /// The file is tools alone, saved to be put after others: it states no
+    /// timeline, which a whole composition always does.
+    loose: bool,
     formulas: Formulas,
     /// What each expression met became.
     evaluated: Vec<(Id, ExpressionReport)>,
@@ -306,6 +312,9 @@ struct Lowering<'c> {
     asked: HashMap<Id, HashSet<String>>,
     /// The inputs published for others to set.
     slots: Marks<(Id, String)>,
+    /// The motion blur of each layer that has one, and of the nulls it
+    /// hangs from, by their ids.
+    blurs: HashMap<u32, MotionBlur>,
 }
 
 impl<'c> Lowering<'c> {
@@ -360,6 +369,7 @@ impl<'c> Lowering<'c> {
                 end: start + (last - start + 1.0).min(LONGEST),
             },
             frame,
+            loose: composition.global_range.is_none() && composition.render_range.is_none(),
             range: composition
                 .render_range
                 .filter(|[first, last]| first.is_finite() && last.is_finite())
@@ -376,6 +386,7 @@ impl<'c> Lowering<'c> {
             open: HashSet::new(),
             budget: allowed.budget,
             layers: allowed.layers,
+            blurs: HashMap::new(),
         }
     }
 
@@ -548,6 +559,13 @@ impl<'c> Lowering<'c> {
         match self.computed(id, name, wants) {
             Some(Ok(computed)) => return Source::Computed(computed),
             Some(Err(Refusal(why))) => {
+                if let Some(kind) = self.modified(id, name) {
+                    self.note(
+                        id,
+                        format!("a `{kind}` modifier on `{name}` {why} (it stays as by default)"),
+                    );
+                    return Source::Nothing;
+                }
                 let stored = self
                     .graph
                     .input(id, name)
@@ -661,6 +679,16 @@ impl<'c> Lowering<'c> {
             Source::Computed(Computed::Text(texts)) => {
                 let (_, choice) = texts.first()?;
                 Some(choice.to_string().into())
+            }
+            Source::Keys(keys) => {
+                let first = keys.iter().find_map(|key| match &key.value {
+                    Some(Value::Choice(choice) | Value::Text(choice)) => Some(choice),
+                    _ => None,
+                })?;
+                if keys.len() > 1 {
+                    self.note(id, format!("keys on `{name}` (its first value is used)"));
+                }
+                Some(first.into())
             }
             _ => None,
         }
@@ -807,6 +835,9 @@ impl<'c> Lowering<'c> {
             "ChannelBoolean" => self.recombined(id),
             "MatteControl" => self.controlled(id),
             "AlphaMultiply" => self.multiplied(id),
+            _ if kind == "BitmapMask" || mask::OUTLINES.contains(&kind) => {
+                Some(self.mask_picture(id))
+            }
             _ => self.unlike(id),
         };
         if made.is_none() {
@@ -838,6 +869,22 @@ impl<'c> Lowering<'c> {
                 || self.graph.publishes(id, name)
         })?;
         self.wired(id, name)
+    }
+
+    /// The picture `id`, a tool that does nothing but change one, works on.
+    /// In a file of loose tools one that nothing is wired to waits for the
+    /// picture it is put after, which is someone's to give.
+    fn taken(&mut self, id: Id) -> Option<Picture> {
+        let tool = self.graph.tool(id);
+        let waits = self.loose
+            && pictures(&tool.kind).all(|name| {
+                !self.graph.publishes(id, name)
+                    && self.graph.input(id, name).is_none_or(|i| i.link.is_none())
+            });
+        match waits {
+            true => Some(self.placeholder(id, &tool.name)),
+            false => self.passed(id),
+        }
     }
 
     // --- building --------------------------------------------------------
@@ -885,6 +932,7 @@ impl<'c> Lowering<'c> {
     fn item(&mut self, name: &str, picture: Picture) -> u32 {
         let size = picture.size.map(|side| side as u16);
         let mut stack = Stack::new(size, self.clock.rate, self.span().end);
+        stack.motion_blur = self.shutter_of(&picture.layers);
         stack.layers = picture.layers;
         self.add(name, ItemKind::Composition(stack))
     }

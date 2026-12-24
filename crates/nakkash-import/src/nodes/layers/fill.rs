@@ -4,6 +4,7 @@ use super::computed::Wants;
 use super::{Lowering, Picture, Single, transform_of};
 use crate::channel::{Channel, Kind};
 use crate::layered::groups;
+use crate::map::holds_one_picture;
 use crate::model::{
     AlphaStop, Child, Color, ColorStop, Footage, GradientStops, Group, ItemKind, LayerKind,
     Property, Source as Media, Span, Stream, Value as Kept,
@@ -12,11 +13,6 @@ use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Body, Clip, Stop, Value};
 
 use super::place::{Spot, number, vector};
-
-/// The ending of a file name that holds one picture.
-const STILLS: [&str; 12] = [
-    "png", "jpg", "jpeg", "tif", "tiff", "exr", "tga", "dpx", "bmp", "psd", "hdr", "gif",
-];
 
 /// A corner of a background, whose colour's inputs start with its name, and
 /// what they are by default.
@@ -28,6 +24,7 @@ impl Lowering<'_> {
         let size = self.size(id);
         let span = self.drawn_span(id);
         let kind = self.choice(id, "Type").unwrap_or("Solid".into());
+        self.other_fills(id, &kind);
         let picture = match kind.as_ref() {
             "Gradient" => self.gradient(id, size, span),
             "Horizontal" | "Vertical" => {
@@ -59,6 +56,36 @@ impl Lowering<'_> {
             }
         };
         self.masked_by(id, picture)
+    }
+
+    /// Marks what the background `id` states of other fills than the one of
+    /// the type `kind` it has as read: the file keeps it, unused.
+    fn other_fills(&mut self, id: Id, kind: &str) {
+        const CORNERS: [&str; 4] = ["TopLeft", "TopRight", "BottomLeft", "BottomRight"];
+        const GRADIENT: [&str; 7] = [
+            "End",
+            "Gradient",
+            "GradientInterpolationMethod",
+            "GradientType",
+            "Offset",
+            "Repeat",
+            "Start",
+        ];
+        let corners: &[&str] = match kind {
+            "Solid" => &["TopRight", "BottomLeft", "BottomRight"],
+            "Horizontal" => &["BottomLeft", "BottomRight"],
+            "Vertical" => &["TopRight", "BottomRight"],
+            "Gradient" => &CORNERS,
+            _ => &[],
+        };
+        for corner in corners {
+            for side in ["Red", "Green", "Blue", "Alpha"] {
+                self.seen(id, &[&format!("{corner}{side}")]);
+            }
+        }
+        if ["Solid", "Horizontal", "Vertical"].contains(&kind) {
+            self.seen(id, &GRADIENT);
+        }
     }
 
     /// The colour of a corner of `id` at the start.
@@ -142,10 +169,7 @@ impl Lowering<'_> {
     /// A gradient of `stops` between two points, of the type `code`.
     fn ramp(&mut self, stops: &[Stop], code: f64, ends: [&Spot<'_>; 2], size: [f64; 2]) -> Group {
         let [start, end] = ends.map(|spot| {
-            let (x, y) = match spot {
-                Spot::Sides(x, y) => (x.clone(), y.clone()),
-                Spot::Path(..) => (Channel::Still(0.5), Channel::Still(0.5)),
-            };
+            let [x, y] = self.sides_of(spot.clone(), size);
             // From the middle of the picture, where the layer's origin is.
             let x = x.scaled(size[0], -size[0] / 2.0);
             let y = y.scaled(-size[1], size[1] / 2.0);
@@ -235,7 +259,29 @@ impl Lowering<'_> {
         let Body::Clips(clips) = &tool.body else {
             return Some(self.placeholder(id, &tool.name));
         };
-        let whole = self.span();
+        if clips.iter().all(|clip| clip.path.is_empty()) {
+            // Its file is still to be chosen.
+            self.asked.remove(&id);
+            return Some(self.placeholder(id, &tool.name));
+        }
+        let stills = clips.iter().all(|clip| lasts(clip) == 0.0);
+        if stills {
+            // A picture shows for as long as it is held, which is all along.
+            self.seen(
+                id,
+                &["GlobalIn", "GlobalOut", "HoldFirstFrame", "HoldLastFrame"],
+            );
+        }
+        if self
+            .choice(id, "Layer")
+            .is_none_or(|layer| layer.is_empty())
+        {
+            self.seen(id, &["Layer"]);
+        }
+        let whole = match stills {
+            true => self.span(),
+            false => self.drawn_span(id),
+        };
         let size = self.frame;
         let mut layers = Vec::new();
         for clip in clips.iter().filter(|clip| !clip.path.is_empty()) {
@@ -243,8 +289,8 @@ impl Lowering<'_> {
             // A still shows all along.
             let span = match (clip.start, clip.end) {
                 (Some(start), Some(end)) if end >= start && frames > 0.0 => Span {
-                    start: self.clock.seconds(start).clamp(0.0, whole.end),
-                    end: self.clock.seconds(end + 1.0).clamp(0.0, whole.end),
+                    start: self.clock.seconds(start).clamp(whole.start, whole.end),
+                    end: self.clock.seconds(end + 1.0).clamp(whole.start, whole.end),
                 },
                 _ => whole,
             };
@@ -279,7 +325,7 @@ impl Lowering<'_> {
     }
 
     /// Notes `what` once for the whole file.
-    fn stated_once(&mut self, what: &str) {
+    pub(super) fn stated_once(&mut self, what: &str) {
         if !self.stated.iter().any(|stated| stated == what) {
             self.stated.push(what.to_owned());
         }
@@ -320,11 +366,7 @@ impl Lowering<'_> {
 
 /// How many frames `clip` lasts; 0 for one picture.
 fn lasts(clip: &Clip) -> f64 {
-    let still = clip.path.rsplit_once('.').is_some_and(|(_, ending)| {
-        STILLS
-            .iter()
-            .any(|still| ending.eq_ignore_ascii_case(still))
-    });
+    let still = holds_one_picture(&clip.path);
     match clip.length {
         Some(length) if length > 1.0 => length,
         _ if still => 0.0,

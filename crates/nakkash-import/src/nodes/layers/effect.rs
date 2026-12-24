@@ -45,7 +45,7 @@ pub(super) fn softened(size: &Channel, width: f64) -> Channel {
 impl Lowering<'_> {
     /// The picture of `id` blurred.
     pub(super) fn blurred(&mut self, id: Id) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         // Past the frame lies nothing, whatever part of it is computed.
         self.seen(id, &["ClippingMode"]);
         self.filtered(id);
@@ -98,7 +98,7 @@ impl Lowering<'_> {
         if self.graph.input(id, STRENGTH).is_none() {
             return self.unlike(id);
         }
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         let strength = self.number(id, STRENGTH, 0.0);
         // One of its own for each colour, unless they share it.
         let alike = self.fixed(id, "Monochrome", 0.0) != 0.0;
@@ -164,7 +164,7 @@ impl Lowering<'_> {
     /// The picture of `id` with its colours times the input `names[0]` plus
     /// `names[1]`.
     pub(super) fn levelled(&mut self, id: Id, names: [&str; 2]) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         self.seen(id, &PANEL);
         self.unless(
             id,
@@ -226,16 +226,7 @@ impl Lowering<'_> {
                 ]
             }
         };
-        let effect = Group::new(
-            LEVELS,
-            levels
-                .into_iter()
-                .map(|(parameter, value)| {
-                    Property::new(format!("{LEVELS}-{parameter}"), value).into()
-                })
-                .collect(),
-        );
-        affect(&mut picture, effect);
+        affect(&mut picture, level(levels));
         Some(self.masked_by(id, picture))
     }
 
@@ -259,6 +250,19 @@ impl Lowering<'_> {
             false => picture,
         }
     }
+}
+
+/// The effect that sets the levels `parameters` of all three colours.
+fn level(parameters: [(&str, Stream); 2]) -> Group {
+    let parameters = parameters
+        .into_iter()
+        .map(|(parameter, value)| Property::new(format!("{LEVELS}-{parameter}"), value).into());
+    Group::new(LEVELS, parameters.collect())
+}
+
+/// The effect that makes `low` black and `high` white.
+pub(super) fn levels([low, high]: [Stream; 2]) -> Group {
+    level([("0004", low), ("0005", high)])
 }
 
 /// Puts `effect` after those the first layer of `picture` has.
