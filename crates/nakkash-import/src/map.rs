@@ -46,7 +46,8 @@ mod variable;
 
 pub use footage::{STILL_EXTENSIONS, file_name};
 pub use report::{
-    ControlReport, Counts, ExpressionReport, Finding, Mapping, Named, Outcome, PanelReport,
+    ControlReport, Counts, ExpressionReport, Finding, Mapping, MediaKind, MediaReport, Named,
+    Outcome, PanelReport,
 };
 pub use sources::Sources;
 pub use variable::{TOLERANCE, Variables};
@@ -566,6 +567,8 @@ struct Walk<'p> {
     /// The footage each media layer draws, or would draw, by the number its
     /// mark holds ([`variable::MEDIA`]).
     media: Vec<variable::MediaFact>,
+    /// Where the report lists each footage file met.
+    media_met: HashMap<footage::MediaKey, usize>,
 }
 
 impl<'p> Walk<'p> {
@@ -604,6 +607,7 @@ impl<'p> Walk<'p> {
             comp_items: HashMap::new(),
             layer_items: HashMap::new(),
             media: Vec::new(),
+            media_met: HashMap::new(),
         }
     }
 

@@ -13,6 +13,10 @@ expression: "format!(\"{scene}\\n{}\", import.mapping)"
 imported `Film`
   14 mapped, 10 defaulted, 0 ignored, 4 unsupported, over 8 match names
   slots to vary: 0 text, 1 colour, 2 media, 0 placeholder, 1 timing
+  footage without a file it can use (3):
+    /media/wide (video, 400x200, 10 fps, 10 s): video footage it cannot find
+    /media/tall (video, 100x200, 10 fps, 10 s): video footage it cannot find
+    /media/music (audio, 10 s): audio footage it cannot find
   unsupported:
     audio footage it cannot find (drawn as nothing) (1): Film/music
     video footage it cannot find (drawn as nothing) (3): Film/wide; Film/wide; Film/tall

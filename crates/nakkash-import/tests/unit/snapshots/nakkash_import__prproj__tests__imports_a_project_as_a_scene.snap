@@ -36,6 +36,9 @@ imported `Main`
     audio (1)
   slots to vary: 1 text, 4 colour, 1 media, 0 placeholder, 1 timing
   roles, to confirm: headline inner/graphic/title (from its name)
+  footage without a file it can use (2):
+    /shoot/music.wav (audio, 30 s): audio footage it cannot find
+    /shoot/a.mov (video, 100x50, 25 fps, 10 s): video footage it cannot find
   unsupported:
     audio footage it cannot find (drawn as nothing) (1): Inner/music.wav
     video footage it cannot find (drawn as nothing) (2): Inner/b.mov; a.mov/a.mov

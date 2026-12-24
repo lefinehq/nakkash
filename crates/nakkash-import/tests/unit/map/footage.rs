@@ -17,6 +17,11 @@ fn footage(width: u32, height: u32, duration: f64) -> Footage {
     }
 }
 
+/// What footage the scene cannot use becomes, for `why`.
+fn unusable(why: &'static str) -> Media<'static> {
+    Media::Unusable(why.into())
+}
+
 #[rstest]
 #[case::found_png(
     "/Users/someone/Footage/a.png",
@@ -25,54 +30,34 @@ fn footage(width: u32, height: u32, duration: f64) -> Footage {
     Media::Still("Footage/a.png")
 )]
 #[case::found_jpeg_any_case(r"C:\work\B.JPEG", 640, 0.0, Media::Still("b.jpeg"))]
-#[case::lost_jpg(
-    "/old/lost.jpg",
-    640,
-    0.0,
-    Media::Unsupported("image footage it cannot find")
-)]
-#[case::sequence("/old/seq_0000.jpg", 640, 2.0, Media::Unsupported("image sequences"))]
+#[case::lost_jpg("/old/lost.jpg", 640, 0.0, unusable("image footage it cannot find"))]
+#[case::sequence("/old/seq_0000.jpg", 640, 2.0, unusable("image sequences"))]
 #[case::clip("/old/clip.mov", 640, 8.0, Media::Clip("clip.mov"))]
-#[case::codec("/old/movie.mp4", 640, 8.0, Media::Codec("H.264"))]
-#[case::unread("/old/odd.mov", 640, 8.0, Media::Unsupported("video footage"))]
-#[case::lost_clip(
-    "/old/lost.mov",
-    640,
-    8.0,
-    Media::Unsupported("video footage it cannot find")
-)]
-#[case::folder(
-    "/old/frames",
-    640,
-    8.0,
-    Media::Unsupported("video footage it cannot find")
-)]
+#[case::codec("/old/movie.mp4", 640, 8.0, unusable("video footage in H.264"))]
+#[case::unread("/old/odd.mov", 640, 8.0, unusable("video footage"))]
+#[case::lost_clip("/old/lost.mov", 640, 8.0, unusable("video footage it cannot find"))]
+#[case::folder("/old/frames", 640, 8.0, unusable("video footage it cannot find"))]
 #[case::sound("/old/song.mp3", 0, 30.0, Media::Sound("song.mp3"))]
-#[case::sound_format("/old/song.m4a", 0, 30.0, Media::SoundFormat("an MP4 container (AAC)"))]
+#[case::sound_format(
+    "/old/song.m4a",
+    0,
+    30.0,
+    unusable("audio footage in an MP4 container (AAC)")
+)]
 #[case::unread_sound(
     "/old/song.aif",
     0,
     30.0,
-    Media::Unsupported("audio footage in a format it cannot read")
+    unusable("audio footage in a format it cannot read")
 )]
-#[case::lost_sound(
-    "/old/lost.wav",
-    0,
-    30.0,
-    Media::Unsupported("audio footage it cannot find")
-)]
+#[case::lost_sound("/old/lost.wav", 0, 30.0, unusable("audio footage it cannot find"))]
 #[case::vector_not_read(
     "/old/logo.ai",
     640,
     0.0,
-    Media::Unsupported("footage in a format it cannot read")
+    unusable("footage in a format it cannot read")
 )]
-#[case::no_extension(
-    "/old/logo",
-    640,
-    0.0,
-    Media::Unsupported("footage in a format it cannot read")
-)]
+#[case::no_extension("/old/logo", 640, 0.0, unusable("footage in a format it cannot read"))]
 fn footage_is_a_found_still_clip_or_sound_or_unsupported_with_why(
     #[case] stored: &str,
     #[case] width: u32,
@@ -164,7 +149,7 @@ fn vector_footage_is_known_by_what_was_read_whatever_its_name() {
     );
     assert_eq!(
         media(&still, "/old/broken.pdf", files),
-        Media::VectorFormat("PDF")
+        unusable("vector footage in PDF it cannot read")
     );
 }
 
@@ -609,4 +594,67 @@ mod sounds {
         assert!(bars_of(&none)["fx"][0].get("along").is_none());
         assert!(none.mapping.unsupported.is_empty());
     }
+}
+
+#[rstest]
+#[case::lost_clip(
+    "/old/a.mov",
+    1920,
+    12.5,
+    unusable("video footage it cannot find"),
+    "/old/a.mov (video, 1920x360, 25 fps, 12.5 s): video footage it cannot find"
+)]
+#[case::sequence(
+    "/old/a_001.png",
+    640,
+    2.0,
+    unusable("image sequences"),
+    "/old/a_001.png (image sequence, 640x360, 25 fps, 2 s): image sequences"
+)]
+#[case::found_still(
+    "/old/a.png",
+    640,
+    0.0,
+    Media::Still("a.png"),
+    "/old/a.png (image, 640x360)"
+)]
+#[case::sound(
+    "/old/a.wav",
+    0,
+    3.0,
+    Media::Sound("a.wav"),
+    "/old/a.wav (audio, 25 fps, 3 s)"
+)]
+fn the_report_says_what_the_project_does_of_each_file(
+    #[case] stored: &str,
+    #[case] width: u32,
+    #[case] duration: f64,
+    #[case] file: Media<'static>,
+    #[case] expected: &str,
+) {
+    let height = if width == 0 { 0 } else { 360 };
+    let footage = Footage {
+        frame_rate: if duration > 0.0 { 25.0 } else { 0.0 },
+        source: Source::File {
+            path: Some(stored.to_owned()),
+        },
+        ..footage(width, height, duration)
+    };
+    let report = report("a", &footage, &file);
+    assert_eq!(report.to_string(), expected);
+    assert_eq!(report.file.as_deref(), file.file());
+}
+
+#[test]
+fn a_place_left_open_is_reported_by_its_name() {
+    let footage = Footage {
+        source: Source::Placeholder,
+        ..footage(640, 360, 0.0)
+    };
+    let report = report("Drop Zone", &footage, &unusable("missing footage"));
+    assert_eq!(report.path, None);
+    assert_eq!(
+        report.to_string(),
+        "Drop Zone (image, 640x360): missing footage"
+    );
 }

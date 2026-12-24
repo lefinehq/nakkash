@@ -10,6 +10,8 @@ imported `Project`
   roles, to confirm: headline title (from its name)
   template: 2 controls, 1 slot
     left out: Fade (the project does not keep it)
+  footage without a file it can use (1):
+    Drop Zone (image, 120x80): missing footage
   unsupported:
     keys of `X` with the code 15, which nobody has explained (straight lines) (1): Boxes/Box
     missing footage (drawn as nothing) (1): Project/Drop Zone

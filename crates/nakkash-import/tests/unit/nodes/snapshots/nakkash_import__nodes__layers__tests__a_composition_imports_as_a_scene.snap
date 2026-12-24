@@ -7,6 +7,8 @@ imported `Out`
   expressions: 1 baked (0 approximate) into 2 keys, where 0 were; 0 not baked
   slots to vary: 0 text, 2 colour, 1 media, 0 placeholder, 1 timing
   template: 2 controls, 2 slots
+  footage without a file it can use (1):
+    /shoot/photo.png (image, 640x1080): image footage it cannot find
   unsupported:
     how high a text stands that hangs from its top or middle (by its capitals) (1): Title/Words
     image footage it cannot find (drawn as nothing) (1): Out/Photo

@@ -58,6 +58,85 @@ pub struct Named {
     pub id: String,
 }
 
+/// What a footage file is, by what the project says of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKind {
+    /// A still picture.
+    Image,
+    /// A clip.
+    Video,
+    /// A clip kept as one picture a frame.
+    Sequence,
+    /// A sound.
+    Audio,
+}
+
+impl fmt::Display for MediaKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            MediaKind::Image => "image",
+            MediaKind::Video => "video",
+            MediaKind::Sequence => "image sequence",
+            MediaKind::Audio => "audio",
+        })
+    }
+}
+
+/// One footage file, or place left open for one, that layers of the scene
+/// show or play, what the project says of it, and the file the scene uses for it or why it uses none.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MediaReport {
+    /// The item's name in the project.
+    pub name: String,
+    /// The path the project stores, as it stores it; `None` where it names
+    /// no file, as a place left open for a picture does not. A file is
+    /// looked for there, then by its name in the project's folder.
+    pub path: Option<String>,
+    /// What it is.
+    pub kind: MediaKind,
+    /// Width and height in px; `None` for a sound.
+    pub size: Option<[u32; 2]>,
+    /// Frames per second, where it has any.
+    pub frame_rate: Option<f64>,
+    /// How many seconds it lasts, where it does.
+    pub duration: Option<f64>,
+    /// The file the scene names, when it uses one.
+    pub file: Option<String>,
+    /// Why it uses none, when it does not.
+    pub why: Option<String>,
+    /// The layers that show or play it, in the order met.
+    pub at: Vec<String>,
+}
+
+/// As `/a/b.mov (video, 1920x1080, 25 fps, 12.5 s): video footage it cannot
+/// find`; by its name where the project stores no path.
+impl fmt::Display for MediaReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} ({}",
+            self.path.as_ref().unwrap_or(&self.name),
+            self.kind
+        )?;
+        if let Some([width, height]) = self.size {
+            write!(f, ", {width}x{height}")?;
+        }
+        let rounded = |v: f64| (v * 1000.0).round() / 1000.0;
+        if let Some(rate) = self.frame_rate {
+            write!(f, ", {} fps", rounded(rate))?;
+        }
+        if let Some(seconds) = self.duration {
+            write!(f, ", {} s", rounded(seconds))?;
+        }
+        f.write_str(")")?;
+        match &self.why {
+            Some(why) => write!(f, ": {why}"),
+            None => Ok(()),
+        }
+    }
+}
+
 /// What an import did.
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
 pub struct Mapping {
@@ -67,6 +146,10 @@ pub struct Mapping {
     pub counts: BTreeMap<String, Counts>,
     /// Everything not supported, in the order met.
     pub unsupported: Vec<Finding>,
+    /// Every footage file, or place left open for one, that layers of the
+    /// scene show or play, in the order met: the file the scene uses for
+    /// it, or why none.
+    pub media: Vec<MediaReport>,
     /// The fonts the project names by another name of a face the import
     /// has, with that face's PostScript name, which the scene names it by
     /// ([`Import::rename_fonts`](super::Import::rename_fonts)).
@@ -348,6 +431,16 @@ impl fmt::Display for Mapping {
                 "  fonts under another name of their face: {}",
                 shown.join(", ")
             )?;
+        }
+        // Each one is a file to look for, so none is left out.
+        let without: Vec<&MediaReport> = self.media.iter().filter(|m| m.why.is_some()).collect();
+        if !without.is_empty() {
+            writeln!(
+                f,
+                "  footage without a file it can use ({}):",
+                without.len()
+            )?;
+            without.iter().try_for_each(|m| writeln!(f, "    {m}"))?;
         }
         let groups = self.by_what();
         if groups.is_empty() {

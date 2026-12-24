@@ -983,6 +983,13 @@ pub struct Footage {
     pub source: Source,
 }
 
+impl Footage {
+    /// Whether it has a picture; without one it is a sound.
+    pub fn has_picture(&self) -> bool {
+        self.width > 0 && self.height > 0
+    }
+}
+
 /// Where a footage item's pixels come from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "source", rename_all = "snake_case")]
