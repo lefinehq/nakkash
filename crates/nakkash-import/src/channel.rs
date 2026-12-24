@@ -258,6 +258,20 @@ impl Channel {
         knots.iter().all(|knot| known(knot.value)) && knots.windows(2).all(stays)
     }
 
+    /// Whether it stays between the values of its keys.
+    pub(crate) fn is_between_keys(&self) -> bool {
+        let within = |a: f64, b: f64, by: f64| {
+            let (low, high) = (a.min(b), a.max(b));
+            (low - SHORTEST..=high + SHORTEST).contains(&by)
+        };
+        self.knots().windows(2).all(|pair| {
+            let (from, to) = (&pair[0], &pair[1]);
+            from.leaves != Side::Curve
+                || within(from.value, to.value, from.value + from.right[1])
+                    && within(from.value, to.value, to.value + to.left[1])
+        })
+    }
+
     fn knots(&self) -> &[Knot] {
         match self {
             Channel::Still(_) => &[],

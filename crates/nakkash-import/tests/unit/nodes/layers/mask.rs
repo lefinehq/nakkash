@@ -4,7 +4,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
-use crate::model::Layer;
+use crate::model::{Layer, Stream};
 use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{lowered, notes, stacks, top, value};
 
@@ -119,6 +119,7 @@ fn a_shape_is_cut_in_px_from_its_middle() {
 #[case::merged("Merge", ADD)]
 #[case::taken_away("Subtract", SUBTRACT)]
 #[case::where_both_are("Minimum", INTERSECT)]
+#[case::where_one_is("Invert", DIFFERENCE)]
 fn masks_behind_one_another_combine_as_they_say(#[case] mode: &str, #[case] expected: u32) {
     let made = cut(&format!(
         "First = EllipseMask {{ Inputs = {{ Invert = Input {{ Value = 1 }} }} }},
@@ -244,4 +245,85 @@ fn a_line_fades_as_the_matte_it_is() {
         "{blur:?}"
     );
     assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+/// The middle of the one mask of `made` at `time`, in fractions with y down.
+fn middle(made: &Lowered, time: f64) -> [f64; 2] {
+    let Some(Kept::Path(path)) = value(&top(made)[0], "ADBE Mask Shape", time) else {
+        panic!("an outline");
+    };
+    let count = path.vertices.len() as f64;
+    let sum = |side: usize| path.vertices.iter().map(|v| v.point[side]).sum::<f64>();
+    [0, 1].map(|side| (sum(side) / count * 1000.0).round() / 1000.0)
+}
+
+#[rstest]
+// Its two keys are all it has, and say how it goes between them.
+#[case::straight(
+    "{ X = -0.5, Y = 0.5 }, { X = 0, Y = 0 }",
+    &[(0.0, [0.0, 0.0]), (1.0, [0.5, 0.5])],
+    2
+)]
+// 100 px down one side, then 200 along the other: by its length.
+#[case::round_a_corner(
+    "{ X = -0.5, Y = 0.5 }, { X = -0.5, Y = -0.5 }, { X = 0.5, Y = -0.5 }",
+    &[(0.0, [0.0, 0.0]), (0.5, [0.25, 1.0]), (1.0, [1.0, 1.0])],
+    11
+)]
+fn a_mask_goes_along_a_path(
+    #[case] points: &str,
+    #[case] expected: &[(f64, [f64; 2])],
+    #[case] keys: usize,
+) {
+    let made = cut(&format!(
+        "Along = BezierSpline {{ KeyFrames = {{
+             [0] = {{ 0, Flags = {{ Linear = true }} }}, [10] = {{ 1 }} }} }},
+         Way = PolyPath {{ Inputs = {{
+             Displacement = Input {{ SourceOp = \"Along\", Source = \"Value\" }},
+             PolyLine = Input {{ Value = Polyline {{ Points = {{ {points} }} }} }} }} }},
+         M = RectangleMask {{ Inputs = {{
+             Center = Input {{ SourceOp = \"Way\", Source = \"Position\" }} }} }},"
+    ));
+    for (time, at) in expected {
+        assert_eq!(middle(&made, *time), *at);
+    }
+    let mut outlines = top(&made)[0].properties.properties();
+    let outline = outlines.find(|p| p.match_name == "ADBE Mask Shape");
+    let Some(Stream::Animated(made_keys)) = outline.map(|p| &p.value) else {
+        panic!("an outline that moves");
+    };
+    assert_eq!(made_keys.len(), keys);
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+/// A mask drawn by hand through three points, `closed` or not.
+fn by_hand(closed: bool) -> Lowered {
+    cut(&format!(
+        "M = PolylineMask {{ Inputs = {{ BorderWidth = Input {{ Value = 0.02 }},
+             CapStyle = Input {{ Value = 2 }},
+             Polyline = Input {{ Value = Polyline {{ Closed = {closed}, Points = {{
+                 {{ X = 0, Y = 0 }}, {{ X = 0.1, Y = 0 }}, {{ X = 0, Y = 0.1 }} }} }} }} }} }},"
+    ))
+}
+
+#[test]
+fn an_outline_whose_ends_are_apart_is_a_line() {
+    let made = by_hand(false);
+    let [matte, _] = top(&made) else {
+        panic!("a matte and what it cuts");
+    };
+    let width = value(matte, "ADBE Vector Stroke Width", 0.0);
+    assert_eq!(width, Some(Kept::Number(4.0)));
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_border_grows_a_mask_that_is_filled() {
+    let made = by_hand(true);
+    let [layer] = top(&made) else {
+        panic!("one layer");
+    };
+    let grown = value(layer, "ADBE Mask Offset", 0.0);
+    assert_eq!(grown, Some(Kept::Number(2.0)));
+    assert_eq!(notes(&made), [format!("M: {BORDER_GUESSED}")]);
 }

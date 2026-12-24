@@ -5,8 +5,8 @@
 
 use super::computed::Wants;
 use super::effect::{affect, is_blurred, softened};
-use super::place::{Spot, number};
-use super::shape::Lines;
+use super::place::number;
+use super::shape::{Drawn, Lines};
 use super::{Lowering, Picture, Single, group_of};
 use crate::channel::{Channel, Kind};
 use crate::layered::groups;
@@ -20,6 +20,7 @@ const MAX_MASKS: usize = 64;
 pub(super) const ADD: u32 = 1;
 const SUBTRACT: u32 = 2;
 const INTERSECT: u32 = 3;
+const DIFFERENCE: u32 = 6;
 
 /// The tools whose picture is nothing where their mask is: the others give
 /// what they were wired to there.
@@ -131,6 +132,8 @@ impl<'c> Lowering<'c> {
                 "Merge" | "Add" | "Maximum" => ADD,
                 "Subtract" => SUBTRACT,
                 "Minimum" | "Multiply" => INTERSECT,
+                // Turns those before it inside out where it is.
+                "Invert" => DIFFERENCE,
                 other => {
                     self.note(
                         id,
@@ -163,11 +166,28 @@ impl<'c> Lowering<'c> {
                 is_line: self.fixed(id, "Solid", 1.0) == 0.0,
             });
         }
+        // An outline whose ends are apart has no inside.
+        if let [only] = masks.as_mut_slice()
+            && !only.is_line
+            && self.is_stroke(only.id)
+        {
+            only.is_line = true;
+        }
         if masks.len() > 1 && masks.iter().any(|mask| mask.is_line) {
             self.note(id, "a mask that is a line among others (drawn whole)");
             return None;
         }
         Some(masks)
+    }
+
+    /// Whether the mask `id` is drawn by hand from one end to another, with
+    /// a line along it.
+    fn is_stroke(&mut self, id: Id) -> bool {
+        self.graph.tool(id).kind == "PolylineMask"
+            && self.graph.input(id, "BorderWidth").is_some()
+            && self
+                .lines(id, "Polyline")
+                .is_some_and(|lines| !lines.closed())
     }
 
     /// How far the edge of the mask `id` fades in a picture `width` px wide,
@@ -190,14 +210,9 @@ impl<'c> Lowering<'c> {
             let unit = single.unit.unwrap_or([1.0; 2]);
             let mut atoms = Vec::new();
             for (at, mask) in masks.iter().enumerate() {
-                lowering.unless(
-                    mask.id,
-                    &[
-                        ("BorderWidth", 0.0),
-                        ("WritePosition", 0.0),
-                        ("WriteLength", 1.0),
-                    ],
-                );
+                lowering.unless(mask.id, &[("WritePosition", 0.0), ("WriteLength", 1.0)]);
+                // Only a line has ends and corners of its own.
+                lowering.seen(mask.id, &["CapStyle", "JoinStyle"]);
                 let Some(outline) = lowering.mask_outline(mask.id, size, |[x, y]| {
                     [
                         (x - single.origin[0]) / unit[0],
@@ -211,6 +226,14 @@ impl<'c> Lowering<'c> {
                 let mut atom = atom(at, mask.mode, mask.inverted, outline);
                 atom.children
                     .push(lowering.driven(mask.id, "Level", "ADBE Mask Opacity", level));
+                let border = lowering.number(mask.id, "BorderWidth", 0.0);
+                if border.still() != Some(0.0) {
+                    lowering.note(mask.id, BORDER_GUESSED);
+                    let grown = border.scaled(size[0] / 2.0, 0.0);
+                    let grown = lowering.stream(&[&grown], Kind::Numbers, number);
+                    atom.children
+                        .push(Property::new("ADBE Mask Offset", grown).into());
+                }
                 if let Some(feather) = lowering.softness(mask.id, size[0]) {
                     let feather = lowering.stream(&[&feather], Kind::Numbers, |v| {
                         let fade = v.first().copied().unwrap_or_default().max(0.0);
@@ -270,7 +293,7 @@ impl<'c> Lowering<'c> {
         size: [f64; 2],
         into: impl Fn([f64; 2]) -> [f64; 2],
     ) -> Option<Property> {
-        let [cx, cy] = self.mask_center(id);
+        let [cx, cy] = self.mask_center(id, size);
         // From a point about the mask's middle, y up, to the layer's space.
         let placed = |vertices: Vec<Vertex>, turn: f64, x: f64, y: f64| {
             let (sin, cos) = turn.to_radians().sin_cos();
@@ -371,15 +394,10 @@ impl<'c> Lowering<'c> {
             .map(|(name, side)| self.number(id, name, 0.5).scaled(side, 0.0))
     }
 
-    /// The middle of the mask `id`, in fractions of the picture.
-    fn mask_center(&mut self, id: Id) -> [Channel; 2] {
-        match self.spot(id, "Center", [0.5, 0.5]) {
-            Spot::Sides(x, y) => [x, y],
-            Spot::Path(..) => {
-                self.note(id, "a path on `Center` (it stays in the middle)");
-                [Channel::Still(0.5), Channel::Still(0.5)]
-            }
-        }
+    /// The middle of the mask `id`, in fractions of a picture of `size`.
+    fn mask_center(&mut self, id: Id, size: [f64; 2]) -> [Channel; 2] {
+        let spot = self.spot(id, "Center", [0.5, 0.5]);
+        self.sides_of(spot, size)
     }
 
     /// The outline of the mask `id` drawn by hand.
@@ -421,13 +439,23 @@ impl<'c> Lowering<'c> {
                 }
             }
         };
-        let [x, y] = self.mask_center(line.id);
+        let [x, y] = self.mask_center(line.id, size);
         let (x, y) = (x.scaled(1.0, -0.5), y.scaled(up, -up / 2.0));
         let turn = match self.graph.tool(line.id).kind.as_str() {
             "PolylineMask" => "ZRotation",
             _ => "Angle",
         };
-        let drawn = self.painted(line.id, outline, trimmed, [&x, &y], turn, width);
+        let drawn = self.painted(
+            line.id,
+            Drawn {
+                outline,
+                trimmed,
+                solid: false,
+            },
+            [&x, &y],
+            turn,
+            width,
+        );
         let span = self.span();
         let mut matte = self.drawn(line.id, size, span, vec![drawn]);
         if let Some(soft) = self.softness(line.id, width) {
@@ -477,6 +505,10 @@ pub(super) fn atom(at: usize, mode: u32, inverted: bool, outline: Property) -> G
     });
     atom
 }
+
+/// What of a border around a filled mask is a choice of ours.
+const BORDER_GUESSED: &str = "how far its border grows a mask that is filled, which no original \
+                              confirms (half its width, as that of a line does)";
 
 /// One mask of several.
 struct Cut {
