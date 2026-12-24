@@ -64,14 +64,7 @@ impl<'c> Lowering<'c> {
                 }
             }),
         };
-        let white = Color {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 1.0,
-        };
-        let span = self.span();
-        let picture = self.plain(id, size, white, span);
+        let picture = self.white(id, size);
         self.cut_to(id, picture, id, false)
     }
 
@@ -102,12 +95,19 @@ impl<'c> Lowering<'c> {
     /// alpha of a picture; or to all but that, where `inverted`.
     pub(super) fn cut_to(&mut self, id: Id, picture: Picture, mask: Id, inverted: bool) -> Picture {
         let mask = self.past_routers(mask);
+        let chain = self.chain(mask);
+        if chain.len() > 1
+            && let Some(matte) = self.joined_masks(&chain, picture.size)
+        {
+            return self.matted_with(id, picture, matte, inverted);
+        }
         if !self.graph.tool(mask).off
+            && chain.len() == 1
             && let Some((matte, inside_out)) = self.picture_mask(mask, picture.size)
         {
             return self.matted_with(id, picture, matte, inverted != inside_out);
         }
-        let Some(mut masks) = self.masks(mask) else {
+        let Some(mut masks) = self.masks(chain) else {
             return picture;
         };
         if inverted {
@@ -138,9 +138,9 @@ impl<'c> Lowering<'c> {
         at
     }
 
-    /// The masks `id` is made of, the first applied first; `None` when one
-    /// has no outline, which is noted.
-    fn masks(&mut self, id: Id) -> Option<Vec<Cut>> {
+    /// The masks wired one behind the other from `id` on, the first applied
+    /// first, without those that are switched off.
+    fn chain(&mut self, id: Id) -> Vec<Id> {
         let mut chain = Vec::new();
         let mut at = id;
         loop {
@@ -149,13 +149,141 @@ impl<'c> Lowering<'c> {
                 break;
             }
             chain.push(at);
+            if !self.is_mask(at) {
+                break;
+            }
             match self.read(at, "EffectMask", Wants::Other) {
                 Source::Tool(port) => at = self.past_routers(port.tool),
                 _ => break,
             }
         }
+        chain.reverse();
+        let (off, on): (Vec<Id>, Vec<Id>) = chain.iter().partition(|id| self.graph.tool(**id).off);
+        for id in off {
+            self.asked.remove(&id);
+        }
+        // One that is alone and off still says that nothing cuts.
+        if on.is_empty() { vec![id] } else { on }
+    }
+
+    /// Whether `id` makes a mask, not a picture.
+    fn is_mask(&self, id: Id) -> bool {
+        let kind = self.graph.tool(id).kind.as_str();
+        kind == "BitmapMask" || OUTLINES.contains(&kind)
+    }
+
+    /// The masks of `chain` as one layer of a frame of `size`, white where
+    /// they let a picture through, where they cannot all be outlines of one
+    /// layer: a mask made of a picture or one that is a line is among them.
+    /// `None` where they can, or where one is nothing known.
+    fn joined_masks(&mut self, chain: &[Id], size: [f64; 2]) -> Option<Picture> {
+        let mixed = chain
+            .iter()
+            .any(|&id| !OUTLINES.contains(&self.graph.tool(id).kind.as_str()) || self.is_line(id));
+        if !mixed {
+            return None;
+        }
+        let mut all: Option<Picture> = None;
+        for &id in chain {
+            let (own, inverted) = self.alone(id, size)?;
+            let Some(before) = all else {
+                all = Some(match inverted {
+                    true => {
+                        let white = self.white(id, size);
+                        self.matted_with(id, white, own, true)
+                    }
+                    false => own,
+                });
+                continue;
+            };
+            let mode = self.mode(id);
+            if inverted && mode != INTERSECT {
+                return None;
+            }
+            let joined = match mode {
+                ADD => {
+                    let mut layers = own.layers;
+                    layers.extend(before.layers);
+                    Picture {
+                        size,
+                        layers,
+                        single: None,
+                    }
+                }
+                INTERSECT => {
+                    let before = self.whole(id, before, true);
+                    self.matted_with(id, before, own, inverted)
+                }
+                SUBTRACT => {
+                    let before = self.whole(id, before, true);
+                    self.matted_with(id, before, own, true)
+                }
+                _ => return None,
+            };
+            all = Some(joined);
+        }
+        let last = *chain.last()?;
+        let all = self.whole(last, all?, true);
+        Some(all)
+    }
+
+    /// The mask `id` without those behind it, as one layer of a frame of
+    /// `size`, and whether what it leaves out is meant.
+    fn alone(&mut self, id: Id, size: [f64; 2]) -> Option<(Picture, bool)> {
+        if !OUTLINES.contains(&self.graph.tool(id).kind.as_str()) {
+            return self.picture_mask(id, size);
+        }
+        let masks = self.masks(vec![id])?;
+        let white = self.white(id, size);
+        let picture = match masks.as_slice() {
+            [line] if line.is_line => self.matted(id, white, line),
+            _ => self.cut(id, white, &masks),
+        };
+        Some((self.whole(id, picture, true), false))
+    }
+
+    /// White all over a frame of `size`.
+    fn white(&mut self, id: Id, size: [f64; 2]) -> Picture {
+        let white = Color {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 1.0,
+        };
+        let span = self.span();
+        self.plain(id, size, white, span)
+    }
+
+    /// Whether the mask `id` is only a line. An outline whose ends are apart
+    /// has no inside.
+    fn is_line(&mut self, id: Id) -> bool {
+        self.fixed(id, "Solid", 1.0) == 0.0 || self.is_stroke(id)
+    }
+
+    /// How the mask `id` combines with those before it.
+    fn mode(&mut self, id: Id) -> u32 {
+        match self.choice(id, "PaintMode").as_deref().unwrap_or("Merge") {
+            "Merge" | "Add" | "Maximum" => ADD,
+            "Subtract" => SUBTRACT,
+            "Minimum" | "Multiply" => INTERSECT,
+            // Turns those before it inside out where it is.
+            "Invert" => DIFFERENCE,
+            other => {
+                self.note(
+                    id,
+                    format!("the paint mode `{other}` (added to the others)"),
+                );
+                ADD
+            }
+        }
+    }
+
+    /// The masks of `chain`, the first applied first; `None` when one has no
+    /// outline, which is noted.
+    fn masks(&mut self, chain: Vec<Id>) -> Option<Vec<Cut>> {
+        let last = chain.last().copied()?;
         let mut masks: Vec<Cut> = Vec::new();
-        for id in chain.into_iter().rev() {
+        for id in chain {
             let tool = self.graph.tool(id);
             let kind = tool.kind.as_str();
             if tool.off {
@@ -167,20 +295,12 @@ impl<'c> Lowering<'c> {
                 self.asked.remove(&id);
                 return None;
             }
-            let mode = match self.choice(id, "PaintMode").as_deref().unwrap_or("Merge") {
-                _ if masks.is_empty() => ADD,
-                "Merge" | "Add" | "Maximum" => ADD,
-                "Subtract" => SUBTRACT,
-                "Minimum" | "Multiply" => INTERSECT,
-                // Turns those before it inside out where it is.
-                "Invert" => DIFFERENCE,
-                other => {
-                    self.note(
-                        id,
-                        format!("the paint mode `{other}` (added to the others)"),
-                    );
+            let mode = match masks.is_empty() {
+                true => {
+                    self.seen(id, &["PaintMode"]);
                     ADD
                 }
+                false => self.mode(id),
             };
             let inverted = self.fixed(id, "Invert", 0.0) != 0.0;
             if inverted && !masks.is_empty() {
@@ -214,7 +334,7 @@ impl<'c> Lowering<'c> {
             only.is_line = true;
         }
         if masks.len() > 1 && masks.iter().any(|mask| mask.is_line) {
-            self.note(id, "a mask that is a line among others (drawn whole)");
+            self.note(last, "a mask that is a line among others (drawn whole)");
             return None;
         }
         Some(masks)
