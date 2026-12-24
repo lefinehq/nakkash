@@ -178,7 +178,7 @@ pub(super) struct Lowered {
 /// they may still become together.
 #[derive(Debug)]
 pub(super) struct Allowance {
-    numbers: Numbers,
+    pub(super) numbers: Numbers,
     /// How many more frames may be keyed one by one.
     budget: Budget,
     /// How many more layers may be made.

@@ -1,0 +1,18 @@
+---
+source: crates/nakkash-import/src/drp/../../tests/unit/drp/layers.rs
+expression: "format!(\"{scene}\\n{}\", import.mapping)"
+---
+{"nakkash":1,"size":"200x100","fps":10,"dur":"$duration","bg":"$background","slots":{"texture":{"video":null,"label":"wide in Film, video footage it cannot find","role":"texture","uid":"footage:2","kind":"texture","aspect":"2:1","min-px":[400.0,200.0]},"texture-2":{"video":null,"label":"tall in Film, video footage it cannot find","role":"texture","uid":"footage:5","kind":"texture","aspect":"1:2","min-px":[100.0,200.0]},"background":{"color":[0,0,0,1],"label":"black #000000","role":"background","uid":"color:#000000FF"},"duration":{"number":5,"label":"Duration in seconds","role":"duration","uid":"duration"}},
+"layers":[
+{"id":"wide-2","video":"$texture","box":[400,200],"span":"0s-2.5s","anchor":[200,100],"position":[100,50],"scale":[0.5,0.5],"fit":"contain"},
+{"id":"wide","video":"$texture","box":[400,200],"anim":{"opacity":[{"t":"0.5s","v":0,"curve":"linear"},{"t":"1.5s","v":1}]},"anchor":[200,100],"position":[100,50],"scale":[0.5,0.5],"span":"1.5s-5s","offset":"1s","fit":"contain"},
+{"id":"tall","video":"$texture-2","box":[100,200],"scale":[0.5,0.5],"anchor":[50,100],"position":[150,50],"fit":"contain"},
+{"id":"music","pivot":true,"anchor":[0,0],"position":[100,50]}
+]}
+
+imported `Film`
+  14 mapped, 10 defaulted, 0 ignored, 4 unsupported, over 8 match names
+  slots to vary: 0 text, 1 colour, 2 media, 0 placeholder, 1 timing
+  unsupported:
+    audio footage it cannot find (drawn as nothing) (1): Film/music
+    video footage it cannot find (drawn as nothing) (3): Film/wide; Film/wide; Film/tall

@@ -13,7 +13,8 @@ use kurbo::{CubicBez, ParamCurveArclen, Point};
 use crate::layered::groups;
 use crate::model::{
     BlendMode, Child, Color, Control, Ease, EffectDefinition, Footage, Group, Interpolation,
-    Keyframe, Layer, LayerKind, Parameter, Property, Source, Span, Stream, Value,
+    Keyframe, Layer, LayerKind, MaskSettings, Parameter, Path, Property, Source, Span, Stream,
+    Value, Vertex,
 };
 
 /// The size of a sequence whose own does not read.
@@ -377,6 +378,35 @@ pub(crate) fn centred(size: [f64; 2]) -> Vec<Child> {
             Value::Vector3([size[0] / 2.0, size[1] / 2.0, 0.0]),
         ),
     ]
+}
+
+/// The mask that keeps of a picture what is inside `sides`: how much is cut
+/// off on the left, at the top, on the right and at the bottom, in its
+/// widths and heights.
+pub(crate) fn cut([left, top, right, bottom]: [f64; 4]) -> Child {
+    // Sides that meet leave nothing.
+    let (right, bottom) = ((1.0 - right).max(left), (1.0 - bottom).max(top));
+    let vertices =
+        [[left, top], [right, top], [right, bottom], [left, bottom]].map(|point| Vertex {
+            point,
+            in_tangent: [0.0; 2],
+            out_tangent: [0.0; 2],
+        });
+    let outline = Value::Path(Path {
+        closed: true,
+        vertices: vertices.to_vec(),
+    });
+    Group {
+        mask: Some(MaskSettings {
+            inverted: false,
+            motion_blur: 0,
+            linear_falloff: false,
+            mode: 1,
+            id: 1,
+        }),
+        ..Group::new("ADBE Mask Atom", vec![property("ADBE Mask Shape", outline)])
+    }
+    .into()
 }
 
 /// The groups of a layer from its transform, its effects and its masks,

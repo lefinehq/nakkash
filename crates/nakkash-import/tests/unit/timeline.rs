@@ -103,3 +103,25 @@ fn a_transition_joins_the_clips_whose_edges_are_in_it() {
     assert_eq!(joined(&clips, [5.5, 6.0]), (Some(2), None));
     assert_eq!(joined(&clips, [4.2, 4.8]), (None, None));
 }
+
+#[test]
+fn a_cut_keeps_what_is_inside_its_sides() {
+    let kept = |sides: [f64; 4]| {
+        let Child::Group(mask) = cut(sides) else {
+            panic!("a mask");
+        };
+        let [Child::Property(shape)] = mask.children.as_slice() else {
+            panic!("its shape");
+        };
+        let Stream::Static(Value::Path(path)) = &shape.value else {
+            panic!("a path");
+        };
+        path.vertices.iter().map(|v| v.point).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kept([0.25, 0.0, 0.5, 0.125]),
+        [[0.25, 0.0], [0.5, 0.0], [0.5, 0.875], [0.25, 0.875]]
+    );
+    // Sides that pass each other leave nothing, and do not turn it over.
+    assert_eq!(kept([0.75, 0.0, 0.5, 0.0])[1], [0.75, 0.0]);
+}
