@@ -259,6 +259,11 @@ impl Lowering<'_> {
         let Body::Clips(clips) = &tool.body else {
             return Some(self.placeholder(id, &tool.name));
         };
+        if clips.iter().all(|clip| clip.path.is_empty()) {
+            // Its file is still to be chosen.
+            self.asked.remove(&id);
+            return Some(self.placeholder(id, &tool.name));
+        }
         let stills = clips.iter().all(|clip| lasts(clip) == 0.0);
         if stills {
             // A picture shows for as long as it is held, which is all along.

@@ -45,7 +45,7 @@ pub(super) fn softened(size: &Channel, width: f64) -> Channel {
 impl Lowering<'_> {
     /// The picture of `id` blurred.
     pub(super) fn blurred(&mut self, id: Id) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         // Past the frame lies nothing, whatever part of it is computed.
         self.seen(id, &["ClippingMode"]);
         self.filtered(id);
@@ -98,7 +98,7 @@ impl Lowering<'_> {
         if self.graph.input(id, STRENGTH).is_none() {
             return self.unlike(id);
         }
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         let strength = self.number(id, STRENGTH, 0.0);
         // One of its own for each colour, unless they share it.
         let alike = self.fixed(id, "Monochrome", 0.0) != 0.0;
@@ -164,7 +164,7 @@ impl Lowering<'_> {
     /// The picture of `id` with its colours times the input `names[0]` plus
     /// `names[1]`.
     pub(super) fn levelled(&mut self, id: Id, names: [&str; 2]) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         self.seen(id, &PANEL);
         self.unless(
             id,

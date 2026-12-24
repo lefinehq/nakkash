@@ -148,6 +148,48 @@ fn a_picture_given_from_outside_is_a_placeholder() {
 }
 
 #[test]
+fn a_loader_whose_file_is_not_chosen_is_a_placeholder() {
+    let made = lowered(
+        "Photo = Loader { Clips = { Clip { Filename = \"\" } },
+             Inputs = { [\"Clip1.Any.Channels\"] = Input { Value = 1 } } },",
+    );
+    assert_eq!(footage(&made)[0].source, Media::Placeholder);
+    assert_eq!(made.project.items[0].name, "Photo");
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+/// A file of tools alone.
+fn loose(tools: &str) -> Lowered {
+    let file = format!("{{ Tools = ordered() {{ {tools} }} }}");
+    let read = crate::nodes::read(file.as_bytes()).expect("reads");
+    crate::nodes::layers::lower(&read, &mut crate::nodes::layers::Allowance::default())
+}
+
+const GAIN: &str = "Bright = BrightnessContrast { Inputs = { Gain = Input { Value = 2 } } },";
+
+#[test]
+fn the_first_of_some_loose_tools_waits_for_a_picture() {
+    let made = loose(&format!(
+        "{GAIN} Soft = Transform {{ Inputs = {{ Size = Input {{ Value = 0.5 }},
+             Input = Input {{ SourceOp = \"Bright\", Source = \"Output\" }} }} }},"
+    ));
+    let open: Vec<&str> = made
+        .project
+        .items
+        .iter()
+        .filter(|item| matches!(&item.kind, ItemKind::Footage(footage) if footage.source == Media::Placeholder))
+        .map(|item| item.name.as_str())
+        .collect();
+    assert_eq!(open, ["Bright"]);
+}
+
+#[test]
+fn what_is_left_unwired_in_a_whole_composition_shows_nothing() {
+    let made = lowered(GAIN);
+    assert!(footage(&made).is_empty());
+}
+
+#[test]
 fn what_a_fill_keeps_of_another_is_not_named() {
     let gradient = "Gradient = Input { Value = Gradient { Colors = {
          [0] = { 1, 0, 0, 1 }, [1] = { 0, 0, 1, 1 } } } }";
