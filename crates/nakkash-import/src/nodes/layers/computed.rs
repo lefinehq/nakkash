@@ -34,7 +34,7 @@ const MAX_SAMPLED: usize = 2_000_000;
 const MAX_LETTERS: usize = 1_000_000;
 /// How far, in px, the keys may put something from where an expression has
 /// it, as for an `.aep`'s.
-const CLOSE: f64 = 0.01;
+pub(super) const CLOSE: f64 = 0.01;
 /// The tools whose picture has another size than the one they take, which
 /// is not followed.
 const RESIZING: [&str; 2] = ["Letterbox", "Scale"];

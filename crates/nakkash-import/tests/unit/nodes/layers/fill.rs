@@ -146,3 +146,22 @@ fn a_picture_given_from_outside_is_a_placeholder() {
     let made = lowered("In = MediaIn { },");
     assert_eq!(footage(&made)[0].source, Media::Placeholder);
 }
+
+#[test]
+fn what_a_fill_keeps_of_another_is_not_named() {
+    let gradient = "Gradient = Input { Value = Gradient { Colors = {
+         [0] = { 1, 0, 0, 1 }, [1] = { 0, 0, 1, 1 } } } }";
+    let made = background(
+        &format!("TopLeftRed = Input {{ Value = 1 }}, {gradient}"),
+        "",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let made = background(
+        &format!(
+            "Type = Input {{ Value = FuID {{ \"Gradient\" }} }},
+             TopLeftRed = Input {{ Value = 1 }}, {gradient}"
+        ),
+        "",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
