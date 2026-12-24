@@ -6,17 +6,21 @@
 //! - A font the import was not given ([D40]) is set in the face chosen to
 //!   stand in for it, and every use is reported with the fonts it swaps, so
 //!   the gap stays counted.
+//! - A character no glyph is at hand for is drawn as a box ([D417]), and
+//!   reported.
 //! - Where a project sizes its text by the height of a line ([D388]), the
 //!   letters are sized once their font is known.
 //!
 //! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D040-missing-fonts-are-substituted-at-import.md
 //! [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
+//! [D417]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D417-a-text-may-draw-boxes-for-characters-its-font-lacks.md
 //! [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
 
 use std::collections::BTreeMap;
 
-use nakkash_format::{Result, key};
-use serde_json::Value as Json;
+use nakkash_format::address::{Address, Id};
+use nakkash_format::{Document, Result, key};
+use serde_json::{Value as Json, json};
 
 use super::keys::num;
 use super::variable::layer_lists;
@@ -132,7 +136,62 @@ impl Import {
         self.document = read_back(&self.json)?;
         Ok(())
     }
+
+    /// Has each text layer that shows characters its font has no glyph for
+    /// draw boxes for them, and reports them: `missing` gives those of the
+    /// layer at an address of the scene. Done once the fonts are those the
+    /// scene is set in.
+    ///
+    /// # Errors
+    /// An invalid diagnostic, as a bug in the import, when the scene with the
+    /// boxes is not a valid scene.
+    pub fn box_missing_glyphs(
+        &mut self,
+        mut missing: impl FnMut(&Document, &Address) -> Vec<char>,
+    ) -> Result<()> {
+        let mut changed = false;
+        for (comp, layers) in layer_lists(&mut self.json) {
+            let layers = layers.as_array_mut().into_iter().flatten();
+            for layer in layers.filter_map(Json::as_object_mut) {
+                let id = layer.get("id").and_then(Json::as_str);
+                let Some(id) = id.and_then(|id| id.parse::<Id>().ok()) else {
+                    continue;
+                };
+                if !layer.contains_key(key::TEXT) {
+                    continue;
+                }
+                let address = Address::written(comp.as_deref(), id);
+                let characters = missing(&self.document, &address);
+                if characters.is_empty() {
+                    continue;
+                }
+                let style = layer.entry(key::STYLE).or_insert_with(|| json!({}));
+                style[MISSING_GLYPHS] = json!("box");
+                changed = true;
+                let shown: String = characters.iter().take(MAX_SHOWN).collect();
+                let more = match characters.len().saturating_sub(MAX_SHOWN) {
+                    0 => String::new(),
+                    n => format!(" and {n} more"),
+                };
+                self.mapping.unsupported(
+                    &address.to_string(),
+                    format!(
+                        "characters its font has no glyph for, drawn as boxes (`{shown}`{more})"
+                    ),
+                );
+            }
+        }
+        if changed {
+            self.document = read_back(&self.json)?;
+        }
+        Ok(())
+    }
 }
+
+/// The style key that says what becomes of a character without a glyph.
+const MISSING_GLYPHS: &str = "missing-glyphs";
+/// The most characters a finding shows of those a text has no glyph for.
+const MAX_SHOWN: usize = 16;
 
 /// Makes the sizes of one layer's `font` and those of its `runs` ems, as
 /// [`Import::size_by_line`] does.

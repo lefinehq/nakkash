@@ -21,6 +21,7 @@ use nakkash_text::{Face, FontSet, Typesetter};
 
 use crate::fonts::has_face;
 use crate::footage;
+use crate::geometry::missing_glyphs;
 use crate::stage::{stage, stage_ok};
 
 /// Reads the project file at `path` into the model of its format, which it
@@ -269,6 +270,10 @@ fn measure(
 /// Text whose size the project gives by the height of its line is then
 /// sized by the fonts it has ([`Import::size_by_line`]), a stand-in's too.
 ///
+/// Last, a text that shows a character its font has no glyph for draws boxes
+/// for those ([`Import::box_missing_glyphs`], [D417]), so one sign does not
+/// keep the rest of the scene from being drawn. They are in the report.
+///
 /// `fonts` are the fonts the scene will have: the built-in ones, those the
 /// import was given, and any fetched for it.
 ///
@@ -278,6 +283,7 @@ fn measure(
 ///
 /// [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D040-missing-fonts-are-substituted-at-import.md
 /// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
+/// [D417]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D417-a-text-may-draw-boxes-for-characters-its-font-lacks.md
 pub fn substitute_fonts(import: &mut Import, fonts: &FontSet) -> Result<()> {
     stage("substitute", || {
         let mut renames = BTreeMap::new();
@@ -291,7 +297,11 @@ pub fn substitute_fonts(import: &mut Import, fonts: &FontSet) -> Result<()> {
         }
         import.rename_fonts(&renames)?;
         import.substitute_fonts(&substitutes)?;
-        import.size_by_line(|name| fonts.named(name).and_then(Face::line_height))
+        import.size_by_line(|name| fonts.named(name).and_then(Face::line_height))?;
+        let mut typesetter = Typesetter::new(fonts.clone());
+        import.box_missing_glyphs(|document, address| {
+            missing_glyphs(document.scene(), address, &mut typesetter).unwrap_or_default()
+        })
     })
 }
 
