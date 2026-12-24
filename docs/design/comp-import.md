@@ -52,6 +52,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `MultiMerge` | Its layers over its background, the first of `LayerOrder` lowest; `LayerEnabled` as `opacity` where it is keyed |
 | `Transform` | The layer's transform about `Pivot`, sizes per axis and flips too. Those after the first are null layers it hangs from |
 | `MotionBlur` of a transform, merge, text or mask | `mblur` on its layer, over its own shutter ([D408](decisions/D408-each-tool-of-a-composition-of-nodes-blurs-its-own-motion.md)) |
+| `Edges` of a transform or merge | The picture repeated or mirrored past its edges by `motion-tile`, as far as the frame shows it ([D409](decisions/D409-past-its-edges-a-moved-picture-goes-on.md)) |
 | `Dissolve` | Its foreground fading in by `Mix` |
 | `Scale`, `BetterResize` | A composition of the new size with the picture stretched to it |
 | `Crop` | A composition of the window's size, `XOffset` and `YOffset` px from the bottom left of the picture |
