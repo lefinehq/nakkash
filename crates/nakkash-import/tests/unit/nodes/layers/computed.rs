@@ -460,3 +460,130 @@ fn a_still_value_is_no_key() {
         });
     assert!(scale.is_none_or(|scale| matches!(scale.value, Stream::Static(_))));
 }
+
+/// The box turned by the modifier `Lead`, of `kind` with `inputs`, wired
+/// to it by `output`.
+fn led(kind: &str, output: &str, inputs: &str) -> Lowered {
+    moved(
+        &format!("Angle = Input {{ SourceOp = \"Lead\", Source = \"{output}\" }},"),
+        &format!("{TOOLS} Lead = {kind} {{ Inputs = {{ {inputs} }} }},"),
+    )
+}
+
+/// A modifier's choice `name`.
+fn choice(name: &str, value: &str) -> String {
+    format!("{name} = Input {{ Value = FuID {{ \"{value}\" }} }}, ")
+}
+
+#[rstest]
+#[case::over_all_frames("Scale = Input { Value = 40 },", 5.0, 10.0)]
+#[case::faster(
+    "Scale = Input { Value = 40 }, TimeScale = Input { Value = 2 },",
+    5.0,
+    20.0
+)]
+#[case::done("TimeScale = Input { Value = 4 },", 15.0, 1.0)]
+#[case::later("TimeOffset = Input { Value = 0.5 },", 5.0, 0.0)]
+#[case::from_its_end(
+    "Invert = Input { Value = 1 }, Offset = Input { Value = 3 },",
+    5.0,
+    3.75
+)]
+#[case::by_an_expression("Scale = Input { Expression = \"Ctrl.NumberIn1 * 2\" },", 5.0, 2.0)]
+fn a_number_led_along_the_composition(
+    #[case] inputs: &str,
+    #[case] frame: f64,
+    #[case] expected: f64,
+) {
+    let made = led(
+        "LUTLookup",
+        "Value",
+        &(choice("Source", "Duration") + inputs),
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    assert!((angle(&made, frame / 10.0) - expected).abs() < 1e-3);
+    // It is no expression, so none is reported.
+    assert!(made.expressions.iter().all(|e| e.report.at != "Move/Angle"));
+}
+
+#[test]
+fn a_number_led_by_another_follows_its_curve() {
+    let inputs = [
+        choice("Source", "Custom"),
+        choice("Curve", "Easing"),
+        choice("EaseIn", "Quad"),
+        "Input = Input { Expression = \"Ctrl.Moving / 20\" }, Scale = Input { Value = 100 },"
+            .to_owned(),
+    ];
+    let made = led("LUTLookup", "Value", &inputs.concat());
+    for (frame, expected) in [(0.0, 0.0), (5.0, 25.0), (10.0, 100.0), (15.0, 100.0)] {
+        assert!((angle(&made, frame / 10.0) - expected).abs() < 0.02);
+    }
+}
+
+#[test]
+fn an_expression_reads_what_a_modifier_gives() {
+    let lead = format!(
+        "{TOOLS} Holder = Custom {{ Inputs = {{ NumberIn1 = Input {{ SourceOp = \"Lead\", Source = \"Value\" }} }} }}, \
+         Lead = LUTLookup {{ Inputs = {{ {} }} }},",
+        choice("Source", "Duration")
+    );
+    for expression in ["Holder.NumberIn1 * 100", "Lead.Value * 100"] {
+        let made = moved(&input("Angle", expression), &lead);
+        assert_eq!(notes(&made), Vec::<String>::new());
+        assert!((angle(&made, 1.0) - 50.0).abs() < 0.02);
+    }
+}
+
+#[rstest]
+#[case::add(
+    "FirstOperand = Input { Value = 6 }, SecondOperand = Input { Value = 2 },",
+    8.0
+)]
+#[case::of_a_wire(
+    "FirstOperand = Input { SourceOp = \"Keys\", Source = \"Value\" }, \
+     Operator = Input { Value = 2 }, SecondOperand = Input { Value = 3 },",
+    30.0
+)]
+#[case::at_another_frame(
+    "FirstOperand = Input { SourceOp = \"Keys\", Source = \"Value\" }, \
+     FirstOperandTimeScale = Input { Value = 0.5 }, FirstOperandTimeOffset = Input { Value = 1 },",
+    7.0
+)]
+fn a_sum_of_two_numbers(#[case] inputs: &str, #[case] expected: f64) {
+    let made = led("Calculation", "Result", inputs);
+    assert_eq!(notes(&made), Vec::<String>::new());
+    assert!((angle(&made, 0.5) - expected).abs() < 1e-3);
+}
+
+#[rstest]
+#[case::its_source(
+    "LUTLookup",
+    "Value",
+    "",
+    "that reads `Source`, which the file does not state"
+)]
+#[case::a_transition(
+    "LUTLookup",
+    "Value",
+    "Source = Input { Value = FuID { \"Transition\" } },",
+    "that follows its `Transition`"
+)]
+#[case::an_operation(
+    "Calculation",
+    "Result",
+    "Operator = Input { Value = 9 },",
+    "with the operation numbered 9"
+)]
+fn a_modifier_that_is_not_run_leaves_the_default(
+    #[case] kind: &str,
+    #[case] output: &str,
+    #[case] inputs: &str,
+    #[case] why: &str,
+) {
+    let made = led(kind, output, inputs);
+    let note = format!("Move: a `{kind}` modifier on `Angle` {why} (it stays as by default)");
+    assert_eq!(notes(&made), [note]);
+    // It is not turned, so nothing says how far.
+    assert_eq!(turn(&top(&made)[0], 0.0), None);
+}
