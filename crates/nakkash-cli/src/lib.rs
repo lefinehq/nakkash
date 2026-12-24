@@ -635,7 +635,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Trace a flat-colour picture (PNG or JPEG) into a layered scene: one
+    /// Trace a flat-colour picture (PNG, JPEG, TIFF, WebP or BMP) into a layered scene: one
     /// shape layer a colour, their boundaries shared, the ink on top.
     Trace(commands::trace::Args),
     /// Write an edited scene back into the `.aep` project it was imported

@@ -59,7 +59,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","text":"x","font":1}` → a.font: invalid type: integer `1`; expected `<family> <size> [<weight>]`, e.g. `Inter 96 700`
 `{"id":"a","rect":"1x1","font":"Inter 9"}` → a.font: `font` only applies to `text` layers; expected `font` only next to `text`
 `{"id":"a","image":"a.png"}` → a: missing `box`: an image layer fills its box; expected the picture's size in px, e.g. "box":[1920,1080]
-`{"id":"a","image":"","box":[1,1]}` → a.image: an empty image path; expected a PNG, JPEG or PDF file, relative to the scene file, e.g. `photos/beach.jpg`, or null for none yet
+`{"id":"a","image":"","box":[1,1]}` → a.image: an empty image path; expected a PNG, JPEG, TIFF, WebP, BMP or PDF file, relative to the scene file, e.g. `photos/beach.jpg`, or null for none yet
 `{"id":"a","image":"a.png","box":[0,1]}` → a.box: a box's width and height are above zero; expected `[width, height]` from the layer's origin, or `[x, y, width, height]` from the box's top-left corner, in px, the sizes above zero, e.g. `[600, 300]` or `[-300, -150, 600, 300]`
 `{"id":"a","image":3,"box":[1,1]}` → a.image: invalid type: integer `3`; expected a string
 `{"id":"a","image":null}` → a: missing `box`: an image layer fills its box; expected the picture's size in px, e.g. "box":[1920,1080]

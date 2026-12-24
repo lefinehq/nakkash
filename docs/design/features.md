@@ -51,7 +51,7 @@ Words in *italics* are defined in the [glossary](../glossary.md).
 - **Distortion:** displacement maps, turbulent displacement, wave warp ([D166](decisions/D166-wave-warp-displaces-pixels-along-a-periodic-wave.md)), spherize ([D144](decisions/D144-a-spherize-wraps-a-disc-onto-a-sphere-by-arc-length.md)), lens ([D156](decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md)), corner pin ([D89](decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md)) and more
 
 **Footage**
-- Pictures (PNG, JPEG) and vector footage (PDF, `.ai`, EPS; [D70](decisions/D070-vector-footage-is-drawn-from-its-outlines.md), [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md))
+- Pictures (PNG, JPEG, TIFF, WebP, BMP; [D418](decisions/D418-more-still-formats.md)) and vector footage (PDF, `.ai`, EPS; [D70](decisions/D070-vector-footage-is-drawn-from-its-outlines.md), [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md))
 - Video layers, played in their own time ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md))
 
 **Audio**

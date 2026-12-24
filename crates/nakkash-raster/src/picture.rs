@@ -3,8 +3,8 @@
 //! draws them. The codecs and the rasteriser's pixel buffer stay private
 //! ([D37]); a caller sees only [`Picture`].
 //!
-//! The formats are rows of one table, each recognised by how its files
-//! start, never by a file name, so a renamed file still decodes and an
+//! The formats are rows of one table (`stills`), each recognised by how its
+//! files start, never by a file name, so a renamed file still decodes and an
 //! unknown one is told which formats there are.
 //!
 //! A picture drawn at under half its size is sampled from a copy halved
@@ -30,54 +30,9 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use vello_cpu::kurbo::Affine;
 use vello_cpu::peniko::{ImageAlphaType, ImageQuality, ImageSampler};
 use vello_cpu::{ImageSource, PixelMetadata, Pixmap};
-use zune_jpeg::JpegDecoder;
-use zune_jpeg::zune_core::bytestream::ZCursor;
-use zune_jpeg::zune_core::colorspace::ColorSpace;
-use zune_jpeg::zune_core::options::DecoderOptions;
 
 use crate::image::Image;
-
-/// A file format pictures are read from.
-struct Format {
-    /// Its name, as errors write it.
-    name: &'static str,
-    /// The bytes every file of it starts with.
-    signature: &'static [u8],
-    /// Reads a whole file of it as straight-alpha RGBA.
-    decode: fn(&[u8]) -> Result<Image>,
-}
-
-/// The formats a picture is read from, recognised by their signatures.
-const FORMATS: &[Format] = &[
-    Format {
-        name: "PNG",
-        signature: b"\x89PNG\r\n\x1a\n",
-        decode: Image::from_png,
-    },
-    Format {
-        name: "JPEG",
-        signature: &[0xFF, 0xD8, 0xFF],
-        decode: jpeg,
-    },
-];
-
-/// Reads a PNG or JPEG file's bytes into straight-alpha pixels, recognised
-/// by how they start: what [`Picture::decode`] paints, for a caller that
-/// reads the pixels themselves (a tracer). PNG keeps its alpha; JPEG is
-/// opaque. Colours are taken as sRGB.
-///
-/// # Errors
-/// An invalid-value diagnostic for bytes of no format the table knows, or
-/// that its decoder rejects.
-pub fn decode_image(bytes: &[u8]) -> Result<Image> {
-    let format = FORMATS
-        .iter()
-        .find(|format| bytes.starts_with(format.signature))
-        .ok_or_else(|| {
-            Diagnostic::new(Kind::Invalid, "a file of no picture format").expected(expected())
-        })?;
-    (format.decode)(bytes)
-}
+use crate::stills::decode_image;
 
 /// A decoded picture, ready to paint: premultiplied pixels behind a shared
 /// handle, so cloning one, or putting it in many frames' display lists,
@@ -101,8 +56,9 @@ struct Levels {
 }
 
 impl Picture {
-    /// Reads a PNG or JPEG file's bytes, recognised by how they start.
-    /// PNG keeps its alpha; JPEG is opaque. Colours are taken as sRGB.
+    /// Reads a picture file's bytes (PNG, JPEG, TIFF, WebP or BMP),
+    /// recognised by how they start. Alpha is kept where the file has it.
+    /// Colours are taken as sRGB.
     ///
     /// # Errors
     /// An invalid-value diagnostic for bytes of no format the table knows,
@@ -431,35 +387,6 @@ impl fmt::Debug for Picture {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Picture({}x{})", self.width(), self.height())
     }
-}
-
-/// The formats a picture is read from, as an accepted form: `a PNG or JPEG file`.
-fn expected() -> String {
-    let names: Vec<&str> = FORMATS.iter().map(|format| format.name).collect();
-    match names.split_last() {
-        Some((last, [])) => format!("a {last} file"),
-        Some((last, rest)) => format!("a {} or {last} file", rest.join(", ")),
-        None => "a picture file".to_owned(),
-    }
-}
-
-/// Reads a JPEG file as opaque RGBA, whatever its own colour model (grey,
-/// YCbCr, CMYK or YCCK).
-fn jpeg(bytes: &[u8]) -> Result<Image> {
-    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
-    let error = |message: String| Diagnostic::new(Kind::Invalid, message).expected("a JPEG");
-    let pixels = decoder.decode().map_err(|e| error(format!("JPEG: {e}")))?;
-    let info = decoder
-        .info()
-        .ok_or_else(|| error("JPEG: no frame header".to_owned()))?;
-    if decoder.output_colorspace() != Some(ColorSpace::RGBA) {
-        return Err(error(format!(
-            "JPEG: decoded as {:?}, not RGBA",
-            decoder.output_colorspace()
-        )));
-    }
-    Image::new(u32::from(info.width), u32::from(info.height), pixels)
 }
 
 #[cfg(test)]
