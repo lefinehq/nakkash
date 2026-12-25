@@ -250,7 +250,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 53] = [
+pub const LAYER: [Row; 54] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -299,6 +299,7 @@ pub const LAYER: [Row; 53] = [
     left(key::CROP, MEDIA),
     left(key::CONTINUOUS, MEDIA),
     draw(key::FIT, Form::Fit, 0.15),
+    left(key::FRAME_RATE, MEDIA),
     left(key::CUTOUT, MEDIA),
     left(key::TRACKS, MEDIA),
     draw(key::ANIMATE, Form::Items, 0.3),

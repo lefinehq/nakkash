@@ -46,6 +46,11 @@ pub(super) enum Media<'a> {
     /// A clip in a codec with a decoder, found at this path for the
     /// scene's `video`.
     Clip(&'a str),
+    /// The pictures of a sequence, all found, as the one path that names
+    /// them for the scene's `video` ([D426]).
+    ///
+    /// [D426]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md
+    Sequence(&'a str),
     /// A sound in a format with a decoder, found at this path for the
     /// scene's `audio`.
     Sound(&'a str),
@@ -67,6 +72,7 @@ impl<'a> Media<'a> {
             Media::Still(path)
             | Media::Vector(path, _)
             | Media::Clip(path)
+            | Media::Sequence(path)
             | Media::Sound(path) => Some(path),
             Media::Unusable(_) => None,
         }
@@ -95,6 +101,7 @@ pub(super) enum MediaKey {
 pub(super) fn report(name: &str, footage: &Footage, file: &Media<'_>) -> MediaReport {
     let path = match &footage.source {
         Source::File { path } => path.clone(),
+        Source::Sequence { path } => Some(path.clone()),
         _ => None,
     };
     let lasts = footage.duration > 0.0;
@@ -169,6 +176,12 @@ pub(super) fn media<'a>(footage: &Footage, stored: &str, files: Files<'a>) -> Me
                 format!("vector footage in {} it cannot read", vector.format).into(),
             ),
         };
+    }
+    if matches!(footage.source, Source::Sequence { .. }) {
+        return found.get(stored).map_or(
+            Media::Unusable("an image sequence it cannot find all files of".into()),
+            |path| Media::Sequence(path),
+        );
     }
     let still = is_still(stored);
     // Stills last no time; anything that does is a clip or a sequence.

@@ -315,6 +315,12 @@ pub struct Input {
     /// when drawn onto the frame's grid; shifted when a map layer's box extends
     /// past the frame so none of the map is clipped).
     pub origin: [f64; 2],
+    /// The box a `displacement-map` lays it on, when that is not the reading
+    /// layer's own: the canvas, under a layer that adjusts, seen from that
+    /// layer ([D424]).
+    ///
+    /// [D424]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D424-a-map-lies-on-the-canvas-an-adjusting-layer-adjusts.md
+    pub on: Option<Rect>,
 }
 
 impl Input {
@@ -324,6 +330,7 @@ impl Input {
             drawn: Drawing::Cpu(pixels),
             bounds,
             origin: [0.0, 0.0],
+            on: None,
         }
     }
 
