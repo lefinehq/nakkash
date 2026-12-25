@@ -253,7 +253,7 @@ fn towards(value: f32, by: f32) -> f32 {
 }
 
 // `hue-saturation`: hues turned, saturation and lightness moved; or, with
-// colorize, one hue and saturation at each colour's luma.
+// colorize, one hue and saturation at each colour's own lightness.
 @compute @workgroup_size(256)
 fn hue_saturation(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = index(gid);
@@ -267,8 +267,8 @@ fn hue_saturation(@builtin(global_invocation_id) gid: vec3<u32>) {
         let hsl = to_hsl(s.rgb);
         turned = from_hsl(vec3(rem_euclid(hsl.x + n.x, 1.0), towards(hsl.y, n.y), hsl.z));
     } else {
-        let luma = s.r * 0.299 + s.g * 0.587 + s.b * 0.114;
-        let coloured = from_hsl(vec3(n.x, n.y, towards(luma, n.z)));
+        let own = to_hsl(s.rgb).z;
+        let coloured = from_hsl(vec3(n.x, n.y, towards(own, n.z)));
         dst[i] = premultiplied(vec4(coloured, s.a));
         return;
     }
