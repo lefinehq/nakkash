@@ -8060,7 +8060,7 @@ pub static EFFECTS: [ItemKind; 111] = [
         outline: None,
         pivots: None,
         timed: false,
-        doc: "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0",
+        doc: "chokes the alpha's edge in: blurred by 0.4 px per unit of `choke`, it keeps its top third, stretched to the whole; or spreads it out below 0, by a disc that many px across",
     },
     ItemKind {
         name: "minimax",

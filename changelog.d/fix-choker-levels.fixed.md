@@ -1,0 +1,1 @@
+- `simple-choker` blurs the matte and keeps its top third, so a translucent matte is choked too: a box that fades in under one no longer shows too early (D427).

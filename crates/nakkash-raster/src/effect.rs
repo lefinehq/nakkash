@@ -8537,10 +8537,14 @@ fn blob_reach(values: &[ParamValue]) -> Reach {
     Reach::Within((number_at(values, 0) * blur::SIGMA_PER_SOFTNESS * 3.0).ceil() + 1.0)
 }
 
-/// A choke reads, and a spread reaches, as far as the disc's radius: half
-/// the choke.
+/// A choke reads as far as its blur; a spread reaches as far as its disc's
+/// radius, half the choke.
 fn choker_reach(values: &[ParamValue]) -> Reach {
-    Reach::Within((number_at(values, 0).abs() / 2.0).ceil() + 1.0)
+    let choke = number_at(values, 0);
+    Reach::Within(match choke < 0.0 {
+        true => (-choke / 2.0).ceil() + 1.0,
+        false => gaussian_span(choke * blur::SIGMA_PER_CHOKE) + 1.0,
+    })
 }
 
 /// `minimax` reads up to `radius` px each pass along each active axis (two
