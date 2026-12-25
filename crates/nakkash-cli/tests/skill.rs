@@ -33,7 +33,9 @@ fn nakkash_in(dir: &Path, home: &Path, args: &[&str]) -> Output {
         .expect("run nakkash")
 }
 
-/// The file `skill`'s `SKILL.md` is installed as under `folder`.
+/// The files of the base `nakkash` skill, in the order they install.
+const NAKKASH_FILES: [&str; 2] = ["SKILL.md", "scripts/capture_ui.mjs"];
+
 /// The files of the gradient-backgrounds skill, in the order they install.
 const GRADIENT_BG_FILES: [&str; 17] = [
     "SKILL.md",
@@ -64,11 +66,15 @@ fn install_writes_every_skill_into_the_folder() {
     let folder = scratch("skill_install_all").join("skills");
     let out = nakkash(&["skill", "install", "--dir", arg(&folder)]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let mut expected = format!(
-        "created {}\ncreated {}\n",
-        installed(&folder, "nakkash").display(),
+    let mut expected = String::new();
+    for file in NAKKASH_FILES {
+        let path = folder.join("nakkash").join(file);
+        expected.push_str(&format!("created {}\n", path.display()));
+    }
+    expected.push_str(&format!(
+        "created {}\n",
         installed(&folder, "nakkash-template").display()
-    );
+    ));
     for file in GRADIENT_BG_FILES {
         let path = folder.join("nakkash-gradient-bg").join(file);
         expected.push_str(&format!("created {}\n", path.display()));
@@ -78,6 +84,7 @@ fn install_writes_every_skill_into_the_folder() {
         let text = fs::read_to_string(installed(&folder, skill)).expect("installed");
         assert_eq!(text, repo_skill(skill), "{skill}");
     }
+    assert!(folder.join("nakkash").join("scripts/capture_ui.mjs").is_file());
 }
 
 #[test]
@@ -87,10 +94,11 @@ fn installing_again_changes_nothing() {
     assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
     let again = nakkash(&["skill", "install", "nakkash", "--dir", arg(&folder)]);
     assert_eq!(again.status.code(), Some(0));
-    assert_eq!(
-        stdout(&again),
-        format!("unchanged {}\n", installed(&folder, "nakkash").display())
-    );
+    let expected: String = NAKKASH_FILES
+        .iter()
+        .map(|f| format!("unchanged {}\n", folder.join("nakkash").join(f).display()))
+        .collect();
+    assert_eq!(stdout(&again), expected);
 }
 
 #[test]
@@ -133,10 +141,11 @@ fn a_dry_run_prints_the_plan_and_writes_nothing() {
         "--dry-run",
     ]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    assert_eq!(
-        stdout(&out),
-        format!("would create {}\n", installed(&folder, "nakkash").display())
-    );
+    let expected: String = NAKKASH_FILES
+        .iter()
+        .map(|f| format!("would create {}\n", folder.join("nakkash").join(f).display()))
+        .collect();
+    assert_eq!(stdout(&out), expected);
     assert!(!folder.exists());
 }
 
@@ -144,6 +153,7 @@ fn a_dry_run_prints_the_plan_and_writes_nothing() {
 fn a_differing_file_is_kept_unless_forced() {
     let folder = scratch("skill_install_force");
     let file = installed(&folder, "nakkash");
+    let script = folder.join("nakkash").join("scripts/capture_ui.mjs");
     fs::create_dir_all(file.parent().expect("a parent")).expect("a skill folder");
     fs::write(&file, "my notes\n").expect("a changed skill");
 
@@ -168,7 +178,14 @@ fn a_differing_file_is_kept_unless_forced() {
         "--dry-run",
     ]);
     assert_eq!(dry.status.code(), Some(2));
-    assert_eq!(stdout(&dry), format!("differs {}\n", file.display()));
+    assert_eq!(
+        stdout(&dry),
+        format!(
+            "differs {}\nwould create {}\n",
+            file.display(),
+            script.display()
+        )
+    );
 
     let forced = nakkash(&[
         "skill",
@@ -179,11 +196,15 @@ fn a_differing_file_is_kept_unless_forced() {
         "--force",
     ]);
     assert_eq!(forced.status.code(), Some(0), "{}", stderr(&forced));
-    assert_eq!(stdout(&forced), format!("replaced {}\n", file.display()));
+    assert_eq!(
+        stdout(&forced),
+        format!("replaced {}\ncreated {}\n", file.display(), script.display())
+    );
     assert_eq!(
         fs::read_to_string(&file).expect("replaced"),
         repo_skill("nakkash")
     );
+    assert!(script.is_file());
 }
 
 #[test]
@@ -211,10 +232,14 @@ fn the_project_convention_is_agents_skills_in_the_current_folder() {
         &["skill", "install", "nakkash", "--to", "project"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let file = Path::new(".agents/skills").join("nakkash").join("SKILL.md");
-    assert_eq!(stdout(&out), format!("created {}\n", file.display()));
+    let base = Path::new(".agents/skills").join("nakkash");
+    let expected: String = NAKKASH_FILES
+        .iter()
+        .map(|f| format!("created {}\n", base.join(f).display()))
+        .collect();
+    assert_eq!(stdout(&out), expected);
     assert_eq!(
-        fs::read_to_string(project.join(&file)).expect("installed"),
+        fs::read_to_string(project.join(base.join("SKILL.md"))).expect("installed"),
         repo_skill("nakkash")
     );
 }
@@ -230,9 +255,14 @@ fn the_home_convention_is_agents_skills_in_the_home_folder() {
         &["skill", "install", "nakkash", "--to", "home"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let file = installed(&home.join(".agents/skills"), "nakkash");
-    assert_eq!(stdout(&out), format!("created {}\n", file.display()));
-    assert!(file.is_file());
+    let base = home.join(".agents/skills").join("nakkash");
+    let expected: String = NAKKASH_FILES
+        .iter()
+        .map(|f| format!("created {}\n", base.join(f).display()))
+        .collect();
+    assert_eq!(stdout(&out), expected);
+    assert!(base.join("SKILL.md").is_file());
+    assert!(base.join("scripts/capture_ui.mjs").is_file());
 }
 
 #[test]
@@ -246,9 +276,14 @@ fn the_claude_home_convention_is_claude_skills_in_the_home_folder() {
         &["skill", "install", "nakkash", "--to", "claude-home"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let file = installed(&home.join(".claude/skills"), "nakkash");
-    assert_eq!(stdout(&out), format!("created {}\n", file.display()));
-    assert!(file.is_file());
+    let base = home.join(".claude/skills").join("nakkash");
+    let expected: String = NAKKASH_FILES
+        .iter()
+        .map(|f| format!("created {}\n", base.join(f).display()))
+        .collect();
+    assert_eq!(stdout(&out), expected);
+    assert!(base.join("SKILL.md").is_file());
+    assert!(base.join("scripts/capture_ui.mjs").is_file());
 }
 
 #[test]

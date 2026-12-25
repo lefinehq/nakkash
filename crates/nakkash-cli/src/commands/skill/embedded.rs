@@ -46,8 +46,8 @@ macro_rules! skill {
 
 /// Every skill the binary carries, in the order they are installed.
 pub static SKILLS: &[Skill] = &[
-    // Writing a video from scratch: the loop and the limits `check` holds.
-    skill!("nakkash": "SKILL.md"),
+    // Writing a video from scratch: the loop, the limits `check` holds, and headless browser capture.
+    skill!("nakkash": "SKILL.md", "scripts/capture_ui.mjs"),
     // Filling a template through an instance, without reading the scene.
     skill!("nakkash-template": "SKILL.md"),
     // Gradient-background loops (soft glow, light rays or edge glows), drawn from a seed and edited end to end.

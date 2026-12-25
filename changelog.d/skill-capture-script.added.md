@@ -1,0 +1,1 @@
+- Bundled the zero-dependency `scripts/capture_ui.mjs` headless browser frame and sequence renderer (compatible with both Bun and Node.js 22+, supporting `--frames` lookdev previews, direct D426 PNG sequence output, and optional `--encode mp4|mov`) inside the built-in `nakkash` agent skill.
