@@ -1,0 +1,1 @@
+- The map that a `displacement-map` on an adjusting layer reads is laid on the composition's canvas, not on the layer's own box, so a moved glitch layer tears the picture where the original does (D424).

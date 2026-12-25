@@ -105,7 +105,8 @@ pub struct Layer {
     /// The canvas it sits on, in its own coordinates: the box of the
     /// composition whose px it is drawn into. Effects that meet a layer's
     /// box read it where [`Layer::bounds`] is `None`, such as a shape,
-    /// text or sphere layer's, so that box lands with the composition
+    /// text or sphere layer's, and the map an adjusting layer's effect
+    /// reads is laid on it, so that box lands with the composition
     /// rather than with the grid the effect runs on. `None`: that grid.
     pub frame: Option<Rect>,
     /// Its own time, in seconds, which effects that run over time read.

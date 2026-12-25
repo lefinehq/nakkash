@@ -315,6 +315,12 @@ pub struct Input {
     /// when drawn onto the frame's grid; shifted when a map layer's box extends
     /// past the frame so none of the map is clipped).
     pub origin: [f64; 2],
+    /// The box a `displacement-map` lays it on, when that is not the reading
+    /// layer's own: the canvas, under a layer that adjusts, seen from that
+    /// layer ([D424]).
+    ///
+    /// [D424]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D424-a-map-lies-on-the-canvas-an-adjusting-layer-adjusts.md
+    pub on: Option<Rect>,
 }
 
 impl Input {
@@ -324,6 +330,7 @@ impl Input {
             drawn: Drawing::Cpu(pixels),
             bounds,
             origin: [0.0, 0.0],
+            on: None,
         }
     }
 
@@ -6077,7 +6084,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(100.0),
                 range: Some((0.0, 1000.0)),
                 choices: &[],
-                doc: "how strong the light is, in percent",
+                doc: "how strong the light's highlight is, in percent",
             },
             ParamSpec {
                 name: "color",
@@ -6105,7 +6112,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(75.0),
                 range: Some((0.0, 200.0)),
                 choices: &[],
-                doc: "how much of the layer's colour shows unlit, out of 200",
+                doc: "how much of the layer's colour shows unlit, in percent",
             },
             ParamSpec {
                 name: "diffuse",

@@ -250,7 +250,8 @@ impl Gpu {
                     }
                     _ => bounds,
                 };
-                displacement_map(&mut p, plan, bounds, map_box, space);
+                let laid_on = space.input.as_ref().and_then(|input| input.on);
+                displacement_map(&mut p, plan, laid_on.unwrap_or(bounds), map_box, space);
                 "displacement_map"
             }
             Distortion::BezierWarp(plan) => {
@@ -447,8 +448,8 @@ fn turbulent_displace(p: &mut DistortParams, plan: &TurbulentDisplace, bounds: R
     ];
 }
 
-/// `distort::displacement_map`'s values on `target`, the layer's box, with
-/// the map's box `map`.
+/// `distort::displacement_map`'s values, the map's box `map` laid on
+/// `target`.
 fn displacement_map(
     p: &mut DistortParams,
     plan: &DisplacementMap,

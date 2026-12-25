@@ -1315,6 +1315,7 @@ impl<'a> Painter<'a> {
                     drawn,
                     bounds,
                     origin,
+                    on: layer.frame.filter(|_| layer.adjust),
                 })
             })
             .transpose()?;

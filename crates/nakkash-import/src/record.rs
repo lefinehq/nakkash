@@ -742,6 +742,11 @@ pub(crate) struct Sspc {
     /// The frame rate the footage is interpreted at; 0 for the native rate.
     #[br(seek_before = at(0x94), map = fixed)]
     pub conform_rate: f64,
+    /// The number of an image sequence's first file.
+    #[br(seek_before = at(0xAC))]
+    pub first_file: u32,
+    /// The number of an image sequence's last file.
+    pub last_file: u32,
 }
 
 impl Record for Sspc {
@@ -789,6 +794,9 @@ impl Record for PlaceholderOpti {
 pub(crate) struct Alias {
     /// The absolute path of the file, or of an image sequence's folder.
     pub fullpath: String,
+    /// Whether the path is an image sequence's folder.
+    #[serde(default)]
+    pub target_is_folder: bool,
 }
 
 impl Alias {

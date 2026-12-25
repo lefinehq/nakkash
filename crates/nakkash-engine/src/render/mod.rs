@@ -31,7 +31,7 @@ use nakkash_format::item::props::{
 use nakkash_format::key::{AUDIO, BLEND, IMAGE, VIDEO};
 use nakkash_format::property::Prop;
 use nakkash_format::shorthand::{MatteMode, RectShape};
-use nakkash_format::{Cutout, ImageContent, Place, Result, VideoContent};
+use nakkash_format::{ImageContent, Place, Result, VideoContent};
 use nakkash_format::{Input, Reads, Value};
 use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
@@ -65,7 +65,7 @@ pub(crate) type Sounds<'a> = dyn Fn(&str) -> Result<std::sync::Arc<nakkash_audio
 
 /// Finds the frame a video layer's `video` shows at a time in seconds, or
 /// `None` outside the clip.
-pub(crate) type Clips<'a> = dyn Fn(&str, Option<&Cutout>, f64) -> Result<Option<Picture>> + 'a;
+pub(crate) type Clips<'a> = dyn Fn(&str, &VideoContent, f64) -> Result<Option<Picture>> + 'a;
 
 /// What drawing one frame reads besides the frame's state: the compiled
 /// scene, and the pictures and clips its image and video layers name.
@@ -552,12 +552,16 @@ fn canvas(comp: &CompGraph) -> Rect {
 }
 
 /// The canvas of `comp` seen from `layer`, in its own coordinates, for a
-/// flat layer with effects and no box of its own ([`Layer::frame`]): its
-/// effects meet the box of the composition they are drawn in, which lands
-/// with the composition, rather than the grid they run on. `None` for a
-/// layer with a box, without effects, or seen through a camera.
-fn frame_seen(layer: &Layer, comp: &CompGraph) -> Option<Rect> {
-    if layer.bounds.is_some() || layer.effects.is_empty() || layer.projection.is_some() {
+/// flat layer with effects and no box of its own, or one that `adjusts` what
+/// is below it ([`Layer::frame`]): its effects meet the box of the
+/// composition they are drawn in, which lands with the composition, rather
+/// than the grid they run on. `None` for another layer with a box, one
+/// without effects, or one seen through a camera.
+fn frame_seen(layer: &Layer, adjusts: bool, comp: &CompGraph) -> Option<Rect> {
+    if (layer.bounds.is_some() && !adjusts)
+        || layer.effects.is_empty()
+        || layer.projection.is_some()
+    {
         return None;
     }
     let det = layer.transform.determinant();
@@ -683,7 +687,7 @@ fn layer_at(
     let Some(Node::Layer(mut drawn)) = drawn else {
         return Ok(None);
     };
-    drawn.frame = frame_seen(&drawn, ctx.at.graph(sources.graph));
+    drawn.frame = frame_seen(&drawn, compiled.adjust, ctx.at.graph(sources.graph));
     if compiled.adjust {
         echo_space = EchoSpace::Adjust(node.transform);
     }
@@ -2251,8 +2255,7 @@ fn video(content: &VideoContent, seconds: f64, clips: &Clips<'_>) -> Result<Opti
         Some(_) => e,
         None => e.at(VIDEO),
     };
-    let Some(picture) = clips(path, content.cutout.as_ref(), seconds).map_err(placed_at_video)?
-    else {
+    let Some(picture) = clips(path, content, seconds).map_err(placed_at_video)? else {
         return Ok(None);
     };
     let whole = whole(&picture);
