@@ -332,6 +332,7 @@ fn an_image_or_video_layer_may_have_no_file_yet() {
             path: None,
             frame: kurbo::Rect::new(-8.0, -4.0, 8.0, 4.0),
             fit: MediaFit::Fill,
+            frame_rate: 30.0,
             cutout: None,
             tracks: Vec::new(),
         })
@@ -966,6 +967,7 @@ fn only_on_value(key: &str) -> &'static str {
         "box" => "[100,50]",
         "cutout" => r#"{"prompts":[{"frame":0,"box":[0,0,10,10]}]}"#,
         "tracks" => r#"[{"id":"a","corners":[[0,0],[1,0],[1,1],[0,1]]}]"#,
+        "frame-rate" => "24",
         "font" => r#""Inter 20""#,
         "style" => r#"{"tracking":20}"#,
         "runs" | "paragraphs" | "animate" => "[]",

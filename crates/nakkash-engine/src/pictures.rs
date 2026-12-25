@@ -9,12 +9,12 @@
 //!
 //! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use nakkash_format::{Diagnostic, Result};
+use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::Picture;
 use nakkash_vector::Drawing;
 
@@ -54,6 +54,59 @@ impl Pictures {
         );
         // Decoded outside the lock, so other files decode at the same time.
         cell.get_or_init(|| stage("picture", || read(path))).clone()
+    }
+}
+
+/// A picture of a sequence, decoded once by the first thread to ask.
+type Shown = Arc<OnceLock<Result<Picture>>>;
+
+/// How many pictures of sequences are kept, so layers that show the same
+/// one, and render workers near the same frame, decode it once.
+const KEPT: usize = 8;
+
+/// The pictures of the sequences a scene's video layers play ([D426]), each
+/// decoded when a frame shows it. Only the last ones are kept: a sequence
+/// may be thousands of pictures long.
+///
+/// [D426]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md
+#[derive(Debug, Default)]
+pub(crate) struct Sequences {
+    /// The pictures shown last, the oldest first.
+    kept: Mutex<VecDeque<(PathBuf, Shown)>>,
+}
+
+impl Sequences {
+    /// The picture in the file at `path`, one of a sequence.
+    ///
+    /// # Errors
+    /// As [`Pictures::get`], and for vector footage, which no sequence is
+    /// made of.
+    pub(crate) fn get(&self, path: &Path) -> Result<Picture> {
+        let cell = {
+            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            let entry = match kept.iter().position(|(file, _)| file == path) {
+                Some(at) => kept.remove(at).expect("just found"),
+                None => (path.to_path_buf(), Arc::default()),
+            };
+            let cell = Arc::clone(&entry.1);
+            kept.push_back(entry);
+            if kept.len() > KEPT {
+                kept.pop_front();
+            }
+            cell
+        };
+        // Decoded outside the lock, so other files decode at the same time.
+        cell.get_or_init(|| {
+            stage("picture", || match read(path)? {
+                Still::Picture(picture) => Ok(picture),
+                Still::Drawing(_) => Err(Diagnostic::new(
+                    Kind::Invalid,
+                    format!("`{}` is vector footage", path.display()),
+                )
+                .expected("a PNG, JPEG, TIFF, WebP or BMP file for each frame of a sequence")),
+            })
+        })
+        .clone()
     }
 }
 

@@ -246,6 +246,52 @@ fn a_found_clip_without_a_decoder_is_reported_by_its_codec() {
     assert_eq!(what, ["video footage in H.264 (drawn as nothing)"]);
 }
 
+#[test]
+fn a_found_sequence_becomes_a_video_layer_at_its_frame_rate() {
+    use crate::test_support::build::{comp, layer, project};
+    let stored = "/old/smoke/smoke_[0-49].jpg";
+    let imported = |found: Option<&str>| {
+        let mut smoke = layer(1, "Smoke", vec![]);
+        smoke.source = Some(9);
+        let mut project = project(vec![(2, "Main", comp(vec![smoke], 8.0))]);
+        project.items.push(crate::model::Item {
+            id: 9,
+            name: "smoke_[0-49].jpg".into(),
+            folder: None,
+            kind: crate::model::ItemKind::Footage(Footage {
+                source: Source::Sequence {
+                    path: stored.into(),
+                },
+                ..footage(640, 360, 2.0)
+            }),
+        });
+        let options = crate::map::Options {
+            footage: found
+                .map(|path| (stored.to_owned(), path.to_owned()))
+                .into_iter()
+                .collect(),
+            plain: true,
+            ..crate::map::Options::default()
+        };
+        crate::map::import(&project, &options).expect("imports")
+    };
+    let import = imported(Some("smoke/smoke_[0000-0049].jpg"));
+    let layer = &import.json["layers"][0];
+    assert_eq!(layer["video"], "smoke/smoke_[0000-0049].jpg");
+    assert_eq!(layer["frame-rate"], 25.0);
+    assert_eq!(layer["box"], serde_json::json!([640, 360]));
+    assert_eq!(import.mapping.media[0].kind, MediaKind::Sequence);
+    assert!(import.mapping.unsupported.is_empty());
+
+    let import = imported(None);
+    assert_eq!(import.json["layers"][0]["video"], serde_json::Value::Null);
+    let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+    assert_eq!(
+        what,
+        ["an image sequence it cannot find all files of (drawn as nothing)"]
+    );
+}
+
 #[rstest]
 #[case("/a/b/c.png", "c.png")]
 #[case(r"C:\a\b\c.png", "c.png")]
