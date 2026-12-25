@@ -1,1 +1,0 @@
-- Replaced marketing-specific inferred section roles (`hook`, `problem`, `feature`, `proof`, `cta`) in `nakkash brief` with domain-neutral structural roles (`opening`, `body`, `transition`, `closing`, `section`) and allowed any valid identifier for explicit instance section roles ([D370](docs/design/decisions/D370-neutral-structural-section-roles-in-brief-and-instances.md)).

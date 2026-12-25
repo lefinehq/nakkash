@@ -1,1 +1,0 @@
-- A stencil inside a group of a `.motn` project that has a blend mode of its own cuts only what is in that group, and no longer everything under it ([D381](docs/design/decisions/D381-a-motn-imports-as-layers-hung-from-its-groups.md)).

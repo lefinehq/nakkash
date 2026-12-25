@@ -1,1 +1,0 @@
-- An import no longer offers a screen slot for the sound of a clip whose name holds a word such as "screen" ([D405](docs/design/decisions/D405-the-timelines-of-a-drp-import.md)).

@@ -15,8 +15,8 @@ exclude = ["tests/**"]
 fetch = ["dep:base64", "dep:sha2", "dep:ureq", "dep:zip"]
 
 [dependencies]
-nakkash-baked = { version = "1.0.0", path = "../nakkash-baked" }
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-baked = { version = "1.1.0", path = "../nakkash-baked" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
 # Where a video layer's fit places its clip, for track keys (D88).
 kurbo.workspace = true
 png.workspace = true

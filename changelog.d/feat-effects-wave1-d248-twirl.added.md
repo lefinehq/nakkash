@@ -1,1 +1,0 @@
-- Add the `twirl` effect rotating pixels around a centre point with smooth quadratic radial falloff (D248).

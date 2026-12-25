@@ -6,7 +6,7 @@ Where nakkash stands against the plan it started from, and where to read what co
 
 ## Where we are
 
-No release of the plan's 0.1, 0.2 or 0.3 was cut ([D17](decisions/D017-staged-releases.md)); the first release is `v1.0.0`, the workspace's version. The milestones, measured against what the repository holds:
+No release of the plan's 0.1, 0.2 or 0.3 was cut ([D17](decisions/D017-staged-releases.md)); the first release was `v1.0.0`, on 2026-12-20, and this is `v1.1.0`. The milestones, measured against what the repository holds:
 
 | Milestone | State |
 |---|---|

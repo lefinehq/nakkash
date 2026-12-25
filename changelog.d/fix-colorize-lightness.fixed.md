@@ -1,1 +1,0 @@
-- `hue-saturation` in `colorize` keeps each colour's HSL lightness, not its luma, so a colourised blue is as light as the original draws it (D423).

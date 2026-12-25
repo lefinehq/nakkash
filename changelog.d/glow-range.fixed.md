@@ -1,1 +1,0 @@
-- An outer glow layer style keeps its range: the `outer-glow` finish has a `range` (at rest 1) that divides its blurred coverage and caps it at 1, and a glow at its default range of 50 % now lays twice as strong in its tail, as the original does ([D316](docs/design/decisions/D316-a-glow-s-range-lays-its-blur-stronger.md)).

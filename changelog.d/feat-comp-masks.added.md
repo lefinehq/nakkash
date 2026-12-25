@@ -1,1 +1,0 @@
-- The `.comp`, `.setting`, `.drfx` and `.drp` import moves masks along paths, draws an outline whose ends are apart as a line, inverts masks where another lies and grows a filled mask by its border. The report no longer names settings a tool keeps without using them ([D407](docs/design/decisions/D407-masks-of-a-composition-of-nodes-move-and-may-be-lines.md)).

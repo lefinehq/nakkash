@@ -178,9 +178,10 @@ nakkash has neither.
 
 ## Install and distribution
 
-- **One binary per platform:** `aarch64-apple-darwin` (macOS Apple Silicon) and `x86_64-unknown-linux-gnu` (Linux x86_64) release archives ship in `v1.0.0` via `.github/workflows/release.yml` and `cargo xtask release`, each with `.sha256` sidecars and `SHA256SUMS.txt`. macOS Intel, Linux arm64 and Windows (x64) binaries are planned.
+- **One binary per platform:** `aarch64-apple-darwin` (macOS Apple Silicon) and `x86_64-unknown-linux-gnu` (Linux x86_64) release archives ship with every release since `v1.0.0` via `.github/workflows/release.yml` and `cargo xtask release`, each with `.sha256` sidecars and `SHA256SUMS.txt`. macOS Intel, Linux arm64 and Windows (x64) binaries are planned.
 - *Planned:* **npm**, so that `npx <package> render scene.json` works without installing a browser or a compiler.
-- *Planned:* **bindings and crates**, Node bindings with TypeScript types, and Rust crates on crates.io.
+- **Crates:** `cargo install --locked nakkash` builds the command from crates.io, where the workspace's crates are published ([D304](decisions/D304-the-crates-publish-with-a-temporary-vello-cpu-fork.md)).
+- *Planned:* **bindings**, Node bindings with TypeScript types.
 - **WebAssembly:** the parts that do not draw pixels (read, compile, evaluate, check, edit) stay WebAssembly-compatible, so a browser-based editor or preview can reuse them later.
 
 The name is decided ([D73](decisions/D073-the-project-is-named-nakkash.md), [Q1](decisions.md#q1-name-and-packages-answered)); publishing to npm and crates.io is planned.

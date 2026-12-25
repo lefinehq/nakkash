@@ -114,4 +114,4 @@ These are designed but not in the binary yet ([Scope](../design/scope.md#ways-to
 
 - an MCP server and a Node library;
 - `nakkash prompt`, `still`, `assert` and `explain`;
-- Windows binaries, npm packages and additional platform distributions: macOS Apple Silicon and Linux x86_64 binaries ship in `v1.0.0` ([Rendering](../design/rendering.md#install-and-distribution)).
+- Windows binaries, npm packages and additional platform distributions: macOS Apple Silicon and Linux x86_64 binaries ship in `v1.1.0` ([Rendering](../design/rendering.md#install-and-distribution)).

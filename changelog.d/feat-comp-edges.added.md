@@ -1,1 +1,0 @@
-- The `.comp`, `.setting`, `.drfx` and `.drp` import fills past the edges of a moved picture, repeated or mirrored, where its file asks for it ([D409](docs/design/decisions/D409-past-its-edges-a-moved-picture-goes-on.md)).

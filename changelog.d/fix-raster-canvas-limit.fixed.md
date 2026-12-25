@@ -1,1 +1,0 @@
-- A layer with a soft mask that is grown so far that the mask cannot be drawn, some hundred times or more, ends the render with an error that names the layer; it was a panic. The longest side of an image is 65,408 px; one up to 127 px longer could panic too ([D384](docs/design/decisions/D384-a-mask-too-large-to-draw-is-an-error-that-names-its-layer.md)).

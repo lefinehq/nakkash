@@ -1,1 +1,0 @@
-- The `.comp` and `.setting` import carries texts, which stay text with their words as slots, rectangle, ellipse and polygon masks with their paint modes, and gain and brightness ([D366](docs/design/decisions/D366-texts-masks-and-colours-of-a-composition-of-nodes.md)).

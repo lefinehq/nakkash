@@ -1,1 +1,0 @@
-- `radial-fast-blur` carries pixels outward along rays from `center` with radius-independent exponential decay `(amount / 100)^(1 / 10)` per layer px across `standard`, `brightest`, and `darkest` modes; the import maps the fast radial blur effect to it ([D203](docs/design/decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)).

@@ -1,1 +1,0 @@
-- The report of `nakkash import` names every footage file the scene's layers show or play, with the path, size, rate and length the project states, and which file is used or why none is, in every format ([D413](docs/design/decisions/D413-the-import-report-names-every-footage-file.md)).

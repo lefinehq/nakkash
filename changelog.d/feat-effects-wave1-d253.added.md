@@ -1,1 +1,0 @@
-- Map individual-control levels effects (`ADBE Pro Levels2`), including per-channel animatable controls, onto `levels` items (D253).

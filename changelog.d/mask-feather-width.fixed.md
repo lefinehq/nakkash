@@ -1,1 +1,0 @@
-- A mask's feather fades its edge over the whole feather width, as the original does: the Gaussian it is blurred by has a standard deviation of 0.37 px per px of feather instead of 0.3, so a straight edge feathered by `f` goes from 90 % to 10 % over about `f` ([D317](docs/design/decisions/D317-a-mask-feather-fades-over-its-whole-width.md)).

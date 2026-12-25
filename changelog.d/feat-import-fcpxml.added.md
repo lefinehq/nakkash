@@ -1,1 +1,0 @@
-- `nakkash inspect` reads `.fcpxml` projects and `.fcpxmld` folders: sequences, clips with those connected to them, compound, multicam and synchronised clips, titles with their texts, transitions, and what is changed of each clip ([D356](docs/design/decisions/D356-a-fcpxml-is-read-as-spines-of-clips.md), [how a file is laid out](docs/design/fcpxml-import.md)).

@@ -1,1 +1,0 @@
-- Masks of a `.comp` or `.setting` made of the lightness or a colour of a picture, and lines and pictures wired with other masks, cut what they are a mask of; the layer was drawn whole ([D421](docs/design/decisions/D421-masks-made-of-pictures-and-lines-join-others.md)).
