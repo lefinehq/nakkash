@@ -1736,7 +1736,10 @@ pub(crate) fn displacement_map_plan(values: &[ParamValue]) -> DisplacementMap {
 /// over it, or tiled from it, as `behaviour` says; a point the map's box
 /// does not reach, such as the top and bottom of a tall layer under a
 /// wide map centred on it, does not move; with `edges` `wrap`,
-/// what moves past the layer's box comes back on the other side.
+/// what moves past the layer's box comes back on the other side. The map of
+/// a layer that adjusts lies on the canvas instead ([`Input::on`]).
+///
+/// [`Input::on`]: crate::Input::on
 pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let DisplacementMap {
         most: [most_x, most_y],
@@ -1756,7 +1759,11 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
         None => (None, target, [0.0, 0.0]),
     };
     let to = space.transform;
-    let reach = lay.reach(target, map_box);
+    // Under a layer that adjusts, the map lies on the canvas; what moves
+    // past the edge still wraps round the layer's own box.
+    let laid_on = space.input.as_ref().and_then(|input| input.on);
+    let laid_on = laid_on.unwrap_or(target);
+    let reach = lay.reach(laid_on, map_box);
     remap_reading(pixels, space, |p, own| {
         let at = p.map(f64::from);
         // Where the map does not reach, the top and bottom of a tall layer
@@ -1764,7 +1771,7 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
         // leaves the layer there as it is.
         let d = match reach.is_none_or(|r| r.contains(Point::new(at[0], at[1]))) {
             true => {
-                let [mx, my] = lay.point(target, map_box, at);
+                let [mx, my] = lay.point(laid_on, map_box, at);
                 let there = to * Point::new(mx, my);
                 let level = input
                     .unwrap_or(own)

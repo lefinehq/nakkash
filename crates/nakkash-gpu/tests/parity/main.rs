@@ -308,6 +308,7 @@ pub(crate) fn effect_matches(
         drawn: Drawing::Cpu(input),
         bounds,
         origin,
+        on,
     }) = &space.input
     {
         let reading = Space {
@@ -315,6 +316,7 @@ pub(crate) fn effect_matches(
                 drawn: Drawing::Held(Arc::new(gpu.upload(input).expect("uploaded"))),
                 bounds: *bounds,
                 origin: *origin,
+                on: *on,
             }),
             ..space.clone()
         };
