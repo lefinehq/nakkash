@@ -8,7 +8,7 @@ use crate::effect::{EFFECTS, ParamValue};
 use crate::image::Image;
 use crate::list::{Frame, LayerMask, MaskMode, PathDraw, Projection};
 use crate::render::{Quality, RenderOptions, render_with};
-use crate::style::{Color, FillRule, Paint};
+use crate::style::{Color, FillRule, Paint, StrokeStyle};
 use nakkash_format::Kind;
 use rstest::rstest;
 use std::sync::Arc;
@@ -1917,4 +1917,245 @@ fn a_flattened_stencil_still_keeps_nothing_of_what_is_below() {
     let nodes = vec![Node::Layer(card(80.0, 60.0)), Node::Layer(stencil)];
     let drawn = draw(nodes, 80, 60);
     assert!(drawn.pixels().chunks(4).all(|p| p[3] == 0));
+}
+
+/// Largest channel difference between `orig` and `shifted` across the interior
+/// pixels `[margin..w-margin, margin..h-margin]` aligned by `(dx, dy)`.
+fn shifted_interior_worst(orig: &Image, shifted: &Image, dx: i32, dy: i32, margin: u32) -> u8 {
+    let mut worst = 0u8;
+    for y in margin..orig.height() - margin {
+        for x in margin..orig.width() - margin {
+            let a = orig.pixel(x, y).unwrap();
+            let b = shifted
+                .pixel((x as i32 + dx) as u32, (y as i32 + dy) as u32)
+                .unwrap();
+            for c in 0..4 {
+                worst = worst.max(a[c].abs_diff(b[c]));
+            }
+        }
+    }
+    worst
+}
+
+/// A stroked square extending past a `316x80` canvas, rotated in 2D before projection.
+fn rotated_stroked_square(side: f64, deg: f64) -> Layer {
+    let half = side / 2.0;
+    let path = Affine::rotate(deg.to_radians()) * Rect::new(-half, -half, half, half).to_path(0.1);
+    let bounds = path.bounding_box().inflate(2.0, 2.0);
+    Layer {
+        bounds: Some(bounds),
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path,
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Stroke(StrokeStyle::new(2.0)),
+        })])
+    }
+}
+
+/// A fine white grid used to expose mipmap block regrouping on foreshortened planes.
+fn fine_grid(half_w: f64, half_h: f64, step: i32) -> Layer {
+    let mut path = BezPath::new();
+    let mut y = -(half_h as i32);
+    while y <= half_h as i32 {
+        path.move_to((-half_w, f64::from(y)));
+        path.line_to((half_w, f64::from(y)));
+        y += step;
+    }
+    let mut x = -(half_w as i32);
+    while x <= half_w as i32 {
+        path.move_to((f64::from(x), -half_h));
+        path.line_to((f64::from(x), half_h));
+        x += step;
+    }
+    Layer {
+        bounds: Some(Rect::new(
+            -half_w - 1.0,
+            -half_h - 1.0,
+            half_w + 1.0,
+            half_h + 1.0,
+        )),
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path,
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Stroke(StrokeStyle::new(2.0)),
+        })])
+    }
+}
+
+#[test]
+fn a_tilted_plane_extending_past_the_canvas_is_invariant_under_whole_px_translation() {
+    let (w, h) = (316u32, 80u32);
+    let zoom = 438.9;
+    let centre = Point::new(158.0, 40.0);
+    for (layer, rx) in [
+        (rotated_stroked_square(150.0, 0.0), -9.0),
+        (rotated_stroked_square(200.0, 35.0), -60.0),
+    ] {
+        let base_map = camera(zoom, centre, Point::ZERO, 0.0, rx, 0.0);
+        let extent = Extent::Box(layer.bounds.unwrap());
+        let base_plan = Plan::new(extent, Some(0.0), &[base_map], w as u16, h as u16).unwrap();
+        let base_img = draw(vec![projected(layer.clone(), base_map)], w, h);
+        for (dx, dy) in [(3, 2), (0, 1)] {
+            let shifted_map =
+                Homography::from(Affine::translate((f64::from(dx), f64::from(dy)))) * base_map;
+            let shifted_plan =
+                Plan::new(extent, Some(0.0), &[shifted_map], w as u16, h as u16).unwrap();
+            assert_eq!(
+                base_plan.local.as_coeffs()[0],
+                shifted_plan.local.as_coeffs()[0],
+                "scale drifted for rx={rx} shift=({dx},{dy})"
+            );
+            let shifted_img = draw(vec![projected(layer.clone(), shifted_map)], w, h);
+            let worst = shifted_interior_worst(&base_img, &shifted_img, dx, dy, 32);
+            assert_eq!(worst, 0, "rx={rx} shift=({dx},{dy}) worst={worst}");
+        }
+    }
+}
+
+#[test]
+fn a_foreshortened_plane_at_max_scale_keeps_mipmap_alignment_under_translation() {
+    let (w, h) = (316u32, 80u32);
+    let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, 83.0, 20.0)
+        * Homography::from(Affine::scale(2.0));
+    let raw_layer = fine_grid(200.0, 600.0, 10);
+    let extent = Extent::Box(raw_layer.bounds.unwrap());
+    let base_plan = Plan::new(extent, Some(0.0), &[base_map], w as u16, h as u16).unwrap();
+    assert_eq!(base_plan.local.as_coeffs()[0], MAX_SCALE);
+    let base_img = draw(vec![projected(raw_layer.clone(), base_map)], w, h);
+    for (dx, dy) in [(0, 1), (0, 2), (3, 2)] {
+        let shifted_map =
+            Homography::from(Affine::translate((f64::from(dx), f64::from(dy)))) * base_map;
+        let shifted_plan =
+            Plan::new(extent, Some(0.0), &[shifted_map], w as u16, h as u16).unwrap();
+        assert_eq!(shifted_plan.local.as_coeffs()[0], MAX_SCALE);
+        let shifted_img = draw(vec![projected(raw_layer.clone(), shifted_map)], w, h);
+        let worst = shifted_interior_worst(&base_img, &shifted_img, dx, dy, 32);
+        assert_eq!(worst, 0, "shift=({dx},{dy}) worst={worst}");
+    }
+}
+
+#[test]
+fn camera_crossing_and_unbounded_tilted_planes_keep_scale_and_alignment_under_translation() {
+    let (w, h) = (316u16, 80u16);
+    let cases = [
+        (
+            "everywhere",
+            Extent::Everywhere,
+            camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -45.0, 0.0),
+        ),
+        (
+            "camera-crossing",
+            Extent::Box(Rect::new(-100.0, -600.0, 100.0, 600.0)),
+            camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -85.0, 0.0),
+        ),
+    ];
+    for (name, extent, base_map) in cases {
+        let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+        let base_plan = Plan::new(extent, Some(0.0), &[base_map], w, h).unwrap();
+        let shifted_plan = Plan::new(extent, Some(0.0), &[shifted_map], w, h).unwrap();
+        let s0 = base_plan.local.as_coeffs()[0];
+        let s1 = shifted_plan.local.as_coeffs()[0];
+        assert_eq!(
+            s0,
+            ceil_pow2(s0),
+            "{name}: scale {s0} is not a power of two"
+        );
+        assert_eq!(s0, s1, "{name}: scale drifted {s0} -> {s1}");
+        let ox0 = (BORDER - base_plan.local.as_coeffs()[4]).round() as i64;
+        let oy0 = (BORDER - base_plan.local.as_coeffs()[5]).round() as i64;
+        let ox1 = (BORDER - shifted_plan.local.as_coeffs()[4]).round() as i64;
+        let oy1 = (BORDER - shifted_plan.local.as_coeffs()[5]).round() as i64;
+        let base_seen = vec![seen_part(
+            match extent {
+                Extent::Box(b) => vec![
+                    Point::new(b.x0, b.y0),
+                    Point::new(b.x1, b.y0),
+                    Point::new(b.x1, b.y1),
+                    Point::new(b.x0, b.y1),
+                ],
+                Extent::Everywhere => towards_horizon(
+                    seen_part(
+                        vec![
+                            Point::new(-UNBOUNDED, -UNBOUNDED),
+                            Point::new(UNBOUNDED, -UNBOUNDED),
+                            Point::new(UNBOUNDED, UNBOUNDED),
+                            Point::new(-UNBOUNDED, UNBOUNDED),
+                        ],
+                        &base_map,
+                        f64::from(w),
+                        f64::from(h),
+                    ),
+                    &base_map,
+                ),
+                Extent::Nothing => vec![],
+            },
+            &base_map,
+            f64::from(w),
+            f64::from(h),
+        )];
+        let step = 1i64 << max_mip_level(&[base_map], &base_seen, s0, Filter::Footprint);
+        assert_eq!(ox0.rem_euclid(step), 0, "{name}: ox0={ox0} step={step}");
+        assert_eq!(oy0.rem_euclid(step), 0, "{name}: oy0={oy0} step={step}");
+        assert_eq!(ox1.rem_euclid(step), 0, "{name}: ox1={ox1} step={step}");
+        assert_eq!(oy1.rem_euclid(step), 0, "{name}: oy1={oy1} step={step}");
+    }
+    let layer = rotated_stroked_square(1200.0, 15.0);
+    let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -85.0, 0.0);
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let base_img = draw(
+        vec![projected(layer.clone(), base_map)],
+        u32::from(w),
+        u32::from(h),
+    );
+    let shifted_img = draw(
+        vec![projected(layer, shifted_map)],
+        u32::from(w),
+        u32::from(h),
+    );
+    let worst = shifted_interior_worst(&base_img, &shifted_img, 3, 2, 32);
+    assert_eq!(worst, 0, "camera-crossing worst={worst}");
+}
+
+#[test]
+fn a_perspective_pin_extending_past_the_canvas_is_invariant_under_translation() {
+    let (w, h) = (316u32, 80u32);
+    let make = |shift: Affine| Layer {
+        transform: shift,
+        effects: vec![Effect::new("swivel-tilt", &[("tilt", ParamValue::Number(60.0))]).unwrap()],
+        ..rotated_stroked_square(200.0, 35.0)
+    };
+    let base_img = draw(vec![Node::Layer(make(Affine::IDENTITY))], w, h);
+    let shifted_img = draw(vec![Node::Layer(make(Affine::translate((3.0, 2.0))))], w, h);
+    let worst = shifted_interior_worst(&base_img, &shifted_img, 3, 2, 32);
+    assert_eq!(worst, 0, "swivel-tilt worst={worst}");
+
+    let extent = Extent::Box(Rect::new(-145.0, -145.0, 145.0, 145.0));
+    let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, 60.0, 0.0);
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let p0 = Plan::pinned(extent, Some(0.0), &[base_map], w as u16, h as u16).unwrap();
+    let p1 = Plan::pinned(extent, Some(0.0), &[shifted_map], w as u16, h as u16).unwrap();
+    assert_eq!(p0.local.as_coeffs()[0], p1.local.as_coeffs()[0]);
+}
+
+#[test]
+fn pow2_helpers_round_exact_and_fractional_scales() {
+    let cases = [
+        (0.125, 0.125, 0.125),
+        (0.2, 0.25, 0.125),
+        (0.5, 0.5, 0.5),
+        (0.75, 1.0, 0.5),
+        (1.0, 1.0, 1.0),
+        (1.036, 2.0, 1.0),
+        (2.0, 2.0, 2.0),
+        (2.5, 4.0, 2.0),
+        (4.0, 4.0, 4.0),
+        (1e-12, 2.0_f64.powi(-39), 2.0_f64.powi(-40)),
+    ];
+    for (x, ceil_expected, floor_expected) in cases {
+        assert_eq!(ceil_pow2(x), ceil_expected, "ceil_pow2({x})");
+        assert_eq!(floor_pow2(x), floor_expected, "floor_pow2({x})");
+    }
+    let sub = f64::MIN_POSITIVE * 0.25;
+    assert_eq!(ceil_pow2(sub), sub);
+    assert_eq!(floor_pow2(sub), sub);
 }

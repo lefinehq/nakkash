@@ -40,6 +40,18 @@ pub(crate) const MAX_SCALE: f64 = 4.0;
 /// The longest side of a projected layer's buffer, in px.
 pub(crate) const MAX_SIDE: f64 = 8192.0;
 
+/// Maximum full-box buffer pixel area for choosing a perspective map's scale
+/// from its finite layer box instead of the viewport-clipped region ([D398]).
+///
+/// [D398]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D398-projected-buffers-fix-scale-and-mipmap-alignment-under-translation.md
+const MAX_BOX_PIXELS: f64 = 4096.0 * 4096.0;
+
+/// Coarsest mipmap level whose `2^level` block grid `Plan::made` aligns buffer
+/// origins to when not snapped to the canvas grid ([D398]).
+///
+/// [D398]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D398-projected-buffers-fix-scale-and-mipmap-alignment-under-translation.md
+const MAX_ALIGN_LEVEL: u32 = 6;
+
 /// The clear px kept round a buffer, so its content's edges fade out
 /// inside it as they are sampled, and kernels a px or two wide on its grid
 /// (`sharpen`) have room.
@@ -734,19 +746,59 @@ impl Plan {
             .flat_map(|(map, polygon)| probes(polygon).map(|p| map.magnification(p)))
             .fold(0.0, f64::max);
         let room = MAX_SIDE - 2.0 * BORDER - 1.0;
+        let cap = (room / region.width()).min(room / region.height());
         let (least, scale) = match density {
-            Density::AtLeast(least) => (least, (most * over).max(least)),
-            Density::Exactly(scale) => (scale, scale),
+            Density::AtLeast(least) if maps.iter().all(is_affine) => {
+                (least, (most * over).max(least).min(MAX_SCALE).min(cap))
+            }
+            Density::AtLeast(least) => {
+                // Perspective maps whose finite box stays wholly in front of the
+                // camera and fits within MAX_BOX_PIXELS take scale from the full
+                // box so whole-pixel viewport shifts never drift buffer density
+                // or subpixel phase; unbounded, camera-crossing, or oversized
+                // boxes quantize scale to powers of two (D398).
+                let full_box = match extent {
+                    Extent::Box(b)
+                        if maps
+                            .iter()
+                            .all(|m| start.iter().all(|&p| m.map(p)[2] > 0.0)) =>
+                    {
+                        let box_most = maps
+                            .iter()
+                            .flat_map(|map| probes(&start).map(|p| map.magnification(p)))
+                            .fold(0.0, f64::max);
+                        let s = (box_most * over).max(least).min(MAX_SCALE);
+                        let (bw, bh) = (b.width() * s, b.height() * s);
+                        (s.is_finite()
+                            && s > 0.0
+                            && bw <= room
+                            && bh <= room
+                            && bw * bh <= MAX_BOX_PIXELS)
+                            .then_some(s)
+                    }
+                    _ => None,
+                };
+                let scale = match full_box {
+                    Some(s) => s,
+                    None => {
+                        let raw = (most * over).max(least);
+                        if !(raw.is_finite() && raw > 0.0 && cap.is_finite() && cap > 0.0) {
+                            return None;
+                        }
+                        let s = ceil_pow2(raw).min(MAX_SCALE);
+                        if s > cap { floor_pow2(cap) } else { s }
+                    }
+                };
+                (least, scale)
+            }
+            Density::Exactly(scale) => (scale, scale.min(MAX_SCALE).min(cap)),
         };
-        let scale = scale
-            .min(MAX_SCALE)
-            .min(room / region.width())
-            .min(room / region.height());
         if !(scale.is_finite() && scale > 0.0) {
             return None;
         }
-        // The region starts on a whole buffer px, so a map that only moves
-        // by whole px lays the buffer's px exactly on the canvas's. A
+        // The region starts on a whole buffer px, aligned to the coarsest
+        // mipmap block grid read over `seen` (up to `2^MAX_ALIGN_LEVEL`) so
+        // halved copies never regroup when the viewport shifts (D398). A
         // buffer drawn larger than it lands starts on a whole px of the
         // canvas instead, so its halved copies' px fall on the canvas's.
         // Where a map all but flattens an axis (a scale keyed to 0), one px
@@ -761,17 +813,39 @@ impl Plan {
             .flatten()
             .map(|origin| Rect::new(origin.x, origin.y, region.x1, region.y1))
             .filter(|grown| fits(*grown));
-        let region = match grid {
-            Some(grown) => grown,
+        let (region, local) = match grid {
+            Some(grown) => {
+                let local = Affine::translate((BORDER, BORDER))
+                    * Affine::scale(scale)
+                    * Affine::translate((-grown.x0, -grown.y0));
+                (grown, local)
+            }
             None => {
-                let snap = |v: f64| (v * scale).floor() / scale;
-                Rect::new(snap(region.x0), snap(region.y0), region.x1, region.y1)
+                let mut step = 1u32 << max_mip_level(maps, &seen, scale, filter);
+                let snap_rect = |step: u32| {
+                    let s = f64::from(step);
+                    let ox = (region.x0 * scale / s).floor() * s;
+                    let oy = (region.y0 * scale / s).floor() * s;
+                    (
+                        Rect::new(ox / scale, oy / scale, region.x1, region.y1),
+                        ox,
+                        oy,
+                    )
+                };
+                let fits_side = |r: Rect| {
+                    (r.width() * scale + 2.0 * BORDER).ceil() <= MAX_SIDE
+                        && (r.height() * scale + 2.0 * BORDER).ceil() <= MAX_SIDE
+                };
+                let (mut snapped, mut ox, mut oy) = snap_rect(step);
+                while step > 1 && !fits_side(snapped) {
+                    step /= 2;
+                    (snapped, ox, oy) = snap_rect(step);
+                }
+                let local = Affine::new([scale, 0.0, 0.0, scale, BORDER - ox, BORDER - oy]);
+                (snapped, local)
             }
         };
         let side = |length: f64| (length * scale + 2.0 * BORDER).ceil() as u16;
-        let local = Affine::translate((BORDER, BORDER))
-            * Affine::scale(scale)
-            * Affine::translate((-region.x0, -region.y0));
         let landed = maps
             .iter()
             .zip(&seen)
@@ -789,6 +863,77 @@ impl Plan {
             filter,
         })
     }
+}
+
+/// Whether `map` has no perspective terms (`w` is constant across the plane).
+fn is_affine(map: &Homography) -> bool {
+    let [_, _, w] = map.rows();
+    w[0] == 0.0 && w[1] == 0.0
+}
+
+/// Smallest power of two `>= x` for positive finite `x`.
+fn ceil_pow2(x: f64) -> f64 {
+    let bits = x.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i32 - 1023;
+    let mantissa = bits & 0x000f_ffff_ffff_ffff;
+    if exp == -1023 {
+        2.0_f64.powi(x.log2().ceil() as i32)
+    } else {
+        let e = if mantissa == 0 { exp } else { exp + 1 };
+        f64::from_bits(((e + 1023) as u64) << 52)
+    }
+}
+
+/// Largest power of two `<= x` for positive finite `x`.
+fn floor_pow2(x: f64) -> f64 {
+    let bits = x.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i32 - 1023;
+    if exp == -1023 {
+        2.0_f64.powi(x.log2().floor() as i32)
+    } else {
+        f64::from_bits(((exp + 1023) as u64) << 52)
+    }
+}
+
+/// The coarsest mipmap level `maps` read over `seen` at buffer `scale` under
+/// `filter`, capped at [`MAX_ALIGN_LEVEL`].
+fn max_mip_level(maps: &[Homography], seen: &[Vec<Point>], scale: f64, filter: Filter) -> u32 {
+    let mut level = 0u32;
+    for (map, polygon) in maps.iter().zip(seen) {
+        for p in probes(polygon) {
+            let Some(j) = map.jacobian(p) else {
+                continue;
+            };
+            let [s_max, s_min] = crate::homography::singular_values(j);
+            if !(s_max > 0.0 && s_min > 0.0) {
+                level = MAX_ALIGN_LEVEL;
+                continue;
+            }
+            let (short, long) = (scale / s_max, scale / s_min);
+            let needed = match filter {
+                Filter::Footprint => {
+                    if long <= 1.0 + 1e-9 {
+                        0
+                    } else {
+                        let probes = if long < 1.5 * short {
+                            1.0
+                        } else {
+                            (long / short).round().min(MAX_ANISOTROPY as f64)
+                        };
+                        let width = (long / probes).max(short);
+                        if width <= 1.0 {
+                            0
+                        } else {
+                            (width.log2() + 0.01).ceil().max(1.0) as u32
+                        }
+                    }
+                }
+                Filter::Box => box_level(short, long) as u32,
+            };
+            level = level.max(needed.min(MAX_ALIGN_LEVEL));
+        }
+    }
+    level
 }
 
 /// Whether `map` only scales the plane by `scale` and moves it, with no
