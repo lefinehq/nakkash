@@ -7,11 +7,11 @@ How an agent turns a brief into a nakkash scene: the loop, the numbers `check` h
 1. **Read the brief** for its size, length and what the film must say and show. Take every number, name and claim from the brief: an invented one may be false, and the film goes out under the client's name.
 2. **Write a beat sheet** before any layer: each beat's start, what it says, and what moves. Name the beats as `labels`, `"labels":{"punch":"1.2s","body":"2.8s","end":"7.6s"}`, so spans and offsets are written against them and moving a beat is one edit.
 3. **Write the scene** against the labels: one composition per beat, drawn by a `comp` layer whose `span` and `offset` follow the beat.
-4. **`nakkash check scene.json`** and fix every `E` line. A `W` line is a measured problem too; fix it unless the brief asks for it. A line with `fix:` gives the edit, which `nakkash edit scene.json '<line>'` applies. Run the check again after the fixes, and go on only when it reports no `E` lines.
-5. **Look at a few frames:** `nakkash render scene.json --frame 45 --out frames` writes one PNG. Look at the opening, each beat after its move lands, and the end card. One sheet of frames shows more than many single ones.
-6. **Render:** `nakkash render scene.json --out film.mp4`.
+4. **`nakkash check scene.json`** and fix every unintentional `E` or `W` line. A line with `fix:` gives the edit, which `nakkash edit scene.json '<line>'` applies. Where a deliberate creative choice breaks a rule (edge-bleeding framing, rapid kinetic cuts, overlapping display lines, linear camera dollies, or low-contrast background type), keep the choice and mark `"check":{"<rule>":"intended"}` on its layer rather than flattening the scene. Seven rules take the mark: `offscreen`, `unsafe`, `judder`, `text_hold`, `easing`, `contrast` and `overlap`. `crowd`, `flash` and `pin` do not, and a scene that marks one of them is rejected: `crowd` is only a `W` and may stay, but fix every `flash` and `pin`. Run `check` again and go on once no unintended `E` lines remain.
+5. **Inspect frames and motion:** `nakkash render scene.json --frames 0,24,48,72 --sheet sheet.png --columns 4 --tile-width 480` writes a contact sheet (`--frame 45 --out frames` writes one PNG). Check the opening, each beat after its move lands, and the close.
+6. **Render and watch:** pin external fonts with `nakkash fonts fetch scene.json`, render with `nakkash render scene.json --quality precise --dither --out film.mp4`, and watch the encoded video (not only single stills) to judge real motion, pacing, and legibility before finishing.
 
-When starting from a template instead, `nakkash check scene.json --baseline template.json` prints only what your edits added, and `nakkash edit` reports the same way.
+External assets — live footage, 3D renders, or deterministic browser/canvas/WebGL frame passes — feed straight into a scene as `video` layers or numbered picture sequences ([D426](../design/decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md)). When starting from a template instead, `nakkash check scene.json --baseline template.json` prints only what your edits added, and `nakkash edit` reports the same way.
 
 ## What `check` measures
 
@@ -59,12 +59,20 @@ A move is one key on the layer. Presets are in [Scene format](../design/scene-fo
 | A slab, stepped tier, badge or frame with depth | `{"id":"tier","rect":"900x120 r24","fill":"#5D63E0","3d":true,"rotate-x":-90,"extrude":60,"bevel":8,"side":"#2B2F7A"}` beside `light` layers: the outline pushed back into a solid, walls and bevel lit per px; stack tiers as separate solids. Never build a slab from boxes of separate planes |
 | A satellite on its orbit, a car on its road, an arrow along a line | `"along":"orbit/ring"` (the id of a layer and of its outline item or mask) and `"anim":{"along-progress":{"keys":[[0,0],["12s",1]],"repeat":"cycle"}}`; `"auto-orient":"path"` turns it the way it rides, and `x`/`y` keys move it off the outline |
 | The same effect stack or entrance on several layers | write it once in `styles` and give each layer `"inherits":"<name>"`; a key the layer writes itself wins ([Scene format](../design/scene-format.md#styles-eases-and-defaults)). `nakkash compact` does it for a finished scene and proves it draws the same |
+| A rendered frame sequence played directly as video | `"video":"frames/shot_[0001-0240].png","frame-rate":24,"box":[1920,1080]` (`png`, `jpg`, `jpeg`, `tif`, `tiff`, `webp` or `bmp`; `30` fps when `frame-rate` is omitted, [D426](../design/decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md)) |
+| One-step colour grading and subtle film grain across a composition | an `"adjust":true` `rect` over an opaque Layer 0 ground with `"fx":[{"grade":0,"temperature":0,"contrast":0,"saturation":1,"vibrance":0,"highlights":0,"shadows":0},{"grain":0.015,"size":1}]` (`grade` is the exposure delta in stops, `0` neutral, [D375](../design/decisions/D375-a-grade-is-one-effect-on-light-of-gamma-2-4.md)) |
+| Starting from an existing motion or editing project | `nakkash import project.file` reads `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting`, `.drfx` and `.drp` (partial coverage; its report lists what carried over and what did not) |
 
 ## Pitfalls
 
 - **A child does not take its parent's span.** Parenting moves a layer, not its time: the children of a pivot show for their own spans. Put each beat in a composition, whose `comp` layer's span hides all of it.
 - **An opaque entrance shows before it starts.** `rise` and `slam` start opaque, so a layer that enters later needs a `span` that starts with its entrance.
 - **Enter after the push lands.** A child whose entrance runs while its composition is pushed moves on its own at the push's speed and judders. Give it an `offset` of the push's length or more.
+- **`offset` shifts a layer's own `anim` clock.** Giving a delayed `video` or `comp` layer `"offset":"72f"` evaluates its own `"anim"` keys in offset-local time (`0f` = layer start). Author its `"anim"` keys from `0f`, or animate transforms and opacity on an un-offset parent or wrapper.
+- **An `anim` tuple's curve governs the outgoing segment.** In `[["0f",1,"cubic(0.65,0,0.22,1)"],["30f",2.8]]`, the curve on key `i` applies from key `i` to key `i + 1`.
+- **An `"adjust":true` layer needs an opaque ground beneath it.** Place an opaque canvas-sized `rect` at the bottom of any composition carrying adjustment effects (`grade`, `grain`, `glow`).
+- **Media layers (`image` and `video`) need an explicit `"box":[w,h]`.** `image` and sequence layers read `png`, `jpg`, `jpeg`, `tif`, `tiff`, `webp` and `bmp` ([D418](../design/decisions/D418-more-still-formats.md)). Encode external video clips a few frames longer than their `span` (or pass a numbered sequence) so playback never hits end-of-file early.
+- **`nakkash fonts fetch scene.json` edits `scene.json` in place** to add `"fonts":["scene.fonts.lock"]`; keep that entry if you regenerate the file.
 - **Text is placed by the centre of its box.** To place a line by where its baseline starts, set `"anchor":[0,0]` and `position`.
 - **`at` and `position` both place a layer;** write one of them.
 - **A preset that turns in depth needs a 3D layer:** `swing-in` on a flat one is rejected.

@@ -56,6 +56,7 @@ Every scene that 1.0.0 reads, 1.1.0 reads. Some draw differently, because an eff
 
 ### Changed
 
+- The `nakkash` agent skill and its guide, [Writing a video from scratch](docs/guide/from-scratch.md), cover numbered picture sequences, `grade` with `grain`, the new picture formats and `nakkash import`; add pitfalls on `offset`, curves, adjustment layers, `box` and `fonts fetch`; and say which rules of `check` a layer may break on purpose.
 - The library crates change public Rust types, so code that builds these values itself needs an edit: `CharacterStyle` (`faux_italic` is an angle; new `outlines` and `missing_glyphs`), `GlyphRun`, `LayerMask`, `LensMap`, `ShadowFinish` and the import's `Project`, `Composition`, `Template`, `Import` and `Mapping` have new fields, `STORY_ROLES` holds five names, and `nakkash_engine::is_template` and `nakkash_fuzz`'s `MOST_GAIN` are gone. The command and the scene format keep what 1.0.0 accepts.
 - `nakkash import` no longer asks which composition to import when only one of them holds a layer ([D416](docs/design/decisions/D416-an-empty-composition-is-not-a-choice.md)).
 - Replaced marketing-specific inferred section roles (`hook`, `problem`, `feature`, `proof`, `cta`) in `nakkash brief` with domain-neutral structural roles (`opening`, `body`, `transition`, `closing`, `section`) and allowed any valid identifier for explicit instance section roles ([D370](docs/design/decisions/D370-neutral-structural-section-roles-in-brief-and-instances.md)).
