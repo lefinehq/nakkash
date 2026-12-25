@@ -14,6 +14,8 @@ Change one line, render again, get a new video. No browser, no timeline.
 cargo install --locked nakkash
 ```
 
+Needs Rust 1.92 or newer (`rustup update`).
+
 [Try it in Colab](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb) · [Install](docs/guide/install.md) · [Gallery](docs/guide/gallery.md) · [Docs](docs/README.md) · [nakkash.lefine.ai](https://nakkash.lefine.ai)
 
 ## Made with nakkash
