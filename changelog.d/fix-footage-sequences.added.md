@@ -1,0 +1,1 @@
+- A `video` layer plays a numbered picture sequence, `smoke_[0001-0120].png`, at its `frame-rate`, and an `.aep` project's image sequences import as such layers; they were reported as footage that cannot be found (D426).

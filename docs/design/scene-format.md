@@ -54,7 +54,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `rect` | A rectangle the size of its box, with an optional corner radius (`"300x100 r12"`) |
 | `shapes` | Shape items: groups, rectangles, ellipses, stars and polygons, and free paths, drawn by fills and strokes (see [Shapes](#shapes-masks-effects-and-compositions)) |
 | `image` | A PNG, JPEG, TIFF, WebP or BMP file, or vector footage (PDF, an `.ai` file that is PDF inside, or EPS), stretched over the layer's `box` (see [Images](#images)) |
-| `video` | A video clip played in the layer's own time and stretched over its `box` (see [Videos](#videos)) |
+| `video` | A video clip, or a numbered picture sequence, played in the layer's own time and stretched over its `box` (see [Videos](#videos)) |
 | `comp` | A composition from `comps`, drawn in the layer's box at the layer's own time; `overrides` changes its layers and its slot values for this layer alone, and `collapse` draws them straight into the canvas the layer sits in |
 | `pivot` | An invisible layer (`"pivot":true`) that only carries a position, rotation and scale. Other layers can use it as a parent. |
 | `bone` | A pivot with a length (`"bone":"180"`), which two-bone IK can turn (see [Bones and IK](#bones-and-ik)) |
@@ -803,6 +803,12 @@ A video layer plays a clip: `video` names an `.mov` or `.mp4` file, relative to 
 
 - **Time.** The clip plays in the layer's own time: at its own time `t`, the layer draws the frame showing `t` seconds into the clip. So `offset` starts it later and `stretch` slows it (`2`) or speeds it (`0.5`). Before the clip starts and from its end on, the layer draws nothing.
 - **Codecs.** QuickTime Animation (`rle `, RGB, or ARGB with its alpha) and Photo JPEG decode everywhere. H.264 decodes on macOS through the system's decoder ([D60](decisions/D060-h-264-footage-decodes-through-the-system-decoder.md)), in the matrix and range its tags give, or BT.709 limited range for an untagged HD clip; on other platforms it is an error that says so. A clip in any other codec is an error that names the file and the codec. The container is read by nakkash itself, with no system library.
+- **Picture sequences.** `video` may name numbered picture files instead of a clip: the range of their numbers in brackets stands for them all, `smoke_[0001-0120].png` for `smoke_0001.png` to `smoke_0120.png` ([D426](decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md)). Each file is one frame, and `frame-rate` is how many play a second (30 unless given; a clip plays at its own). The first number's digits say how many the files' numbers have, zeros in front. The files are any of the pictures an image layer takes, but not vector footage. A frame whose file is missing is an error that names it. `cutout` and `tracks` need a clip.
+
+  ```json
+  {"id":"smoke","video":"footage/smoke_[0001-0120].png","frame-rate":24,"box":[1920,1080]}
+  ```
+
 - **Files.** A render opens each clip once and decodes frames as they are shown, keeping the last ones, so a render going forward decodes each frame once. A file no frame shows is never read.
 - **`cutout`** cuts the layer's own object out of its clip, from a bake ([D85](decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md), [D87](decisions/D087-an-object-matte-is-its-segmentation-refined-at-its-edge.md)). `nakkash ml bake` finds the object the prompts point at, follows it through the clip and writes the matte's digest into `baked`; the render multiplies each frame's alpha by the baked alpha of the same clip frame, so the matte follows the clip through `offset`, `stretch` and `remap`. It never infers.
 

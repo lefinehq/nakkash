@@ -14,7 +14,7 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 use nakkash_baked::Store;
 use nakkash_fonts::{Cache, Lock};
 use nakkash_format::units::Time;
-use nakkash_format::{Address, Cutout, Diagnostic, Kind, Result};
+use nakkash_format::{Address, Diagnostic, Kind, Result, Sequence, VideoContent};
 use nakkash_format::{Document, Scene, parse_document, write_document};
 use nakkash_query::{Checked, Report, at};
 use nakkash_raster::{Accelerator, Frame, Image, RenderOptions, Tally};
@@ -24,6 +24,7 @@ use nakkash_text::{FontSet, Typesetter};
 
 use crate::clips::Clips;
 use crate::pictures::Pictures;
+use crate::pictures::Sequences;
 use crate::render::{Instances, Moments, Sources, display_list};
 use crate::sounds::Sounds;
 use crate::stage::{stage, stage_ok};
@@ -68,6 +69,7 @@ pub struct Session {
     /// The clips video layers play, each opened once, on first use, and
     /// dropped by an edit.
     clips: Clips,
+    sequences: Sequences,
     /// The sounds audio layers play, each read once, on first use, and
     /// dropped by an edit.
     sounds: Sounds,
@@ -157,6 +159,7 @@ impl Session {
             font_cache: None,
             pictures: Pictures::default(),
             clips: Clips::default(),
+            sequences: Sequences::default(),
             sounds: Sounds::default(),
             accelerator: None,
             frame_cache: None,
@@ -386,7 +389,15 @@ impl Session {
         let base = self.base();
         let pictures = |path: &str| self.pictures.get(&base.join(path));
         let store = || self.baked_store();
-        let clips = |path: &str, cutout: Option<&Cutout>, seconds: f64| {
+        let clips = |path: &str, video: &VideoContent, seconds: f64| {
+            if let Some(sequence) = Sequence::parse(path) {
+                let Some(index) = sequence.shown_at(seconds, video.frame_rate) else {
+                    return Ok(None);
+                };
+                let file = base.join(sequence.file(index));
+                return self.sequences.get(&file).map(Some);
+            }
+            let cutout = video.cutout.as_ref();
             self.clips.frame(&base.join(path), seconds, cutout, &store)
         };
         let sounds = |path: &str| self.sounds.get(&base.join(path));
@@ -998,6 +1009,7 @@ impl Session {
         self.fonts = OnceLock::new();
         self.pictures = Pictures::default();
         self.clips = Clips::default();
+        self.sequences = Sequences::default();
         self.sounds = Sounds::default();
     }
 
@@ -1064,6 +1076,7 @@ impl Session {
             font_cache: self.font_cache.clone(),
             pictures: Pictures::default(),
             clips: Clips::default(),
+            sequences: Sequences::default(),
             sounds: Sounds::default(),
             accelerator: self.accelerator.clone(),
             frame_cache: self.frame_cache.clone(),
@@ -1092,6 +1105,7 @@ impl Session {
             font_cache: self.font_cache.clone(),
             pictures: Pictures::default(),
             clips: Clips::default(),
+            sequences: Sequences::default(),
             sounds: Sounds::default(),
             accelerator: self.accelerator.clone(),
             frame_cache: self.frame_cache.clone(),
@@ -1211,6 +1225,7 @@ impl FromStr for Session {
             font_cache: None,
             pictures: Pictures::default(),
             clips: Clips::default(),
+            sequences: Sequences::default(),
             sounds: Sounds::default(),
             accelerator: None,
             frame_cache: None,
