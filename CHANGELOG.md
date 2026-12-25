@@ -8,10 +8,11 @@ The project was named motion until 2026-11-17, when it became nakkash ([D73](doc
 
 ## [1.1.0] - 2026-12-25
 
-Every scene that 1.0.0 reads, 1.1.0 reads. Some draw differently, because an effect did not match the original: `light-burst` no longer adds the layer to its rays, `stereo-3d` shifts each eye by `convergence` and swaps the right way round, the feather of a mask is about a quarter wider, the lean of faux italic text follows its stretch, letters of fonts with CFF outlines are 0.7 % larger, pictures drawn smaller than their size are sharper, and `vortex` and `textured-quad` particles, `displacement-map` over transparency and `colorize-lightness` changed. The entries under Fixed say how. Compare a frame before you render an old scene again.
+Every scene that 1.0.0 reads, 1.1.0 reads. Some draw differently, because an effect did not match the original: `light-burst` no longer adds the layer to its rays, `stereo-3d` shifts each eye by `convergence` and swaps the right way round, the feather of a mask is about a quarter wider, the lean of faux italic text follows its stretch, letters of fonts with CFF outlines are 0.7 % larger, pictures drawn smaller than their size are sharper, and `vortex` and `textured-quad` particles, `displacement-map` over transparency or on an adjusting layer, `blob`, and `hue-saturation` with `colorize` changed. The entries under Fixed say how. Compare a frame before you render an old scene again.
 
 ### Added
 
+- A `video` layer plays a numbered picture sequence, `smoke_[0001-0120].png`, at its `frame-rate`, and an `.aep` project's image sequences import as such layers; they were reported as footage that cannot be found ([D426](docs/design/decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md)).
 - A picture file may be TIFF, WebP or BMP as well as PNG or JPEG, in a scene and as the footage of an imported project ([D418](docs/design/decisions/D418-more-still-formats.md)).
 - An imported text with characters its font has no glyph for no longer keeps the scene from being drawn: they are drawn as boxes, by the new style key `missing-glyphs`, and named in the report ([D417](docs/design/decisions/D417-a-text-may-draw-boxes-for-characters-its-font-lacks.md)).
 - A mask of a `.comp`, `.setting` or `.drp` that is moved, joined or shown as a picture is drawn, and cuts what it is a mask of, by `nakkash import`; a `TriangleMask` is one too ([D415](docs/design/decisions/D415-a-mask-of-a-composition-of-nodes-is-a-picture-too.md)).
@@ -63,6 +64,9 @@ Every scene that 1.0.0 reads, 1.1.0 reads. Some draw differently, because an eff
 
 ### Fixed
 
+- `hue-saturation` in `colorize` keeps each colour's HSL lightness, not its luma, so a colourised blue is as light as the original draws it ([D423](docs/design/decisions/D423-colourising-keeps-the-hsl-lightness.md)).
+- `blob` shows its layer's colour by `ambient` and `diffuse` in percent, and the light's `intensity` strengthens only the highlight. At rest it was drawn at about half its brightness ([D425](docs/design/decisions/D425-a-blobs-colour-is-its-ambient-and-diffuse-in-percent.md)).
+- The map that a `displacement-map` on an adjusting layer reads is laid on the composition's canvas, not on the layer's own box, so a moved glitch layer tears the picture where the original does ([D424](docs/design/decisions/D424-a-map-lies-on-the-canvas-an-adjusting-layer-adjusts.md)).
 - `cargo install nakkash` reads VP6 footage and draws as the released binaries do: the vendored VP6 decoder and the changed rasteriser are published with it, as `nakkash-nihav-core`, `nakkash-nihav-codec-support`, `nakkash-nihav-duck` and `nakkash-vello-cpu` 0.4.1 ([D422](docs/design/decisions/D422-the-vendored-vp6-decoder-publishes-under-our-names.md)).
 - Masks of a `.comp` or `.setting` made of the lightness or a colour of a picture, and lines and pictures wired with other masks, cut what they are a mask of; the layer was drawn whole ([D421](docs/design/decisions/D421-masks-made-of-pictures-and-lines-join-others.md)).
 - An effect saved as loose tools in a `.setting`, and a loader without a file, get a slot for the picture they wait for; they were drawn as nothing ([D420](docs/design/decisions/D420-what-loose-tools-are-put-after-is-a-placeholder.md)).

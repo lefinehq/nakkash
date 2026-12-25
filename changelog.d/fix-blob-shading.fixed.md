@@ -1,1 +1,0 @@
-- `blob` shows its layer's colour by `ambient` and `diffuse` in percent, and the light's `intensity` strengthens only the highlight. At rest it was drawn at about half its brightness (D425).
