@@ -8,6 +8,8 @@ The project was named motion until 2026-11-17, when it became nakkash ([D73](doc
 
 ## [1.1.0] - 2026-12-25
 
+Every scene that 1.0.0 reads, 1.1.0 reads. Some draw differently, because an effect did not match the original: `light-burst` no longer adds the layer to its rays, `stereo-3d` shifts each eye by `convergence` and swaps the right way round, the feather of a mask is about a quarter wider, the lean of faux italic text follows its stretch, letters of fonts with CFF outlines are 0.7 % larger, pictures drawn smaller than their size are sharper, and `vortex` and `textured-quad` particles, `displacement-map` over transparency and `colorize-lightness` changed. The entries under Fixed say how. Compare a frame before you render an old scene again.
+
 ### Added
 
 - A picture file may be TIFF, WebP or BMP as well as PNG or JPEG, in a scene and as the footage of an imported project ([D418](docs/design/decisions/D418-more-still-formats.md)).
