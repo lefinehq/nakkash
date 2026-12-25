@@ -1,1 +1,0 @@
-- A zip archive is told by its content, so `nakkash import` opens `.drfx` bundles, each `.setting` as a composition, and no longer reports other archives as damaged `.mogrt` templates. A file whose nodes give no picture names the tools it ends in ([D402](docs/design/decisions/D402-an-archive-is-known-by-what-is-in-it.md)).

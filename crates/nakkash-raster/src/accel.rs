@@ -761,10 +761,12 @@ impl Surface {
                 drawn: Drawing::Held(held),
                 bounds,
                 origin,
+                on,
             }) => Some(Input {
                 drawn: Drawing::Cpu(accel.download(held)?),
                 bounds: *bounds,
                 origin: *origin,
+                on: *on,
             }),
             _ => None,
         };

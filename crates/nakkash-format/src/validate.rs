@@ -16,7 +16,7 @@ use std::str::FromStr;
 
 use kurbo::Rect;
 
-use crate::{Diagnostic, Kind, Result};
+use crate::{Diagnostic, Kind, Result, SEQUENCE_RATE, Sequence};
 
 use crate::anim::{
     AnimKey, AnimTrack, EASING_EXPECTED, Easing, KEYS_EXPECTED, KeyValue, LevelLine, Listen,
@@ -33,10 +33,10 @@ use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
     ADJUST, ALONG, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK,
     COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FALLOFF, FILL, FINISH as FINISH_KEY, FIT,
-    FONT, FPS, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, LIGHT, MASK, MATTE, MOTION,
-    NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY,
-    SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, SPHERE, STRETCH, STYLE, TEXT, THREE_D, TRACKS,
-    VIDEO, comp_path, layer_path,
+    FONT, FPS, FRAME_RATE, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, LIGHT, MASK, MATTE,
+    MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS,
+    SEEN_BY, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, SPHERE, STRETCH, STYLE, TEXT, THREE_D,
+    TRACKS, VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
@@ -1720,15 +1720,15 @@ fn image(doc: &LayerDoc, path: Option<&str>) -> Result<Content> {
     }))
 }
 
-/// A video layer: a clip file, relative to the scene file, fitted to the
-/// layer's `box`, which it must have since the scene is read without
+/// A video layer: a clip file or a [`Sequence`] of pictures, relative to the
+/// scene file, fitted to the layer's `box`, which it must have since the scene is read without
 /// opening its files; or, `null`, no file yet, which draws nothing.
 fn video(doc: &LayerDoc, path: Option<&str>) -> Result<Content> {
     if path.is_some_and(|path| path.trim().is_empty()) {
         return Err(Diagnostic::new(Kind::Invalid, "an empty video path")
             .at(VIDEO)
             .expected(
-                "an MP4 or QuickTime clip, relative to the scene file, e.g. `clips/sea.mov`, or null for none yet",
+                "an MP4 or QuickTime clip, or a picture sequence such as `smoke_[0001-0120].png`, relative to the scene file, e.g. `clips/sea.mov`, or null for none yet",
             ));
     }
     let frame = doc.frame.as_ref().ok_or_else(|| {
@@ -1744,13 +1744,40 @@ fn video(doc: &LayerDoc, path: Option<&str>) -> Result<Content> {
         None => Vec::new(),
         Some(value) => crate::cutout::tracks(value).map_err(|e| e.under(TRACKS))?,
     };
+    // A bake is made for one file, known by its hash.
+    if path.and_then(Sequence::parse).is_some() {
+        for (written, key) in [(cutout.is_some(), CUTOUT), (!tracks.is_empty(), TRACKS)] {
+            if written {
+                return Err(Diagnostic::new(
+                    Kind::Conflict,
+                    format!("`{key}` needs a clip, and this layer plays a picture sequence"),
+                )
+                .at(key)
+                .expected("an MP4 or QuickTime clip in `video`"));
+            }
+        }
+    }
     Ok(Content::Video(VideoContent {
         path: path.map(str::to_owned),
         frame: text::frame(frame).map_err(|e| e.under(BOX))?,
         fit: media_fit(doc)?,
+        frame_rate: doc.frame_rate.map_or(Ok(SEQUENCE_RATE), frame_rate)?,
         cutout,
         tracks,
     }))
+}
+
+/// The frames a second a picture sequence plays at.
+fn frame_rate(rate: Number) -> Result<f64> {
+    match rate.0 {
+        rate if rate > 0.0 && rate <= 1000.0 => Ok(rate),
+        rate => Err(Diagnostic::new(
+            Kind::OutOfRange,
+            format!("a frame rate of {}", fmt_num(rate)),
+        )
+        .at(FRAME_RATE)
+        .expected("frames a second, above 0 and at most 1000")),
+    }
 }
 
 /// An image or video layer's `fit`, `fill` when it writes none.
@@ -1802,7 +1829,7 @@ pub struct OnlyOn {
 
 /// The layer keys only some contents take, in the order validation checks
 /// them: a key not listed applies to every layer.
-pub const ONLY_ON: [OnlyOn; 16] = {
+pub const ONLY_ON: [OnlyOn; 17] = {
     const fn row(
         key: &'static str,
         contents: &'static [&'static str],
@@ -1826,6 +1853,7 @@ pub const ONLY_ON: [OnlyOn; 16] = {
         row(CONTINUOUS, &[IMAGE], true, |d| d.continuous.is_some()),
         row(FIT, &[TEXT, IMAGE, VIDEO], true, |d| d.fit.is_some()),
         row(BOX, &[TEXT, IMAGE, VIDEO], true, |d| d.frame.is_some()),
+        row(FRAME_RATE, &[VIDEO], true, |d| d.frame_rate.is_some()),
         row(CUTOUT, &[VIDEO], true, |d| d.cutout.is_some()),
         row(TRACKS, &[VIDEO], true, |d| d.tracks.is_some()),
         row(FONT, &[TEXT], false, |d| d.font.is_some()),

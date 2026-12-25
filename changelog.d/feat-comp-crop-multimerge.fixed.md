@@ -1,1 +1,0 @@
-- A merge of a `.comp` whose foreground is cut by an outlined mask now fades and blends the foreground, not the mask, and a mask wired through a router is no longer passed over ([D385](docs/design/decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).

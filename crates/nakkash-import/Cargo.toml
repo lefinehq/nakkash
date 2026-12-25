@@ -1,6 +1,6 @@
 [package]
 name = "nakkash-import"
-description = "Reads project files (`.aep`, `.mogrt`, `.prproj`, `.fcpxml`) into typed models, maps them into scenes, and reports what it could not carry over."
+description = "Reads project files (`.aep`, `.mogrt`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.comp`, `.setting`) into typed models, maps them into scenes, and reports what it could not carry over."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,9 +18,9 @@ bake = ["nakkash-expr/engine"]
 [dependencies]
 strum.workspace = true
 derive_more.workspace = true
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
-nakkash-scene = { version = "1.0.0", path = "../nakkash-scene" }
-nakkash-expr = { version = "1.0.0", path = "../nakkash-expr", default-features = false }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
+nakkash-scene = { version = "1.1.0", path = "../nakkash-scene" }
+nakkash-expr = { version = "1.1.0", path = "../nakkash-expr", default-features = false }
 kurbo.workspace = true
 libm.workspace = true
 binrw.workspace = true

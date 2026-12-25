@@ -1,1 +1,0 @@
-- `nakkash fuzz` no longer reports `supersample` as broken for a 3D layer drawn through a collapsed instance, whose depth twice the px do not double, or for an extrusion lit by a point light, which shades it faster near its vanishing point than a px samples it ([D215](docs/design/decisions/D215-supersample-leaves-out-depth-it-cannot-double-and-point-lit-extrusions.md)).

@@ -63,6 +63,7 @@ Words in *italics* are defined in the [glossary](../glossary.md).
 - Analytic checks and pixel checks (see [Edits and checks](edits-and-checks.md))
 
 **Import and variants**
+- `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, and `.comp`, `.setting` and `.drfx` compositions of nodes, imported in part, with a report of what was left out ([Compatibility](../compatibility.md))
 - `.aep` projects read directly ([D30](decisions/D030-read-aep-projects-directly.md)), `.mogrt` templates ([D53](decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md)), and edits written back into the project ([D45](decisions/D045-export-patches-the-project-it-came-from.md))
 - The variant surface: slots, roles and locks ([D44](decisions/D044-slots-are-named-values-that-layers-follow.md), [D50](decisions/D050-roles-name-what-a-master-layers-do.md), [D51](decisions/D051-locks-are-refused-in-the-edit.md)); batches and generated variants ([D52](decisions/D052-a-batch-makes-every-variant-from-one-master.md), [D78](decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md)) (see [Variants](variants.md))
 

@@ -14,7 +14,7 @@ The scene is data, not code: it says what should happen, and nakkash works out e
 
 ## Is it ready to use?
 
-`v1.0.0` ships prebuilt binaries for macOS Apple Silicon and Linux x86_64, as well as source builds ([Install](install.md)). The format is versioned and only changes in the open: a scene written today keeps its meaning, and older versions are read through migrations ([D36](../design/decisions/D036-the-format-only-changes-in-the-open.md)). What is built and what is planned is listed in [Features](../design/features.md) and the [Roadmap](../design/roadmap.md).
+`v1.1.0` ships prebuilt binaries for macOS Apple Silicon and Linux x86_64, as well as source builds ([Install](install.md)). The format is versioned and only changes in the open: a scene written today stays valid, and older versions are read through migrations ([D36](../design/decisions/D036-the-format-only-changes-in-the-open.md)). A release may correct how something draws, such as an effect that did not match the original; the [changelog](../../CHANGELOG.md) lists each such change. What is built and what is planned is listed in [Features](../design/features.md) and the [Roadmap](../design/roadmap.md).
 
 ## Which platforms does it run on?
 
@@ -26,7 +26,7 @@ No. Frames are drawn on the CPU, at float precision, and the same scene, version
 
 ## Can it open my existing projects?
 
-`.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt`, `.moti`, `.moef` and `.motr` templates, and `.comp` and `.setting` compositions of nodes, also those in a `.drfx`, import as scenes, and `nakkash export` writes an edited scene back into the `.aep` project it came from. Import is in development: every import prints what it mapped, defaulted, ignored or could not support yet ([Compatibility](../compatibility.md)).
+`.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt`, `.moti`, `.moef` and `.motr` templates, and `.comp` and `.setting` compositions of nodes, also those in a `.drfx`, import as scenes, and `nakkash export` writes an edited scene back into the `.aep` project it came from. Import is in development and carries a project over in part: every import prints what it mapped, defaulted, ignored or could not support yet ([Compatibility](../compatibility.md)).
 
 ## Which fonts can a scene use?
 

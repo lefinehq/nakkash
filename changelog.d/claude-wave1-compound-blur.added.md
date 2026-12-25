@@ -1,1 +1,0 @@
-- A `compound-blur` effect averages each pixel over a square as wide as `blurriness` times the luminance of another layer, its `map`, so a layer blurs where the map is bright; imported projects' compound blurs map to it ([D229](docs/design/decisions/D229-a-compound-blur-is-a-square-spread-by-a-maps-luminance.md)).

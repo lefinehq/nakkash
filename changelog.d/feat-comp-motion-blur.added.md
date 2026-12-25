@@ -1,1 +1,0 @@
-- The `.comp`, `.setting`, `.drfx` and `.drp` import carries over motion blur: each transform, merge, text and mask that asks for it blurs its own motion, over its own shutter ([D408](docs/design/decisions/D408-each-tool-of-a-composition-of-nodes-blurs-its-own-motion.md)).

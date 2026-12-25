@@ -1,1 +1,0 @@
-- Imported projects' effect points that are keyed with motion-path tangents, such as a page turn's fold position, move along their bent path at their one ease's speed, as the original moves them, instead of easing each axis on its own ([D231](docs/design/decisions/D231-an-effect-point-eases-along-its-path.md)).

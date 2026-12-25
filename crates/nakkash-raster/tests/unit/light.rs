@@ -128,7 +128,7 @@ fn a_flat_blob_lit_from_straight_above_takes_ambient_and_diffuse() {
         &space,
     );
     let p = pixels.get(20, 20);
-    let lit = 0.5 * (BLOB_AMBIENT_PER_PERCENT * 60.0 + 0.3);
+    let lit = 0.5 * (0.6 + 0.3);
     assert!((p[0] - lit).abs() < 1e-4, "{p:?} against {lit}");
     assert_eq!(p[3], 1.0);
 }
@@ -163,7 +163,7 @@ fn a_blobs_slope_facing_the_light_is_brighter_than_the_one_facing_away() {
     );
     let (top, bottom) = (pixels.get(20, 10)[0], pixels.get(20, 29)[0]);
     assert!(top > bottom + 0.1, "{top} against {bottom}");
-    let unlit = 0.5 * BLOB_AMBIENT_PER_PERCENT * 50.0;
+    let unlit = 0.5 * 0.5;
     assert!((bottom - unlit).abs() < 0.02, "{bottom} against {unlit}");
 }
 
@@ -198,7 +198,7 @@ fn a_blob_without_a_blob_layer_reads_its_own_drawing() {
     let mut pixels = square();
     blob(
         &mut pixels,
-        &blob_of(4.0, 25.0, 0.0, 90.0, [200.0, 0.0, 0.0]),
+        &blob_of(4.0, 25.0, 0.0, 90.0, [100.0, 0.0, 0.0]),
         &ONE,
     );
     assert_eq!(pixels.get(0, 0)[3], 0.0);

@@ -1,1 +1,0 @@
-- Pictures drawn smaller than their own size, without a turn or a skew, are resampled from full resolution with a tent one target pixel wide, so small logos and lettering keep their edges instead of blurring through a halved copy ([D324](docs/design/decisions/D324-pictures-drawn-small-resample-onto-the-pixel-grid.md)).

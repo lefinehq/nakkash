@@ -1,1 +1,0 @@
-- Add `channel-combiner` (`ADBE Channel Combiner`), `remove-color-matting` (`ADBE Remove Color Matting`), and `cross-blur` (`CS CrossBlur`) effects (D287, D288, D289).

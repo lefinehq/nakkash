@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"160x90","fps":12,"dur":"1s","bg":"#F4F1EA",
+"layers":[
+{"id":"smoke","video":null,"box":[160,90],"frame-rate":24,"fit":"cover"},
+{"id":"mark","rect":"12x8","fill":"#1D4ED8","at":"140 65"}
+]}

@@ -1,1 +1,0 @@
-- Add `toner` effect (`CC Toner`) mapping luminance across duotone, tritone, pentone, or solid colour stops (D257).

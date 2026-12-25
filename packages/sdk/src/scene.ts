@@ -156,9 +156,12 @@ export interface ImageLayerOptions extends BaseLayerOptions {
 
 /** Options for `comp.video(...)`. */
 export interface VideoLayerOptions extends BaseLayerOptions {
+  /** A clip, or a picture sequence: `smoke_[0001-0120].png`. */
   video: string | null;
   box?: Point2D;
   fit?: string;
+  /** The frames a second a picture sequence plays at (30 unless given). */
+  frameRate?: number;
   volume?: number;
   cutout?: unknown;
   tracks?: unknown;
@@ -520,6 +523,7 @@ export class CompBuilder {
       video: opts.video,
       box: opts.box ? this.scaler.pt(opts.box[0], opts.box[1]) : undefined,
       fit: opts.fit,
+      "frame-rate": opts.frameRate,
       volume: opts.volume,
       cutout: opts.cutout,
       tracks: opts.tracks,

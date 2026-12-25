@@ -1,1 +1,0 @@
-- `radial-wipe` hides a layer in a wedge that opens about a point, clockwise, anticlockwise or both ways, with a feathered edge; an imported project's radial wipe maps to it ([D234](docs/design/decisions/D234-a-radial-wipe-hides-a-wedge-that-opens-about-a-point.md)).

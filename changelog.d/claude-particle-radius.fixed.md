@@ -1,1 +1,0 @@
-- An imported particle producer's radius is 10 px a unit, not 1 px. A logo revealed through a producer of radius 50 now fills with particles across the whole logo instead of a 100 px disc in its middle, and young bursts are filled discs ([D221](docs/design/decisions/D221-a-particle-producer-radius-is-ten-px-a-unit.md)).

@@ -1,1 +1,0 @@
-- The `.comp`, `.setting`, `.drfx` and `.drp` import carries over what moves of the letters of a text: keyed spacing, colours and fonts, ranges written on, the angles of the text and the turn of its letters. The first value of each was used ([D406](docs/design/decisions/D406-what-moves-of-the-letters-of-a-composition-of-nodes.md)).

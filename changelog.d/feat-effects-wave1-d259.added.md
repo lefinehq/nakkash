@@ -1,1 +1,0 @@
-- Add `matte-choker` effect (`ADBE Matte Choker`) for iterative alpha softening and choking (D259).

@@ -1,1 +1,0 @@
-- H.264 footage is drawn on Linux: once `nakkash codecs fetch` keeps Cisco's OpenH264 library, video layers decode their H.264 clips through it, frame for frame as the system decoder does on macOS; without it, they are reported and drawn as nothing as before ([D225](docs/design/decisions/D225-h-264-footage-decodes-through-the-fetched-library-off-macos.md)).

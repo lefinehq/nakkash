@@ -1,1 +1,0 @@
-- Add vector `wiggle-paths` shape modifier (`ADBE Vector Filter - Roughen`) displacing subdivided shape vertices over time (D266).

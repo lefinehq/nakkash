@@ -1,1 +1,0 @@
-- The report of a `.drp` import, and `nakkash inspect`, name each clip and timeline whose colour grade is not carried over ([D411](docs/design/decisions/D411-a-drp-import-says-where-it-leaves-out-a-grade.md)).

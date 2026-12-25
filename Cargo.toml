@@ -5,7 +5,7 @@ exclude = ["vendor"]
 resolver = "3"
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.92"
@@ -108,7 +108,7 @@ hayro-interpret = { version = "0.9", default-features = false }
 libm = "0.2"
 # The CPU rasteriser (D2, D34); temporary patched fork of vello_cpu 0.4.0
 # carrying D90 (SIMD highp pack) and D301 (8-bit nearest rounding).
-vello_cpu = { package = "nakkash-vello-cpu", version = "0.4.0", path = "vendor/vello_cpu" }
+vello_cpu = { package = "nakkash-vello-cpu", version = "0.4.1", path = "vendor/vello_cpu" }
 # Our pixels in a fidelity record, losslessly compressed: pure Rust, with
 # its safe encoder and decoder (the defaults).
 lz4_flex = "0.11"
