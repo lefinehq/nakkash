@@ -35,6 +35,7 @@ export const MENUS: { id: string; name: string; items: NavItem[] }[] = [
       { icon: "list-checks", title: "Changelog", say: "What changed in each release", href: CHANGELOG },
       { icon: "github-logo", title: "GitHub", say: "", n: { id: "github.stars", before: "Source, issues, ", after: " stars" }, href: GITHUB },
       { icon: "terminal-window", title: "Agent skills", say: "nakkash skill install", href: "/docs/guide/for-agents/" },
+      { icon: "stack", title: "SDK", say: "@nakkash/sdk", href: "https://www.npmjs.com/package/@nakkash/sdk" },
     ],
   },
 ];
