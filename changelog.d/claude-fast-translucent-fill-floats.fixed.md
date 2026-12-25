@@ -1,1 +1,0 @@
-- `--quality fast` runs a `fill` (and so an `overlay` finish) with a translucent colour on the layer's pixels in floats, where it laid the colour rounded to 8 bits, so it is no more than 2 levels from `precise` where it was 3 ([D311](docs/design/decisions/D311-a-translucent-fill-runs-on-floats-at-fast.md)).

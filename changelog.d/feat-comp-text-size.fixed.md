@@ -1,1 +1,0 @@
-- Texts of a `.comp` or `.setting` import at the size the original draws them, about 1.6 times smaller than before, with their tracking, and stand on the foot of their last line where they hang from the bottom ([D388](docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md)).

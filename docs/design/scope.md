@@ -43,7 +43,7 @@ A request is in scope only if it passes all three tests:
 
 ### Import and variants (the v1 focus)
 
-- **Import:** desktop project files (`.aep`) read directly ([D30](decisions/D030-read-aep-projects-directly.md)), and `.mogrt` templates as the project inside them ([D53](decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md)), with a report of what was mapped, defaulted, ignored or not supported.
+- **Import:** desktop project files (`.aep`, and the other formats listed in [Compatibility](../compatibility.md)) read directly ([D30](decisions/D030-read-aep-projects-directly.md)), and `.mogrt` templates as the project inside them ([D53](decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md)), with a report of what was mapped, defaulted, ignored or not supported.
 - **Export:** an edited scene written back into the project it came from ([D45](decisions/D045-export-patches-the-project-it-came-from.md)).
 - **Variants:** swap, reframe, cut down, localise, and reinterpret within the master's style. See [Variants](variants.md).
 

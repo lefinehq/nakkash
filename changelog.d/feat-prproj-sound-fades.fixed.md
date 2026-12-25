@@ -1,1 +1,0 @@
-- Importing a `.prproj` keeps its transitions of sound, constant gain and constant power, as a volume that rises and falls; they were cuts, and not reported ([D355](docs/design/decisions/D355-a-transition-of-sound-is-a-volume-keyed-at-every-frame.md)).

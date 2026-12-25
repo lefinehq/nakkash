@@ -1,1 +1,0 @@
-- Video footage in FLV files decodes, in VP6 with or without alpha, through NihAV's MIT-licensed VP6 decoder vendored under `vendor/nihav-vp6`; it was drawn as nothing ([D313](docs/design/decisions/D313-vp6-footage-in-flv-files-decodes-through-nihav.md)).

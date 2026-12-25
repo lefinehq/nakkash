@@ -309,7 +309,7 @@ In addition, the Cisco-provided binary of this Software is licensed under Cisco'
                           v1.0
 
 ================================================================================
-4. VENDORED CRATE: vello_cpu 0.4.0 (Apache-2.0 OR MIT, modified per D90/D301)
+4. VENDORED CRATE: vello_cpu 0.4.0 (Apache-2.0 OR MIT, modified per D90/D301/D310)
 ================================================================================
 Modified files carry prominent change notices per Apache-2.0 Section 4(b).
 Full Apache-2.0 text is in LICENSE-APACHE. MIT license notice:
@@ -367,7 +367,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-5. STATICALLY LINKED RUST DEPENDENCIES (329 crates across macOS + Linux)
+5. STATICALLY LINKED RUST DEPENDENCIES (336 crates across macOS + Linux)
 ================================================================================
 Full text of the Apache License 2.0 is provided in LICENSE-APACHE and the MIT
 License text is provided in LICENSE-MIT alongside this file.
@@ -408,6 +408,7 @@ License text is provided in LICENSE-MIT alongside this file.
 - bytemuck 1.25.2 (Zlib OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright [yyyy] [name of copyright owner] [https://github.com/Lokathor/bytemuck]
 - bytemuck_derive 1.12.1 (Zlib OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright [yyyy] [name of copyright owner] [https://github.com/Lokathor/bytemuck]
 - byteorder 1.5.0 (Unlicense OR MIT) — Copyright (c) 2015 Andrew Gallant | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/BurntSushi/byteorder]
+- byteorder-lite 0.1.0 (Unlicense OR MIT) — Copyright (c) 2015 Andrew Gallant [https://github.com/image-rs/byteorder-lite]
 - bytes 1.12.1 (MIT) — Copyright (c) 2018 Carl Lerche | SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/tokio-rs/bytes]
 - bzip2 0.6.1 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/trifectatechfoundation/bzip2-rs]
 - cfg-if 1.0.5 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rust-lang/cfg-if]
@@ -491,6 +492,7 @@ License text is provided in LICENSE-MIT alongside this file.
 - icu_provider 2.4.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
 - icu_segmenter 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
 - icu_segmenter_data 2.3.0 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
+- image-webp 0.2.5 (MIT OR Apache-2.0) — See package license [https://github.com/image-rs/image-webp]
 - indexmap 2.14.2 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/indexmap-rs/indexmap]
 - intrusive-collections 0.10.3 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Amanieu/intrusive-rs]
 - is_terminal_polyfill 1.70.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/polyfill-rs/is_terminal_polyfill]
@@ -592,6 +594,7 @@ License text is provided in LICENSE-MIT alongside this file.
 - proc-macro2 1.0.107 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/proc-macro2]
 - profiling 1.0.18 (MIT OR Apache-2.0) — See package license [https://github.com/aclysma/profiling]
 - pxfm 0.1.30 (BSD-3-Clause OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/awxkee/pxfm]
+- quick-error 2.0.1 (MIT/Apache-2.0) — Copyright (c) 2015 The quick-error Developers [http://github.com/tailhook/quick-error]
 - quote 1.0.47 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/quote]
 - rand 0.10.3 (MIT OR Apache-2.0) — Copyrights in the Rand project are retained by their contributors. No | copyright assignment is required to contribute to the Rand project. [https://github.com/rust-random/rand]
 - rand_core 0.10.1 (MIT OR Apache-2.0) — Copyrights in the Rand project are retained by their contributors. No | copyright assignment is required to contribute to the Rand project. [https://github.com/rust-random/rand_core]
@@ -613,6 +616,7 @@ License text is provided in LICENSE-MIT alongside this file.
 - rustls-pki-types 1.16.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/rustls/pki-types]
 - rustls-webpki 0.103.17 (ISC) — Copyright 2015 Brian Smith. | copyright notice and this permission notice appear in all copies. [https://github.com/rustls/webpki]
 - rustversion 1.0.23 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/rustversion]
+- ruzstd 0.9.1 (MIT) — Copyright (c) 2019 Moritz Borcherding [https://github.com/KillingSpark/zstd-rs]
 - ryu-js 1.0.3 (Apache-2.0 OR BSL-1.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/boa-dev/ryu-js]
 - safe_arch 1.2.0 (Zlib OR Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License. | Copyright [yyyy] [name of copyright owner] [https://github.com/Lokathor/safe_arch]
 - scopeguard 1.2.0 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/bluss/scopeguard]
@@ -644,6 +648,7 @@ License text is provided in LICENSE-MIT alongside this file.
 - thiserror 1.0.69 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/thiserror]
 - thiserror 2.0.21 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/dtolnay/thiserror]
 - thread_local 1.1.10 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/Amanieu/thread_local-rs]
+- tiff 0.11.3 (MIT) — Copyright (c) 2018 PistonDevelopers [https://github.com/image-rs/image-tiff]
 - time 0.3.55 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/time-rs/time]
 - time-core 0.1.9 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/time-rs/time]
 - tinystr 0.8.5 (Unicode-3.0) — COPYRIGHT AND PERMISSION NOTICE | Copyright © 2020-2024 Unicode, Inc. | this copyright and permission notice appear with all copies of the Data | Files or Software, or (b) this copyright and permission notice appear in [https://github.com/unicode-org/icu4x]
@@ -673,8 +678,9 @@ License text is provided in LICENSE-MIT alongside this file.
 - utf_types 1.0.0 (Apache-2.0 OR MIT) — Copyright Mozilla Foundation [https://github.com/hsivonen/utf_types]
 - v_frame 0.3.9 (BSD-2-Clause) — Copyright (c) 2017-2022, the rav1e contributors | - Redistributions of source code must retain the above copyright notice, this | - Redistributions in binary form must reproduce the above copyright notice, | THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" [https://github.com/rust-av/v_frame]
 - vello_common 0.4.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/vello]
-- vello_cpu 0.4.0 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/vello]
+- vello_cpu 0.4.0, as nakkash-vello-cpu 0.4.1 (Apache-2.0 OR MIT) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/linebender/vello]
 - webpki-roots 1.0.12 (CDLA-Permissive-2.0) — See package license [https://github.com/rustls/webpki-roots]
+- weezl 0.1.12 (MIT OR Apache-2.0) — Copyright (c) HeroicKatora 2020 [https://github.com/image-rs/weezl]
 - wgpu 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
 - wgpu-core 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
 - wgpu-core-deps-apple 30.0.2 (MIT OR Apache-2.0) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/gfx-rs/wgpu]
@@ -700,7 +706,7 @@ License text is provided in LICENSE-MIT alongside this file.
 - zip 9.5.1 (MIT) — Copyright (c) 2014 Mathijs van de Nes | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER [https://github.com/zip-rs/zip2]
 - zlib-rs 0.6.8 (Zlib) — (C) 2024 Trifecta Tech Foundation [https://github.com/trifectatechfoundation/zlib-rs]
 - zmij 1.0.23 (MIT) — SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY [https://github.com/dtolnay/zmij]
-- zune-core 0.5.3 (MIT OR Apache-2.0 OR Zlib) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/etemesi254/zune-image]
+- zune-core 0.5.6 (MIT OR Apache-2.0 OR Zlib) — Copyright (c) zune-image developers | (C) zune-image developers [https://github.com/etemesi254/zune-image]
 - zune-jpeg 0.5.15 (MIT OR Apache-2.0 OR Zlib) — "Licensor" shall mean the copyright owner or entity authorized by | the copyright owner that is granting the License. | copyright notice that is included in or attached to the work | submitted to Licensor for inclusion in the Work by the copyright owner [https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg]
 
 ================================================================================
@@ -1705,7 +1711,7 @@ freely, subject to the following restrictions:
 
 3. This notice may not be removed or altered from any source distribution.
 
---- zune-core 0.5.3 (MIT OR Apache-2.0 OR Zlib) — LICENSE-MIT ---
+--- zune-core 0.5.6 (MIT OR Apache-2.0 OR Zlib) — LICENSE-MIT ---
 MIT License
 
 Copyright (c) zune-image developers
@@ -1728,7 +1734,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
---- zune-core 0.5.3 (MIT OR Apache-2.0 OR Zlib) — LICENSE-ZLIB ---
+--- zune-core 0.5.6 (MIT OR Apache-2.0 OR Zlib) — LICENSE-ZLIB ---
 zlib License
 
 (C) zune-image developers

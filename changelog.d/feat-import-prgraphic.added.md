@@ -1,1 +1,0 @@
-- `nakkash import` reads `.mogrt` templates made in an editing app (a `.prgraphic` inside): the project imports as a `.prproj` does, and each text or colour control whose value tells what it drives becomes a named slot ([D352](docs/design/decisions/D352-a-control-the-project-does-not-keep-is-bound-by-its-value.md)).

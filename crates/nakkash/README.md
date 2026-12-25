@@ -9,9 +9,9 @@ Describe a video as a small scene file. nakkash checks it, edits it and renders 
 - **Scenes are data.** A few lines say what should happen; nakkash works out every frame.
 - **Made for agents.** One-line edits, checks that answer in numbers, and no frames to look at.
 - **Native rendering.** Float-precision compositing, true motion blur, H.264/HEVC/ProRes/AV1 straight out.
-- **Existing work comes in.** `.aep` projects and `.mogrt` templates import as scenes ([compatibility](https://github.com/lefinehq/nakkash/blob/main/docs/compatibility.md)).
+- **Existing work comes in.** `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt` and `.moti` templates, and `.comp`, `.setting` and `.drfx` compositions of nodes import as scenes. Imports are partial: each one prints what it carried over and what it left out ([compatibility](https://github.com/lefinehq/nakkash/blob/main/docs/compatibility.md)).
 
-**Status:** `v1.0.0` — install with `cargo install --locked nakkash`, download prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), try the zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md)).
+**Status:** `v1.1.0` — install with `cargo install --locked nakkash`, download prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), try the zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md)).
 
 ## Showcase
 
@@ -40,7 +40,7 @@ Every frame below is rendered natively by nakkash.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb)
 
-Install from [crates.io](https://crates.io/crates/nakkash), try nakkash in a browser in the [Colab interactive demo and benchmark notebook](https://github.com/lefinehq/nakkash/blob/main/notebooks/README.md), or download a `v1.0.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases):
+Install from [crates.io](https://crates.io/crates/nakkash), try nakkash in a browser in the [Colab interactive demo and benchmark notebook](https://github.com/lefinehq/nakkash/blob/main/notebooks/README.md), or download a `v1.1.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases):
 
 ```sh
 cargo install --locked nakkash
@@ -57,7 +57,7 @@ On Linux, run `nakkash codecs fetch` once afterwards to enable fast H.264 encodi
 - [For agents](https://github.com/lefinehq/nakkash/blob/main/docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes, templates, and [gradient backgrounds](https://github.com/lefinehq/nakkash/blob/main/skills/nakkash-gradient-bg/SKILL.md)), then the loop an agent follows.
 - [Writing a video from scratch](https://github.com/lefinehq/nakkash/blob/main/docs/guide/from-scratch.md): the guide for agents.
 - [Filling a template](https://github.com/lefinehq/nakkash/blob/main/docs/guide/fill-a-template.md): how an agent makes a variant of a template from its brief and an instance.
-- [Compatibility](https://github.com/lefinehq/nakkash/blob/main/docs/compatibility.md): `.aep`, `.mogrt`, vector footage, what is planned.
+- [Compatibility](https://github.com/lefinehq/nakkash/blob/main/docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.mogrt`, `.comp`, `.setting`, `.drfx`, vector footage, what is planned.
 - [Fidelity ledger](https://github.com/lefinehq/nakkash/blob/main/docs/research/fidelity/README.md): `v1.0.0` corpus measurement numbers and ledger format.
 - [All documentation](https://github.com/lefinehq/nakkash/blob/main/docs/README.md) · [Architecture](https://github.com/lefinehq/nakkash/blob/main/ARCHITECTURE.md) · [Contributing](https://github.com/lefinehq/nakkash/blob/main/CONTRIBUTING.md)
 

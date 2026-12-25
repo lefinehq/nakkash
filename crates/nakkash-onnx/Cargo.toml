@@ -10,9 +10,9 @@ publish.workspace = true
 
 exclude = ["tests/**"]
 [dependencies]
-nakkash-baked = { version = "1.0.0", path = "../nakkash-baked" }
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
-nakkash-ml = { version = "1.0.0", path = "../nakkash-ml" }
+nakkash-baked = { version = "1.1.0", path = "../nakkash-baked" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
+nakkash-ml = { version = "1.1.0", path = "../nakkash-ml" }
 tracing.workspace = true
 # Exact pin: release candidates break their API (D81). `load-dynamic` only:
 # no build step downloads or links a runtime; the library is a locked file.

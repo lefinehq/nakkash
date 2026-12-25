@@ -1,7 +1,12 @@
 [package]
-name = "nihav_core"
+name = "nakkash-nihav-core"
 version = "0.1.0"
 authors = ["Kostya Shishkov <kostya.shishkov@gmail.com>"]
 edition = "2018"
 license = "MIT"
-publish = false
+description = "The VP6 decoder of the NihAV project (MIT), packaged for nakkash: the frames, packets and codec traits."
+repository = "https://github.com/lefinehq/nakkash"
+readme = "../README.md"
+
+[lib]
+name = "nihav_core"

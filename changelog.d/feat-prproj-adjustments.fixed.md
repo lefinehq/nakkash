@@ -1,1 +1,0 @@
-- Importing a `.prproj` draws a dissolve between a picture and an adjustment clip as a mix of the two, where the adjustment changed the picture it replaced, and fades an adjustment clip whose opacity is keyed ([D354](docs/design/decisions/D354-an-adjustment-clip-lies-under-the-picture-it-dissolves-with.md)).

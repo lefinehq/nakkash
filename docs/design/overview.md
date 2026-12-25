@@ -7,7 +7,7 @@ nakkash turns a short description of a video into a finished video file. An AI a
 ## v1: variants first
 
 v1 starts from a designer's finished project rather than a blank page.
-- **Import:** `nakkash import` reads the `.aep` project, or the one inside a `.mogrt` template, itself ([D30](decisions/D030-read-aep-projects-directly.md), [D53](decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md)).
+- **Import:** `nakkash import` reads project files itself, `.aep` and the other formats listed in [Compatibility](../compatibility.md), or the one inside a `.mogrt` template ([D30](decisions/D030-read-aep-projects-directly.md), [D53](decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md)).
 - **Variants:** the AI makes professional versions of it: new copy, new sizes, shorter cuts, other languages, and its own takes within the designer's style. See [Variants](variants.md).
 - **From scratch:** an agent also writes scenes from a brief, with choreography as data and a guide ([D72](decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md), [guide](../guide/from-scratch.md)).
 

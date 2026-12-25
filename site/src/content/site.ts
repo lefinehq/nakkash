@@ -87,9 +87,8 @@ export const ENGINE = {
   captions: {
     /** docs/guide/getting-started.md: "the frames are encoded in order as they are drawn, with nothing else installed" */
     renders: "Encoded as the frames are drawn, with nothing else installed.",
-    /** docs/guide/getting-started.md (".aep projects and .mogrt templates") and docs/compatibility.md (vector footage "drawn by
-     * nakkash's own renderer") */
-    imports: ".aep projects and .mogrt templates become scenes; vector artwork is drawn natively.",
+    /** docs/compatibility.md: the formats, and "every import prints what it mapped, defaulted, ignored or could not support" */
+    imports: ".aep, .prproj, .fcpxml and .drp projects become scenes, with a report of what was left out.",
     // Measured's caption is the guide's measurement itself, its numbers from the ledger (engine.frames, engine.size), so it is
     // written in components/site/engine.tsx. Its frames are the ones measured: examples/launch.json 0 to 29
     // (site/proof/engine-measure.txt). Another scene needs its own measurement and ledger entries.

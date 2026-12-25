@@ -1,1 +1,0 @@
-- Add `hex-tile` effect (`CS HexTile`) tiling and folding a layer across a rotated hexagonal lattice (D262).

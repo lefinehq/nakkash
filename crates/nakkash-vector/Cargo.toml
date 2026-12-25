@@ -10,10 +10,10 @@ publish.workspace = true
 
 exclude = ["tests/**"]
 [dependencies]
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
-nakkash-raster = { version = "1.0.0", path = "../nakkash-raster" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
+nakkash-raster = { version = "1.1.0", path = "../nakkash-raster" }
 # EPS footage: our own PostScript interpreter (D71).
-nakkash-postscript = { version = "1.0.0", path = "../nakkash-postscript" }
+nakkash-postscript = { version = "1.1.0", path = "../nakkash-postscript" }
 # The PDF object reader and the interpreter of its drawing operators (D70).
 hayro-syntax.workspace = true
 hayro-interpret.workspace = true
