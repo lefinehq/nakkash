@@ -440,6 +440,80 @@ pub trait FineKernel<S: Simd>: Send + Sync + 'static {
         mask: Option<&Mask>,
     );
 
+    /// Composites a layer's `source` buffer onto `target` with `opacity`,
+    /// optional `mask`, `blend_mode`, and optional strip coverage `alphas`.
+    ///
+    /// Changed for nakkash (D396): allows `U8Kernel` to keep `opacity` in
+    /// `f32` and fuse opacity, mask, and compositing into one float pass
+    /// rounded once.
+    fn composite_layer(
+        simd: S,
+        target: &mut [Self::Numeric],
+        source: &mut [Self::Numeric],
+        start_x: u16,
+        row_y: u16,
+        blend_mode: BlendMode,
+        opacity: f32,
+        mask: Option<&Mask>,
+        alphas: Option<&[u8]>,
+    ) {
+        if opacity != 1.0 {
+            Self::apply_mask(
+                simd,
+                source,
+                iter::repeat(Self::NumericVec::from_f32(
+                    simd,
+                    f32x16::splat(simd, opacity),
+                )),
+            );
+        }
+        if let Some(mask) = mask {
+            let cols = source.len() / TILE_HEIGHT_COMPONENTS;
+            let iter = (0..cols).map(|col| {
+                let x = u32::try_from(col)
+                    .ok()
+                    .and_then(|c| u32::from(start_x).checked_add(c));
+                let sample = |dy: u16| {
+                    if let Some(x) = x
+                        && let Ok(x) = u16::try_from(x)
+                        && x < mask.width()
+                        && let Some(y) = row_y.checked_add(dy)
+                        && y < mask.height()
+                    {
+                        mask.sample(x, y)
+                    } else {
+                        0
+                    }
+                };
+                let (s1, s2, s3, s4) = (sample(0), sample(1), sample(2), sample(3));
+                let samples = u8x16::from_slice(
+                    simd,
+                    &[
+                        s1, s1, s1, s1, s2, s2, s2, s2, s3, s3, s3, s3, s4, s4, s4, s4,
+                    ],
+                );
+                Self::NumericVec::from_u8(simd, samples)
+            });
+            Self::apply_mask(simd, source, iter);
+        }
+        if blend_mode == BlendMode::default() {
+            Self::alpha_composite_buffer(simd, target, source, alphas);
+        } else {
+            Self::blend(
+                simd,
+                target,
+                start_x,
+                row_y,
+                source
+                    .chunks_exact(Self::Composite::LENGTH)
+                    .map(|s| Self::Composite::from_slice(simd, s)),
+                blend_mode,
+                alphas,
+                None,
+            );
+        }
+    }
+
     /// Fill a row scratch span with a solid color, optionally modulated by per-pixel alphas.
     #[inline(always)]
     fn fill_solid(simd: S, dest: &mut [Self::Numeric], color: PremulColor, alphas: Option<&[u8]>) {
@@ -775,56 +849,6 @@ impl<S: Simd, T: FineKernel<S>> Fine<S, T> {
         }
     }
 
-    fn opacity(&mut self, span: TileAlignedSpan, opacity: f32) {
-        let target = self.blend_buffers.last_mut().unwrap();
-        let target = &mut target[Self::scratch_range(span)];
-
-        T::apply_mask(
-            self.simd,
-            target,
-            iter::repeat(T::NumericVec::from_f32(
-                self.simd,
-                f32x16::splat(self.simd, opacity),
-            )),
-        );
-    }
-
-    fn mask(&mut self, row_y: u16, span: TileAlignedSpan, mask: &Mask) {
-        let x = span.pixel_x();
-        let width = span.pixel_width();
-        let target = self.blend_buffers.last_mut().unwrap();
-        let target = &mut target[Self::scratch_range(span)];
-        let y = u32::from(row_y) + u32x4::from_slice(self.simd, &[0, 1, 2, 3]);
-        let iter = (x..x.saturating_add(width)).map(|x| {
-            let x_in_range = x < mask.width();
-
-            macro_rules! sample {
-                ($idx:expr) => {
-                    if x_in_range && (y[$idx] as u16) < mask.height() {
-                        mask.sample(x, y[$idx] as u16)
-                    } else {
-                        0
-                    }
-                };
-            }
-
-            let s1 = sample!(0);
-            let s2 = sample!(1);
-            let s3 = sample!(2);
-            let s4 = sample!(3);
-
-            let samples = u8x16::from_slice(
-                self.simd,
-                &[
-                    s1, s1, s1, s1, s2, s2, s2, s2, s3, s3, s3, s3, s4, s4, s4, s4,
-                ],
-            );
-            T::NumericVec::from_u8(self.simd, samples)
-        });
-
-        T::apply_mask(self.simd, target, iter);
-    }
-
     fn layer_fill(
         &mut self,
         row_y: u16,
@@ -834,13 +858,6 @@ impl<S: Simd, T: FineKernel<S>> Fine<S, T> {
         mask: Option<&Mask>,
         alphas: Option<&[u8]>,
     ) {
-        if opacity != 1.0 {
-            self.opacity(span, opacity);
-        }
-        if let Some(mask) = mask {
-            self.mask(row_y, span, mask);
-        }
-
         let x = span.pixel_x();
         let (source, rest) = self.blend_buffers.split_last_mut().unwrap();
         let target = rest.last_mut().unwrap();
@@ -848,22 +865,9 @@ impl<S: Simd, T: FineKernel<S>> Fine<S, T> {
         let source = &mut source[range.clone()];
         let target = &mut target[range];
 
-        if blend_mode == BlendMode::default() {
-            T::alpha_composite_buffer(self.simd, target, source, alphas);
-        } else {
-            T::blend(
-                self.simd,
-                target,
-                x,
-                row_y,
-                source
-                    .chunks_exact(T::Composite::LENGTH)
-                    .map(|s| T::Composite::from_slice(self.simd, s)),
-                blend_mode,
-                alphas,
-                None,
-            );
-        }
+        T::composite_layer(
+            self.simd, target, source, x, row_y, blend_mode, opacity, mask, alphas,
+        );
     }
 
     #[doc(hidden)]

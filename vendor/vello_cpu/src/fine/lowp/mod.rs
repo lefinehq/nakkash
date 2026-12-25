@@ -225,6 +225,28 @@ impl<S: Simd> FineKernel<S> for U8Kernel {
         }
     }
 
+    /// Changed for nakkash (D396): keeps `opacity` in `f32` and fuses
+    /// opacity, mask, and compositing into one float pass rounded once.
+    fn composite_layer(
+        simd: S,
+        target: &mut [Self::Numeric],
+        source: &mut [Self::Numeric],
+        start_x: u16,
+        row_y: u16,
+        blend_mode: BlendMode,
+        opacity: f32,
+        mask: Option<&Mask>,
+        alphas: Option<&[u8]>,
+    ) {
+        if opacity == 1.0 && mask.is_none() && blend_mode == BlendMode::default() {
+            Self::alpha_composite_buffer(simd, target, source, alphas);
+        } else {
+            blend::composite_layer(
+                simd, target, source, start_x, row_y, blend_mode, opacity, mask, alphas,
+            );
+        }
+    }
+
     /// Applies a blend mode to composite source pixels onto destination.
     ///
     /// Dispatches to either the masked or unmasked blend implementation.

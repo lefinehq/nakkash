@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"11f","bg":"#FFFFFF",
+"layers":[
+{"id":"l0","text":"Away the","font":"Inter Variable 56","animate":[{"animator":[{"parts":[{"part":[0,0]},{"part":[-3,0]}],"by":"word"}],"anim":{"blur-x":[[2,-1.54]]}},{"animator":[{"parts":[]},{"wiggly":"word","seed":-1.67,"mode":"subtract"}],"opacity":0.99,"stroke":"#FFFFFF"}]}
+]}

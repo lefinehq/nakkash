@@ -1917,3 +1917,154 @@ fn repeat_tile_grows_tight_ink_bounds_for_unbounded_layers() {
     let empty_rendered = render_with(&empty, 16, 16, RenderOptions::GOLDEN).unwrap();
     assert_eq!(empty_rendered.pixel(8, 8).unwrap(), [0, 0, 0, 0]);
 }
+
+/// Nested translucent layers at `fast` quality previously quantized each
+/// layer's `opacity` to 8 bits and rounded separate opacity and composite
+/// passes, drifting downward by up to 4 levels at depth 5 (D396). Keeping
+/// `opacity` in `f32` and fusing opacity, mask, and compositing into one
+/// float pass rounded once keeps depth 3 within 1 level and depth 5 within
+/// 2 levels of `Quality::Precise`.
+#[test]
+fn fast_nested_translucent_layers_do_not_drift_from_precise() {
+    let draw = |depth: usize, quality: Quality| {
+        let mut inner = vec![Node::Path(PathDraw {
+            path: Rect::new(0.0, 0.0, 16.0, 16.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        })];
+        for _ in 0..depth {
+            inner = vec![Node::Layer(Layer {
+                opacity: 0.99,
+                ..Layer::new(inner)
+            })];
+        }
+        let frame = Frame {
+            background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+            nodes: inner,
+            ..Frame::default()
+        };
+        render_with(
+            &frame,
+            16,
+            16,
+            RenderOptions {
+                quality,
+                simd: Simd::Portable,
+                dither: false,
+            },
+        )
+        .unwrap()
+    };
+    for (depth, limit) in [(3, 1), (5, 2)] {
+        let fast = draw(depth, Quality::Fast).pixel(8, 8).unwrap();
+        let precise = draw(depth, Quality::Precise).pixel(8, 8).unwrap();
+        let diff = (0..4)
+            .map(|c| fast[c].abs_diff(precise[c]))
+            .max()
+            .unwrap_or(0);
+        assert!(
+            diff <= limit,
+            "depth {depth}: fast {fast:?}, precise {precise:?}, diff {diff} > {limit}"
+        );
+    }
+}
+
+/// A stroked and filled shape inside a translucent (`opacity: 0.995`) layer
+/// over white stays within 2 levels of `Quality::Precise` when `U8Kernel`
+/// keeps layer `opacity` in `f32` and fuses compositing (D396).
+#[test]
+fn fast_translucent_stroked_layer_over_white_stays_within_two_levels() {
+    let shape = kurbo::Circle::new((32.0, 32.0), 22.0).to_path(0.1);
+    let nodes = vec![Node::Layer(Layer {
+        opacity: 0.995,
+        ..Layer::new(vec![
+            Node::Path(PathDraw {
+                path: shape.clone(),
+                paint: Paint::Solid(Color::rgba(0.53, 0.53, 0.53, 0.53)),
+                style: DrawStyle::Stroke(StrokeStyle::new(1.5)),
+            }),
+            Node::Path(PathDraw {
+                path: shape,
+                paint: Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            }),
+        ])
+    })];
+    let frame = Frame {
+        background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        nodes,
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        render_with(
+            &frame,
+            64,
+            64,
+            RenderOptions {
+                quality,
+                simd: Simd::Portable,
+                dither: false,
+            },
+        )
+        .unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for y in 0..64 {
+        for x in 0..64 {
+            let (f, p) = (fast.pixel(x, y).unwrap(), precise.pixel(x, y).unwrap());
+            let diff = (0..4).map(|c| f[c].abs_diff(p[c])).max().unwrap_or(0);
+            assert!(diff <= 2, "({x},{y}): fast {f:?}, precise {p:?}");
+        }
+    }
+}
+
+/// A translucent layer with a matte smaller than the frame stays within
+/// 1 level of `Quality::Precise` inside the matte and matches the backdrop
+/// exactly outside it (verifying out-of-bounds mask sampling returns `0`,
+/// D396).
+#[test]
+fn fast_masked_translucent_layer_matches_precise_including_outside_mask() {
+    let source = Node::Path(PathDraw {
+        path: Rect::new(4.0, 4.0, 12.0, 12.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame = Frame {
+        background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        nodes: vec![Node::Layer(Layer {
+            opacity: 0.99,
+            matte: Some(Matte {
+                source: Box::new(source),
+                mode: MatteMode::Alpha,
+            }),
+            ..Layer::new(vec![cover(16.0, Color::rgba(0.2, 0.4, 0.7, 0.8))])
+        })],
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        render_with(
+            &frame,
+            16,
+            16,
+            RenderOptions {
+                quality,
+                simd: Simd::Portable,
+                dither: false,
+            },
+        )
+        .unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for y in 0..16 {
+        for x in 0..16 {
+            let (f, p) = (fast.pixel(x, y).unwrap(), precise.pixel(x, y).unwrap());
+            let inside = (4..12).contains(&x) && (4..12).contains(&y);
+            if inside {
+                assert!(near(f, p), "inside ({x},{y}): fast {f:?}, precise {p:?}");
+            } else {
+                assert_eq!(f, p, "outside ({x},{y}): fast {f:?}, precise {p:?}");
+                assert_eq!(f, [255, 255, 255, 255]);
+            }
+        }
+    }
+}
