@@ -1,0 +1,13 @@
+### D399. Projected buffers anchor mipmap alignment to finite layer boxes
+
+**Status:** accepted, 2026-12-25.
+
+**Context.** Full-corpus verification of [D398](D398-projected-buffers-fix-scale-and-mipmap-alignment-under-translation.md) regressed scored sample `m739` (`all content_error 0.0153 -> 0.0154`, `settled 0.0201 -> 0.0203`; `content_failing 0.0953 -> 0.0955`; `union_error 0.1854 -> 0.1858`, `settled 0.1452 -> 0.1455`) with no change to `m739`'s passing frames (`5/11`). Every 3D layer in `m739` is a finite `Extent::Box` with negative box origins that remains completely unclipped inside the viewport on every frame, so D398 left their buffer `scale` unchanged. However, aligning buffer origins globally to `0 mod 2^L` shifted unclipped negative-origin buffers by `1..3` px (e.g., `ox: -235 -> -236`, `oy: -249 -> -252`, `oy: -63 -> -64`), regrouping `Chain::halved()` mipmap blocks along sharp outer silhouettes and pushing faint non-zero alpha (`a > 0`) into ignored backdrop pixels. The same global-grid shift moved unclipped negative-origin 3D shapes in the `solids` compatibility snapshot (while `cameras-seen`, `lights`, and `spheres` retain their D398 hashes, and `solids` still differs from `71c30708` where clipped perspective layers kept D398's full-box scale).
+
+**Decision.** In `Plan::made` (`crates/nakkash-raster/src/projected.rs`), keep D398's full-box and power-of-two perspective scale rules and `2^L` mipmap block alignment, but anchor the origin grid of finite `Extent::Box(b)` layers to `((b.x0 * scale).floor(), (b.y0 * scale).floor())` whenever both scaled box edges are finite and within `MAX_ANCHOR = 2^44` px. `Extent::Everywhere` (and oversized finite boxes outside `MAX_ANCHOR`) keep `(0, 0)` as the anchor.
+
+**Why.** A finite layer box's origin is viewport-independent:
+- When the box is wholly unclipped, `rx == anchor_x` and `ry == anchor_y`, so `ox == anchor_x` and `oy == anchor_y`, preserving the exact tight buffer origin, size, and mipmap phase with zero extra padding.
+- Under any whole-pixel viewport translation (unclipped-to-unclipped, unclipped-to-clipped, or clipped-to-clipped), the two snapped origins differ by `k_2 * 2^{L_2} - k_1 * 2^{L_1}`, which is an exact multiple of `2^c` for every read mip level `c <= min(L_1, L_2)`.
+
+**Consequences.** Unclipped finite-box layers retain their exact pre-D398 buffer origins and mipmap phases, `relation-translate-770b1bf2e5f3` and sibling translation cases remain at `0`, and D398's `m760` and `m831` gains are preserved. Two unit tests in `crates/nakkash-raster/tests/unit/projected.rs` cover unclipped-to-clipped alignment parity and oversized-box fallback.

@@ -2094,10 +2094,30 @@ fn camera_crossing_and_unbounded_tilted_planes_keep_scale_and_alignment_under_tr
             f64::from(h),
         )];
         let step = 1i64 << max_mip_level(&[base_map], &base_seen, s0, Filter::Footprint);
-        assert_eq!(ox0.rem_euclid(step), 0, "{name}: ox0={ox0} step={step}");
-        assert_eq!(oy0.rem_euclid(step), 0, "{name}: oy0={oy0} step={step}");
-        assert_eq!(ox1.rem_euclid(step), 0, "{name}: ox1={ox1} step={step}");
-        assert_eq!(oy1.rem_euclid(step), 0, "{name}: oy1={oy1} step={step}");
+        let (anchor_x, anchor_y) = match extent {
+            Extent::Box(b) => ((b.x0 * s0).floor() as i64, (b.y0 * s0).floor() as i64),
+            Extent::Everywhere | Extent::Nothing => (0, 0),
+        };
+        assert_eq!(
+            ox0.rem_euclid(step),
+            anchor_x.rem_euclid(step),
+            "{name}: ox0={ox0} anchor_x={anchor_x} step={step}"
+        );
+        assert_eq!(
+            oy0.rem_euclid(step),
+            anchor_y.rem_euclid(step),
+            "{name}: oy0={oy0} anchor_y={anchor_y} step={step}"
+        );
+        assert_eq!(
+            (ox1 - ox0).rem_euclid(step),
+            0,
+            "{name}: ox0={ox0} ox1={ox1} step={step}"
+        );
+        assert_eq!(
+            (oy1 - oy0).rem_euclid(step),
+            0,
+            "{name}: oy0={oy0} oy1={oy1} step={step}"
+        );
     }
     let layer = rotated_stroked_square(1200.0, 15.0);
     let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -85.0, 0.0);
@@ -2158,4 +2178,146 @@ fn pow2_helpers_round_exact_and_fractional_scales() {
     let sub = f64::MIN_POSITIVE * 0.25;
     assert_eq!(ceil_pow2(sub), sub);
     assert_eq!(floor_pow2(sub), sub);
+}
+
+#[test]
+fn an_unclipped_finite_box_keeps_its_tight_origin_and_stays_aligned_when_clipped() {
+    let rect = Rect::new(-352.0, -377.5, 456.0, 430.5);
+    let extent = Extent::Box(rect);
+    let layer = Layer {
+        bounds: Some(rect),
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path: rect.to_path(0.1),
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Stroke(StrokeStyle::new(2.0)),
+        })])
+    };
+    let corners = vec![
+        Point::new(rect.x0, rect.y0),
+        Point::new(rect.x1, rect.y0),
+        Point::new(rect.x1, rect.y1),
+        Point::new(rect.x0, rect.y1),
+    ];
+
+    // Wholly inside the viewport: keeps its tight floor origin with no extra padding.
+    let (w, h) = (1080u16, 1080u16);
+    let unclipped_map = camera(
+        1000.0,
+        Point::new(540.0, 540.0),
+        Point::ZERO,
+        0.0,
+        -45.0,
+        0.0,
+    ) * Homography::from(Affine::scale(0.55));
+    let unclipped_plan = Plan::new(extent, Some(0.0), &[unclipped_map], w, h).unwrap();
+    let s = unclipped_plan.local.as_coeffs()[0];
+    let ox = (BORDER - unclipped_plan.local.as_coeffs()[4]).round() as i64;
+    let oy = (BORDER - unclipped_plan.local.as_coeffs()[5]).round() as i64;
+    let seen = vec![seen_part(
+        corners.clone(),
+        &unclipped_map,
+        f64::from(w),
+        f64::from(h),
+    )];
+    let level = max_mip_level(&[unclipped_map], &seen, s, Filter::Footprint);
+    assert!(level >= 1, "expected mipmap level >= 1, got {level}");
+    let step = 1i64 << level;
+    assert_eq!(ox, (rect.x0 * s).floor() as i64);
+    assert_eq!(oy, (rect.y0 * s).floor() as i64);
+    assert!(
+        ox.rem_euclid(step) != 0 || oy.rem_euclid(step) != 0,
+        "test origin ({ox}, {oy}) should not already lie on global step {step}"
+    );
+
+    // Near the viewport edge: shifting by (3, 2) keeps scale and origin parity aligned.
+    let (cw, ch) = (560u16, 360u16);
+    let base_map = camera(
+        1000.0,
+        Point::new(260.0, 220.0),
+        Point::ZERO,
+        0.0,
+        -45.0,
+        0.0,
+    ) * Homography::from(Affine::scale(0.55));
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let p0 = Plan::new(extent, Some(0.0), &[base_map], cw, ch).unwrap();
+    let p1 = Plan::new(extent, Some(0.0), &[shifted_map], cw, ch).unwrap();
+    let s0 = p0.local.as_coeffs()[0];
+    let s1 = p1.local.as_coeffs()[0];
+    assert_eq!(s0, s1);
+    let ox0 = (BORDER - p0.local.as_coeffs()[4]).round() as i64;
+    let oy0 = (BORDER - p0.local.as_coeffs()[5]).round() as i64;
+    let ox1 = (BORDER - p1.local.as_coeffs()[4]).round() as i64;
+    let oy1 = (BORDER - p1.local.as_coeffs()[5]).round() as i64;
+    let cseen0 = vec![seen_part(
+        corners.clone(),
+        &base_map,
+        f64::from(cw),
+        f64::from(ch),
+    )];
+    let cseen1 = vec![seen_part(
+        corners,
+        &shifted_map,
+        f64::from(cw),
+        f64::from(ch),
+    )];
+    let l0 = max_mip_level(&[base_map], &cseen0, s0, Filter::Footprint);
+    let l1 = max_mip_level(&[shifted_map], &cseen1, s1, Filter::Footprint);
+    let shared_step = 1i64 << l0.min(l1);
+    assert_eq!((ox1 - ox0).rem_euclid(shared_step), 0);
+    assert_eq!((oy1 - oy0).rem_euclid(shared_step), 0);
+
+    let img0 = draw(
+        vec![projected(layer.clone(), base_map)],
+        u32::from(cw),
+        u32::from(ch),
+    );
+    let img1 = draw(
+        vec![projected(layer, shifted_map)],
+        u32::from(cw),
+        u32::from(ch),
+    );
+    let worst = shifted_interior_worst(&img0, &img1, 3, 2, 32);
+    assert_eq!(worst, 0, "clipped finite box worst={worst}");
+}
+
+#[test]
+fn an_astronomically_wide_box_falls_back_to_zero_anchor_without_clipping_region() {
+    let (w, h) = (316u16, 80u16);
+    let extent = Extent::Box(Rect::new(-1e20, -1e20, 1e20, 1e20));
+    let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -45.0, 0.0);
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let p0 = Plan::new(extent, Some(0.0), &[base_map], w, h).unwrap();
+    let p1 = Plan::new(extent, Some(0.0), &[shifted_map], w, h).unwrap();
+    let s0 = p0.local.as_coeffs()[0];
+    let s1 = p1.local.as_coeffs()[0];
+    assert_eq!(s0, s1);
+    let ox0 = (BORDER - p0.local.as_coeffs()[4]).round() as i64;
+    let oy0 = (BORDER - p0.local.as_coeffs()[5]).round() as i64;
+    let ox1 = (BORDER - p1.local.as_coeffs()[4]).round() as i64;
+    let oy1 = (BORDER - p1.local.as_coeffs()[5]).round() as i64;
+    assert!(p0.width > 0 && p0.height > 0);
+    assert!(p0.local.is_finite() && p1.local.is_finite());
+    let start = vec![
+        Point::new(-1e20, -1e20),
+        Point::new(1e20, -1e20),
+        Point::new(1e20, 1e20),
+        Point::new(-1e20, 1e20),
+    ];
+    let seen0 = vec![seen_part(
+        start.clone(),
+        &base_map,
+        f64::from(w),
+        f64::from(h),
+    )];
+    let seen1 = vec![seen_part(start, &shifted_map, f64::from(w), f64::from(h))];
+    let l0 = max_mip_level(&[base_map], &seen0, s0, Filter::Footprint);
+    let l1 = max_mip_level(&[shifted_map], &seen1, s1, Filter::Footprint);
+    let step = 1i64 << l0.min(l1);
+    assert_eq!(ox0.rem_euclid(step), 0);
+    assert_eq!(oy0.rem_euclid(step), 0);
+    assert_eq!((ox1 - ox0).rem_euclid(step), 0);
+    assert_eq!((oy1 - oy0).rem_euclid(step), 0);
+    assert!((ox0 as f64) <= (p0.region.x0 * s0).floor() + 1e-6);
+    assert!((oy0 as f64) <= (p0.region.y0 * s0).floor() + 1e-6);
 }

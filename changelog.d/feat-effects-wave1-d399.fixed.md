@@ -1,0 +1,1 @@
+- Fixed projected buffers to anchor `2^L` mipmap block alignment to finite layer box origins, keeping unclipped boxes at their tight origin and mipmap phase while preserving translation invariance (D399).

@@ -52,6 +52,13 @@ const MAX_BOX_PIXELS: f64 = 4096.0 * 4096.0;
 /// [D398]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D398-projected-buffers-fix-scale-and-mipmap-alignment-under-translation.md
 const MAX_ALIGN_LEVEL: u32 = 6;
 
+/// Maximum absolute buffer coordinate (in px) for anchoring mipmap block
+/// alignment to a finite layer box's origin while keeping exact `f64`
+/// integer arithmetic ([D399]).
+///
+/// [D399]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D399-projected-buffers-anchor-mipmap-alignment-to-finite-layer-boxes.md
+const MAX_ANCHOR: f64 = (1u64 << 44) as f64;
+
 /// The clear px kept round a buffer, so its content's edges fade out
 /// inside it as they are sampled, and kernels a px or two wide on its grid
 /// (`sharpen`) have room.
@@ -798,7 +805,10 @@ impl Plan {
         }
         // The region starts on a whole buffer px, aligned to the coarsest
         // mipmap block grid read over `seen` (up to `2^MAX_ALIGN_LEVEL`) so
-        // halved copies never regroup when the viewport shifts (D398). A
+        // halved copies never regroup when the viewport shifts (D398). Finite
+        // `Extent::Box` layers anchor that grid to the box's own scaled origin
+        // (D399) so unclipped boxes keep their tight origin and mipmap phase
+        // while clipped views stay aligned under whole-pixel translation. A
         // buffer drawn larger than it lands starts on a whole px of the
         // canvas instead, so its halved copies' px fall on the canvas's.
         // Where a map all but flattens an axis (a scale keyed to 0), one px
@@ -822,10 +832,29 @@ impl Plan {
             }
             None => {
                 let mut step = 1u32 << max_mip_level(maps, &seen, scale, filter);
+                let rx = (region.x0 * scale).floor();
+                let ry = (region.y0 * scale).floor();
+                let anchor = |lo: f64, hi: f64| {
+                    let a = (lo * scale).floor();
+                    let b = (hi * scale).ceil();
+                    if a.is_finite()
+                        && b.is_finite()
+                        && a.abs() <= MAX_ANCHOR
+                        && b.abs() <= MAX_ANCHOR
+                    {
+                        a
+                    } else {
+                        0.0
+                    }
+                };
+                let (anchor_x, anchor_y) = match extent {
+                    Extent::Box(b) => (anchor(b.x0, b.x1), anchor(b.y0, b.y1)),
+                    Extent::Everywhere | Extent::Nothing => (0.0, 0.0),
+                };
                 let snap_rect = |step: u32| {
                     let s = f64::from(step);
-                    let ox = (region.x0 * scale / s).floor() * s;
-                    let oy = (region.y0 * scale / s).floor() * s;
+                    let ox = anchor_x + ((rx - anchor_x) / s).floor() * s;
+                    let oy = anchor_y + ((ry - anchor_y) / s).floor() * s;
                     (
                         Rect::new(ox / scale, oy / scale, region.x1, region.y1),
                         ox,
