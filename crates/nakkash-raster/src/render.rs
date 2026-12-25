@@ -1318,6 +1318,14 @@ impl<'a> Painter<'a> {
                 })
             })
             .transpose()?;
+        // A map lies on what an adjusting layer adjusts, which is the canvas,
+        // not on the layer's own box ([D424]).
+        //
+        // [D424]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D424-a-map-lies-on-the-canvas-an-adjusting-layer-adjusts.md
+        let bounds = match (layer.adjust && input.is_some(), layer.frame) {
+            (true, Some(frame)) => Some(frame),
+            _ => bounds,
+        };
         Ok(Space {
             transform,
             bounds,

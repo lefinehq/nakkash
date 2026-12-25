@@ -1,0 +1,1 @@
+- A map or matte that an adjusting layer's effect reads is laid on the composition's canvas, not on the layer's own box, so a moved glitch layer tears the picture where the original does (D424).

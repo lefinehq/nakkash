@@ -552,12 +552,16 @@ fn canvas(comp: &CompGraph) -> Rect {
 }
 
 /// The canvas of `comp` seen from `layer`, in its own coordinates, for a
-/// flat layer with effects and no box of its own ([`Layer::frame`]): its
-/// effects meet the box of the composition they are drawn in, which lands
-/// with the composition, rather than the grid they run on. `None` for a
-/// layer with a box, without effects, or seen through a camera.
-fn frame_seen(layer: &Layer, comp: &CompGraph) -> Option<Rect> {
-    if layer.bounds.is_some() || layer.effects.is_empty() || layer.projection.is_some() {
+/// flat layer with effects and no box of its own, or one that `adjusts` what
+/// is below it ([`Layer::frame`]): its effects meet the box of the
+/// composition they are drawn in, which lands with the composition, rather
+/// than the grid they run on. `None` for another layer with a box, one
+/// without effects, or one seen through a camera.
+fn frame_seen(layer: &Layer, adjusts: bool, comp: &CompGraph) -> Option<Rect> {
+    if (layer.bounds.is_some() && !adjusts)
+        || layer.effects.is_empty()
+        || layer.projection.is_some()
+    {
         return None;
     }
     let det = layer.transform.determinant();
@@ -683,7 +687,7 @@ fn layer_at(
     let Some(Node::Layer(mut drawn)) = drawn else {
         return Ok(None);
     };
-    drawn.frame = frame_seen(&drawn, ctx.at.graph(sources.graph));
+    drawn.frame = frame_seen(&drawn, compiled.adjust, ctx.at.graph(sources.graph));
     if compiled.adjust {
         echo_space = EchoSpace::Adjust(node.transform);
     }
