@@ -7753,6 +7753,76 @@ impl Effect {
         self.mix > 0.0 && matches!(self.spec.apply, Apply::WithOriginal(_))
     }
 
+    /// Whether this effect blends, thresholds, or amplifies its input pixels
+    /// steeply enough that 8-bit input rounding at `fast` quality can exceed
+    /// two levels ([D397]).
+    ///
+    /// [D397]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D397-steep-blending-effects-draw-their-input-in-floats-at-fast-quality.md
+    pub fn steep(&self) -> bool {
+        if self.mix <= 0.0 {
+            return false;
+        }
+        let num = |i: usize| match self.values.get(i) {
+            Some(ParamValue::Number(v)) => *v,
+            _ => 0.0,
+        };
+        let ch = |i: usize| match self.values.get(i) {
+            Some(ParamValue::Choice(c)) => usize::from(*c),
+            _ => 0,
+        };
+        let op = |modes: &[&str], i: usize| {
+            modes
+                .get(ch(i))
+                .and_then(|name| composite::Operation::named(name).ok())
+        };
+        match self.spec.name {
+            "composite-original" => {
+                num(0) > 0.0
+                    && composite::COMPOSITE_MODES
+                        .get(ch(1))
+                        .is_some_and(|mode| composite::composite_original_steep(mode, ch(2) == 0))
+            }
+            "solid-composite" => {
+                num(0) > 0.0
+                    && num(2) > 0.0
+                    && op(composite::SOLID_COMPOSITE_MODES, 3)
+                        .is_some_and(|operation| operation.over_slope() > 1.0)
+            }
+            "four-color" => {
+                num(9) > 0.0
+                    && op(generate::GENERATOR_MODES, 10)
+                        .is_some_and(|operation| operation.under_slope() > 1.0)
+            }
+            "grid" => {
+                num(6) > 0.0
+                    && op(generate::GENERATOR_MODES, 9)
+                        .is_some_and(|operation| operation.under_slope() > 1.0)
+            }
+            "fractal-noise" => {
+                num(14) > 0.0
+                    && op(generate::NOISE_MODES, 19)
+                        .is_some_and(|operation| operation.under_slope() > 1.0)
+            }
+            "inner-shadow" => {
+                num(1) > 0.0
+                    && op(blur::INNER_SHADOW_MODES, 5)
+                        .is_some_and(|operation| operation.under_slope() > 1.0)
+            }
+            "glow" => {
+                let threshold = num(0);
+                let intensity = num(2);
+                let glow_only = ch(9) == 1;
+                intensity > 0.0
+                    && (threshold > 0.0
+                        || intensity > 1.0
+                        || (!glow_only
+                            && op(blur::GLOW_OPERATIONS, 10)
+                                .is_some_and(composite::Operation::steep_self)))
+            }
+            _ => false,
+        }
+    }
+
     /// How far what it draws reaches from what its layer drew, see
     /// [`Reach`]; a moving effect's is its move's.
     pub fn reach(&self) -> Reach {

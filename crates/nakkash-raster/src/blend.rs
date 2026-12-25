@@ -347,6 +347,16 @@ impl BlendMode {
         self.spec().slope > 1.0
     }
 
+    /// Maximum output sensitivity to a change in the source (`over`) colour.
+    pub(crate) fn slope(self) -> f32 {
+        self.spec().slope
+    }
+
+    /// Maximum output sensitivity to a change in the backdrop (`under`) colour.
+    pub(crate) fn below_slope(self) -> f32 {
+        self.spec().below_slope
+    }
+
     /// Whether its mix moves what is laid far enough for a change in the
     /// backdrop's colour that 8-bit backdrop rounding at `fast` would show
     /// past two levels: the pending backdrop is rendered in floats before

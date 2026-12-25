@@ -1,0 +1,1 @@
+- Fixed steep-blending effects (`composite-original`, `solid-composite`, `four-color`, `grid`, `fractal-noise`, `inner-shadow`, and `glow`) to draw their input pixels in floats at `fast` quality via `Effect::steep()`, avoiding premature 8-bit quantization errors (D397).

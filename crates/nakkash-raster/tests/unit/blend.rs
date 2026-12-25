@@ -487,3 +487,660 @@ fn shared_node_in_normal_and_steep_layers_draws_without_cache_collision() {
     let (diff, x, y) = max_channel_diff(&fast, &precise);
     assert!(diff <= 1, "shared node: max diff {diff} at ({x}, {y})");
 }
+
+#[test]
+fn effect_steep_matches_blending_effect_slopes() {
+    use crate::{Effect, ParamValue};
+    let fx = |name: &str, params: &[(&str, ParamValue)]| {
+        Effect::new(name, params).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let mode_idx = |choices: &[&str], name: &str| -> u8 {
+        choices
+            .iter()
+            .position(|c| *c == name)
+            .and_then(|i| u8::try_from(i).ok())
+            .unwrap_or_else(|| panic!("missing mode {name}"))
+    };
+    let comp_modes = crate::composite::COMPOSITE_MODES;
+    let solid_modes = crate::composite::SOLID_COMPOSITE_MODES;
+    let gen_modes = crate::generate::GENERATOR_MODES;
+    let noise_modes = crate::generate::NOISE_MODES;
+    let inner_modes = crate::blur::INNER_SHADOW_MODES;
+    let glow_ops = crate::blur::GLOW_OPERATIONS;
+
+    // composite-original
+    for steep in [
+        "color-dodge",
+        "color-burn",
+        "hard-mix",
+        "vivid-light",
+        "linear-burn",
+        "linear-light",
+        "multiply",
+        "add",
+        "alpha-add",
+        "pin-light",
+    ] {
+        assert!(
+            fx(
+                "composite-original",
+                &[("mode", ParamValue::Choice(mode_idx(comp_modes, steep)))]
+            )
+            .steep(),
+            "composite-original {steep}"
+        );
+    }
+    for plain in ["copy", "darken", "lighten"] {
+        assert!(
+            !fx(
+                "composite-original",
+                &[("mode", ParamValue::Choice(mode_idx(comp_modes, plain)))]
+            )
+            .steep(),
+            "composite-original {plain}"
+        );
+    }
+    assert!(
+        !fx(
+            "composite-original",
+            &[
+                ("mode", ParamValue::Choice(mode_idx(comp_modes, "in-front"))),
+                ("rgb-only", ParamValue::Choice(0)),
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "composite-original",
+            &[
+                ("mode", ParamValue::Choice(mode_idx(comp_modes, "in-front"))),
+                ("rgb-only", ParamValue::Choice(1)),
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "composite-original",
+            &[
+                ("opacity", ParamValue::Number(0.0)),
+                (
+                    "mode",
+                    ParamValue::Choice(mode_idx(comp_modes, "color-dodge"))
+                ),
+            ]
+        )
+        .steep()
+    );
+
+    // mix == 0 disables steepness
+    let mixed_out = fx(
+        "composite-original",
+        &[(
+            "mode",
+            ParamValue::Choice(mode_idx(comp_modes, "color-dodge")),
+        )],
+    )
+    .with_mix(0.0)
+    .expect("mix");
+    assert!(!mixed_out.steep());
+
+    // solid-composite uses over_slope
+    assert!(
+        fx(
+            "solid-composite",
+            &[(
+                "mode",
+                ParamValue::Choice(mode_idx(solid_modes, "luminosity"))
+            ),]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "solid-composite",
+            &[(
+                "mode",
+                ParamValue::Choice(mode_idx(solid_modes, "color-dodge"))
+            ),]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "solid-composite",
+            &[("mode", ParamValue::Choice(mode_idx(solid_modes, "normal")))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "solid-composite",
+            &[
+                ("source-opacity", ParamValue::Number(0.0)),
+                (
+                    "mode",
+                    ParamValue::Choice(mode_idx(solid_modes, "color-dodge"))
+                ),
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "solid-composite",
+            &[
+                ("opacity", ParamValue::Number(0.0)),
+                (
+                    "mode",
+                    ParamValue::Choice(mode_idx(solid_modes, "color-dodge"))
+                ),
+            ]
+        )
+        .steep()
+    );
+
+    // four-color, grid, fractal-noise, inner-shadow use under_slope
+    assert!(
+        fx(
+            "four-color",
+            &[(
+                "mode",
+                ParamValue::Choice(mode_idx(gen_modes, "color-burn"))
+            )]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "four-color",
+            &[("mode", ParamValue::Choice(mode_idx(gen_modes, "replace")))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "four-color",
+            &[
+                ("opacity", ParamValue::Number(0.0)),
+                (
+                    "mode",
+                    ParamValue::Choice(mode_idx(gen_modes, "color-burn"))
+                ),
+            ]
+        )
+        .steep()
+    );
+
+    assert!(
+        fx(
+            "grid",
+            &[(
+                "mode",
+                ParamValue::Choice(mode_idx(gen_modes, "color-burn"))
+            )]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "grid",
+            &[("mode", ParamValue::Choice(mode_idx(gen_modes, "over")))]
+        )
+        .steep()
+    );
+
+    assert!(
+        fx(
+            "fractal-noise",
+            &[(
+                "mode",
+                ParamValue::Choice(mode_idx(noise_modes, "color-burn"))
+            )]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "fractal-noise",
+            &[("mode", ParamValue::Choice(mode_idx(noise_modes, "over")))]
+        )
+        .steep()
+    );
+
+    assert!(
+        fx(
+            "inner-shadow",
+            &[(
+                "mode",
+                ParamValue::Choice(mode_idx(inner_modes, "color-burn"))
+            )]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "inner-shadow",
+            &[("mode", ParamValue::Choice(mode_idx(inner_modes, "normal")))]
+        )
+        .steep()
+    );
+
+    // glow: threshold > 0, intensity > 1, or non-glow-only with steep_self
+    assert!(
+        fx(
+            "glow",
+            &[
+                ("threshold", ParamValue::Number(0.0)),
+                ("intensity", ParamValue::Number(1.0)),
+                ("composite", ParamValue::Choice(0)),
+                ("operation", ParamValue::Choice(mode_idx(glow_ops, "color"))),
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "glow",
+            &[
+                ("threshold", ParamValue::Number(0.6)),
+                ("intensity", ParamValue::Number(1.0)),
+                ("composite", ParamValue::Choice(1)),
+                (
+                    "operation",
+                    ParamValue::Choice(mode_idx(glow_ops, "normal"))
+                ),
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "glow",
+            &[
+                ("threshold", ParamValue::Number(0.0)),
+                ("intensity", ParamValue::Number(1.5)),
+                ("composite", ParamValue::Choice(1)),
+                (
+                    "operation",
+                    ParamValue::Choice(mode_idx(glow_ops, "normal"))
+                ),
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "glow",
+            &[
+                ("threshold", ParamValue::Number(0.0)),
+                ("intensity", ParamValue::Number(1.0)),
+                ("composite", ParamValue::Choice(0)),
+                (
+                    "operation",
+                    ParamValue::Choice(mode_idx(glow_ops, "normal"))
+                ),
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "glow",
+            &[
+                ("threshold", ParamValue::Number(0.0)),
+                ("intensity", ParamValue::Number(1.0)),
+                ("composite", ParamValue::Choice(1)),
+                ("operation", ParamValue::Choice(mode_idx(glow_ops, "color"))),
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "glow",
+            &[
+                ("threshold", ParamValue::Number(0.6)),
+                ("intensity", ParamValue::Number(0.0)),
+                ("operation", ParamValue::Choice(mode_idx(glow_ops, "color"))),
+            ]
+        )
+        .steep()
+    );
+    assert!(!fx("gaussian-blur", &[]).steep());
+}
+
+#[test]
+fn steep_blending_effects_stay_within_one_level_at_fast_quality() {
+    use crate::{Effect, ParamValue};
+    use vello_cpu::kurbo::{Rect, Shape};
+    let mode_idx = |choices: &[&str], name: &str| -> u8 {
+        choices
+            .iter()
+            .position(|c| *c == name)
+            .and_then(|i| u8::try_from(i).ok())
+            .unwrap_or_else(|| panic!("missing mode {name}"))
+    };
+    let fx = |name: &str, params: &[(&str, ParamValue)]| {
+        Effect::new(name, params).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let children = || {
+        let mut nodes = faint_sweep(crate::Color::rgba(0.992, 0.985, 0.99, 0.63));
+        nodes.push(crate::Node::Path(crate::PathDraw {
+            path: Rect::new(2.0, 1.0, 62.0, 7.0).to_path(0.1),
+            paint: crate::Paint::Solid(crate::Color::rgba(0.504, 0.500, 0.498, 0.59)),
+            style: crate::DrawStyle::Stroke(crate::StrokeStyle::new(1.5)),
+        }));
+        nodes
+    };
+    let comp_modes = crate::composite::COMPOSITE_MODES;
+    let solid_modes = crate::composite::SOLID_COMPOSITE_MODES;
+    let gen_modes = crate::generate::GENERATOR_MODES;
+    let noise_modes = crate::generate::NOISE_MODES;
+    let inner_modes = crate::blur::INNER_SHADOW_MODES;
+    let glow_ops = crate::blur::GLOW_OPERATIONS;
+
+    let mut cases: Vec<(&str, Vec<Effect>)> = Vec::new();
+    for mode in [
+        "color-dodge",
+        "color-burn",
+        "hard-mix",
+        "vivid-light",
+        "linear-burn",
+        "multiply",
+        "add",
+        "alpha-add",
+    ] {
+        cases.push((
+            mode,
+            vec![fx(
+                "composite-original",
+                &[("mode", ParamValue::Choice(mode_idx(comp_modes, mode)))],
+            )],
+        ));
+    }
+    cases.extend([
+        (
+            "glow color",
+            vec![fx(
+                "glow",
+                &[
+                    ("radius", ParamValue::Number(10.0)),
+                    ("operation", ParamValue::Choice(mode_idx(glow_ops, "color"))),
+                ],
+            )],
+        ),
+        (
+            "glow color-dodge",
+            vec![fx(
+                "glow",
+                &[
+                    ("radius", ParamValue::Number(10.0)),
+                    (
+                        "operation",
+                        ParamValue::Choice(mode_idx(glow_ops, "color-dodge")),
+                    ),
+                ],
+            )],
+        ),
+        (
+            "glow add",
+            vec![fx(
+                "glow",
+                &[
+                    ("threshold", ParamValue::Number(0.6)),
+                    ("radius", ParamValue::Number(10.0)),
+                    ("operation", ParamValue::Choice(mode_idx(glow_ops, "add"))),
+                ],
+            )],
+        ),
+        (
+            "grid color-burn",
+            vec![fx(
+                "grid",
+                &[
+                    (
+                        "color",
+                        ParamValue::Color(crate::Color::rgba(0.03, 0.03, 0.03, 1.0)),
+                    ),
+                    (
+                        "mode",
+                        ParamValue::Choice(mode_idx(gen_modes, "color-burn")),
+                    ),
+                ],
+            )],
+        ),
+        (
+            "grid color",
+            vec![fx(
+                "grid",
+                &[
+                    (
+                        "color",
+                        ParamValue::Color(crate::Color::rgba(1.0, 0.0, 0.5, 1.0)),
+                    ),
+                    ("mode", ParamValue::Choice(mode_idx(gen_modes, "color"))),
+                ],
+            )],
+        ),
+        (
+            "inner-shadow color-burn",
+            vec![fx(
+                "inner-shadow",
+                &[
+                    (
+                        "color",
+                        ParamValue::Color(crate::Color::rgba(0.03, 0.03, 0.03, 1.0)),
+                    ),
+                    ("softness", ParamValue::Number(10.0)),
+                    (
+                        "mode",
+                        ParamValue::Choice(mode_idx(inner_modes, "color-burn")),
+                    ),
+                ],
+            )],
+        ),
+        (
+            "inner-shadow color-dodge",
+            vec![fx(
+                "inner-shadow",
+                &[
+                    (
+                        "color",
+                        ParamValue::Color(crate::Color::rgba(0.97, 0.97, 0.97, 1.0)),
+                    ),
+                    ("softness", ParamValue::Number(10.0)),
+                    (
+                        "mode",
+                        ParamValue::Choice(mode_idx(inner_modes, "color-dodge")),
+                    ),
+                ],
+            )],
+        ),
+        (
+            "four-color color-burn",
+            vec![fx(
+                "four-color",
+                &[(
+                    "mode",
+                    ParamValue::Choice(mode_idx(gen_modes, "color-burn")),
+                )],
+            )],
+        ),
+        (
+            "four-color color-dodge",
+            vec![fx(
+                "four-color",
+                &[(
+                    "mode",
+                    ParamValue::Choice(mode_idx(gen_modes, "color-dodge")),
+                )],
+            )],
+        ),
+        (
+            "fractal-noise color-burn",
+            vec![fx(
+                "fractal-noise",
+                &[(
+                    "mode",
+                    ParamValue::Choice(mode_idx(noise_modes, "color-burn")),
+                )],
+            )],
+        ),
+        (
+            "fractal-noise color-dodge",
+            vec![fx(
+                "fractal-noise",
+                &[(
+                    "mode",
+                    ParamValue::Choice(mode_idx(noise_modes, "color-dodge")),
+                )],
+            )],
+        ),
+        (
+            "solid-composite luminosity",
+            vec![fx(
+                "solid-composite",
+                &[
+                    (
+                        "color",
+                        ParamValue::Color(crate::Color::rgba(1.0, 0.0, 0.5, 1.0)),
+                    ),
+                    (
+                        "mode",
+                        ParamValue::Choice(mode_idx(solid_modes, "luminosity")),
+                    ),
+                ],
+            )],
+        ),
+        (
+            "solid-composite color-dodge",
+            vec![fx(
+                "solid-composite",
+                &[
+                    (
+                        "color",
+                        ParamValue::Color(crate::Color::rgba(0.5, 0.5, 0.5, 1.0)),
+                    ),
+                    (
+                        "mode",
+                        ParamValue::Choice(mode_idx(solid_modes, "color-dodge")),
+                    ),
+                ],
+            )],
+        ),
+        (
+            "pinned swivel-tilt + composite-original color-dodge",
+            vec![
+                fx("swivel-tilt", &[("swivel", ParamValue::Number(10.0))]),
+                fx(
+                    "composite-original",
+                    &[(
+                        "mode",
+                        ParamValue::Choice(mode_idx(comp_modes, "color-dodge")),
+                    )],
+                ),
+            ],
+        ),
+    ]);
+
+    for (label, effects) in &cases {
+        let frame = crate::list::Frame {
+            background: Some(crate::Color::rgba(0.12, 0.45, 0.85, 1.0)),
+            nodes: vec![crate::Node::Layer(crate::Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 8.0)),
+                effects: effects.clone(),
+                ..crate::Layer::new(children())
+            })],
+            ..crate::list::Frame::default()
+        };
+        let (fast, precise) = draw_pair(&frame, 64, 8);
+        let (diff, x, y) = max_channel_diff(&fast, &precise);
+        assert!(diff <= 1, "{label}: max diff {diff} at ({x}, {y})");
+    }
+
+    for (label, effect) in [
+        (
+            "adjust glow color",
+            fx(
+                "glow",
+                &[
+                    ("radius", ParamValue::Number(10.0)),
+                    ("operation", ParamValue::Choice(mode_idx(glow_ops, "color"))),
+                ],
+            ),
+        ),
+        (
+            "adjust grid color-burn",
+            fx(
+                "grid",
+                &[
+                    (
+                        "color",
+                        ParamValue::Color(crate::Color::rgba(0.03, 0.03, 0.03, 1.0)),
+                    ),
+                    (
+                        "mode",
+                        ParamValue::Choice(mode_idx(gen_modes, "color-burn")),
+                    ),
+                ],
+            ),
+        ),
+    ] {
+        let frame = crate::list::Frame {
+            background: Some(crate::Color::rgba(0.12, 0.45, 0.85, 1.0)),
+            nodes: vec![
+                crate::Node::Layer(crate::Layer::new(children())),
+                crate::Node::Layer(crate::Layer {
+                    adjust: true,
+                    effects: vec![effect],
+                    ..crate::Layer::new(Vec::new())
+                }),
+            ],
+            ..crate::list::Frame::default()
+        };
+        let (fast, precise) = draw_pair(&frame, 64, 8);
+        let (diff, x, y) = max_channel_diff(&fast, &precise);
+        assert!(diff <= 1, "{label}: max diff {diff} at ({x}, {y})");
+    }
+}
+
+#[test]
+fn shared_node_in_normal_and_steep_effect_layers_draws_without_cache_collision() {
+    use crate::{Effect, ParamValue};
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(1.5))])
+        .expect("gaussian-blur");
+    let dodge_idx = u8::try_from(
+        crate::composite::COMPOSITE_MODES
+            .iter()
+            .position(|m| *m == "color-dodge")
+            .expect("color-dodge"),
+    )
+    .expect("fits in u8");
+    let steep_fx = Effect::new(
+        "composite-original",
+        &[("mode", ParamValue::Choice(dodge_idx))],
+    )
+    .expect("composite-original");
+    let shared_children = faint_sweep(crate::Color::rgba(0.992, 0.985, 0.99, 0.63));
+    let normal_layer = crate::Layer {
+        effects: vec![blur],
+        ..crate::Layer::new(shared_children.clone())
+    };
+    let steep_layer = crate::Layer {
+        effects: vec![steep_fx],
+        ..crate::Layer::new(shared_children)
+    };
+    let frame = crate::list::Frame {
+        background: Some(crate::Color::rgba(0.12, 0.45, 0.85, 1.0)),
+        nodes: vec![
+            crate::Node::Layer(normal_layer),
+            crate::Node::Layer(steep_layer),
+        ],
+        ..crate::list::Frame::default()
+    };
+    let (fast, precise) = draw_pair(&frame, 64, 8);
+    let (diff, x, y) = max_channel_diff(&fast, &precise);
+    assert!(diff <= 1, "shared node: max diff {diff} at ({x}, {y})");
+}

@@ -920,6 +920,14 @@ impl<'a> Painter<'a> {
         painter.finish()?.into_working(self.accel)
     }
 
+    /// Draws `nodes` on a float canvas of their own whatever this painter's
+    /// quality, returning its pixels where the float canvas's work is done.
+    fn drawn_alone_surface_in_floats(&self, nodes: &[Node], transform: Affine) -> Result<Surface> {
+        let mut painter = self.alone_in_floats();
+        painter.nodes(nodes, transform)?;
+        painter.finish()?.into_working(self.accel)
+    }
+
     /// Where `effect` runs on a layer whose own coordinates `transform`
     /// takes to the frame: with the drawing of the layer it reads, if any,
     /// laid on those coordinates.
@@ -1394,15 +1402,11 @@ impl<'a> Painter<'a> {
     /// the middle of it.
     fn filter(&mut self, below: &[Node], filter: &Layer, parent: Affine) -> Result<()> {
         let steep = !self.floats()
-            && filter.blend.steep()
+            && (filter.blend.steep() || filter.effects.iter().any(Effect::steep))
             && filter.opacity > 0.0
             && !filter.effects.is_empty();
         let drawn = match steep {
-            true => {
-                let mut alone = self.alone_in_floats();
-                alone.nodes(below, parent)?;
-                alone.finish()?.into_working(self.accel)?
-            }
+            true => self.drawn_alone_surface_in_floats(below, parent)?,
             false => self.drawn_alone_surface(below, parent)?,
         };
         if filter.opacity <= 0.0 || filter.effects.is_empty() {
@@ -2494,16 +2498,20 @@ impl<'a> Painter<'a> {
         let extent = projected::extent_of(layer, before_effects);
         let reach = projected::reach_of(layer, before_effects);
         let clip = layer.clip_after(before_effects);
+        let after_steep = after.iter().any(Effect::steep);
+        let any_steep = layer.effects.iter().any(Effect::steep);
         let mut pixels = match Plan::pinned(extent, reach, &maps, self.width, self.height) {
-            Some(plan) => self.laid(&plan, &maps, |sub| {
-                sub.on_plane(
-                    layer,
-                    &before,
-                    clip.as_ref(),
-                    plan.local,
-                    !layer.finishes.is_empty(),
-                )
-            })?,
+            Some(plan) => {
+                self.laid_lit(&plan, &maps, None, self.floats() || after_steep, |sub| {
+                    sub.on_plane(
+                        layer,
+                        &before,
+                        clip.as_ref(),
+                        plan.local,
+                        !layer.finishes.is_empty(),
+                    )
+                })?
+            }
             None => match (self.accel, self.floats()) {
                 (Some(accel), true) => Surface::Held(accel.transparent(self.width, self.height)?),
                 _ => Surface::Cpu(Pixels::transparent(self.width, self.height)),
@@ -2512,7 +2520,10 @@ impl<'a> Painter<'a> {
         // Each effect after it sees the box it and those before it grew.
         let original = match after.iter().any(Effect::reads_original) {
             true => {
-                let mut orig = self.drawn_alone_surface(&layer.children, transform)?;
+                let mut orig = match any_steep && !self.floats() {
+                    true => self.drawn_alone_surface_in_floats(&layer.children, transform)?,
+                    false => self.drawn_alone_surface(&layer.children, transform)?,
+                };
                 match (
                     self.cut(&layer.masks, transform, orig.is_held())?,
                     self.accel,
@@ -2759,6 +2770,7 @@ impl<'a> Painter<'a> {
             Some(effect) => accel.runs(effect),
             None => steps.motion.is_empty(),
         });
+        let content_floats = self.floats() || summed || steps.on_pixels.iter().any(Effect::steep);
         let size = (self.width, self.height);
         let mut pixels = self.reads.drawn(
             &layer.children,
@@ -2766,9 +2778,9 @@ impl<'a> Painter<'a> {
             size,
             &self.screen,
             self.accel,
-            self.floats() || summed,
+            content_floats,
             || {
-                let mut painter = match summed {
+                let mut painter = match content_floats && !self.floats() {
                     true => self.alone_in_floats(),
                     false => self.alone(),
                 };

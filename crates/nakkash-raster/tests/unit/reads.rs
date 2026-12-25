@@ -269,3 +269,55 @@ fn steep_blended_layer_children_are_counted_as_floated_at_fast_quality() {
         Some(&2)
     );
 }
+
+#[test]
+fn steep_effect_layer_children_are_counted_as_floated_at_fast_quality() {
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))])
+        .expect("a known effect");
+    let fill = Effect::new("fill", &[]).expect("a known effect");
+    let dodge_idx = u8::try_from(
+        crate::composite::COMPOSITE_MODES
+            .iter()
+            .position(|m| *m == "color-dodge")
+            .expect("color-dodge"),
+    )
+    .expect("fits in u8");
+    let steep_orig = Effect::new(
+        "composite-original",
+        &[("mode", ParamValue::Choice(dodge_idx))],
+    )
+    .expect("composite-original");
+    let burn_idx = u8::try_from(
+        crate::generate::GENERATOR_MODES
+            .iter()
+            .position(|m| *m == "color-burn")
+            .expect("color-burn"),
+    )
+    .expect("fits in u8");
+    let steep_grid = Effect::new("grid", &[("mode", ParamValue::Choice(burn_idx))]).expect("grid");
+
+    let mut grandchild = Layer::new(vec![square(2.0, Color::WHITE)]);
+    grandchild.effects = vec![blur];
+    let mut child = Layer::new(vec![Node::Layer(grandchild)]);
+    child.effects = vec![fill];
+
+    let mut fx_layer = Layer::new(vec![Node::Layer(child.clone())]);
+    fx_layer.effects = vec![steep_orig];
+
+    let sibling = Layer::new(vec![Node::Layer(child.clone())]);
+    let mut adjust = Layer::new(Vec::new());
+    adjust.adjust = true;
+    adjust.effects = vec![steep_grid];
+
+    let nodes = [
+        Node::Layer(fx_layer),
+        Node::Layer(sibling),
+        Node::Layer(adjust),
+    ];
+    let reads = Reads::of(&nodes, false);
+    let mut ids = Identities::default();
+    assert_eq!(
+        locked(&reads.left).get(&ids.list(&child.children)),
+        Some(&2)
+    );
+}

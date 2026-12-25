@@ -120,6 +120,37 @@ impl Operation {
             })
     }
 
+    /// Maximum change in output per change in the `over` input.
+    pub(crate) fn over_slope(self) -> f32 {
+        match self {
+            Operation::Blend(mode) => mode.slope(),
+            Operation::Dissolve => f32::INFINITY,
+            Operation::Replace | Operation::PremultipliedOver | Operation::AlphaAdd => 1.0,
+        }
+    }
+
+    /// Maximum change in output per change in the `under` input.
+    pub(crate) fn under_slope(self) -> f32 {
+        match self {
+            Operation::Blend(mode) => mode.below_slope(),
+            Operation::Replace => 0.0,
+            Operation::Dissolve | Operation::PremultipliedOver | Operation::AlphaAdd => 1.0,
+        }
+    }
+
+    /// Whether combining two inputs derived from the same layer amplifies
+    /// 8-bit input rounding past a level (combined sensitivity > 1).
+    pub(crate) fn steep_self(self) -> bool {
+        match self {
+            Operation::Replace
+            | Operation::Blend(BlendMode::Normal | BlendMode::Darken | BlendMode::Lighten) => false,
+            Operation::Blend(_)
+            | Operation::Dissolve
+            | Operation::PremultipliedOver
+            | Operation::AlphaAdd => true,
+        }
+    }
+
     /// The operation's name: that of its first row in [`OPERATIONS`].
     pub fn name(self) -> &'static str {
         OPERATIONS
@@ -345,6 +376,19 @@ pub(crate) const COMPOSITE_MODES: &[&str] = &[
     "alpha-add",
     "premultiplied-over",
 ];
+
+/// Whether `composite-original` in `mode` (with `rgb_only`) amplifies
+/// 8-bit rounding of the layer's pixels past a level.
+pub(crate) fn composite_original_steep(mode: &str, rgb_only: bool) -> bool {
+    match mode {
+        "copy" | "darken" | "lighten" => false,
+        "in-front" | "behind" => !rgb_only,
+        "linear-burn" | "vivid-light" | "pin-light" | "hard-mix" => true,
+        other => Operation::named(other)
+            .map(Operation::steep_self)
+            .unwrap_or(false),
+    }
+}
 
 /// `composite`: blends the layer's pre-effect `original` back with `pixels`.
 pub(crate) fn composite_original(
