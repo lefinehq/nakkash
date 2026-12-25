@@ -6,7 +6,7 @@
 
 Change one line, render again, get a new video. No browser, no timeline.
 
-[![crates.io](https://img.shields.io/crates/v/nakkash?color=black)](https://crates.io/crates/nakkash) [![CI](https://github.com/lefinehq/nakkash/actions/workflows/ci.yml/badge.svg)](https://github.com/lefinehq/nakkash/actions/workflows/ci.yml) [![Licence: MIT or Apache-2.0](https://img.shields.io/badge/licence-MIT%20or%20Apache--2.0-black)](#licence)
+[![crates.io](https://img.shields.io/crates/v/nakkash?color=black)](https://crates.io/crates/nakkash) [![npm](https://img.shields.io/npm/v/%40nakkash%2Fsdk?color=black)](https://www.npmjs.com/package/@nakkash/sdk) [![CI](https://github.com/lefinehq/nakkash/actions/workflows/ci.yml/badge.svg)](https://github.com/lefinehq/nakkash/actions/workflows/ci.yml) [![Licence: MIT or Apache-2.0](https://img.shields.io/badge/licence-MIT%20or%20Apache--2.0-black)](#licence)
 
 ![A scene file, the render command, and the video nakkash made from it](docs/media/demo.gif)
 
@@ -47,7 +47,7 @@ Then ask for a video:
 
 > Use the nakkash skill to make a 6-second title that says "Launch Week" on a dark background. Check the scene, fix what the check reports, then render it to launch.mp4.
 
-The agent writes the scene, `nakkash check` answers with one line per problem and its fix, and the agent applies it. [For agents](docs/guide/for-agents.md) shows the whole loop.
+The agent writes the scene, `nakkash check` answers with one line per problem and its fix, and the agent applies it. For parametric multi-beat scenes in TypeScript (Bun or Node 22+), install [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) (`bun add @nakkash/sdk` or `npm install @nakkash/sdk`). [For agents](docs/guide/for-agents.md) shows the whole loop.
 
 ## What you can make
 
@@ -58,7 +58,7 @@ The agent writes the scene, `nakkash check` answers with one line per problem an
 | Lower thirds | [`lower-third.json`](examples/lower-third.json) |
 | Vertical social clips | [`social-916.json`](examples/social-916.json) |
 | Many versions of one template | [Filling a template](docs/guide/fill-a-template.md) |
-| Looping gradient backgrounds | [The gradient skill](skills/nakkash-gradient-bg/SKILL.md) |
+| Parametric TypeScript scenes | [`@nakkash/sdk`](packages/sdk/README.md) (`bun add @nakkash/sdk`) |
 
 ## What it does
 
@@ -110,7 +110,8 @@ See [Install](docs/guide/install.md) for prebuilt archive verification and platf
 - [Install](docs/guide/install.md): prebuilt binaries for macOS Apple Silicon and Linux x86_64, checksum verification, and source builds.
 - [Getting started](docs/guide/getting-started.md): why nakkash, use cases, every command.
 - [Scene format](docs/design/scene-format.md): every key a scene can hold.
-- [For agents](docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes, templates, and [gradient backgrounds](skills/nakkash-gradient-bg/SKILL.md)), then the loop an agent follows.
+- [For agents](docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes and templates), then the loop an agent follows.
+- [TypeScript SDK (`@nakkash/sdk`)](packages/sdk/README.md): zero-dependency scene builder and `--verify` runner on [npm](https://www.npmjs.com/package/@nakkash/sdk) for Bun and Node 22+.
 - [Writing a video from scratch](docs/guide/from-scratch.md): the guide for agents.
 - [Filling a template](docs/guide/fill-a-template.md): how an agent makes a variant of a template from its brief and an instance.
 - [Compatibility](docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.mogrt`, `.comp`, `.setting`, `.drfx`, vector footage, what is planned.
