@@ -12402,7 +12402,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "how strong the light is, in percent"
+          "doc": "how strong the light's highlight is, in percent"
         },
         {
           "name": "color",
@@ -12459,7 +12459,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "how much of the layer's colour shows unlit, out of 200"
+          "doc": "how much of the layer's colour shows unlit, in percent"
         },
         {
           "name": "diffuse",

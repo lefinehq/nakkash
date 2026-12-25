@@ -6077,7 +6077,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(100.0),
                 range: Some((0.0, 1000.0)),
                 choices: &[],
-                doc: "how strong the light is, in percent",
+                doc: "how strong the light's highlight is, in percent",
             },
             ParamSpec {
                 name: "color",
@@ -6105,7 +6105,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(75.0),
                 range: Some((0.0, 200.0)),
                 choices: &[],
-                doc: "how much of the layer's colour shows unlit, out of 200",
+                doc: "how much of the layer's colour shows unlit, in percent",
             },
             ParamSpec {
                 name: "diffuse",
