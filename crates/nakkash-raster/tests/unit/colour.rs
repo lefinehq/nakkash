@@ -99,6 +99,26 @@ fn tritone_picks_shadows_midtones_and_highlights_at_their_lumas() {
 }
 
 #[test]
+fn colourising_keeps_the_lightness_whatever_the_colour() {
+    let colorize = [
+        Number(0.0),
+        Number(0.0),
+        Number(0.0),
+        Number(120.0),
+        Number(0.5),
+        Number(0.0),
+        Choice(1),
+    ];
+    // Blue and yellow are far apart in luma and share a lightness of a half.
+    for colour in [[0.0, 0.0, 1.0, 1.0], [1.0, 1.0, 0.0, 1.0]] {
+        close(
+            after(hue_saturation, &colorize, colour),
+            [0.25, 0.75, 0.25, 1.0],
+        );
+    }
+}
+
+#[test]
 fn tritone_mixes_the_two_stops_either_side_of_a_luma() {
     let values = red_green_blue(0.0);
     // A quarter grey lies halfway from shadows to midtones.
@@ -235,7 +255,7 @@ fn hue_saturation_turns_hues_and_moves_saturation_and_lightness() {
         Number(0.0),
         Choice(1),
     ];
-    // White's luma is 1, so any hue at full lightness is white; grey at
+    // White's lightness is 1, so any hue at full lightness is white; grey at
     // half is the pure hue.
     close(
         after(hue_saturation, &colorize, [1.0, 1.0, 1.0, 1.0]),
