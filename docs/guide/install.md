@@ -113,6 +113,16 @@ The commands that use learned models, `nakkash ml`, are behind the CLI's `ml` fe
 cargo build --release --locked -p nakkash-cli --features ml
 ```
 
+## TypeScript SDK (`@nakkash/sdk`)
+
+To author parametric multi-beat scenes in TypeScript and drive `nakkash` from Bun or Node 22+ with zero runtime dependencies, install [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) ([docs](../../packages/sdk/README.md)):
+
+```sh
+bun add @nakkash/sdk
+# or
+npm install @nakkash/sdk
+```
+
 ## Next
 
 [Make your first render](first-render.md).

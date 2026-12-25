@@ -55,7 +55,7 @@ On Linux, run `nakkash codecs fetch` once afterwards to enable fast H.264 encodi
 - [Getting started](https://github.com/lefinehq/nakkash/blob/main/docs/guide/getting-started.md): why nakkash, use cases, every command.
 - [Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md): every key a scene can hold.
 - [For agents](https://github.com/lefinehq/nakkash/blob/main/docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes and templates), then the loop an agent follows.
-- [TypeScript SDK (`@nakkash/sdk`)](https://github.com/lefinehq/nakkash/blob/main/packages/sdk/README.md): zero-dependency scene builder and `--verify` runner for Bun and Node 22+.
+- [TypeScript SDK (`@nakkash/sdk`)](https://www.npmjs.com/package/@nakkash/sdk): zero-dependency scene builder and `--verify` runner for Bun and Node 22+ ([docs](https://github.com/lefinehq/nakkash/blob/main/packages/sdk/README.md)).
 - [Writing a video from scratch](https://github.com/lefinehq/nakkash/blob/main/docs/guide/from-scratch.md): the guide for agents.
 - [Filling a template](https://github.com/lefinehq/nakkash/blob/main/docs/guide/fill-a-template.md): how an agent makes a variant of a template from its brief and an instance.
 - [Compatibility](https://github.com/lefinehq/nakkash/blob/main/docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.mogrt`, `.comp`, `.setting`, `.drfx`, vector footage, what is planned.
