@@ -1,1 +1,0 @@
-- `--quality fast` lays a layer that blends by a mode other than `normal` in floats from its 8-bit pixels and rounds it once, so its anti-aliased edges are no more than 2 levels from `precise` where they were 3 (`difference`, `saturation`) ([D310](docs/design/decisions/D310-fast-quality-lays-a-blend-in-floats-and-rounds-it-once.md)).

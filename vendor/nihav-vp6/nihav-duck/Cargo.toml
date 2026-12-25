@@ -1,13 +1,22 @@
 [package]
-name = "nihav_duck"
+name = "nakkash-nihav-duck"
 version = "0.1.0"
 authors = ["Kostya Shishkov <kostya.shishkov@gmail.com>"]
 edition = "2018"
 license = "MIT"
-publish = false
+description = "The VP6 decoder of the NihAV project (MIT), packaged for nakkash: the VP5 and VP6 decoder."
+repository = "https://github.com/lefinehq/nakkash"
+readme = "../README.md"
+
+[lib]
+name = "nihav_duck"
 
 [dependencies.nihav_core]
+package = "nakkash-nihav-core"
+version = "0.1.0"
 path = "../nihav-core"
 
 [dependencies.nihav_codec_support]
+package = "nakkash-nihav-codec-support"
+version = "0.1.0"
 path = "../nihav-codec-support"

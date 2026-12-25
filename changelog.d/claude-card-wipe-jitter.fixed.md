@@ -1,1 +1,0 @@
-- Card Wipe's position and rotation jitter amounts are reported as unsupported when a project sets them, instead of being ignored while the cards draw without their jitter ([D322](docs/design/decisions/D322-a-card-wipe-that-jitters-is-reported.md)).

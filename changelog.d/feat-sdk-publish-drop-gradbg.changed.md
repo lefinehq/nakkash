@@ -1,0 +1,1 @@
+- Documented `@nakkash/sdk` in the `nakkash` agent skill, guides, and READMEs, and added compiled ESM and `.d.ts` build packaging (`packages/sdk`, `1.1.0`) for publishing `@nakkash/sdk` to npm for both Bun and Node 22+.

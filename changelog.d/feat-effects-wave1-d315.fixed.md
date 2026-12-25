@@ -1,1 +1,0 @@
-- At `--quality fast`, steep blend modes (`color-dodge`, `color-burn`, `hard-light`, `hue`, `color`, `luminosity`, and `saturation` over steep backdrops) now keep float precision during blending and backdrop rendering instead of amplifying 8-bit rounding past two levels ([D315](docs/design/decisions/D315-steep-blends-keep-float-precision-at-fast-quality.md)).

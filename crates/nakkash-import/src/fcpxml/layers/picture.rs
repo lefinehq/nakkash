@@ -2,9 +2,11 @@
 //! compound or a multicam clip, or the clips joined into it.
 
 use super::flow::Flow;
+use super::rectangle::Rectangle;
 use super::{Lowering, Part, Place, Stage};
-use crate::fcpxml::model::{Clip, Content, Template};
+use crate::fcpxml::model::{Asset, Clip, Content, Template};
 use crate::fcpxml::value;
+use crate::map::holds_one_picture;
 use crate::model::{Color, Footage, ItemKind, Layer, LayerKind, Source};
 use crate::timeline;
 
@@ -21,6 +23,18 @@ impl Template {
             .iter()
             .find(|param| param.key.as_deref() == Some(COLOR));
         value::color(param.filter(|param| param.keys == 0)?.value.as_deref()?)
+    }
+}
+
+impl Asset {
+    /// How many seconds its file runs: none for a picture. An asset names one
+    /// file, never a sequence of them, so what the project states for a
+    /// picture is only how long a clip of it lasts unless it says otherwise.
+    fn runs(&self) -> f64 {
+        match self.path.as_deref().is_some_and(holds_one_picture) {
+            true => 0.0,
+            false => self.duration,
+        }
     }
 }
 
@@ -98,7 +112,7 @@ impl<'p> Lowering<'p> {
                 Some(Shown {
                     item: self.file(id, size),
                     size: size.map(f64::from),
-                    flow: (asset.duration > 0.0).then(|| flow.clone().read(|shows| shows - first)),
+                    flow: (asset.runs() > 0.0).then(|| flow.clone().read(|shows| shows - first)),
                     voiced: false,
                 })
             }
@@ -197,7 +211,7 @@ impl<'p> Lowering<'p> {
                 height: size[1],
                 pixel_aspect: asset.pixel_aspect,
                 frame_rate: asset.frame_rate,
-                duration: asset.duration,
+                duration: asset.runs(),
                 source: Source::File {
                     path: asset.path.clone().filter(|path| !path.is_empty()),
                 },
@@ -207,14 +221,17 @@ impl<'p> Lowering<'p> {
         item
     }
 
-    /// The item of the picture `template` makes, where all it makes is a
-    /// colour: the file does not hold what draws any other.
+    /// The item of the picture `template` makes, where the file states all it
+    /// draws, a colour or a rectangle: it does not hold what draws any other.
     fn generated(
         &mut self,
         stage: &Stage<'p>,
         place: &Place<'p>,
         template: &'p Template,
     ) -> Option<u32> {
+        if let Some(rectangle) = Rectangle::of(template) {
+            return Some(self.rectangle(stage, place, &rectangle));
+        }
         let Some(color) = template.color() else {
             let effect = self.project.effects.get(&template.effect);
             let name = effect.map_or("", |effect| effect.name.as_str());
@@ -224,9 +241,14 @@ impl<'p> Lowering<'p> {
             );
             return None;
         };
-        let [width, height] = stage.size.map(|side| side as u32);
-        let item = self.item(
-            &place.clip.name,
+        Some(self.coloured(&place.clip.name, stage.size, color))
+    }
+
+    /// The item of a frame of `size` px filled with `color`.
+    pub(super) fn coloured(&mut self, name: &str, size: [f64; 2], color: Color) -> u32 {
+        let [width, height] = size.map(|side| side as u32);
+        self.item(
+            name,
             ItemKind::Footage(Footage {
                 width,
                 height,
@@ -235,8 +257,7 @@ impl<'p> Lowering<'p> {
                 duration: 0.0,
                 source: Source::Solid { color },
             }),
-        );
-        Some(item)
+        )
     }
 }
 

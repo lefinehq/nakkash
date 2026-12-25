@@ -1,1 +1,0 @@
-- Add `channel-blur` effect (`ADBE Channel Blur`) blurring red, green, blue, and alpha channels independently (D255).

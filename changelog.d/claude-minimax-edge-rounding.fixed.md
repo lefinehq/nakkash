@@ -1,1 +1,0 @@
-- `minimax` no longer spreads the rounding of a barely covered edge px onto the opaque px beside it, which drew a composition's edge row up to 24 levels off at `fast` quality ([D213](docs/design/decisions/D213-minimax-reads-a-neighbours-colour-as-far-as-its-rounding-lets-it-be-known.md)).

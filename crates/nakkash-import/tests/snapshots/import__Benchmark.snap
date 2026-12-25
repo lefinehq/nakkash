@@ -1,6 +1,6 @@
 ---
 source: crates/nakkash-import/tests/import.rs
-expression: "format!(\"{scene}\\n{}\", import.mapping)"
+expression: "format!(\"{scene}\\n{mapping}\")"
 ---
 {"nakkash":1,"size":"400x400","fps":60,"dur":"$duration","bg":"#FFFFFF","slots":{"title":{"text":"Benchmark","label":"Benchmark in Benchmark","role":"title","uid":"text:28/53","overflow":"shrink","min-size":54,"max-lines":1},"image":{"image":null,"label":"Heart-80.png in Benchmark, image footage it cannot find","role":"image","uid":"footage:51","kind":"image","aspect":"1:1","min-px":[80.0,80.0]},"text":{"color":[1,0,0,1],"label":"red #FF0000","role":"text","uid":"color:#FF0000FF","pair":"background","contrast":4.5},"light":{"color":[1,1,1,1],"label":"white #FFFFFF","role":"light","uid":"color:#FFFFFFFF"},"background":{"color":[1,0.881066,0,1],"label":"yellow #FFE100","role":"background","uid":"color:#FFE100FF"},"dark":{"color":[0,0,0,1],"label":"black #000000","role":"dark","uid":"color:#000000FF"},"duration":{"number":1,"label":"Duration in seconds","role":"duration","uid":"duration"}},
 "layers":[
@@ -18,5 +18,7 @@ imported `Benchmark`
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (72)
     no mask chosen, so straight lines (1)
   slots to vary: 1 text, 4 colour, 1 media, 0 placeholder, 1 timing
+  footage without a file it can use (1):
+    [folder]/Heart-80.png (image, 80x80): image footage it cannot find
   unsupported:
     image footage it cannot find (drawn as nothing) (1): Benchmark/Heart-80.png

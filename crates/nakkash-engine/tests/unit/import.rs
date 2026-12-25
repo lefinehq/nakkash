@@ -58,7 +58,7 @@ fn reports_a_missing_file_and_a_file_that_is_not_a_project() {
         (
             Kind::Invalid,
             Some(
-                "one of these: `.aep`, `.mogrt`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, \
+                "one of these: `.aep`, `.drp`, `.drfx`, `.mogrt`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, \
                  `.moef`, `.motr`, `.comp`, `.setting`"
             )
         )
@@ -271,6 +271,22 @@ fn still_footage_that_cannot_be_found_is_reported_with_its_file() {
         what.contains(&"image footage it cannot find (drawn as nothing)"),
         "{what:?}"
     );
+    // The report names the file to look for, whatever became of it.
+    let lost: Vec<_> = import
+        .mapping
+        .media
+        .iter()
+        .filter(|media| media.why.is_some())
+        .collect();
+    let [heart, ..] = lost.as_slice() else {
+        panic!("{:?}", import.mapping.media)
+    };
+    let path = heart.path.as_deref().expect("a stored path");
+    assert!(path.ends_with("Heart-80.png"), "{path}");
+    assert_eq!((heart.size, &heart.file), (Some([80, 80]), &None));
+    let line = format!("{path} (image, 80x80): image footage it cannot find");
+    let printed = import.mapping.to_string();
+    assert!(printed.contains(&line), "{printed}");
 }
 
 #[test]
@@ -327,6 +343,7 @@ fn import_of(json: &str) -> Import {
         mapping: nakkash_import::map::Mapping::default(),
         texts: Vec::new(),
         fonts: std::collections::BTreeMap::new(),
+        text_size: nakkash_import::format::TextSize::Em,
         sources: nakkash_import::map::Sources::default(),
         unmeasured: Vec::new(),
     }
@@ -482,4 +499,56 @@ fn a_folder_that_stands_for_a_project_is_read_as_the_project_in_it() {
         project.contains("sequence \"Main\" 20x10, 25 fps"),
         "{project}"
     );
+}
+
+#[test]
+fn a_text_of_a_composition_of_nodes_is_sized_by_the_font_it_gets() {
+    let comp = std::env::temp_dir().join(format!("nakkash-line-{}.comp", std::process::id()));
+    let text = "Composition { Tools = ordered() {
+        T = TextPlus { Inputs = { StyledText = Input { Value = \"One\" },
+            Font = Input { Value = \"Missing Sans\" }, Style = Input { Value = \"Bold\" },
+            Size = Input { Value = 0.1 }, CharacterSpacing = Input { Value = 1.1 } } },
+        Out = Saver { Inputs = { Input = Input { SourceOp = \"T\", Source = \"Output\" } } } } }";
+    fs::write(&comp, text).expect("a file");
+    let mut import = import_scene(&comp, &Options::default(), None).expect("imports");
+    let _ = fs::remove_file(&comp);
+    assert_eq!(import.json["layers"][0]["font"], "MissingSans-Bold 153.6");
+    let fonts = FontSet::builtin();
+    substitute_fonts(&mut import, &fonts).expect("substituted");
+    // A line of 0.8 * 0.1 * 1920 px, in the face that stands in.
+    let layer = &import.json["layers"][0];
+    let (name, size) = layer["font"]
+        .as_str()
+        .and_then(|font| font.split_once(' '))
+        .expect("a font");
+    let size: f64 = size.parse().expect("a size");
+    let line = fonts
+        .named(name)
+        .and_then(Face::line_height)
+        .expect("a line");
+    assert!((size * line - 153.6).abs() < 1e-3, "{size} by {line}");
+    let tracking = layer["style"]["tracking"].as_f64().expect("a tracking");
+    assert!((tracking * size / 1000.0 - 19.2).abs() < 1e-3, "{tracking}");
+}
+
+#[test]
+fn a_text_with_a_character_no_font_has_is_still_drawn() {
+    let words = "TextPlus { Inputs = { StyledText = Input { Value = \"go 日\" } } }";
+    let file = scratch_file(
+        "glyphs",
+        format!(
+            "Composition {{ Tools = {{ T = {words}, \
+             Out = Saver {{ Inputs = {{ Input = Input {{ SourceOp = \"T\" }} }} }} }} }}"
+        )
+        .as_bytes(),
+    );
+    let scene = file.with_file_name("scene.json");
+    let mut import = import_scene(&file, &plain(), Some(&scene)).expect("imports");
+    substitute_fonts(&mut import, &FontSet::builtin()).expect("substituted");
+    let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+    let boxes = "characters its font has no glyph for, drawn as boxes (`日`)";
+    assert!(what.contains(&boxes), "{what:?}");
+    fs::write(&scene, nakkash_format::write_document(&import.json)).unwrap();
+    let session = crate::Session::open(&scene).expect("a scene");
+    session.display_list(0.0).expect("a frame");
 }

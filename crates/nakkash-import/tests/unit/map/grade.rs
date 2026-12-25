@@ -71,6 +71,12 @@ fn curves(points: &[&[[f64; 2]]]) -> Vec<u8> {
         .collect()
 }
 
+/// The parameter of the curves of levels: those of `luma` and of `green`,
+/// and straight ones for red and blue.
+fn levels(luma: &[[f64; 2]], green: &[[f64; 2]]) -> Property {
+    param(39, Value::Data(curves(&[luma, &[], green, &[]])))
+}
+
 /// The effect as a project keeps it untouched: every control it has at rest.
 fn at_rest() -> Vec<Property> {
     let straight: &[[f64; 2]] = &[[0.0, 0.0], [1.0, 1.0]];
@@ -184,6 +190,24 @@ fn a_vignette_follows_the_layer_s_box() {
 }
 
 #[test]
+fn a_curve_of_one_channel_lies_between_the_grade_and_the_vignette() {
+    let green = levels(&[], &[[0.0, 0.25], [0.5, 0.5], [0.75, 1.0]]);
+    let (fx, what) = drawn(with(vec![green, n(11, 1.0), n(51, -1.0)]));
+    assert_eq!(what, Vec::<String>::new());
+    let fx = fx.as_array().expect("effects").clone();
+    let kinds: Vec<_> = fx
+        .iter()
+        .filter_map(|item| item.as_object()?.keys().next().cloned())
+        .collect();
+    assert_eq!(fx.len(), 3, "{kinds:?}");
+    assert!(fx[0].get("grade").is_some() && fx[2].get("vignette").is_some());
+    assert_eq!(
+        fx[1],
+        json!({"curves": "M 0,0 L 1,1", "green": "M 0,0.25 L 0.5,0.5 L 0.75,1"})
+    );
+}
+
+#[test]
 fn a_section_switched_off_draws_and_reports_nothing() {
     let changes = |on: f64| {
         with(vec![
@@ -220,9 +244,14 @@ fn a_section_switched_off_draws_and_reports_nothing() {
     param(32, Value::Data(bytes(&[295.7, 0.15, 0.0, 0.0]))),
     "a tint of the shadows and the highlights apart"
 )]
-#[case::curves(
-    param(39, Value::Data(curves(&[&[[0.0, 0.0], [0.7, 0.8], [1.0, 1.0]]]))),
-    "curves of luma, red, green and blue"
+#[case::a_luma_curve(levels(&[[0.0, 0.0], [0.7, 0.8], [1.0, 1.0]], &[]), "a curve of luma")]
+#[case::a_curve_that_ends_short(
+    levels(&[], &[[0.0, 0.0], [0.7, 0.8]]),
+    "curves of red, green or blue the import does not read"
+)]
+#[case::a_curve_that_runs_back(
+    levels(&[], &[[0.0, 0.0], [0.7, 0.8], [0.6, 0.9], [1.0, 1.0]]),
+    "curves of red, green or blue the import does not read"
 )]
 #[case::a_hue_curve(
     param(106, Value::Data(curves(&[&[[0.77, -0.03], [0.92, -0.14]]]))),

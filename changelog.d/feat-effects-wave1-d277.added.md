@@ -1,1 +1,0 @@
-- Import 3D light layers (ambient, directional, point, and spot) and their light options onto scene light layers (D277).

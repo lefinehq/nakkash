@@ -11,7 +11,7 @@ publish.workspace = true
 exclude = ["tests/**"]
 [dependencies]
 derive_more.workspace = true
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
 serde_json = { workspace = true }
 winnow.workspace = true
 tracing.workspace = true

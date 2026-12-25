@@ -3825,6 +3825,16 @@ pub(super) static KINDS: &[Kind] = &[
             off_rows: &TRANSFORM_EFFECT_APART,
         }),
     },
+    // An editing tool's picture in greys, which has no parameters: a tint
+    // from black to white, as the scene's rests.
+    Kind {
+        match_name: "ADBE Black & White",
+        item: "tint",
+        table: &EFFECTS,
+        rows: &[],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Tint",
         item: "tint",
@@ -9539,6 +9549,27 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // The grain of a composition of nodes, which no effect of a layered
+    // project is: the match name is ours, after the tool's (D404).
+    Kind {
+        match_name: "FilmGrain",
+        item: "grain",
+        table: &EFFECTS,
+        rows: &[
+            row("FilmGrain-Strength", To::Prop("amount"), Number, Absent),
+            row("FilmGrain-Colour", To::Prop("chroma"), Number, Absent),
+            row("FilmGrain-Shadows", To::Prop("shadows"), Number, Absent),
+            row(
+                "FilmGrain-Highlights",
+                To::Prop("highlights"),
+                Number,
+                Absent,
+            ),
+            row("FilmGrain-Rate", To::Prop("rate"), Number, Absent),
         ],
         parts: &[],
         switch: None,

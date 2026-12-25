@@ -5,6 +5,7 @@ use rstest::rstest;
 use super::test_support::{file, full};
 use super::*;
 use crate::format::recognise;
+use crate::map::Options;
 
 #[test]
 fn prints_a_file_as_a_tree() {
@@ -45,12 +46,13 @@ fn an_empty_scene_reads() {
     assert_eq!(project.size, [200, 100]);
 }
 
-/// Reads, prints and counts `xml`, whatever is in it.
+/// Reads, prints, counts and imports `xml`, whatever is in it.
 fn use_up(xml: &[u8]) {
     if let Ok(project) = read(xml) {
         let _ = project.to_string();
         let _ = project.report().to_string();
         let _ = project.model().expect("JSON");
+        let _ = project.layered().import(&Options::default());
     }
 }
 

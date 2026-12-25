@@ -281,6 +281,7 @@ fn scenes() -> Vec<(&'static str, Frame)> {
                         opacity: 0.8,
                         feather: [3.0, 3.0],
                         expand: 0.0,
+                        layer: None,
                     }],
                     blend: BlendMode::Screen,
                     effects: vec![glow()],

@@ -59,6 +59,7 @@ expression: text
     "crop",
     "continuous",
     "fit",
+    "frame-rate",
     "cutout",
     "tracks",
     "animate",
@@ -12402,7 +12403,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "how strong the light is, in percent"
+          "doc": "how strong the light's highlight is, in percent"
         },
         {
           "name": "color",
@@ -12459,7 +12460,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "how much of the layer's colour shows unlit, out of 200"
+          "doc": "how much of the layer's colour shows unlit, in percent"
         },
         {
           "name": "diffuse",
@@ -16877,6 +16878,12 @@ expression: text
       "name": "outlines",
       "form": "`font`, `cff` or `truetype`",
       "doc": "the outline format the glyphs are drawn as: the font's own (the default), or the one the text was made with; `cff` glyphs are drawn 0.7 % larger than their advances",
+      "on_layer": false
+    },
+    {
+      "name": "missing-glyphs",
+      "form": "`error` or `box`",
+      "doc": "what becomes of a character the font has no glyph for: an error (the default), or the box the font has for it",
       "on_layer": false
     },
     {

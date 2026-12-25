@@ -1,1 +1,0 @@
-- A point that moves in space holds still between two keys at the same place, instead of travelling a loop their path handles would bend; an imported title held between an entrance and an exit no longer dips and comes back ([D233](docs/design/decisions/D233-a-point-keyed-twice-at-one-place-holds-there.md)).

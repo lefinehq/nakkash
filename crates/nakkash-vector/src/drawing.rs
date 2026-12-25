@@ -12,7 +12,7 @@ use crate::canvas::Canvas;
 
 /// The most pixels a side a drawing is drawn into a picture at, as the
 /// rasteriser's buffers allow.
-const MAX_SIDE: u32 = 65535;
+const MAX_SIDE: u32 = 65408;
 
 /// One page of vector footage: its size, what it paints in its own space,
 /// and what its reader could not draw.
@@ -109,7 +109,7 @@ impl Drawing {
     /// again, the same picture is shared.
     ///
     /// # Errors
-    /// An out-of-range diagnostic for a size of zero or above 65535 pixels
+    /// An out-of-range diagnostic for a size of zero or above 65408 pixels
     /// a side, or a region with no area.
     pub fn picture(&self, region: Rect, width: u32, height: u32) -> Result<Picture> {
         if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
@@ -117,7 +117,7 @@ impl Drawing {
                 Kind::OutOfRange,
                 format!("a {width}x{height} picture of vector footage"),
             )
-            .expected("1 to 65535 pixels a side"));
+            .expected("1 to 65408 pixels a side"));
         }
         if !(region.width() > 0.0 && region.height() > 0.0) {
             return Err(Diagnostic::new(

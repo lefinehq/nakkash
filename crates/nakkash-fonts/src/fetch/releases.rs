@@ -80,13 +80,19 @@ impl RemoteFile {
 
     /// Whether it may hold the face `ask` asks for, by its name alone: a
     /// static file named for it as a PostScript name (by its stem or the
-    /// name its listing gives), a variable font of its slant, or any file
-    /// of the family it names. Only the faces the file's own `name` table
+    /// name its listing gives, compared as names are, [`name_key`]), a
+    /// variable font of its slant, or any file of the family it names. Only the faces the file's own `name` table
     /// gives decide, once it is read.
     fn may_hold(&self, ask: &FontAsk) -> bool {
         let name = ask.name.as_str();
         let named = match self.is_variable() {
-            false => self.stem() == name || self.postscript.as_deref() == Some(name),
+            false => {
+                let wanted = name_key(name);
+                [Some(self.stem()), self.postscript.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|own| name_key(own) == wanted)
+            }
             true => is_italic(self.stem()) == is_italic(name),
         };
         named || self.is_of(name)
@@ -114,7 +120,7 @@ const VARIABLE_MARKS: &[&str] = &["variable", "vf"];
 
 /// Whether a file stem or a PostScript name is an italic one.
 fn is_italic(name: &str) -> bool {
-    name.contains("Italic")
+    name_key(name).contains("italic")
 }
 
 /// The files of one flavour of a release that may hold each face asked

@@ -331,6 +331,7 @@ fn effected_masked_and_projected_steep_layers_stay_within_one_level() {
                         opacity: 1.0,
                         feather: [0.0, 0.0],
                         expand: 0.0,
+                        layer: None,
                     }],
                     ..crate::Layer::new(faint_sweep(fg))
                 },

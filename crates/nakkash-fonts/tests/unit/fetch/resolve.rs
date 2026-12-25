@@ -239,6 +239,21 @@ fn rendered(lock: &Lock, cache: &Cache, asks: &[FontAsk]) -> Vec<(String, PathBu
     "InterVariable-Bold",
     "ofl/intervariable/InterVariable[opsz,wght].ttf"
 )]
+#[case::a_file_named_in_another_case(
+    ask("FixtureSans-black", 400.0, Slant::Normal),
+    "FixtureSans-Black",
+    "ofl/fixturesans/FixtureSans-Black.ttf"
+)]
+#[case::an_instance_whose_style_is_spelt_otherwise(
+    ask("InterVariable-Semibold", 400.0, Slant::Normal),
+    "InterVariable-SemiBold",
+    "ofl/intervariable/InterVariable[opsz,wght].ttf"
+)]
+#[case::an_instance_whose_style_is_two_words(
+    ask("InterVariable-Extra Bold", 400.0, Slant::Normal),
+    "InterVariable-ExtraBold",
+    "ofl/intervariable/InterVariable[opsz,wght].ttf"
+)]
 fn finds_a_face_as_a_render_asks_for_it(
     #[case] ask: FontAsk,
     #[case] face: &str,

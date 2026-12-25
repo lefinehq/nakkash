@@ -1,1 +1,0 @@
-- Add `shape-warp` effect (`ADBE WRPMESH`) applying parametric arc, arch, bulge, flag, wave, fisheye, and twist warp envelopes (D271).

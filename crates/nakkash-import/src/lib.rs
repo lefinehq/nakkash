@@ -16,23 +16,31 @@
 //!   templates ([`motn`]): XML, objects inside one another.
 //! - **`.comp`** compositions of nodes and **`.setting`** files of their tools
 //!   ([`nodes`]): one table of text, read as data.
+//! - **`.drp`** projects ([`drp`]): a zip archive of XML, timelines whose
+//!   clips may keep compositions of nodes, and **`.drfx`** bundles
+//!   ([`drfx`]) of `.setting` files.
 //!
 //! It reads bytes only: it never touches files, pixels or the scene format.
 //! The layout of `.aep` follows the open format notes in `aep_parser`'s
 //! [`file_format.md`](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md).
 
 pub mod bake;
+mod channel;
 mod cos;
 mod decode;
+pub mod drfx;
+pub mod drp;
 mod eval;
 pub mod export;
 pub mod fcpxml;
 pub mod format;
 mod layered;
 pub mod map;
+mod marks;
 mod model;
 pub mod motn;
 pub mod nodes;
+mod outline;
 mod parts;
 pub mod prproj;
 mod record;

@@ -1,1 +1,0 @@
-- Add `image-wipe` effect (`CC Image Wipe`) wiping pixels progressively by a blurred channel gradient map (D268).

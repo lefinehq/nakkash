@@ -419,3 +419,66 @@ fn keeps_codes_it_does_not_know() {
     assert_eq!(BlendMode::from(0), BlendMode::Normal);
     assert_eq!(LayerKind::from(6), LayerKind::Other(6));
 }
+
+/// The source and name of an image sequence stored in `folder`, its files
+/// named `before` and `after` a number from `first` to `last`.
+fn sequence_of(
+    folder: &str,
+    before: &str,
+    [first, last]: [u32; 2],
+    after: &str,
+) -> (Source, String) {
+    let sspc = record(
+        222,
+        &[
+            (0x16, b"ZPEG"),
+            (0x1E, &100u32.to_be_bytes()),
+            (0x22, &50u32.to_be_bytes()),
+            (0x88, &[0, 0, 0, 1, 0, 0, 0, 1]),
+            (0xAC, &first.to_be_bytes()),
+            (0xB0, &last.to_be_bytes()),
+        ],
+    );
+    let alias = serde_json::json!({"fullpath": folder, "target_is_folder": true}).to_string();
+    let pin = list(
+        b"Pin ",
+        &[
+            chunk(b"sspc", &sspc),
+            chunk(b"Utf8", b""),
+            list(b"Als2", &[chunk(b"alas", alias.as_bytes())]),
+            chunk(b"Utf8", before.as_bytes()),
+            chunk(b"Utf8", after.as_bytes()),
+            opti(&[0; 10], ""),
+        ],
+    );
+    let project = decoded(&project(94, &[item(Idta::FOOTAGE, 4, "", &[pin])]));
+    let ItemKind::Footage(footage) = &project.items[0].kind else {
+        panic!("footage")
+    };
+    (footage.source.clone(), project.items[0].name.clone())
+}
+
+#[rstest]
+#[case::windows(r"C:\art\smoke", r"C:\art\smoke\smoke_[8-120].jpg")]
+#[case::elsewhere("/art/smoke", "/art/smoke/smoke_[8-120].jpg")]
+fn a_folder_of_numbered_files_is_a_sequence(#[case] folder: &str, #[case] path: &str) {
+    let (source, name) = sequence_of(folder, "smoke_", [8, 120], ".jpg");
+    assert_eq!(source, Source::Sequence { path: path.into() });
+    assert_eq!(name, "smoke_[8-120].jpg");
+}
+
+#[rstest]
+#[case::out_of_the_folder("../../secret_", [1, 2], ".png")]
+#[case::down_a_folder("smoke_", [1, 2], r"\x.png")]
+#[case::backwards("smoke_", [2, 1], ".png")]
+#[case::no_pictures("clip_", [1, 2], ".mov")]
+#[case::no_names("", [0, 0], "")]
+fn a_folder_that_names_no_pictures_in_it_stays_a_file(
+    #[case] before: &str,
+    #[case] numbers: [u32; 2],
+    #[case] after: &str,
+) {
+    let (source, _) = sequence_of("/art/smoke", before, numbers, after);
+    let path = Some("/art/smoke".into());
+    assert_eq!(source, Source::File { path });
+}

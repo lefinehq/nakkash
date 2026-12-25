@@ -1,1 +1,0 @@
-- A `glow` brighter than 1 brightens its light's colour but no longer makes its faint blurred edges opaque: the light's coverage stays the blurred alpha. m819's title glow is now a weak halo like its reference's (content error 0.0394 → 0.0313); glows at or under 1 draw as before ([D236](docs/design/decisions/D236-a-glow-brighter-than-1-keeps-its-blurred-coverage.md)).

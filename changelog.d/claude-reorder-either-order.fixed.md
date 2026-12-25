@@ -1,1 +1,0 @@
-- The fuzz relation `reorder` trades two layers only when their drawings share no pixel in either order. Before, a layer covered by the other, or drawn in the colour behind it, showed no ink, so a pair that meets counted as apart ([D220](docs/design/decisions/D220-two-layers-meet-where-either-order-draws-them-both.md)).

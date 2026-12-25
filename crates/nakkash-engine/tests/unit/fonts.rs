@@ -248,10 +248,10 @@ fn a_font_a_face_answers_to_by_its_own_names_is_not_fetched() {
         ["fixturesans black"]
     );
     fonts.add_bytes(FIXTURE.to_vec(), "fixture").unwrap();
-    // The scene still names no face exactly; the import renames it.
+    // A render finds it by those names too.
     assert_eq!(
         names(&missing_fonts(session.scene(), &fonts)),
-        ["fixturesans black"]
+        Vec::<String>::new()
     );
     assert!(unnamed_fonts(session.scene(), &fonts).is_empty());
 }

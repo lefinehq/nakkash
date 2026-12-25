@@ -78,6 +78,31 @@ fn chooses_the_composition_by_name_or_refuses_to_guess() {
 }
 
 #[test]
+fn an_empty_composition_is_no_choice_while_another_is_not() {
+    use crate::test_support::build::{comp, project};
+    let empty = || comp(Vec::new(), 2.0);
+    let mut held = sample_project();
+    held.items.push(Item {
+        id: 4,
+        name: "Left over".into(),
+        folder: None,
+        kind: ItemKind::Composition(empty()),
+    });
+    let import_of = |project: &Project, name: Option<&str>| {
+        let options = Options {
+            comp: name.map(str::to_owned),
+            ..Options::default()
+        };
+        import(project, &options).map(|import| import.mapping.scene)
+    };
+    assert_eq!(import_of(&held, None).unwrap(), "Main");
+    assert_eq!(import_of(&held, Some("Left over")).unwrap(), "Left over");
+    // Of nothing but empty ones none stands out.
+    let bare = project(vec![(1, "One", empty()), (2, "Two", empty())]);
+    assert_eq!(import_of(&bare, None).unwrap_err().kind, Kind::Conflict);
+}
+
+#[test]
 fn a_project_without_compositions_says_so() {
     let mut project = sample_project();
     project

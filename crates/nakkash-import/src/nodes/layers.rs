@@ -17,25 +17,28 @@ use std::collections::{HashMap, HashSet};
 use crate::format::{Evaluated, Note};
 use crate::layered::{Numbers, groups};
 use crate::map::ExpressionReport;
+use crate::marks::Marks;
 use crate::model::{
-    Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, Project, Property, Span,
-    Stream, Value as Kept,
+    Child, Composition as Stack, Group, Item, ItemKind, Layer, LayerKind, MotionBlur, Project,
+    Property, Span, Stream, Value as Kept,
 };
 use crate::template::Control;
 
-use super::channel::{Budget, Channel, Clock, Kind, stream};
 use super::formula::Refusal;
 use super::graph::{Graph, Id, Port, Source};
 use super::model::{Composition, Value};
+use crate::channel::{Budget, Channel, Clock, Kind, stream};
 use computed::{Computed, Formulas, Wants};
-use slots::Slots;
 
 pub(super) mod computed;
 mod crop;
+mod edges;
 mod effect;
 mod fill;
+mod letters;
 mod mask;
 mod matte;
+mod motion;
 mod place;
 mod shape;
 mod slots;
@@ -66,17 +69,23 @@ const LENGTH: f64 = 5.0;
 
 /// The tools a composition ends in.
 const OUTPUTS: [&str; 2] = ["Saver", "MediaOut"];
+/// The tools that are only remarks on others.
+const REMARKS: [&str; 2] = ["Note", "Underlay"];
+/// The most kinds of tools an error names.
+const MAX_NAMED: usize = 5;
 /// The tools that hand their picture on as it is: wires, outputs, and the
 /// number of bits it is kept in.
 const PASSING: [&str; 4] = ["Saver", "MediaOut", "PipeRouter", "ChangeDepth"];
 /// The inputs a tool takes its picture from, the main one first.
-const PICTURES: [&str; 6] = [
+const PICTURES: [&str; 7] = [
     "Input",
     "Background",
     "Input1",
     "Image1",
     "Foreground",
     "MainInput1",
+    // Of a tool that stretches the keys of what it takes.
+    "Keyframes",
 ];
 /// What starts the kind of a filter that comes with a plugin, and the input
 /// such a one takes its picture from.
@@ -157,19 +166,46 @@ struct Single {
     free: bool,
 }
 
-/// What a file becomes.
+/// What a composition becomes.
 pub(super) struct Lowered {
     pub(super) project: Project,
     pub(super) panel: Vec<Control>,
     pub(super) notes: Vec<Note>,
     /// What the expressions became.
     pub(super) expressions: Vec<Evaluated>,
+    /// The items its outputs became.
+    pub(super) shown: Vec<u32>,
 }
 
-/// `composition` as compositions of layers, one for each of its outputs.
-pub(super) fn lower(composition: &Composition) -> Lowered {
+/// What the compositions of one file share: the ids given out, and how much
+/// they may still become together.
+#[derive(Debug)]
+pub(super) struct Allowance {
+    pub(super) numbers: Numbers,
+    /// How many more frames may be keyed one by one.
+    budget: Budget,
+    /// How many more layers may be made.
+    layers: usize,
+    /// How much more expressions may compute.
+    work: computed::Work,
+}
+
+impl Default for Allowance {
+    fn default() -> Allowance {
+        Allowance {
+            numbers: Numbers::default(),
+            budget: Budget(MAX_FRAMES),
+            layers: MAX_LAYERS,
+            work: computed::Work::default(),
+        }
+    }
+}
+
+/// `composition` as compositions of layers, one for each of its outputs,
+/// within what is left of `allowance`.
+pub(super) fn lower(composition: &Composition, allowance: &mut Allowance) -> Lowered {
     let graph = Graph::new(composition);
-    let mut lowering = Lowering::new(composition, graph);
+    let mut lowering = Lowering::new(composition, graph, std::mem::take(allowance));
     let roots = lowering.roots();
     let mut made: Vec<(u32, Id)> = Vec::new();
     for root in roots {
@@ -224,6 +260,12 @@ pub(super) fn lower(composition: &Composition) -> Lowered {
             }
         }
     }
+    *allowance = Allowance {
+        numbers: std::mem::take(&mut lowering.numbers),
+        budget: lowering.budget,
+        layers: lowering.layers,
+        work: lowering.formulas.left(),
+    };
     let shown: Vec<u32> = made.iter().map(|(item, _)| *item).collect();
     let mut items = lowering.items;
     let panel = lowering.slots.panel(&mut items, &shown);
@@ -232,6 +274,7 @@ pub(super) fn lower(composition: &Composition) -> Lowered {
         panel,
         notes,
         expressions,
+        shown,
     }
 }
 
@@ -243,6 +286,9 @@ struct Lowering<'c> {
     frame: [f64; 2],
     /// The first and last frame it renders.
     range: [f64; 2],
+    /// The file is tools alone, saved to be put after others: it states no
+    /// timeline, which a whole composition always does.
+    loose: bool,
     formulas: Formulas,
     /// What each expression met became.
     evaluated: Vec<(Id, ExpressionReport)>,
@@ -265,11 +311,14 @@ struct Lowering<'c> {
     /// The inputs asked for of each tool that was drawn.
     asked: HashMap<Id, HashSet<String>>,
     /// The inputs published for others to set.
-    slots: Slots,
+    slots: Marks<(Id, String)>,
+    /// The motion blur of each layer that has one, and of the nulls it
+    /// hangs from, by their ids.
+    blurs: HashMap<u32, MotionBlur>,
 }
 
 impl<'c> Lowering<'c> {
-    fn new(composition: &'c Composition, graph: Graph<'c>) -> Lowering<'c> {
+    fn new(composition: &'c Composition, graph: Graph<'c>, allowed: Allowance) -> Lowering<'c> {
         let side = |stated: Option<f64>, usual: f64| {
             stated
                 .filter(|side| side.is_finite() && *side >= 1.0)
@@ -311,7 +360,7 @@ impl<'c> Lowering<'c> {
             }
         }
         Lowering {
-            slots: Slots::new(&graph),
+            slots: slots::published(&graph),
             asked: HashMap::new(),
             graph,
             clock: Clock {
@@ -320,13 +369,14 @@ impl<'c> Lowering<'c> {
                 end: start + (last - start + 1.0).min(LONGEST),
             },
             frame,
+            loose: composition.global_range.is_none() && composition.render_range.is_none(),
             range: composition
                 .render_range
                 .filter(|[first, last]| first.is_finite() && last.is_finite())
                 .unwrap_or([start, last]),
-            formulas: Formulas::default(),
+            formulas: Formulas::within(allowed.work),
             evaluated: Vec::new(),
-            numbers: Numbers::default(),
+            numbers: allowed.numbers,
             items: Vec::new(),
             stated,
             findings: Vec::new(),
@@ -334,8 +384,9 @@ impl<'c> Lowering<'c> {
             uses,
             shared: HashMap::new(),
             open: HashSet::new(),
-            budget: Budget(MAX_FRAMES),
-            layers: MAX_LAYERS,
+            budget: allowed.budget,
+            layers: allowed.layers,
+            blurs: HashMap::new(),
         }
     }
 
@@ -365,6 +416,9 @@ impl<'c> Lowering<'c> {
             .filter(|id| self.graph.groups(*id).next().is_none())
             .filter(|id| !used.contains(id) && self.draws(*id))
             .collect();
+        if ends.is_empty() {
+            self.endless(&used);
+        }
         if ends.len() > 1 {
             self.stated.push(format!(
                 "{} other tools wired to no output (left out)",
@@ -372,6 +426,36 @@ impl<'c> Lowering<'c> {
             ));
         }
         ends.last().copied().into_iter().collect()
+    }
+
+    /// Says what the file ends in, as none of it gives a picture.
+    fn endless(&mut self, used: &HashSet<Id>) {
+        let mut kinds: Vec<&str> = Vec::new();
+        for id in self.graph.ids() {
+            let shown = self.graph.shown_by(id).map_or(id, |port| port.tool);
+            let kind = self.graph.tool(shown).kind.as_str();
+            let ends = self.graph.groups(id).next().is_none() && !used.contains(&id);
+            if ends && !REMARKS.contains(&kind) && !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        let what = match kinds.as_slice() {
+            [] => "it holds no tool that gives a picture".to_owned(),
+            kinds => {
+                let named = kinds.iter().take(MAX_NAMED);
+                let named: Vec<String> = named.map(|kind| format!("`{kind}`")).collect();
+                let more = match kinds.len().saturating_sub(MAX_NAMED) {
+                    0 => String::new(),
+                    more => format!(" and {more} more"),
+                };
+                format!(
+                    "it ends in tools that give no picture nakkash draws: {}{more}",
+                    named.join(", ")
+                )
+            }
+        };
+        // What else it leaves open is of no picture either.
+        self.stated = vec![what];
     }
 
     /// Whether `id` gives a picture: a tool that draws one, or takes one.
@@ -475,6 +559,13 @@ impl<'c> Lowering<'c> {
         match self.computed(id, name, wants) {
             Some(Ok(computed)) => return Source::Computed(computed),
             Some(Err(Refusal(why))) => {
+                if let Some(kind) = self.modified(id, name) {
+                    self.note(
+                        id,
+                        format!("a `{kind}` modifier on `{name}` {why} (it stays as by default)"),
+                    );
+                    return Source::Nothing;
+                }
                 let stored = self
                     .graph
                     .input(id, name)
@@ -513,7 +604,7 @@ impl<'c> Lowering<'c> {
         let mut property = Property::new(match_name, value);
         property.name = self
             .set_by(id, name)
-            .and_then(|(id, name)| self.slots.mark(id, &name));
+            .and_then(|(id, name)| self.slots.mark(&(id, name)));
         property.into()
     }
 
@@ -527,7 +618,7 @@ impl<'c> Lowering<'c> {
         if let Some((from, name)) = first {
             let part = |part: &str| Some((from, name.replacen(PARTS[0], part, 1)));
             if green == part(PARTS[1]) && blue == part(PARTS[2]) {
-                property.name = self.slots.mark(from, &name);
+                property.name = self.slots.mark(&(from, name.clone()));
             }
         }
         property.into()
@@ -588,6 +679,16 @@ impl<'c> Lowering<'c> {
             Source::Computed(Computed::Text(texts)) => {
                 let (_, choice) = texts.first()?;
                 Some(choice.to_string().into())
+            }
+            Source::Keys(keys) => {
+                let first = keys.iter().find_map(|key| match &key.value {
+                    Some(Value::Choice(choice) | Value::Text(choice)) => Some(choice),
+                    _ => None,
+                })?;
+                if keys.len() > 1 {
+                    self.note(id, format!("keys on `{name}` (its first value is used)"));
+                }
+                Some(first.into())
             }
             _ => None,
         }
@@ -729,9 +830,14 @@ impl<'c> Lowering<'c> {
             "TextPlus" => self.words(id),
             "BrightnessContrast" => self.levelled(id, ["Gain", "Brightness"]),
             "ColorCorrector" => self.levelled(id, ["MasterRGBGain", "MasterRGBBrightness"]),
+            "Blur" => self.blurred(id),
+            "FilmGrain" => self.grained(id),
             "ChannelBoolean" => self.recombined(id),
             "MatteControl" => self.controlled(id),
             "AlphaMultiply" => self.multiplied(id),
+            _ if kind == "BitmapMask" || mask::OUTLINES.contains(&kind) => {
+                Some(self.mask_picture(id))
+            }
             _ => self.unlike(id),
         };
         if made.is_none() {
@@ -763,6 +869,22 @@ impl<'c> Lowering<'c> {
                 || self.graph.publishes(id, name)
         })?;
         self.wired(id, name)
+    }
+
+    /// The picture `id`, a tool that does nothing but change one, works on.
+    /// In a file of loose tools one that nothing is wired to waits for the
+    /// picture it is put after, which is someone's to give.
+    fn taken(&mut self, id: Id) -> Option<Picture> {
+        let tool = self.graph.tool(id);
+        let waits = self.loose
+            && pictures(&tool.kind).all(|name| {
+                !self.graph.publishes(id, name)
+                    && self.graph.input(id, name).is_none_or(|i| i.link.is_none())
+            });
+        match waits {
+            true => Some(self.placeholder(id, &tool.name)),
+            false => self.passed(id),
+        }
     }
 
     // --- building --------------------------------------------------------
@@ -810,6 +932,7 @@ impl<'c> Lowering<'c> {
     fn item(&mut self, name: &str, picture: Picture) -> u32 {
         let size = picture.size.map(|side| side as u16);
         let mut stack = Stack::new(size, self.clock.rate, self.span().end);
+        stack.motion_blur = self.shutter_of(&picture.layers);
         stack.layers = picture.layers;
         self.add(name, ItemKind::Composition(stack))
     }

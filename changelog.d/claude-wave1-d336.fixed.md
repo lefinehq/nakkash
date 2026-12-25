@@ -1,1 +1,0 @@
-- At `fast` quality, a 3D layer keeps its blend mode above a layer laid by a mode such as `subtract` or `linear-light`, or one with finishes; it was drawn as `normal` ([D336](docs/design/decisions/D336-a-projected-layer-blends-with-the-float-canvas-at-fast-quality.md)).

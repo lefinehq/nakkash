@@ -1,1 +1,0 @@
-- `fast` quality rounds each 8-bit product to the nearest level instead of up, so stacked, faint and 3D layers no longer drift 3 to 4 levels from `precise` ([D301](docs/design/decisions/D301-fast-quality-rounds-each-8-bit-product-to-the-nearest-level.md)).

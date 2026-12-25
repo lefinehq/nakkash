@@ -176,8 +176,14 @@ pub(crate) fn a_box(transform: &str, more: &str) -> String {
     node("Shape", "Box", 10, &inner)
 }
 
-/// The words `words` in one style.
+/// The words `words` in one style, with `more` on them.
 pub(crate) fn text(words: &str, more: &str) -> String {
+    laid_out(words, "", more)
+}
+
+/// The words `words` in one style, laid out as the parameters `layout` say,
+/// with `more` on them.
+pub(crate) fn laid_out(words: &str, layout: &str, more: &str) -> String {
     let style = [
         "<parameter name=\"Font\" id=\"83\" flags=\"0\"><font>OpenSans-Bold</font></parameter>",
         &value("Size", 3, 24.0),
@@ -194,7 +200,8 @@ pub(crate) fn text(words: &str, more: &str) -> String {
             "Object",
             2,
             &format!(
-                "<parameter name=\"Text\" id=\"369\" flags=\"0\"><text>{words}</text></parameter>"
+                "<parameter name=\"Text\" id=\"369\" flags=\"0\"><text>{words}</text></parameter>\
+                 {layout}"
             )
         ),
     );

@@ -1,1 +1,0 @@
-- Rendered off-frame `displacement-map` and `set-matte` map inputs on unclipped shifted surfaces on CPU and GPU so oversized or offset map layers no longer clip at frame edges (D296).

@@ -1,28 +1,27 @@
 //! Shapes: the tools that draw outlines, and those that join and move them,
 //! as the contents of a shape layer. A shape measures both axes in widths
 //! of the picture, from its middle, with y up.
+//!
+//! [D400]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D400-copies-of-shapes-and-texts-that-are-counted.md
 
 use super::computed::Wants;
 use super::place::{Spot, number};
 use super::{Lowering, Picture};
-use crate::model::{Child, Color, Group, Path, Property, Stream, Value as Kept, Vertex};
-use crate::nodes::channel::{Channel, Kind};
+use crate::channel::{Channel, Kind};
+use crate::model::{Child, Color, Group, Property, Stream, Value as Kept, Vertex};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Polyline, Value};
+use crate::outline::{Outline, corner, ellipse, in_px, rounded};
 
-/// The handle of a quarter circle drawn as one cubic, as a share of its
-/// radius.
-const ROUND: f64 = 0.552_284_749_8;
 /// The most corners an outline may have.
 const MAX_CORNERS: f64 = 1000.0;
 /// The most inputs of a merge of shapes that are followed.
 const MAX_INPUTS: usize = 256;
+/// The most copies of a shape.
+const MAX_COPIES: f64 = 10_000.0;
 /// How much of an outline is drawn, in percent, where a file draws none of
 /// it but its caps: the dot they make has no counterpart at no length.
 const SLIVER: f64 = 0.01;
-
-/// The points of an outline, in widths of the picture with y up.
-type Outline = Vec<Vertex>;
 
 impl Lowering<'_> {
     /// The picture `id` draws of the shapes wired to it.
@@ -57,6 +56,7 @@ impl Lowering<'_> {
         let shape = match (tool.kind.as_str(), tool.off) {
             ("sMerge", false) => Some(self.joined(id, width)),
             ("sTransform", false) => self.turned(id, width),
+            ("sDuplicate", false) => self.repeated(id, width),
             ("sPolygon", false) => self.polygon(id, width),
             ("sRectangle" | "sEllipse" | "sNGon" | "sStar", false) => {
                 Some(self.primitive(id, width))
@@ -115,6 +115,56 @@ impl Lowering<'_> {
         Some(self.grouped(id, vec![shape], transform))
     }
 
+    /// The shape wired to `id` with its copies, each a step further along
+    /// than the one before ([D400]).
+    fn repeated(&mut self, id: Id, width: f64) -> Option<Child> {
+        let shape = self.shape_on(id, "Input", width)?;
+        // The shape itself is not among those the file counts.
+        let copies = self.number(id, "Copies", 1.0);
+        let [x, y] = ["XOffset", "YOffset"].map(|name| self.number(id, name, 0.0));
+        let size = ["XSize", "YSize"].map(|name| self.number(id, name, 1.0).scaled(100.0, 0.0));
+        let turn = self.number(id, "ZRotation", 0.0);
+        let moves = [&x, &y].iter().any(|side| side.still() != Some(0.0));
+        let turns = turn.still() != Some(0.0);
+        let grows = size.iter().any(|side| side.still() != Some(100.0));
+        if moves && (turns || grows) {
+            self.note(
+                id,
+                "copies that move and turn or grow (each by its number of steps, from the first)",
+            );
+        }
+        let (x, y) = (x.scaled(width, 0.0), y.scaled(-width, 0.0));
+        let steps = vec![
+            Property::new(
+                "ADBE Vector Repeater Position",
+                self.stream(&[&x, &y], Kind::Straight, vector),
+            )
+            .into(),
+            Property::new(
+                "ADBE Vector Repeater Scale",
+                self.stream(&[&size[0], &size[1]], Kind::Numbers, vector),
+            )
+            .into(),
+            Property::new(
+                "ADBE Vector Repeater Rotation",
+                self.stream(&[&turn.scaled(-1.0, 0.0)], Kind::Numbers, number),
+            )
+            .into(),
+        ];
+        let copies = self.stream(&[&copies], Kind::Numbers, |v| {
+            let copies = v.first().copied().unwrap_or_default();
+            number(&[copies.round().clamp(0.0, MAX_COPIES) + 1.0])
+        });
+        let repeater = Group::new(
+            "ADBE Vector Filter - Repeater",
+            vec![
+                Property::new("ADBE Vector Repeater Copies", copies).into(),
+                Group::new("ADBE Vector Repeater Transform", steps).into(),
+            ],
+        );
+        Some(self.grouped(id, vec![shape, repeater.into()], Vec::new()))
+    }
+
     /// A rectangle, an ellipse or an outline with corners.
     fn primitive(&mut self, id: Id, width: f64) -> Child {
         let [w, h] = ["Width", "Height"].map(|name| self.number(id, name, 0.5));
@@ -145,8 +195,19 @@ impl Lowering<'_> {
                 })
             }
         };
+        let solid = self.fixed(id, "Solid", 1.0) != 0.0;
         let [x, y] = ["Translate.X", "Translate.Y"].map(|name| self.number(id, name, 0.0));
-        self.painted(id, outline, trimmed, [&x, &y], "Angle", width)
+        self.painted(
+            id,
+            Drawn {
+                outline,
+                trimmed,
+                solid,
+            },
+            [&x, &y],
+            "Angle",
+            width,
+        )
     }
 
     /// An ellipse, as one or, where only a part of it is drawn, as a path.
@@ -222,7 +283,18 @@ impl Lowering<'_> {
             }
         };
         let center = [&center[0], &center[1]];
-        Some(self.painted(id, outline, trimmed, center, "ZRotation", width))
+        let solid = self.fixed(id, "Solid", 1.0) != 0.0;
+        Some(self.painted(
+            id,
+            Drawn {
+                outline,
+                trimmed,
+                solid,
+            },
+            center,
+            "ZRotation",
+            width,
+        ))
     }
 
     /// The path of `lines` sized by `size`, in px from the middle, each
@@ -259,18 +331,21 @@ impl Lowering<'_> {
         path(value)
     }
 
-    /// `outline` with the paints of `id`, moved to `center` and turned by
-    /// its input `turn`.
+    /// `drawn` with the paints of `id`, moved to `center` and turned by its
+    /// input `turn`.
     pub(super) fn painted(
         &mut self,
         id: Id,
-        outline: Group,
-        trimmed: Option<[Channel; 2]>,
+        drawn: Drawn,
         center: [&Channel; 2],
         turn: &str,
         width: f64,
     ) -> Child {
-        let solid = self.fixed(id, "Solid", 1.0) != 0.0;
+        let Drawn {
+            outline,
+            trimmed,
+            solid,
+        } = drawn;
         let caps = self.fixed(id, "CapStyle", 1.0);
         let mut contents: Vec<Child> = vec![outline.into()];
         if let Some([position, length]) = trimmed {
@@ -278,9 +353,17 @@ impl Lowering<'_> {
                 true => 0.0,
                 false => SLIVER,
             };
-            let end = length.scaled(100.0 - least, least);
             let offset = position.scaled(360.0, 0.0);
-            let end = self.stream(&[&end], Kind::Numbers, number);
+            // Less than nothing of it is nothing.
+            let end = match length.keys().any(|(_, length)| length < 0.0) {
+                true => self.stream(&[&length], Kind::Bent, |v| {
+                    number(&[v[0].max(0.0) * (100.0 - least) + least])
+                }),
+                false => {
+                    let end = length.scaled(100.0 - least, least);
+                    self.stream(&[&end], Kind::Numbers, number)
+                }
+            };
             let offset = self.stream(&[&offset], Kind::Numbers, number);
             contents.push(
                 Group::new(
@@ -393,6 +476,16 @@ impl Lowering<'_> {
     }
 }
 
+/// An outline, and how it is drawn.
+pub(super) struct Drawn {
+    pub(super) outline: Group,
+    /// Where the drawn part of it starts and how long that is, when it is
+    /// not all of it.
+    pub(super) trimmed: Option<[Channel; 2]>,
+    /// It is filled, not a line.
+    pub(super) solid: bool,
+}
+
 /// An outline drawn by hand, over time: how far through its shapes it is,
 /// by their numbers.
 pub(super) struct Lines<'c> {
@@ -478,73 +571,6 @@ impl<'c> Lowering<'c> {
 /// Whether neither side moves.
 fn both_still(w: &Channel, h: &Channel) -> bool {
     w.still().is_some() && h.still().is_some()
-}
-
-/// `vertices`, from the middle with y up, in px with y down.
-fn in_px(mut vertices: Outline, closed: bool, [across, up]: [f64; 2]) -> Path {
-    let px = |[x, y]: [f64; 2]| [x * across, -y * up];
-    for vertex in &mut vertices {
-        *vertex = Vertex {
-            point: px(vertex.point),
-            in_tangent: px(vertex.in_tangent),
-            out_tangent: px(vertex.out_tangent),
-        };
-    }
-    Path { closed, vertices }
-}
-
-/// A corner without handles.
-fn corner(point: [f64; 2]) -> Vertex {
-    Vertex {
-        point,
-        in_tangent: [0.0; 2],
-        out_tangent: [0.0; 2],
-    }
-}
-
-/// An ellipse from its right end, counter-clockwise.
-pub(super) fn ellipse(width: f64, height: f64) -> Outline {
-    let (x, y) = (width / 2.0, height / 2.0);
-    [
-        ([x, 0.0], [0.0, y]),
-        ([0.0, y], [-x, 0.0]),
-        ([-x, 0.0], [0.0, -y]),
-        ([0.0, -y], [x, 0.0]),
-    ]
-    .map(|(point, along)| Vertex {
-        point,
-        in_tangent: along.map(|side| -side * ROUND),
-        out_tangent: along.map(|side| side * ROUND),
-    })
-    .into()
-}
-
-/// A rectangle from the right end of its top, counter-clockwise, its
-/// corners round by `radius`.
-pub(super) fn rounded(width: f64, height: f64, radius: f64) -> Outline {
-    let (x, y) = (width / 2.0, height / 2.0);
-    if radius <= 0.0 {
-        return [[x, y], [-x, y], [-x, -y], [x, -y]].map(corner).into();
-    }
-    let (r, k) = (radius, radius * ROUND);
-    let starts = |point: [f64; 2], in_tangent: [f64; 2]| Vertex {
-        in_tangent,
-        ..corner(point)
-    };
-    let ends = |point: [f64; 2], out_tangent: [f64; 2]| Vertex {
-        out_tangent,
-        ..corner(point)
-    };
-    vec![
-        starts([x - r, y], [k, 0.0]),
-        ends([r - x, y], [-k, 0.0]),
-        starts([-x, y - r], [0.0, k]),
-        ends([-x, r - y], [0.0, -k]),
-        starts([r - x, -y], [-k, 0.0]),
-        ends([x - r, -y], [k, 0.0]),
-        starts([x, r - y], [0.0, -k]),
-        ends([x, y - r], [0.0, k]),
-    ]
 }
 
 /// `count` corners around an ellipse from its right end, counter-clockwise,

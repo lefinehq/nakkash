@@ -31,6 +31,7 @@ mod flow;
 mod join;
 mod picture;
 mod place;
+mod rectangle;
 mod sound;
 mod stream;
 mod title;

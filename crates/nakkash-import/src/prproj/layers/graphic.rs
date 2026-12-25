@@ -13,7 +13,7 @@
 use std::collections::HashSet;
 
 use super::stream::{self, Clock};
-use super::{Anchor, Content, Frame, Lowering, PERCENT, PLACED, Place, Placing, is_placing};
+use super::{Anchor, Content, Frame, Lowering, PERCENT, PLACED, Place, Placing, Reach, is_placing};
 use crate::layered::groups;
 use crate::model::{
     Child, Composition, Group, ItemKind, Layer, LayerKind, LineJoin, Property, Span, Stream,
@@ -189,19 +189,30 @@ impl<'p> Lowering<'p> {
                 self.draw(component, draw, place);
                 continue;
             }
-            if !component.masks.is_empty() {
-                self.note(
-                    &format!("{}/{}", place.at, component.match_name),
-                    "a mask on an effect (the effect applies everywhere)",
+            let size = draw.size.map(f64::from);
+            let masks = self.own_masks(component, Reach::Apart, draw.clock, &place.at);
+            if !masks.is_empty() {
+                let changed = self.effects(component, size, draw.clock, &place.at);
+                let over = self.adjusting(
+                    component,
+                    (centred(size), changed, masks),
+                    size,
+                    draw.span(),
                 );
+                draw.layers.push(over);
+                // What it changes is what the graphic has so far, no more.
+                self.group(draw, &place.clip.name);
+                grouped_for_effect = true;
+                continue;
             }
             if !grouped_for_effect {
                 self.group(draw, &place.clip.name);
                 grouped_for_effect = true;
             }
-            let size = draw.size.map(f64::from);
-            let effect = Child::Group(self.effect(component, size, draw.clock));
-            if let Some(layer) = draw.layers.last_mut() {
+            for effect in self.effects(component, size, draw.clock, &place.at) {
+                let Some(layer) = draw.layers.last_mut() else {
+                    break;
+                };
                 let effects = layer
                     .properties
                     .children

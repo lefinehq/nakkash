@@ -10,7 +10,7 @@ publish.workspace = true
 
 exclude = ["tests/**"]
 [dependencies]
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
 # Photo JPEG frames; the same decoder pictures use.
 zune-jpeg = "0.5"
 # H.264 off macOS on Cisco's library, loaded at run time from the path the
@@ -19,12 +19,12 @@ zune-jpeg = "0.5"
 openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
 # VP6 in FLV files: the VP6 decoder of NihAV, which its author relicensed
 # under MIT, vendored as published (D13, D313).
-nihav_core = { path = "../../vendor/nihav-vp6/nihav-core" }
-nihav_duck = { path = "../../vendor/nihav-vp6/nihav-duck" }
+nihav_core = { package = "nakkash-nihav-core", version = "0.1.0", path = "../../vendor/nihav-vp6/nihav-core" }
+nihav_duck = { package = "nakkash-nihav-duck", version = "0.1.0", path = "../../vendor/nihav-vp6/nihav-duck" }
 
 # H.264 through the system's decoder (D13, D60).
 [target.'cfg(target_os = "macos")'.dependencies]
-nakkash-videotoolbox = { version = "1.0.0", path = "../nakkash-videotoolbox" }
+nakkash-videotoolbox = { version = "1.1.0", path = "../nakkash-videotoolbox" }
 
 [dev-dependencies]
 rstest.workspace = true

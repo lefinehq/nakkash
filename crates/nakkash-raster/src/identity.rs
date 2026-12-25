@@ -581,6 +581,8 @@ impl Identities {
                 opacity,
                 feather,
                 expand,
+                // Only errors name it.
+                layer: _,
             } = mask;
             h.path(path);
             h.plain(mode);

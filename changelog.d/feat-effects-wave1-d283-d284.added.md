@@ -1,1 +1,0 @@
-- Support corner fold controls in `page-turn`, all-masks coverage in `fill`, overlapping-band screen blending in `audio-spectrum`, `resize` in `turbulent-displace`, and transition preset expression controls (`ADBE CM TransCard`/`TransFade`/`TransDissolve`) (D283, D284).

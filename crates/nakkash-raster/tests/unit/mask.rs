@@ -13,6 +13,7 @@ fn mask(mode: MaskMode) -> LayerMask {
         opacity: 1.0,
         feather: [0.0; 2],
         expand: 0.0,
+        layer: None,
     }
 }
 

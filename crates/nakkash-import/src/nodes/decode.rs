@@ -12,6 +12,8 @@ use super::table::{Datum, Key, Table};
 
 /// The constructor of a whole composition.
 pub(super) const COMPOSITION: &str = "Composition";
+/// The entry that says the tools are packed, and follow the composition.
+pub(super) const COMPRESSED: &str = "Compressed";
 /// The entry that holds the tools.
 pub(super) const TOOLS: &str = "Tools";
 

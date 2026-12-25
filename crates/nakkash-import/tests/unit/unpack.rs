@@ -66,3 +66,13 @@ fn a_peek_takes_what_there_is() {
     assert_eq!(peek(&file[..5], 4), b"");
     assert_eq!(peek(b"no gzip", 4), b"");
 }
+
+#[test]
+fn bytes_are_two_digits_each_in_any_case() {
+    assert_eq!(hex("00fFa1"), Ok(vec![0, 255, 161]));
+    assert_eq!(hex(""), Ok(Vec::new()));
+    for damaged in ["0", "0g", "é", "+1"] {
+        let error = hex(damaged).expect_err(damaged);
+        assert_eq!(error.message, "its bytes are not in hexadecimal digits");
+    }
+}

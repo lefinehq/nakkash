@@ -246,6 +246,74 @@ fn a_transform_of_shapes_moves_them_about_its_pivot() {
     assert_eq!(value(layer, "ADBE Vector Scale", 0.0), pair(100.0, -100.0));
 }
 
+/// The copies of a circle by the `inputs` of what repeats it.
+fn copies(inputs: &str) -> Lowered {
+    rendered(&format!(
+        "A = sEllipse {{ }},
+         S = sDuplicate {{ Inputs = {{ Input = Input {{ SourceOp = \"A\" }}, {inputs} }} }},"
+    ))
+}
+
+#[test]
+fn copies_are_drawn_besides_the_shape_each_a_step_further() {
+    let made = copies(
+        "Copies = Input { Value = 3 }, XOffset = Input { Value = 0.1 }, YOffset = Input { Value = 0.05 }",
+    );
+    let value = |name| value(layer(&made), name, 0.0);
+    assert_eq!(groups(&layer(&made).properties), ["S", "A"]);
+    assert_eq!(
+        value("ADBE Vector Repeater Copies"),
+        Some(Kept::Number(4.0))
+    );
+    assert_eq!(
+        value("ADBE Vector Repeater Position"),
+        Some(Kept::Vector2([20.0, -10.0]))
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn copies_turn_and_grow_by_the_step() {
+    let made = copies(
+        "XSize = Input { Value = 0.5 }, YSize = Input { Value = 2 }, ZRotation = Input { Value = 30 }",
+    );
+    let value = |name| value(layer(&made), name, 0.0);
+    // One copy where the file states no number.
+    assert_eq!(
+        value("ADBE Vector Repeater Copies"),
+        Some(Kept::Number(2.0))
+    );
+    assert_eq!(
+        value("ADBE Vector Repeater Scale"),
+        Some(Kept::Vector2([50.0, 200.0]))
+    );
+    assert_eq!(
+        value("ADBE Vector Repeater Rotation"),
+        Some(Kept::Number(-30.0))
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn copies_that_move_and_turn_are_named() {
+    let made = copies("XOffset = Input { Value = 0.1 }, ZRotation = Input { Value = 30 }");
+    assert_eq!(
+        notes(&made),
+        ["S: copies that move and turn or grow (each by its number of steps, from the first)"]
+    );
+}
+
+#[test]
+fn copies_are_bounded_and_never_fewer_than_the_shape() {
+    for (stated, expected) in [("-4", 1.0), ("1e12", 10_001.0)] {
+        let made = copies(&format!("Copies = Input {{ Value = {stated} }}"));
+        assert_eq!(
+            value(layer(&made), "ADBE Vector Repeater Copies", 0.0),
+            Some(Kept::Number(expected))
+        );
+    }
+}
+
 #[rstest]
 #[case::grid("sGrid", &["S: `sGrid` (its input goes through as it is)"])]
 #[case::wire("PipeRouter", &[])]

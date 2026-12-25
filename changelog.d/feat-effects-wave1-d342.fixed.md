@@ -1,1 +1,0 @@
-- Still motion-blurred layers that are drawn once and moved (images, compositions, effected layers, and 3D planes) now skip redundant motion-blur moves, pin moments, and projection samples so whole-box and widened-grid rendering match the unblurred frame (D342).

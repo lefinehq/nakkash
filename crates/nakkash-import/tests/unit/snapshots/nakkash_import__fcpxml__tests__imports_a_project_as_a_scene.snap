@@ -38,6 +38,12 @@ imported `Main`
   ignored, drawing nothing:
     audio (2)
   slots to vary: 1 text, 3 colour, 3 media, 0 placeholder, 1 timing
+  footage without a file it can use (5):
+    /shoot/s.wav (audio, 60 s): audio footage it cannot find
+    /shoot/a b.mov (video, 200x100, 25 fps, 10 s): video footage it cannot find
+    /shoot/a b.mov (audio, 25 fps, 10 s): audio footage it cannot find
+    /shoot/b.mov (video, 100x50, 25 fps, 10 s): video footage it cannot find
+    still.png (image, 400x400): image footage it cannot find
   unsupported:
     a crossfade of a sound cut apart from its picture (a cut in its place) (1): Main/Cross Dissolve
     audio footage it cannot find (drawn as nothing) (4): Main/s; Main/Opening; Main/Joined, and 1 more

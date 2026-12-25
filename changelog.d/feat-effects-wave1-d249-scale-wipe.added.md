@@ -1,1 +1,0 @@
-- Add the `scale-wipe` effect stretching pixels across a directed line from `center` along `direction` (D249).

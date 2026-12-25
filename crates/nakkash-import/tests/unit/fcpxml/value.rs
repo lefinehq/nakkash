@@ -46,17 +46,6 @@ fn a_colour_may_leave_out_its_alpha() {
 }
 
 #[rstest]
-#[case::escaped("file:///shoot/a%20b%C3%A9.mov", "/shoot/a bé.mov")]
-#[case::on_a_machine("file://localhost/shoot/a.mov", "/shoot/a.mov")]
-#[case::without_slashes("file:/a.mov", "/a.mov")]
-#[case::beside_the_project("./media/a%20b.mov", "./media/a%20b.mov")]
-#[case::an_escape_cut_short("file:///100%", "/100%")]
-#[case::no_escape("file:///50%zz", "/50%zz")]
-fn a_file_is_where_its_address_says(#[case] address: &str, #[case] stored: &str) {
-    assert_eq!(path(address), stored);
-}
-
-#[rstest]
 #[case::by_its_lines("FFVideoFormat1080p2997", Some(([1920, 1080], 30_000.0 / 1001.0)))]
 #[case::by_both_sides("FFVideoFormat3840x2160p24", Some(([3840, 2160], 24.0)))]
 #[case::interlaced("FFVideoFormat1080i50", Some(([1920, 1080], 25.0)))]

@@ -1,1 +1,0 @@
-- An expression that throws inside a helper no longer leaves values on the expression engine's stack; after a few hundred such failures, every later expression of the project failed to bake with "reached the maximum stack size" ([D228](docs/design/decisions/D228-a-throw-leaves-an-expression-from-its-own-frame.md)).

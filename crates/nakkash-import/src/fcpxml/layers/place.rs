@@ -5,40 +5,10 @@ use super::stream::{self, Clock, is_guessed};
 use super::{Lowering, Place, Stage};
 use crate::fcpxml::model::{Crop, Fade, Fit, Level, Shape, Sides, Transform};
 use crate::model::{
-    BlendMode, Child, Composition, Group, ItemKind, Layer, LayerKind, MaskSettings, Path, Property,
-    Span, Spatial, Stream, Value, Vertex,
+    BlendMode, Child, Composition, Group, ItemKind, Layer, LayerKind, Property, Span, Spatial,
+    Stream, Value,
 };
 use crate::timeline::{self, Curve, Faded, Fades, centred, grouped, property, shown_at, straight};
-
-/// The blend modes by the number the file gives each, and by its English
-/// name.
-const BLENDS: [(u32, &str, BlendMode); 25] = [
-    (0, "normal", BlendMode::Normal),
-    (2, "subtract", BlendMode::Subtract),
-    (3, "darken", BlendMode::Darken),
-    (4, "multiply", BlendMode::Multiply),
-    (5, "color burn", BlendMode::ColorBurn),
-    (6, "linear burn", BlendMode::LinearBurn),
-    (8, "add", BlendMode::Add),
-    (9, "lighten", BlendMode::Lighten),
-    (10, "screen", BlendMode::Screen),
-    (11, "color dodge", BlendMode::ColorDodge),
-    (12, "linear dodge", BlendMode::LinearDodge),
-    (14, "overlay", BlendMode::Overlay),
-    (15, "soft light", BlendMode::SoftLight),
-    (16, "hard light", BlendMode::HardLight),
-    (17, "vivid light", BlendMode::VividLight),
-    (18, "linear light", BlendMode::LinearLight),
-    (19, "pin light", BlendMode::PinLight),
-    (20, "hard mix", BlendMode::HardMix),
-    (22, "difference", BlendMode::Difference),
-    (23, "exclusion", BlendMode::Exclusion),
-    (25, "stencil alpha", BlendMode::StencilAlpha),
-    (26, "stencil luma", BlendMode::StencilLuma),
-    (27, "silhouette alpha", BlendMode::SilhouetteAlpha),
-    (28, "silhouette luma", BlendMode::SilhouetteLuma),
-    (31, "alpha add", BlendMode::AlphaAdd),
-];
 
 /// The effect that pulls corners, and which parameter each is.
 const CORNERS: &str = "ADBE Corner Pin";
@@ -344,13 +314,10 @@ impl<'p> Lowering<'p> {
     pub(super) fn blend(&mut self, place: &Place<'_>, mode: &str) -> BlendMode {
         let number: Option<u32> = mode.split_whitespace().next().and_then(|n| n.parse().ok());
         let name = mode.trim().to_lowercase();
-        let found = BLENDS
-            .iter()
-            .find(|(own, english, _)| match number {
-                Some(number) => *own == number,
-                None => *english == name,
-            })
-            .map(|(.., blend)| *blend);
+        let found = timeline::blend(|own, english| match number {
+            Some(number) => own == number,
+            None => english == name,
+        });
         found.unwrap_or_else(|| {
             self.note(
                 &place.at,
@@ -375,31 +342,12 @@ fn position(stage: &Stage<'_>, [x, y]: [f64; 2]) -> Child {
 /// per cent of its height.
 fn trimmed(sides: Sides, size: [f64; 2]) -> Child {
     let share = size[1] / size[0] / 100.0;
-    let (left, right) = (sides.left * share, 1.0 - sides.right * share);
-    let (top, bottom) = (sides.top / 100.0, 1.0 - sides.bottom / 100.0);
-    // Sides that meet leave nothing.
-    let (right, bottom) = (right.max(left), bottom.max(top));
-    let vertices =
-        [[left, top], [right, top], [right, bottom], [left, bottom]].map(|point| Vertex {
-            point,
-            in_tangent: [0.0; 2],
-            out_tangent: [0.0; 2],
-        });
-    let outline = Value::Path(Path {
-        closed: true,
-        vertices: vertices.to_vec(),
-    });
-    Group {
-        mask: Some(MaskSettings {
-            inverted: false,
-            motion_blur: 0,
-            linear_falloff: false,
-            mode: 1,
-            id: 1,
-        }),
-        ..Group::new("ADBE Mask Atom", vec![property("ADBE Mask Shape", outline)])
-    }
-    .into()
+    timeline::cut([
+        sides.left * share,
+        sides.top / 100.0,
+        sides.right * share,
+        sides.bottom / 100.0,
+    ])
 }
 
 #[cfg(test)]

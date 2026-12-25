@@ -1,8 +1,8 @@
 //! Pictures shown at another time than the composition's.
 
 use super::{Lowering, Picture};
+use crate::channel::{Channel, Kind};
 use crate::model::{Property, Stream};
-use crate::nodes::channel::{Channel, Kind};
 use crate::nodes::graph::Id;
 
 use super::place::number;
@@ -10,7 +10,7 @@ use super::place::number;
 impl Lowering<'_> {
     /// The picture of `id` at the frame its source time says.
     pub(super) fn retimed(&mut self, id: Id) -> Option<Picture> {
-        let picture = self.passed(id)?;
+        let picture = self.taken(id)?;
         if self.graph.input(id, "SourceTime").is_none() {
             self.note(id, "`TimeStretcher` (its input goes through as it is)");
             return Some(picture);

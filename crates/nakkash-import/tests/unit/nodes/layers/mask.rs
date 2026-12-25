@@ -4,7 +4,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
-use crate::model::Layer;
+use crate::model::{Layer, Stream};
 use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{lowered, notes, stacks, top, value};
 
@@ -119,6 +119,7 @@ fn a_shape_is_cut_in_px_from_its_middle() {
 #[case::merged("Merge", ADD)]
 #[case::taken_away("Subtract", SUBTRACT)]
 #[case::where_both_are("Minimum", INTERSECT)]
+#[case::where_one_is("Invert", DIFFERENCE)]
 fn masks_behind_one_another_combine_as_they_say(#[case] mode: &str, #[case] expected: u32) {
     let made = cut(&format!(
         "First = EllipseMask {{ Inputs = {{ Invert = Input {{ Value = 1 }} }} }},
@@ -187,9 +188,10 @@ fn a_mask_turned_inside_out_where_it_is_used() {
 
 #[rstest]
 #[case::another_mask("M = BSplineMask { },", "M: a `BSplineMask` as a mask (drawn whole)")]
-#[case::a_soft_edge(
-    "M = RectangleMask { Inputs = { SoftEdge = Input { Value = 0.1 } } },",
-    "M: a soft edge (cut hard)"
+#[case::another_filter(
+    "M = RectangleMask { Inputs = { SoftEdge = Input { Value = 0.1 },
+         Filter = Input { Value = FuID { \"Box\" } } } },",
+    "M: the filter `Box` (as a Gaussian)"
 )]
 #[case::a_circle(
     "M = RectangleMask { Inputs = { EffectMask = Input { SourceOp = \"M\" } } },",
@@ -211,4 +213,178 @@ fn a_mask_on_a_transform_is_named() {
         ["T: a mask on what it does (done everywhere)"]
     );
     assert_eq!(stacks(&made).len(), 1);
+}
+
+#[rstest]
+#[case::still("Input { Value = 0.03 }", Some(8.7))]
+#[case::keyed("Input { SourceOp = \"Grow\" }", Some(4.35))]
+#[case::none("Input { Value = 0 }", None)]
+fn a_soft_edge_spreads_by_a_share_of_the_width(#[case] soft: &str, #[case] expected: Option<f64>) {
+    let made = cut(&format!(
+        "M = RectangleMask {{ Inputs = {{ SoftEdge = {soft}, Filter = Input {{ Value = FuID {{ \"Fast Gaussian\" }} }} }} }},
+         Grow = BezierSpline {{ KeyFrames = {{ [0] = {{ 0, Flags = {{ Linear = true }} }}, [10] = {{ 0.03 }} }} }},"
+    ));
+    let feather = value(&top(&made)[0], "ADBE Mask Feather", 0.5);
+    // 0.435 of 0.03 of 200 px, by the 0.3 px that a px of feather spreads.
+    match (feather, expected) {
+        (Some(Kept::Vector2([x, y])), Some(feather)) => {
+            assert!((x - feather).abs() < 1e-9 && x == y, "{x} {y}");
+        }
+        (feather, expected) => assert!(feather.is_none() && expected.is_none(), "{feather:?}"),
+    }
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_line_fades_as_the_matte_it_is() {
+    let made = cut("M = EllipseMask { Inputs = { Solid = Input { Value = 0 },
+             BorderWidth = Input { Value = 0.02 }, SoftEdge = Input { Value = 0.03 } } },");
+    let blur = value(&top(&made)[0], "ADBE Gaussian Blur 2-0001", 0.0);
+    assert!(
+        matches!(blur, Some(Kept::Number(n)) if (n - 8.7).abs() < 1e-9),
+        "{blur:?}"
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+/// The middle of the one mask of `made` at `time`, in fractions with y down.
+fn middle(made: &Lowered, time: f64) -> [f64; 2] {
+    let Some(Kept::Path(path)) = value(&top(made)[0], "ADBE Mask Shape", time) else {
+        panic!("an outline");
+    };
+    let count = path.vertices.len() as f64;
+    let sum = |side: usize| path.vertices.iter().map(|v| v.point[side]).sum::<f64>();
+    [0, 1].map(|side| (sum(side) / count * 1000.0).round() / 1000.0)
+}
+
+#[rstest]
+// Its two keys are all it has, and say how it goes between them.
+#[case::straight(
+    "{ X = -0.5, Y = 0.5 }, { X = 0, Y = 0 }",
+    &[(0.0, [0.0, 0.0]), (1.0, [0.5, 0.5])],
+    2
+)]
+// 100 px down one side, then 200 along the other: by its length.
+#[case::round_a_corner(
+    "{ X = -0.5, Y = 0.5 }, { X = -0.5, Y = -0.5 }, { X = 0.5, Y = -0.5 }",
+    &[(0.0, [0.0, 0.0]), (0.5, [0.25, 1.0]), (1.0, [1.0, 1.0])],
+    11
+)]
+fn a_mask_goes_along_a_path(
+    #[case] points: &str,
+    #[case] expected: &[(f64, [f64; 2])],
+    #[case] keys: usize,
+) {
+    let made = cut(&format!(
+        "Along = BezierSpline {{ KeyFrames = {{
+             [0] = {{ 0, Flags = {{ Linear = true }} }}, [10] = {{ 1 }} }} }},
+         Way = PolyPath {{ Inputs = {{
+             Displacement = Input {{ SourceOp = \"Along\", Source = \"Value\" }},
+             PolyLine = Input {{ Value = Polyline {{ Points = {{ {points} }} }} }} }} }},
+         M = RectangleMask {{ Inputs = {{
+             Center = Input {{ SourceOp = \"Way\", Source = \"Position\" }} }} }},"
+    ));
+    for (time, at) in expected {
+        assert_eq!(middle(&made, *time), *at);
+    }
+    let mut outlines = top(&made)[0].properties.properties();
+    let outline = outlines.find(|p| p.match_name == "ADBE Mask Shape");
+    let Some(Stream::Animated(made_keys)) = outline.map(|p| &p.value) else {
+        panic!("an outline that moves");
+    };
+    assert_eq!(made_keys.len(), keys);
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+/// A mask drawn by hand through three points, `closed` or not.
+fn by_hand(closed: bool) -> Lowered {
+    cut(&format!(
+        "M = PolylineMask {{ Inputs = {{ BorderWidth = Input {{ Value = 0.02 }},
+             CapStyle = Input {{ Value = 2 }},
+             Polyline = Input {{ Value = Polyline {{ Closed = {closed}, Points = {{
+                 {{ X = 0, Y = 0 }}, {{ X = 0.1, Y = 0 }}, {{ X = 0, Y = 0.1 }} }} }} }} }} }},"
+    ))
+}
+
+#[test]
+fn an_outline_whose_ends_are_apart_is_a_line() {
+    let made = by_hand(false);
+    let [matte, _] = top(&made) else {
+        panic!("a matte and what it cuts");
+    };
+    let width = value(matte, "ADBE Vector Stroke Width", 0.0);
+    assert_eq!(width, Some(Kept::Number(4.0)));
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_border_grows_a_mask_that_is_filled() {
+    let made = by_hand(true);
+    let [layer] = top(&made) else {
+        panic!("one layer");
+    };
+    let grown = value(layer, "ADBE Mask Offset", 0.0);
+    assert_eq!(grown, Some(Kept::Number(2.0)));
+    assert_eq!(notes(&made), [format!("M: {BORDER_GUESSED}")]);
+}
+
+/// Three corners, the last at `last`.
+fn triangle(last: &str) -> String {
+    format!(
+        "M = TriangleMask {{ Inputs = {{ Point1 = Input {{ Value = {{ 0.25, 0.25 }} }},
+             Point2 = Input {{ Value = {{ 0.75, 0.25 }} }}, {last} }} }},"
+    )
+}
+
+#[test]
+fn a_triangle_goes_from_corner_to_corner() {
+    let made = cut(&triangle("Point3 = Input { Value = { 0.5, 1 } }"));
+    let [(_, _, points)] = masks(&top(&made)[0]).try_into().expect("one mask");
+    assert_eq!(rough(&points), [[250, 750], [750, 750], [500, 0]]);
+    assert_eq!(notes(&made), Vec::<String>::new());
+    // Where a corner is that the file leaves out is not known.
+    let made = cut(&triangle(""));
+    assert_eq!(
+        notes(&made),
+        ["M: a `TriangleMask` as a mask (drawn whole)"]
+    );
+}
+
+#[test]
+fn a_mask_that_is_moved_first_is_a_matte() {
+    let made = lowered(
+        "M = RectangleMask { Inputs = { Width = Input { Value = 0.5 }, Height = Input { Value = 0.5 },
+             MaskWidth = Input { Value = 200 }, MaskHeight = Input { Value = 100 } } },
+         Move = Transform { Inputs = { Size = Input { Value = 2 }, Input = Input { SourceOp = \"M\", Source = \"Mask\" } } },
+         Paint = Background { Inputs = { EffectMask = Input { SourceOp = \"Move\" } } },",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let [matte, paint] = top(&made) else {
+        panic!("a colour and its matte");
+    };
+    assert_eq!(paint.track_matte, TrackMatte::Alpha);
+    assert_eq!(paint.matte_layer, Some(matte.id));
+    // The matte is the mask on white, twice as large.
+    let white = stacks(&made)
+        .into_iter()
+        .flat_map(|(_, stack)| &stack.layers)
+        .find(|layer| !masks(layer).is_empty())
+        .expect("a layer with the mask");
+    let [(_, _, points)] = masks(white).try_into().expect("one mask");
+    assert_eq!(
+        rough(&points),
+        [[750, 250], [250, 250], [250, 750], [750, 750]]
+    );
+    let transform = white
+        .properties
+        .children
+        .iter()
+        .find_map(|child| match child {
+            Child::Group(group) if group.match_name == groups::TRANSFORM => Some(group),
+            _ => None,
+        });
+    let scale = transform
+        .and_then(|group| group.properties().find(|p| p.match_name == "ADBE Scale"))
+        .map(|scale| scale.value.value_at(0.0));
+    assert_eq!(scale, Some(Kept::Vector3([2.0, 2.0, 1.0])));
 }

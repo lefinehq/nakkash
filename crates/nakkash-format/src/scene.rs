@@ -503,7 +503,7 @@ pub struct CompContent {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImageContent {
     /// The picture file, as written: relative to the scene file's folder,
-    /// or absolute. A PNG or JPEG file, or vector footage (a PDF file, an
+    /// or absolute. A PNG, JPEG, TIFF, WebP or BMP file, or vector footage (a PDF file, an
     /// `.ai` file that is PDF inside, or an EPS file), recognised by how it
     /// starts. `None` for a layer with no file yet (`"image": null`), which
     /// draws nothing.
@@ -529,14 +529,19 @@ pub struct ImageContent {
 #[derive(Debug, Clone, PartialEq)]
 pub struct VideoContent {
     /// The clip, as written: relative to the scene file's folder, or
-    /// absolute. `None` for a layer with no file yet (`"video": null`),
-    /// which draws nothing.
+    /// absolute, or a [`Sequence`](crate::Sequence) of pictures. `None` for
+    /// a layer with no file yet (`"video": null`), which draws nothing.
     pub path: Option<String>,
     /// The layer's box, which the frames are fitted to, in the layer's own
     /// coordinates.
     pub frame: kurbo::Rect,
     /// How each frame fills the box.
     pub fit: MediaFit,
+    /// The frames a second a picture sequence plays at; a clip plays at its
+    /// own ([D426]).
+    ///
+    /// [D426]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md
+    pub frame_rate: f64,
     /// The object cut out of the clip, from its bake, if the layer asks for
     /// one: each frame's alpha is multiplied by the baked alpha of the same
     /// clip frame ([D85]).

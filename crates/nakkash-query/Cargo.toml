@@ -13,10 +13,10 @@ exclude = ["tests/**"]
 strum.workspace = true
 kurbo.workspace = true
 rustc-hash.workspace = true
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
 # The threads the process works on (`--threads`).
-nakkash-machine = { version = "1.0.0", path = "../nakkash-machine" }
-nakkash-scene = { version = "1.0.0", path = "../nakkash-scene" }
+nakkash-machine = { version = "1.1.0", path = "../nakkash-machine" }
+nakkash-scene = { version = "1.1.0", path = "../nakkash-scene" }
 tracing.workspace = true
 
 [dev-dependencies]

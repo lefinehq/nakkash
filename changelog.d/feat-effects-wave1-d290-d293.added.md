@@ -1,1 +1,0 @@
-- Add `spotlight` (`CC Spotlight`), `vignette` (`CS Vignette`), `cartoon` (`ADBE Cartoonify`), and timed `timecode` (`ADBE Timecode`) effects (D290, D291, D292, D293).

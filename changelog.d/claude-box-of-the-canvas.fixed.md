@@ -1,1 +1,0 @@
-- Distortions on a shape, text or sphere layer inside a composition (`wave-warp`, `bezier-warp`, `wrap` and others that meet a layer's box) take the composition's canvas as that box, so they move with the composition wherever it lands, not with the frame ([D209](docs/design/decisions/D209-a-layer-without-a-box-meets-the-canvas-it-sits-on.md)).

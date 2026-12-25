@@ -1,1 +1,0 @@
-- A text stroke is as wide across a letter's stems as along its bars when the text is stretched or faux italic, and its sharpest corners are cut off instead of running to a point ([D326](docs/design/decisions/D326-text-strokes-follow-the-shaped-outline.md)).

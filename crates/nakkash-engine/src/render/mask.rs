@@ -3,14 +3,21 @@
 //!
 //! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D055-masks-are-items-that-cut-a-layer-content-before-its-effects.md
 
+use std::sync::Arc;
+
 use nakkash_format::item::props::{MASK_EXPAND, MASK_FEATHER, MASK_OPACITY, MASK_PATH};
 use nakkash_raster::kurbo::BezPath;
 use nakkash_raster::{LayerMask, MaskMode};
-use nakkash_scene::{ItemState, bezier, grow_outward};
+use nakkash_scene::{ItemState, NodeState, bezier, grow_outward};
 
-/// The rasteriser's masks for `masks`, in order.
-pub(super) fn masks(masks: &[ItemState]) -> Vec<LayerMask> {
-    masks.iter().map(mask).collect()
+/// The rasteriser's masks for those of `node`, in order.
+pub(super) fn masks(node: &NodeState) -> Vec<LayerMask> {
+    let layer: Option<Arc<str>> = (!node.mask.is_empty()).then(|| node.id.as_str().into());
+    let mask = |item| LayerMask {
+        layer: layer.clone(),
+        ..mask(item)
+    };
+    node.mask.iter().map(mask).collect()
 }
 
 /// One mask. Its outline closes, as a filled outline does. A growth moves
@@ -32,6 +39,7 @@ fn mask(item: &ItemState) -> LayerMask {
         opacity: item.number(MASK_OPACITY) as f32,
         feather: item.point(MASK_FEATHER).map(|f| f as f32),
         expand: expand as f32,
+        layer: None,
     }
 }
 

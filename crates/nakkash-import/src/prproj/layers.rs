@@ -11,6 +11,8 @@
 //!   its motion, then its opacity with its masks. A layer cuts its masks
 //!   before its effects, so a clip with both becomes two: one inside a
 //!   composition of its own, with the effects, and one that shows it, cut.
+//!   An effect with masks of its own changes the clip within them alone: it
+//!   is an adjusting layer with those masks over the clip as it is so far.
 //! - **Transitions** ([`fade`]) are the fades of the clips they join.
 //! - **What it cannot carry over** goes into the notes the report opens
 //!   with, with where.
@@ -33,6 +35,7 @@ use crate::timeline::{
     straight,
 };
 
+mod colour;
 mod cut;
 mod fade;
 mod graphic;
@@ -216,6 +219,44 @@ struct Matted {
     at: String,
 }
 
+/// How the masks an effect has of its own are carried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// By a layer for the effect, over what it changes.
+    Apart,
+    /// By the masks of the adjustment clip, whose only effect it is.
+    Alone,
+    /// They are not: the adjustment clip shows its effects in part, all as
+    /// one, which layers one over the other do not.
+    Everywhere,
+}
+
+impl Reach {
+    /// That of the effects `stages` of the clip at `place`.
+    fn of(place: &Place<'_>, stages: &[&Component], opacity: Option<&Component>) -> Reach {
+        if !place.clip.adjustment {
+            return Reach::Apart;
+        }
+        let masked = opacity.is_some_and(cut::is_masked);
+        if !masked && stages.iter().filter(|stage| stage.enabled).count() == 1 {
+            return Reach::Alone;
+        }
+        let whole = opacity.is_none_or(|opacity| {
+            let shown = opacity.param(1).map(|param| &param.value);
+            blend(opacity) == Ok(BlendMode::Normal)
+                && matches!(shown, None | Some(Param::Still(Stored::Number(100.0))))
+        });
+        let plain = place.fades.into.is_none() && place.fades.out.is_none() && !place.fades.under;
+        let matted = stages
+            .iter()
+            .any(|stage| stage.enabled && stage.match_name == TRACK_MATTE);
+        match whole && plain && !masked && !matted {
+            true => Reach::Apart,
+            false => Reach::Everywhere,
+        }
+    }
+}
+
 /// Where a clip is.
 struct Place<'p> {
     /// The index of its sequence in the project.
@@ -329,12 +370,10 @@ impl<'p> Lowering<'p> {
         let mut layers: Vec<Layer> = dips.into_iter().map(|dip| self.dip(&dip, size)).collect();
         let mut under = false;
         for (clip, fades) in track.clips.iter().zip(fades).rev() {
-            layers.push(self.clip(&Place::of(index, sequence, clip, size, fades)));
-            // The clip after this one lies under it.
-            if under {
-                let last = layers.len() - 1;
-                layers.swap(last - 1, last);
-            }
+            let made = self.clip(&Place::of(index, sequence, clip, size, fades));
+            // The clip after this one may lie under it.
+            let at = layers.len() - usize::from(under);
+            layers.splice(at..at, made);
             under = fades.under;
         }
         for layer in &mut layers {
@@ -359,11 +398,12 @@ impl<'p> Lowering<'p> {
         })
     }
 
-    /// The layer a clip of picture becomes.
-    fn clip(&mut self, place: &Place<'p>) -> Layer {
+    /// The layer a clip of picture becomes; several, the top one first, for
+    /// an adjustment clip some of whose effects have masks of their own.
+    fn clip(&mut self, place: &Place<'p>) -> Vec<Layer> {
         let clip = place.clip;
         let mut content = self.content(place);
-        let clock = Clock {
+        let mut clock = Clock {
             start: clip.start,
             in_point: clip.in_point,
             speed: clip.speed,
@@ -404,9 +444,42 @@ impl<'p> Lowering<'p> {
         // an effect that moves the picture moves the cut with it.
         stages.sort_by_key(|component| component.match_name != TRACK_MATTE);
         let opacity = applied(clip, OPACITY);
+        let motion = clip.adjustment.then(|| self.motion(place, &content, clock));
+        let reach = Reach::of(place, &stages, opacity);
+        let mut below = Vec::new();
+        let mut masks = Vec::new();
         for (index, component) in stages.iter().enumerate() {
             if component.match_name != TRACK_MATTE {
-                effects.extend(self.effects(component, content.size, clock, &place.at));
+                let own = self.own_masks(component, reach, clock, &place.at);
+                if own.is_empty() {
+                    effects.extend(self.effects(component, content.size, clock, &place.at));
+                    continue;
+                }
+                if reach == Reach::Alone {
+                    effects.extend(self.effects(component, content.size, clock, &place.at));
+                    masks = own;
+                    continue;
+                }
+                let before = std::mem::take(&mut effects);
+                if let Some(motion) = &motion {
+                    // Each reaches as far as the clip, over what is below.
+                    let changed = self.effects(component, content.size, clock, &place.at);
+                    for (effects, masks) in [(before, Vec::new()), (changed, own)] {
+                        if !effects.is_empty() {
+                            let made = (motion.clone(), effects, masks);
+                            below.push(self.adjusting(component, made, content.size, place.span));
+                        }
+                    }
+                    continue;
+                }
+                layer.properties.children = grouped(centred(content.size), before, Vec::new());
+                layer = self.wrapped(layer, content.size, place);
+                clock.backwards = false;
+                content.plays = false;
+                let changed = self.effects(component, content.size, clock, &place.at);
+                let made = (centred(content.size), changed, own);
+                let over = self.adjusting(component, made, content.size, place.span);
+                self.put_over(over, layer.source);
                 continue;
             }
             if !component.enabled {
@@ -427,20 +500,21 @@ impl<'p> Lowering<'p> {
                 item: layer.source,
                 ..matted
             });
+            clock.backwards = false;
             content.plays = false;
         }
-        let masks = match opacity {
-            Some(opacity) => self.masks(opacity, clock, &place.at),
-            None => Vec::new(),
-        };
-        let motion = self.motion(place, &content, clock);
         let changed = effects.iter().any(|child| matches!(child, Child::Group(_)));
-        if changed && !masks.is_empty() && !clip.adjustment {
+        if changed && !clip.adjustment && opacity.is_some_and(cut::is_masked) {
             // The masks cut what the effects made of the clip.
             layer.properties.children = grouped(centred(content.size), effects, Vec::new());
             layer = self.wrapped(layer, content.size, place);
+            clock.backwards = false;
             effects = Vec::new();
         }
+        if let Some(opacity) = opacity {
+            masks.extend(self.masks(opacity, clock, &place.at));
+        }
+        let motion = motion.unwrap_or_else(|| self.motion(place, &content, clock));
         let mut transform = motion;
         let blend = opacity.map_or(Ok(BlendMode::Normal), blend);
         let blend = blend.unwrap_or_else(|code| {
@@ -478,7 +552,7 @@ impl<'p> Lowering<'p> {
                 outer.push(shown_at(fade));
                 layer.properties.children = grouped(outer, Vec::new(), Vec::new());
                 self.voice(&mut layer, voice, place);
-                return layer;
+                return vec![layer];
             }
         }
         layer.blend_mode = blend;
@@ -486,7 +560,16 @@ impl<'p> Lowering<'p> {
         layer.switches.adjustment = clip.adjustment;
         layer.properties.children = grouped(transform, effects, masks);
         self.voice(&mut layer, voice, place);
-        layer
+        // What is left of an adjustment clip may change nothing.
+        let mut layers = match below.is_empty() || changed {
+            true => vec![layer],
+            false => Vec::new(),
+        };
+        for layer in &mut below {
+            layer.switches.enabled = clip.enabled;
+        }
+        layers.extend(below.into_iter().rev());
+        layers
     }
 
     /// `layer` in a composition of its own, of `size` px, and a layer that
@@ -553,11 +636,9 @@ impl<'p> Lowering<'p> {
         at: &str,
     ) -> Vec<Child> {
         let at = format!("{at}/{}", component.match_name);
-        if component.enabled && !component.masks.is_empty() {
-            self.note(&at, "a mask on an effect (the effect applies everywhere)");
-        }
         match component.match_name.as_str() {
             cut::CROP => self.crop(component, clock, &at),
+            colour::LEVELS => vec![Child::Group(self.levels(component, clock, &at))],
             _ => vec![Child::Group(self.effect(component, space, clock))],
         }
     }

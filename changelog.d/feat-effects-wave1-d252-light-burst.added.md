@@ -1,1 +1,0 @@
-- Add the `light-burst` effect casting volumetric radial light rays outward from a centre point (D252).

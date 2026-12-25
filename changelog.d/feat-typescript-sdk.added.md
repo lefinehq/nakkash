@@ -1,1 +1,0 @@
-- Added `@nakkash/sdk` under `packages/sdk/`, a zero-dependency TypeScript scene builder and CLI runner for Bun and Node 22+ ([D365](docs/design/decisions/D365-typescript-sdk-for-parametric-scene-authoring.md)).

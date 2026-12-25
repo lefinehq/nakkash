@@ -374,6 +374,7 @@ export interface LayerDoc {
   crop?: [number, number, number, number];
   continuous?: boolean;
   fit?: string;
+  "frame-rate"?: number;
   cutout?: unknown;
   tracks?: unknown;
   animate?: TextAnimatorItem[];

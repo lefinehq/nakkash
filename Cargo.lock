@@ -510,6 +510,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
 
 [[package]]
+name = "byteorder-lite"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
+
+[[package]]
 name = "bytes"
 version = "1.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1479,6 +1485,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae293c039020f9ec10710af98d29ce6aa2051486638b49c9a6409f3b4a9e98ad"
 
 [[package]]
+name = "image-webp"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
+dependencies = [
+ "byteorder-lite",
+ "quick-error 2.0.1",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1842,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "nakkash-cli",
  "nakkash-machine",
@@ -1850,7 +1866,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-audio"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "claxon",
  "lewton",
@@ -1863,7 +1879,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-baked"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-format",
  "png",
@@ -1875,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-checkout"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-hash",
  "rstest",
@@ -1883,7 +1899,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "insta",
@@ -1911,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-edit"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "derive_more",
  "insta",
@@ -1926,7 +1942,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-encode"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bzip2",
  "mp4-atom",
@@ -1947,7 +1963,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-engine"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "binrw",
  "glam",
@@ -1983,7 +1999,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-eval"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "insta",
@@ -2010,7 +2026,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-expr"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "boa_ast",
  "boa_engine",
@@ -2024,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fill"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-machine",
  "proptest",
@@ -2034,7 +2050,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fonts"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64",
  "insta",
@@ -2051,7 +2067,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-format"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "derive_more",
  "indexmap",
@@ -2074,7 +2090,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fuzz"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-engine",
  "nakkash-format",
@@ -2093,7 +2109,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-gpu"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bytemuck",
  "naga",
@@ -2107,7 +2123,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-hash"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "proptest",
  "siphasher",
@@ -2115,7 +2131,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-import"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64",
  "binrw",
@@ -2132,6 +2148,7 @@ dependencies = [
  "proptest",
  "roxmltree",
  "rstest",
+ "ruzstd",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -2142,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-machine"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "libc",
@@ -2155,7 +2172,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-ml"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64",
  "insta",
@@ -2175,8 +2192,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nakkash-nihav-codec-support"
+version = "0.1.0"
+dependencies = [
+ "nakkash-nihav-core",
+]
+
+[[package]]
+name = "nakkash-nihav-core"
+version = "0.1.0"
+
+[[package]]
+name = "nakkash-nihav-duck"
+version = "0.1.0"
+dependencies = [
+ "nakkash-nihav-codec-support",
+ "nakkash-nihav-core",
+]
+
+[[package]]
 name = "nakkash-onnx"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-baked",
  "nakkash-fonts",
@@ -2191,7 +2227,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-postscript"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flate2",
  "indexmap",
@@ -2204,7 +2240,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-profile"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "nakkash-format",
@@ -2217,7 +2253,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-query"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "kurbo",
@@ -2236,9 +2272,10 @@ dependencies = [
 
 [[package]]
 name = "nakkash-raster"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "fearless_simd",
+ "image-webp",
  "kurbo",
  "nakkash-fill",
  "nakkash-format",
@@ -2252,13 +2289,14 @@ dependencies = [
  "rstest",
  "siphasher",
  "skrifa",
+ "tiff",
  "tracing",
  "zune-jpeg",
 ]
 
 [[package]]
 name = "nakkash-scene"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glam",
  "kurbo",
@@ -2274,7 +2312,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-text"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "kurbo",
@@ -2292,7 +2330,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-trace"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "libm",
  "nakkash-engine",
@@ -2306,7 +2344,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-vector"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hayro-interpret",
  "hayro-syntax",
@@ -2318,7 +2356,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-vello-cpu"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "bytemuck",
  "fearless_simd",
@@ -2331,13 +2369,13 @@ dependencies = [
 
 [[package]]
 name = "nakkash-video"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-encode",
  "nakkash-format",
+ "nakkash-nihav-core",
+ "nakkash-nihav-duck",
  "nakkash-videotoolbox",
- "nihav_core",
- "nihav_duck",
  "openh264",
  "rstest",
  "zune-jpeg",
@@ -2345,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-videotoolbox"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
@@ -2394,25 +2432,6 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
-
-[[package]]
-name = "nihav_codec_support"
-version = "0.1.0"
-dependencies = [
- "nihav_core",
-]
-
-[[package]]
-name = "nihav_core"
-version = "0.1.0"
-
-[[package]]
-name = "nihav_duck"
-version = "0.1.0"
-dependencies = [
- "nihav_codec_support",
- "nihav_core",
-]
 
 [[package]]
 name = "nix"
@@ -3243,6 +3262,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
 
 [[package]]
+name = "quick-error"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3612,9 +3637,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc6bf79ff24e648f6da1f8d1f011e9cac26491b619e6b9280f2b47f1774e6ee2"
 dependencies = [
  "fnv",
- "quick-error",
+ "quick-error 1.2.3",
  "tempfile",
  "wait-timeout",
+]
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
+dependencies = [
+ "twox-hash",
 ]
 
 [[package]]
@@ -3964,6 +3998,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "tiff"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
+dependencies = [
+ "flate2",
+ "half",
+ "quick-error 2.0.1",
+ "weezl",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -4393,6 +4440,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "weezl"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
 name = "wgpu"
 version = "30.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4776,7 +4829,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "pretty_assertions",
  "rstest",
@@ -4946,9 +4999,9 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zune-core"
-version = "0.5.3"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
 
 [[package]]
 name = "zune-jpeg"

@@ -167,6 +167,8 @@ pub struct CharacterStyle {
     pub faux_italic: f64,
     /// The outline format the glyphs are drawn as.
     pub outlines: Outlines,
+    /// What becomes of a character the font has no glyph for.
+    pub missing_glyphs: MissingGlyphs,
     /// The language of the words, as a tag such as `tr` or `pt-BR`: how
     /// capitals are made and which of the font's local forms are used.
     pub lang: Option<String>,
@@ -193,6 +195,7 @@ impl CharacterStyle {
             faux_bold: false,
             faux_italic: 0.0,
             outlines: Outlines::Font,
+            missing_glyphs: MissingGlyphs::Error,
             lang: None,
         }
     }
@@ -391,6 +394,17 @@ pub enum Outlines {
     TrueType,
 }
 
+/// What becomes of a character its font has no glyph for ([D417]).
+///
+/// [D417]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D417-a-text-may-draw-boxes-for-characters-its-font-lacks.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MissingGlyphs {
+    /// The text is not drawn: it is an error.
+    Error,
+    /// The font's own sign for a missing glyph, mostly a box, is drawn.
+    Box,
+}
+
 /// How a paragraph's lines align.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Align {
@@ -451,6 +465,10 @@ pub const SCRIPTS: [(&str, Script); 3] = [
     ("superscript", Script::Superscript),
     ("subscript", Script::Subscript),
 ];
+
+/// The names of [`MissingGlyphs`].
+pub const MISSING_GLYPHS: [(&str, MissingGlyphs); 2] =
+    [("error", MissingGlyphs::Error), ("box", MissingGlyphs::Box)];
 
 /// The names of [`Outlines`].
 pub const OUTLINES: [(&str, Outlines); 3] = [
@@ -653,7 +671,7 @@ fn slant(written: &Json) -> Result<f64> {
 }
 
 /// Every style key: characters, then paragraphs, then the whole text.
-pub static STYLE_KEYS: [StyleKey; 33] = [
+pub static STYLE_KEYS: [StyleKey; 34] = [
     StyleKey {
         name: "font",
         form: "`<family or PostScript name> <size> [<weight>]`, e.g. `Lato-Black 55`",
@@ -826,6 +844,16 @@ pub static STYLE_KEYS: [StyleKey; 33] = [
         on_layer: false,
         set: Setter::Character(|s, j| {
             s.outlines = choice(j, "outline format", &OUTLINES)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "missing-glyphs",
+        form: "`error` or `box`",
+        doc: "what becomes of a character the font has no glyph for: an error (the default), or the box the font has for it",
+        on_layer: false,
+        set: Setter::Character(|s, j| {
+            s.missing_glyphs = choice(j, "way with missing glyphs", &MISSING_GLYPHS)?;
             Ok(())
         }),
     },

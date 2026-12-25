@@ -159,6 +159,11 @@ impl Table {
 /// An invalid diagnostic, with the line, when the text is not one table of
 /// literals, or passes one of the bounds.
 pub(super) fn parse(file: &[u8]) -> Result<Table> {
+    parse_within(file, &mut { MAX_VALUES })
+}
+
+/// As [`parse`], of at most `left` values, which are counted off.
+pub(super) fn parse_within(file: &[u8], left: &mut usize) -> Result<Table> {
     if file.len() > MAX_BYTES {
         return Err(Diagnostic::new(
             Kind::Invalid,
@@ -169,7 +174,7 @@ pub(super) fn parse(file: &[u8]) -> Result<Table> {
     let mut reader = Reader {
         file,
         at: skip_mark(file),
-        left: MAX_VALUES,
+        left: *left,
     };
     reader.space()?;
     if reader.word("return") {
@@ -177,6 +182,7 @@ pub(super) fn parse(file: &[u8]) -> Result<Table> {
     }
     let value = reader.value(0)?;
     reader.space()?;
+    *left = reader.left;
     let Datum::Table(table) = value else {
         return Err(reader.unexpected("a value that is no table"));
     };

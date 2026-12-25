@@ -5,6 +5,7 @@ use pretty_assertions::assert_eq;
 use serde_json::json;
 
 use super::*;
+use crate::format::Layered;
 use crate::map::{Finding, Options, import};
 use crate::test_support::sample_project;
 
@@ -66,6 +67,29 @@ fn a_substituted_font_is_written_and_reported_where_it_is_used() {
         "missing fonts, substituted (`Inter-Bold → InterVariable-Bold`) (1): {}",
         at[0]
     )));
+}
+
+#[test]
+fn characters_without_a_glyph_are_boxes_and_reported() {
+    let mut import = imported();
+    let before = import.json.clone();
+    import.box_missing_glyphs(|_, _| Vec::new()).expect("valid");
+    assert_eq!(import.json, before);
+    let many: Vec<char> = ('ก'..='ท').collect();
+    let first: String = many[..16].iter().collect();
+    import
+        .box_missing_glyphs(|_, layer| match layer.to_string().as_str() {
+            "title" => many.clone(),
+            other => panic!("only the title is text, not {other}"),
+        })
+        .expect("valid");
+    assert_eq!(import.json["layers"][1]["style"]["missing-glyphs"], "box");
+    let finding = import.mapping.unsupported.last().expect("a finding");
+    assert_eq!(finding.at, "title");
+    assert_eq!(
+        finding.what,
+        format!("characters its font has no glyph for, drawn as boxes (`{first}` and 7 more)")
+    );
 }
 
 #[test]
@@ -175,4 +199,52 @@ fn each_run_keeps_the_outline_format_of_its_own_font() {
             ],
         })
     );
+}
+
+#[test]
+fn a_size_given_by_the_line_is_made_the_fonts_em_once_the_font_is_known() {
+    let project = sample_project();
+    let mut import = Layered {
+        text_size: TextSize::Line,
+        ..Layered::of(&project)
+    }
+    .import(&Options::default())
+    .expect("the sample imports");
+    let title = |import: &Import| import.json["layers"][1].clone();
+    let [before, tracking] = [title(&import)["font"].clone(), json!(20)];
+    assert_eq!(before, "Inter-Bold 44");
+    import.json["layers"][1]["style"]["tracking"] = tracking;
+    import.json["layers"][1]["runs"] = json!([
+        { "range": [0, 1], "font": "Tall 60", "tracking": 10 },
+        { "range": [1, 2], "tracking": 40 },
+        { "range": [2, 3], "font": "Unknown 60", "tracking": 40 },
+    ]);
+    let line = |name: &str| match name {
+        "Inter-Bold" => Some(1.1),
+        "Tall" => Some(1.5),
+        _ => None,
+    };
+    import.size_by_line(line).expect("the scene stays valid");
+    let sized = title(&import);
+    assert_eq!(sized["font"], "Inter-Bold 40");
+    assert_eq!(sized["style"]["tracking"], 22);
+    assert_eq!(
+        sized["runs"],
+        json!([
+            { "range": [0, 1], "font": "Tall 40", "tracking": 15 },
+            { "range": [1, 2], "tracking": 44 },
+            { "range": [2, 3], "font": "Unknown 60", "tracking": 40 },
+        ])
+    );
+    // Sizes are ems now.
+    import.size_by_line(line).expect("nothing to do");
+    assert_eq!(title(&import), sized);
+}
+
+#[test]
+fn a_size_that_is_the_fonts_em_stays() {
+    let mut import = imported();
+    let before = import.json.clone();
+    import.size_by_line(|_| Some(2.0)).expect("nothing to do");
+    assert_eq!(import.json, before);
 }

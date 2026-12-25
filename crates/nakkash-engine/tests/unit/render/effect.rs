@@ -516,3 +516,36 @@ fn path_stroke_all_masks_combines_every_layer_mask_outline() {
     assert_eq!(img.pixel(20, 10), Some([255, 255, 255, 255]));
     assert_eq!(img.pixel(20, 30), Some([255, 255, 255, 255]));
 }
+
+#[test]
+fn a_map_lies_on_the_canvas_under_an_adjusting_layer_that_was_moved() {
+    // A white map 20 px wide, the most displacement, and a line at x 27.
+    // The adjusting layer covers x 20 on; its own middle is at x 40.
+    let drawn = |adjust: bool| {
+        let (adjust, line) = match adjust {
+            true => (r#""adjust":true,"#, true),
+            false => ("", false),
+        };
+        let line = match line {
+            true => r##"{"id":"line","rect":"1x20","fill":"#FFFFFF","at":"27.5 10"},"##,
+            false => "",
+        };
+        let scene = format!(
+            r##"{{"nakkash":1,"size":"40x20","fps":10,"dur":"1s","bg":"#000000","layers":[
+              {{"id":"map","rect":"20x20","fill":"#FFFFFF","at":"10 10","hidden":true}},{line}
+              {{"id":"moved","rect":"40x20","fill":"#808080","at":"40 10",{adjust}
+                "fx":[{{"displacement-map":5,"map":"map","vertical":0}}]}}]}}"##
+        );
+        let image = session(&scene).render(0.0).unwrap();
+        (0..40)
+            .map(|x| image.pixel(x, 10).unwrap()[0])
+            .collect::<Vec<_>>()
+    };
+    // Centred on the canvas the map covers x 10 to 30, so the line moves.
+    let adjusted = drawn(true);
+    assert_eq!((adjusted[22], adjusted[27]), (255, 0));
+    // On a layer that draws, it lies on the layer's middle: x 30 to 50,
+    // where the layer's left edge at 20 is not reached.
+    let own = drawn(false);
+    assert_eq!((own[19], own[21]), (0, 0x80));
+}

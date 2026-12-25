@@ -1,1 +1,0 @@
-- `extract` keeps a layer where a level of its colour (`channel`: luminance, red, green, blue or alpha) lies from `black` to `white`, 8-bit levels, with soft ramps beyond either end and `keep` `outside` to invert; the import maps a project's extract effect to it.

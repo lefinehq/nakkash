@@ -35,14 +35,15 @@ Reference:
 - [Compatibility](compatibility.md): which project and footage formats nakkash reads today, and what is planned.
 - [The name](design/decisions/D073-the-project-is-named-nakkash.md): the project was named motion until 2026-11-17. Plans, research notes, decisions D1 to D72 and the changelog's earlier entries keep the old name as written.
 - [Writing a video from scratch](guide/from-scratch.md): the guide for agents, also shipped as the agent skill in `skills/nakkash/SKILL.md`.
-- [Gradient backgrounds](../skills/nakkash-gradient-bg/SKILL.md): an agent skill for gradient loops behind titles or UI, soft glowing bands, light rays from a vanishing point, or light seeping in from the edges, drawn from a seed and edited end to end.
+- [TypeScript SDK (`@nakkash/sdk`)](../packages/sdk/README.md): zero-dependency parametric scene builder and `--verify` runner for Bun and Node 22+.
 - [Tracing a picture](guide/trace.md): `nakkash trace`, a flat-colour picture into layered shapes, and how to read its report.
 - [Glossary](glossary.md): the words we use and what they mean.
 - [`.aep` import](design/aep-import.md): what the project reader decodes, what it keeps opaque, and how to add a decoder.
 - [`.prproj` import](design/prproj-import.md): how a `.prproj` project is laid out, what becomes of each part, and what is left out.
 - [`.fcpxml` import](design/fcpxml-import.md): how an `.fcpxml` project is laid out, what becomes of each part, and what is left out.
-- [`.motn` import](design/motn-import.md): how a `.motn` project and the `.moti`, `.moef` and `.motr` templates are laid out, and what is read of them.
-- [`.comp` and `.setting` import](design/comp-import.md): how a composition of nodes is laid out, and what is read of it.
+- [`.motn` import](design/motn-import.md): how a `.motn` project and the `.moti`, `.moef` and `.motr` templates are laid out, what becomes of each part, and what is left out.
+- [`.comp`, `.setting` and `.drfx` import](design/comp-import.md): how a composition of nodes is laid out, and what is read of it.
+- [`.drp` import](design/drp-import.md): how a `.drp` project is laid out, what becomes of its timelines, what is left out, and how sure each part is.
 - [Research: baselines, 2026-11-13](research/2026-11-13-baselines.md): the measurements behind our goals.
 - [Research: quality measurement, 2026-11-13](research/2026-11-13-quality-measurement.md): how quality is measured elsewhere, and what we should adopt.
 - [Research: fidelity of the first sample, 2026-11-14](research/2026-11-14-fidelity-first-sample.md): `nakkash diff` against a reference render, and what the numbers show.

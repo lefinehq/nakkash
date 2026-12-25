@@ -36,8 +36,8 @@ use crate::layout::{Glyph, GlyphRun, Line, TextLayout};
 use crate::optical::Profiles;
 use crate::set::FontSet;
 use crate::style::{
-    CharacterStyle, FAUX_BOLD_TRACKING, Justification, Kerning, Leading, ParagraphStyle,
-    StyledText, TextFrame,
+    CharacterStyle, FAUX_BOLD_TRACKING, Justification, Kerning, Leading, MissingGlyphs,
+    ParagraphStyle, StyledText, TextFrame,
 };
 
 /// How one justification lays out: Parley's alignment in a box, the last
@@ -1123,7 +1123,8 @@ impl Reader<'_> {
                     owner = glyphs.len()..glyphs.len();
                     continue;
                 }
-                if !same_face || own.iter().any(|g| g.id == 0) {
+                let lacks = own.iter().any(|g| g.id == 0);
+                if !same_face || lacks && style.missing_glyphs == MissingGlyphs::Error {
                     return Err(self.missing_glyph(&source, face, style_run));
                 }
                 let start = glyphs.len();

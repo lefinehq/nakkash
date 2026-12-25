@@ -19,7 +19,7 @@
 //!
 //! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use nakkash_format::colors;
 use nakkash_format::oklch::{self, Oklch, Shift};
@@ -92,6 +92,9 @@ pub(super) struct Known<'a> {
     /// The project's item id of each scope's composition, none for the
     /// scene's own.
     pub comp_items: &'a HashMap<Option<String>, u32>,
+    /// The items a reader made to show or play a part of another, which no
+    /// designer left empty.
+    pub parts: &'a HashSet<u32>,
     /// The project's id of each layer written, by scope and id.
     pub layer_items: &'a HashMap<(Option<String>, String), u32>,
 }
@@ -566,7 +569,7 @@ impl super::Import {
 
 /// The layer lists of a scene's `json`, each with the id of the
 /// composition holding it, none for the scene's own.
-fn layer_lists(json: &mut Json) -> Vec<(Option<String>, &mut Json)> {
+pub(super) fn layer_lists(json: &mut Json) -> Vec<(Option<String>, &mut Json)> {
     let mut lists = Vec::new();
     for (name, value) in json.as_object_mut().into_iter().flatten() {
         match name.as_str() {
@@ -869,7 +872,9 @@ fn screens(
             })
         });
         let named = is_edit_comp(&name) || words(&name).any(|w| SCREEN_WORDS.contains(&w.as_str()));
-        if draws || !named || !drawn.contains(key) {
+        let item = known.comp_items.get(&Some(key.clone()));
+        let part = item.is_some_and(|item| known.parts.contains(item));
+        if draws || !named || part || !drawn.contains(key) {
             continue;
         }
         match placeholders.iter_mut().find(|(n, _)| *n == name) {

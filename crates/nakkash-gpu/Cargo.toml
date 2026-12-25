@@ -10,11 +10,11 @@ publish.workspace = true
 
 exclude = ["tests/**"]
 [dependencies]
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
-nakkash-raster = { version = "1.0.0", path = "../nakkash-raster" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
+nakkash-raster = { version = "1.1.0", path = "../nakkash-raster" }
 # The process's thread cap, which the CPU's share of a kernel keeps to
 # (D90).
-nakkash-machine = { version = "1.0.0", path = "../nakkash-machine" }
+nakkash-machine = { version = "1.1.0", path = "../nakkash-machine" }
 # The caller's thread pool, which that share is worked on.
 rayon.workspace = true
 # Float pixels as the bytes a GPU buffer holds, without copying them.

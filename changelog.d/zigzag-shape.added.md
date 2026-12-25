@@ -1,1 +1,0 @@
-- Added the `zigzag` shape modifier (`size`, `ridges`, and `points: corner | smooth`) with equal arc-length ridge spacing and importer mapping (`ADBE Vector Filter - Zigzag`).

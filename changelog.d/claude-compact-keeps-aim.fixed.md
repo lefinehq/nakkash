@@ -1,1 +1,0 @@
-- Compacting a scene no longer leaves out a camera's or a light's `target-z: 0` when that row alone makes it aim, which turned it to look along its own axis ([D214](docs/design/decisions/D214-an-aim-written-at-its-rest-is-not-a-default-while-nothing-else-tells-the-aim.md)).

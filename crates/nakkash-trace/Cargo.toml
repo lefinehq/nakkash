@@ -10,9 +10,9 @@ publish.workspace = true
 
 exclude = ["tests/**"]
 [dependencies]
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
 # The picture type traced, and the one memory budget a command holds to (D90).
-nakkash-raster = { version = "1.0.0", path = "../nakkash-raster" }
+nakkash-raster = { version = "1.1.0", path = "../nakkash-raster" }
 # The same bits on every platform: colour conversion and the fit (D125).
 libm.workspace = true
 # A gate's limits read from a file (D136).

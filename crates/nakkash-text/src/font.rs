@@ -10,7 +10,7 @@ use std::sync::Arc;
 use nakkash_format::{Diagnostic, Kind, Result};
 use parley::FontData;
 use parley::fontique::Blob;
-use skrifa::raw::FileRef;
+use skrifa::raw::{FileRef, TableProvider};
 use skrifa::string::StringId;
 use skrifa::{FontRef, MetadataProvider, Tag};
 
@@ -184,6 +184,17 @@ impl Face {
             && std::iter::once(&self.postscript_name)
                 .chain(&self.names)
                 .any(|own| name_key(own) == wanted)
+    }
+
+    /// The height of a line of the face, in ems: the ascent and descent its
+    /// `hhea` table states together, without the gap between lines. `None`
+    /// when the font states none.
+    pub fn line_height(&self) -> Option<f64> {
+        let font = FontRef::from_index(self.data.data.data(), self.data.index).ok()?;
+        let line = font.hhea().ok()?;
+        let height = f64::from(line.ascender().to_i16()) - f64::from(line.descender().to_i16());
+        let em = f64::from(font.head().ok()?.units_per_em());
+        Some(height / em).filter(|height| height.is_finite() && *height > 0.0)
     }
 }
 

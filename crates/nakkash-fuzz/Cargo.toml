@@ -13,17 +13,17 @@ exclude = ["tests/**"]
 # The scene's tables (keys, registries, item kinds) the tree is read from,
 # its validation, which every candidate passes before a predicate sees it,
 # and the one diagnostic type.
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
 # The canonical hash a candidate is cached by.
-nakkash-hash = { version = "1.0.0", path = "../nakkash-hash" }
+nakkash-hash = { version = "1.1.0", path = "../nakkash-hash" }
 # The session a probe opens a candidate in, checks and draws.
-nakkash-engine = { version = "1.0.0", path = "../nakkash-engine" }
+nakkash-engine = { version = "1.1.0", path = "../nakkash-engine" }
 # The resident memory of a probe's child, held to its limit; the swap and
 # memory pressure a fuzz run stops on, and what it cost.
-nakkash-machine = { version = "1.0.0", path = "../nakkash-machine" }
+nakkash-machine = { version = "1.1.0", path = "../nakkash-machine" }
 # A coverage build's counters, merged by the profile tool and read: what a
 # fuzz case reached (D103), without linking the evaluator (D98).
-nakkash-profile = { version = "1.0.0", path = "../nakkash-profile" }
+nakkash-profile = { version = "1.1.0", path = "../nakkash-profile" }
 # Frame digests as `render --digest` prints them.
 sha2.workspace = true
 serde.workspace = true

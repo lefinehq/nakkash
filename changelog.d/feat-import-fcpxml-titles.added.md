@@ -1,1 +1,0 @@
-- Importing an `.fcpxml` carries its titles as live text, with their fonts, sizes, colours, outlines, shadows and margins, its dissolves and fades through black, and its crossfades of sound. What a title's template adds to the words is not in the file, and the report says so ([D358](docs/design/decisions/D358-a-title-of-a-fcpxml-is-its-words.md)).

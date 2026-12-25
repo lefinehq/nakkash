@@ -30,6 +30,7 @@ pub mod repeat;
 mod rewrite;
 pub mod roles;
 mod scene;
+mod sequence;
 mod sha256;
 pub mod shorthand;
 pub mod slots;
@@ -64,6 +65,7 @@ pub use scene::{
     Content, Document, Fitted, INTENDED, ImageContent, Layer, LightContent, MediaFit, Scene,
     VideoContent,
 };
+pub use sequence::{SEQUENCE_RATE, Sequence};
 pub use sha256::{Sha256, Sha256Hasher};
 pub use slots::{Contract, Listed, MediaKind, Overflow, Slot, SlotType, aspect_ratio};
 

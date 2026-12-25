@@ -148,6 +148,9 @@ fn points(#[case] text: &str, #[case] expected: [f64; 2]) {
 #[case("Text(123456789012)", "123456789012")]
 #[case("Text(0.00001234)", "1.234e-05")]
 #[case("Text(0 * -1)", "0")]
+#[case(r#"Text('a\n\t\\\'\"')"#, "a\n\t\\'\"")]
+#[case("Text(A.Name:gsub('%.', ', '))", "12, 5")]
+#[case("Text(('a b a'):gsub('a', ''):gsub(' ', '-'))", "-b-")]
 fn texts(#[case] text: &str, #[case] expected: &str) {
     let (value, _) = run(text, 10.0).expect("runs");
     assert_eq!(value, Val::Text(expected.into()));
@@ -164,6 +167,11 @@ fn texts(#[case] text: &str, #[case] expected: &str) {
 #[case("comp:GetPrefs().Comp.FrameFormat.Rate", 25.0)]
 #[case("comp:GetPrefs(\"Comp.FrameFormat.Rate\")", 25.0)]
 #[case("Größe * 2", 6.0)]
+#[case("#A.Name", 4.0)]
+#[case("#'ab' + 1", 3.0)]
+#[case("-#A.Name * 2", -8.0)]
+#[case("A.Name:len()", 4.0)]
+#[case(r"#('a\nb\nc') - #('a\nb\nc'):gsub('\n', '')", 2.0)]
 fn names_are_read(#[case] text: &str, #[case] expected: f64) {
     assert_eq!(number_of(text), expected);
 }
@@ -199,7 +207,18 @@ fn only_a_bare_name_is_one() {
 #[case("os.date('%X')", "with the function `date`")]
 #[case("io.open('a')", "with the function `open`")]
 #[case("math.random()", "with the function `random`")]
-#[case("A.Name:gsub('a', 'b')", "with the function `gsub`")]
+#[case("A.Name:upper()", "with the function `upper`")]
+#[case("A.Name:gsub('a')", "that gives `gsub` 1 values")]
+#[case("A.Size:gsub('a', 'b')", "that replaces a part of what is no text")]
+#[case("A.Name:gsub('%d', 'b')", "with a pattern for a part of a text")]
+#[case("A.Name:gsub('.', 'b')", "with a pattern for a part of a text")]
+#[case("A.Name:gsub('', 'b')", "with a pattern for a part of a text")]
+#[case("A.Name:gsub('1%', 'b')", "with a pattern for a part of a text")]
+#[case("A.Name:gsub('1', '%0')", "with a pattern for a part of a text")]
+#[case(
+    "tonumber(A.Name:gsub('1', '2'))",
+    "that gives `tonumber` what `gsub` gives"
+)]
 #[case("comp:Execute('a')", "with the function `Execute`")]
 #[case("req:IsQuick()", "with the function `IsQuick`")]
 #[case("sin(1, 2)", "that gives `sin` 2 values")]
@@ -218,8 +237,11 @@ fn only_a_bare_name_is_one() {
 #[case("A.Output[0].DataWindow[3]", "that reads `DataWindow`")]
 #[case("0x10", "with a number written another way")]
 #[case("'a", "with a text that does not end")]
-#[case("'\\n'", "with a text written with `\\`")]
-#[case("#A", "with `#`")]
+#[case("'\\065'", "with a text written with `\\`")]
+#[case("'a\nb'", "with a text that does not end")]
+#[case("#A.Size", "that counts the letters of no text")]
+#[case("#", "that ends early")]
+#[case("&", "with `&`")]
 #[case("1 2", "with a number where none belongs")]
 #[case("1 A", "with a name where none belongs")]
 #[case("1 'a'", "with a text where none belongs")]
@@ -240,6 +262,8 @@ fn length_depth_steps_and_texts_are_bounded() {
     assert_eq!(refused(&" 1".repeat(5000)), "longer than 8192 bytes");
     let long = format!("Text('{0}' .. '{0}')", "a".repeat(3000));
     assert_eq!(refused(&long), "with a text longer than 4096 bytes");
+    let grown = format!("#('{}'):gsub('a', 'aaa')", "a".repeat(2000));
+    assert_eq!(refused(&grown), "with a text longer than 4096 bytes");
 }
 
 /// Texts made of the pieces expressions have, and of any others.
@@ -278,6 +302,10 @@ fn text() -> impl Strategy<Value = String> {
         "'a'",
         "comp:GetPrefs()",
         ":GetValue('Size',",
+        ":gsub('a', '",
+        ":len()",
+        "#",
+        "\\n",
         ":",
         "self.",
         "é",
@@ -296,6 +324,7 @@ fn mutated() -> impl Strategy<Value = String> {
         "(1-(1-min(max((time-4)/12,0),1))^3)",
         "Point(Profile.Output.DataWindow[3]/Profile.Output.Width+0.004, 0.5)",
         "KAK.CoreMatte == 0 and 0 or 1",
+        "A.Center.Y - (#A.Name - #(A.Name:gsub(\"\\n\", \"\"))) * 0.7",
     ]);
     let edits = prop::collection::vec((any::<prop::sample::Index>(), any::<char>()), 0..6);
     (real, edits).prop_map(|(real, edits)| {

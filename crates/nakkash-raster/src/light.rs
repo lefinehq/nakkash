@@ -192,13 +192,6 @@ const BLOB_LEVELS: [Level; 6] = [
     Level::Lightness,
 ];
 
-/// How much of the layer's colour one percent of `blob`'s `ambient` keeps
-/// unlit: its scale runs to 200, the colour as it is. Fitted on m819
-/// against a percent of the colour, a third of it and half of it ([D139]).
-///
-/// [D139]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D139-a-blob-is-a-softened-level-lit-as-a-surface.md
-pub const BLOB_AMBIENT_PER_PERCENT: f32 = 1.0 / 200.0;
-
 /// How high `blob`'s surface stands where its level is 1, in standard
 /// deviations of its softening: its slopes do not change with the
 /// softness or the layer's scale.
@@ -227,9 +220,9 @@ pub struct Blob {
     pub toward: [f64; 3],
     /// The light's straight colour.
     pub light: [f32; 3],
-    /// The light's intensity: 1 at 100 %.
+    /// How strong the light's highlight is: 1 at 100 %.
     pub intensity: f32,
-    /// How much of the layer's colour shows unlit, 0 to 1.
+    /// How much of the layer's colour shows unlit, 1 the colour as it is.
     pub ambient: f32,
     /// How much of the light the surface gives back as it faces it, 0 to 1.
     pub diffuse: f32,
@@ -246,9 +239,12 @@ pub struct Blob {
 /// px of the layer, `cut-away` in percent of the level, the light from
 /// `direction` degrees clockwise from straight up, `height` degrees above
 /// the layer's plane (90 straight in front of it, past 90 leaning over to
-/// the far side), `ambient` in [`BLOB_AMBIENT_PER_PERCENT`], `intensity`,
-/// `diffuse`, `specular` and `metal` in percent. The softening is a
+/// the far side), `ambient`, `intensity`, `diffuse`,
+/// `specular` and `metal` in percent. The intensity is the highlight's: the
+/// light the surface gives back does not grow with it ([D425]). The softening is a
 /// Gaussian of [`SIGMA_PER_SOFTNESS`] px per unit, as a shadow's.
+///
+/// [D425]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D425-a-blobs-colour-is-its-ambient-and-diffuse-in-percent.md
 pub(crate) fn blob_plan(values: &[ParamValue], space: &Space) -> Blob {
     let scale = space.transform.determinant().abs().sqrt() as f32;
     let sigma = number(values, 0) * SIGMA_PER_SOFTNESS * scale;
@@ -263,7 +259,7 @@ pub(crate) fn blob_plan(values: &[ParamValue], space: &Space) -> Blob {
         toward: [sin * flat, -cos * flat, rise],
         light: rgb(values, 3),
         intensity,
-        ambient: number(values, 6) * BLOB_AMBIENT_PER_PERCENT,
+        ambient: number(values, 6) / 100.0,
         diffuse: number(values, 7) / 100.0,
         specular: number(values, 8) / 100.0,
         roughness: f64::from(number(values, 9)),
@@ -348,7 +344,7 @@ pub(crate) fn blob(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         for c in 0..3 {
             let straight = p[c] / a;
             let tint = light[c] + (straight - light[c]) * metal;
-            let lit = straight * (ambient + diffuse * intensity * light[c] * facing)
+            let lit = straight * (ambient + diffuse * light[c] * facing)
                 + specular * mirror * intensity * tint;
             out[c] = lit.clamp(0.0, 1.0) * a * kept;
         }

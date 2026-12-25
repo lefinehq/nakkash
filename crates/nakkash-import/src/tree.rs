@@ -108,6 +108,7 @@ impl fmt::Display for Footage {
                 Numbers(&[color.r, color.g, color.b, color.a])
             ),
             Source::File { path } => write!(f, "file {:?}", path.as_deref().unwrap_or("?")),
+            Source::Sequence { path } => write!(f, "sequence {path:?}"),
             Source::Placeholder => write!(f, "placeholder"),
         }?;
         write!(

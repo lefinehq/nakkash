@@ -8,7 +8,7 @@ use crate::format::Note;
 use crate::layered::groups;
 use crate::model::{ItemKind, Layer};
 use crate::prproj::layers::layered;
-use crate::prproj::test_support::{File, Settings};
+use crate::prproj::test_support::{File, Settings, element};
 
 /// The layer of a clip with `components`, and the notes.
 fn one(mut file: File, components: Vec<u32>) -> (Layer, Vec<Note>) {
@@ -148,6 +148,155 @@ fn a_mask_that_does_more_says_so() {
             "how a mask combines with those above it (added to them)",
             "a mask drawn as a picture (its outline in its place)",
             "a mask the reader does not know (left out)",
+        ]
+    );
+}
+
+/// The layers of the composition `layer` shows, among `project`'s.
+fn within<'p>(project: &'p crate::model::Project, layer: &Layer) -> &'p [Layer] {
+    project
+        .items
+        .iter()
+        .find_map(|item| match &item.kind {
+            ItemKind::Composition(made) if Some(item.id) == layer.source => Some(&made.layers[..]),
+            _ => None,
+        })
+        .expect("a composition")
+}
+
+#[test]
+fn an_effect_with_a_mask_adjusts_the_clip_so_far_within_it() {
+    let mut file = File::default();
+    let outline = mask(&mut file, "EX.ADBE AEMask", 6, &[]);
+    let below = file.component("EX.ADBE Tint", &[]);
+    let within_mask = file.component_with("EX.ADBE Invert", &[], "", &[outline]);
+    let above = file.component("EX.ADBE Posterize", &[]);
+    let source = file.media("a.mov", [200, 100], 10.0);
+    let clip = file.clip(
+        "a",
+        source,
+        [1.0, 3.0],
+        Settings {
+            components: vec![above, within_mask, below],
+            ..Settings::default()
+        },
+    );
+    file.main(&[clip]);
+    let (project, notes) = layered(&file.read());
+    assert!(notes.is_empty(), "{notes:?}");
+    let main = project
+        .items
+        .iter()
+        .find_map(|item| match &item.kind {
+            ItemKind::Composition(made) if item.name == "Main" => Some(&made.layers),
+            _ => None,
+        })
+        .expect("the sequence");
+    let names = |layer: &Layer| -> Vec<String> {
+        let effects = inside(layer, groups::EFFECTS).into_iter();
+        effects.map(|effect| effect.match_name.clone()).collect()
+    };
+    assert_eq!(names(&main[0]), ["ADBE Posterize"]);
+    let [over, under] = within(&project, &main[0]) else {
+        panic!("two layers");
+    };
+    assert!(over.switches.adjustment && !under.switches.adjustment);
+    assert_eq!(names(over), ["ADBE Invert"]);
+    assert_eq!(inside(over, groups::MASKS).len(), 1);
+    assert_eq!(names(under), ["ADBE Tint"]);
+    assert_eq!((over.in_point, over.out_point), (1.0, 3.0));
+}
+
+/// The layers of an adjustment clip at `opacity` per cent whose chain,
+/// from the last to apply, is `effects`, each with a mask of its own or
+/// not, as their effects and how many masks they have; and the notes.
+fn adjusted(opacity: &str, effects: &[(&str, bool)]) -> (Vec<(Vec<String>, usize)>, Vec<String>) {
+    let mut file = File::default();
+    let shown = file.still(1, 2, opacity);
+    let mut components = vec![file.component("EX.ADBE Opacity", &[shown])];
+    for (name, masked) in effects {
+        let masks: Vec<u32> = masked
+            .then(|| mask(&mut file, "EX.ADBE AEMask", 6, &[]))
+            .into_iter()
+            .collect();
+        components.push(file.component_with(name, &[], "", &masks));
+    }
+    let source = file.media("a.mov", [200, 100], 10.0);
+    let clip = file.clip(
+        "a",
+        source,
+        [0.0, 1.0],
+        Settings {
+            picture: element("AdjustmentLayer", "true"),
+            components,
+            ..Settings::default()
+        },
+    );
+    file.main(&[clip]);
+    let (project, notes) = layered(&file.read());
+    let made = project.items.iter().find_map(|item| match &item.kind {
+        ItemKind::Composition(made) if item.name == "Main" => Some(&made.layers),
+        _ => None,
+    });
+    let layers = made.expect("the sequence").iter().map(|layer| {
+        assert!(layer.switches.adjustment);
+        let effects = inside(layer, groups::EFFECTS).into_iter();
+        (
+            effects.map(|effect| effect.match_name.clone()).collect(),
+            inside(layer, groups::MASKS).len(),
+        )
+    });
+    let layers = layers.collect();
+    (layers, notes.into_iter().map(|note| note.what).collect())
+}
+
+fn adjusting(effects: &[&str], masks: usize) -> (Vec<String>, usize) {
+    (
+        effects.iter().map(|name| (*name).to_owned()).collect(),
+        masks,
+    )
+}
+
+#[test]
+fn the_masks_of_the_only_effect_of_an_adjustment_clip_are_the_clip_s() {
+    let (layers, notes) = adjusted("50", &[("EX.ADBE Invert", true)]);
+    assert_eq!(layers, [adjusting(&["ADBE Invert"], 1)]);
+    assert_eq!(notes, Vec::<String>::new());
+}
+
+#[test]
+fn an_adjustment_clip_is_a_layer_for_each_reach_of_its_effects() {
+    let chain = [
+        ("EX.ADBE Posterize", false),
+        ("EX.ADBE Invert", true),
+        ("EX.ADBE Tint", false),
+        ("EX.ADBE Noise", false),
+    ];
+    let (layers, notes) = adjusted("100", &chain);
+    assert_eq!(
+        layers,
+        [
+            adjusting(&["ADBE Posterize"], 0),
+            adjusting(&["ADBE Invert"], 1),
+            adjusting(&["ADBE Noise", "ADBE Tint"], 0),
+        ]
+    );
+    assert_eq!(notes, Vec::<String>::new());
+    // Nothing is left for a layer over the masked one.
+    let (layers, _) = adjusted("100", &chain[1..]);
+    assert_eq!(layers.len(), 2);
+}
+
+#[test]
+fn a_mask_on_one_effect_of_an_adjustment_clip_shown_in_part_is_noted() {
+    let chain = [("EX.ADBE Posterize", false), ("EX.ADBE Invert", true)];
+    let (layers, notes) = adjusted("50", &chain);
+    assert_eq!(layers, [adjusting(&["ADBE Invert", "ADBE Posterize"], 0)]);
+    assert_eq!(
+        notes,
+        [
+            "a mask on one of several effects of an adjustment clip that fades, blends or is cut \
+             (the effect applies everywhere)"
         ]
     );
 }

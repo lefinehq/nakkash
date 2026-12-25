@@ -26,6 +26,42 @@ pub struct Report {
     pub skipped: BTreeMap<String, usize>,
 }
 
+impl Report {
+    /// What `compositions` of nodes hold together, and how many they are.
+    pub(crate) fn of_compositions<'a>(
+        compositions: impl Iterator<Item = &'a crate::nodes::Composition>,
+    ) -> Report {
+        let mut report = Report::default();
+        for composition in compositions {
+            *report.items.entry("composition".to_owned()).or_default() += 1;
+            report.add(composition.report());
+        }
+        report
+    }
+
+    /// Adds what `other` counted.
+    fn add(&mut self, other: Report) {
+        let Report {
+            items,
+            layers,
+            effects,
+            opaque,
+            skipped,
+        } = other;
+        for (all, more) in [
+            (&mut self.items, items),
+            (&mut self.layers, layers),
+            (&mut self.effects, effects),
+            (&mut self.opaque, opaque),
+            (&mut self.skipped, skipped),
+        ] {
+            for (name, count) in more {
+                *all.entry(name).or_default() += count;
+            }
+        }
+    }
+}
+
 impl Project {
     /// What the project holds, counted.
     pub fn report(&self) -> Report {

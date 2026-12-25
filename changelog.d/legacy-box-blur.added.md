@@ -1,1 +1,0 @@
-- Imported projects using legacy Box Blur (`ADBE Box Blur`) now map directly to `box-blur` ([D238](docs/design/decisions/D238-legacy-box-blur-maps-to-box-blur.md)).

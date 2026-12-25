@@ -285,6 +285,7 @@ fn sampler() -> Frame {
             opacity: 0.9,
             feather: [6.0, 3.0],
             expand: 1.5,
+            layer: None,
         }],
         motion: vec![
             Affine::translate((-3.0, 1.0)),

@@ -3,6 +3,8 @@
 //! whatever evaluates a scene at a time writes one of these, and
 //! [`render`](crate::render) draws it.
 
+use std::sync::Arc;
+
 use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape};
 use vello_cpu::peniko::FontData;
 
@@ -103,7 +105,8 @@ pub struct Layer {
     /// The canvas it sits on, in its own coordinates: the box of the
     /// composition whose px it is drawn into. Effects that meet a layer's
     /// box read it where [`Layer::bounds`] is `None`, such as a shape,
-    /// text or sphere layer's, so that box lands with the composition
+    /// text or sphere layer's, and the map an adjusting layer's effect
+    /// reads is laid on it, so that box lands with the composition
     /// rather than with the grid the effect runs on. `None`: that grid.
     pub frame: Option<Rect>,
     /// Its own time, in seconds, which effects that run over time read.
@@ -252,6 +255,9 @@ pub struct LayerMask {
     pub feather: [f32; 2],
     /// How far its edge moves out, in the layer's units; negative moves it in.
     pub expand: f32,
+    /// The id of the layer it cuts, which an error about it names. It
+    /// changes no pixel.
+    pub layer: Option<Arc<str>>,
 }
 
 /// How a mask combines with the coverage of the masks before it, `a`,

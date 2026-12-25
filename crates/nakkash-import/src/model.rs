@@ -983,6 +983,13 @@ pub struct Footage {
     pub source: Source,
 }
 
+impl Footage {
+    /// Whether it has a picture; without one it is a sound.
+    pub fn has_picture(&self) -> bool {
+        self.width > 0 && self.height > 0
+    }
+}
+
 /// Where a footage item's pixels come from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "source", rename_all = "snake_case")]
@@ -992,10 +999,18 @@ pub enum Source {
         /// The colour.
         color: Color,
     },
-    /// A file on disk, or the folder of an image sequence.
+    /// A file on disk.
     File {
         /// The absolute path as stored, or `None` when its record cannot be read.
         path: Option<String>,
+    },
+    /// Numbered picture files played one a frame.
+    Sequence {
+        /// Their absolute path as stored, with the range of their numbers
+        /// in brackets, as [`nakkash_format::Sequence`] reads it. The
+        /// numbers have no zeros in front: how many digits the files are
+        /// named with is not stored.
+        path: String,
     },
     /// A stand-in for missing media.
     Placeholder,

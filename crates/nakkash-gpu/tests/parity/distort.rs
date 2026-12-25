@@ -585,12 +585,18 @@ fn wrap_keeps_tiny_negative_remainders_on_the_upper_edge() {
 fn displacement_maps_read_a_shifted_input_as_on_the_cpu() {
     let pixels = pattern(183, 119, 51);
     let map = opaque(211, 140, 82);
-    for (space_name, space) in spaces() {
+    let canvas = Rect::new(-57.5, 21.0, 260.0, 190.25);
+    let laid = [("", None), (" on the canvas", Some(canvas))];
+    let cases = spaces()
+        .into_iter()
+        .flat_map(|space| laid.map(|on| (space.clone(), on)));
+    for ((space_name, space), (on_name, on)) in cases {
         let space = Space {
             input: Some(Input {
                 drawn: Drawing::Cpu(map.clone()),
                 bounds: Some(Rect::new(-31.0, 12.5, 452.0, 288.0)),
                 origin: [-23.0, 17.0],
+                on,
             }),
             ..space
         };
@@ -600,7 +606,7 @@ fn displacement_maps_read_a_shifted_input_as_on_the_cpu() {
                     .expect("an effect");
                 effect_matches(
                     "displacement-map",
-                    &format!("shifted {lay} {wrap} {space_name}"),
+                    &format!("shifted {lay} {wrap} {space_name}{on_name}"),
                     &effect,
                     &pixels,
                     &space,

@@ -1,0 +1,28 @@
+---
+source: crates/nakkash-import/src/../tests/unit/drp.rs
+expression: "format!(\"{read}{}\", Opened::report(&read))"
+---
+timeline "Film" 200x100, 10 fps, 50 frames from 36000
+  video, switches 4
+    "a", 20 frames from 36000, in at 5
+      file "/media/a"
+      zoom [2, 1]
+      position [0.25, 0]
+      cut on the right 0.5
+      composite mode 4
+      the parameter 46 of its transform, which is keyed (not read)
+    "Title", 30 frames from 36020, in at 0, Title
+      a composition of nodes
+    transition "Cross Dissolve", 10 frames from 36015
+clip "Title", Title, in SeqContainer/one.xml
+composition, frames 0-40
+  Background "Square"
+    TopLeftRed = 0.5
+  MediaOut "Out"
+    Input <- Square.
+report
+  items: clip 2, composition 1, file 1, timeline 1, tool 2, transition 1
+  layers: none
+  effects: Background 1, MediaOut 1
+  opaque: none
+  skipped: none

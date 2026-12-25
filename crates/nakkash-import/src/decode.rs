@@ -7,9 +7,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
-use nakkash_format::{Diagnostic, Kind, Place, Result};
+use nakkash_format::{Diagnostic, Kind, Place, Result, Sequence};
 
 use crate::format::{Format, Opened};
+use crate::map::file_name;
 use crate::model::{
     Child, Color, CompMarker, Composition, EffectDefinition, ExpressionEngine, Footage, Item,
     ItemKind, Layer, MotionBlur, Project, Renderer, Source, Span, Stream, Switches, Value, Version,
@@ -332,23 +333,40 @@ impl Decoder {
     /// ([spec](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md#source-kinds)).
     fn footage(&self, mut pin: Scan<'_, '_>) -> Result<(Footage, String)> {
         let sspc: Sspc = pin.record()?;
-        let path = pin
+        let alias = pin
             .list(ALS2)?
             .and_then(|mut als2| als2.find(Alias::NAME))
-            .map(|alas| {
-                serde_json::from_slice::<Alias>(alas.body)
-                    .ok()
-                    .map(|a| a.fullpath)
-            });
+            .map(|alas| serde_json::from_slice::<Alias>(alas.body).ok());
+        // An image sequence's path is its folder; what its files' names
+        // hold before and after their numbers follows.
+        let sequence = match &alias {
+            Some(Some(alias)) if alias.target_is_folder => {
+                let mut part = || pin.find(UTF8).map(|c| text(c.body)).unwrap_or_default();
+                let (before, after) = (part(), part());
+                sequence(
+                    &alias.fullpath,
+                    &before,
+                    [sspc.first_file, sspc.last_file],
+                    &after,
+                )
+            }
+            _ => None,
+        };
+        let path = alias.map(|alias| alias.map(|alias| alias.fullpath));
         let opti = pin.find(OPTI);
         let (source, name) = match (path, opti) {
+            _ if sequence.is_some() => {
+                let path = sequence.unwrap_or_default();
+                let name = file_name(&path).to_owned();
+                (Source::Sequence { path }, name)
+            }
             (Some(path), _) => {
-                let file_name = path
+                let name = path
                     .as_deref()
-                    .and_then(|p| p.rsplit(['/', '\\']).next())
+                    .map(file_name)
                     .unwrap_or_default()
                     .to_owned();
-                (Source::File { path }, file_name)
+                (Source::File { path }, name)
             }
             (None, Some(opti)) if sspc.code == Sspc::SOLID => {
                 let solid: SolidOpti = pin.parse(opti, ())?;
@@ -384,6 +402,23 @@ impl Decoder {
             name,
         ))
     }
+}
+
+/// The path of the image sequence in `folder` whose files are named
+/// `before`, a number from `first` to `last`, `after`, as
+/// [`Source::Sequence`] keeps it; `None` when they name no picture files in
+/// that folder.
+fn sequence(folder: &str, before: &str, [first, last]: [u32; 2], after: &str) -> Option<String> {
+    let separator = match folder.contains('\\') {
+        true => '\\',
+        false => '/',
+    };
+    let named = [before, after]
+        .iter()
+        .all(|part| !part.contains(['/', '\\']));
+    let path = format!("{folder}{separator}{before}[{first}-{last}]{after}");
+    let read = Sequence::parse(&path).is_some_and(|s| [s.first, s.last] == [first, last]);
+    (named && read).then_some(path)
 }
 
 /// The children of one list, read forward by name. Chunks the scan passes

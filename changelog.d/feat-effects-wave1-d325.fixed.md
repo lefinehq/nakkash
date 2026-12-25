@@ -1,1 +1,0 @@
-- Text in OpenType fonts with CFF outlines (most static `.otf` files) is drawn 0.7 % larger about each letter's origin, with the same advances, as the corpus references draw it ([D325](docs/design/decisions/D325-cff-outlines-are-drawn-slightly-larger-than-their-advances.md)).

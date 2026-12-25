@@ -1,1 +1,0 @@
-- `faux-italic` in a text style takes an angle in degrees, such as `11`, as well as `true` and `false`, and a new key, `outlines` (`font`, `cff` or `truetype`), says which outline format the glyphs are drawn as ([D327](docs/design/decisions/D327-faux-italic-leans-by-platform-and-outline-format.md)).

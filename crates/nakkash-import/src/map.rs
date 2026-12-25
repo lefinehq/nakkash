@@ -15,7 +15,7 @@ use serde_json::{Map, Value as Json, json};
 use serde::Serialize;
 
 use crate::bake::{Ask, Layouts};
-use crate::format::Layered;
+use crate::format::{Layered, TextSize};
 use crate::model::{ComposedLine, Composition, Item, ItemKind, Layer, LayerKind, Project};
 use crate::template::Control;
 
@@ -44,9 +44,11 @@ pub(crate) mod sources;
 mod text;
 mod variable;
 
+pub(crate) use footage::holds_one_picture;
 pub use footage::{STILL_EXTENSIONS, file_name};
 pub use report::{
-    ControlReport, Counts, ExpressionReport, Finding, Mapping, Named, Outcome, PanelReport,
+    ControlReport, Counts, ExpressionReport, Finding, Mapping, MediaKind, MediaReport, Named,
+    Outcome, PanelReport,
 };
 pub use sources::Sources;
 pub use variable::{TOLERANCE, Variables};
@@ -154,6 +156,10 @@ pub struct Import {
     /// Every font the scene's text is set in, by PostScript name, with where
     /// each is used: what [`Import::substitute_fonts`] may replace.
     pub fonts: BTreeMap<String, Vec<String>>,
+    /// What the sizes of the scene's text measure. A scene's are ems, so
+    /// those of a [`TextSize::Line`] are first made ems, by
+    /// [`Import::size_by_line`].
+    pub text_size: TextSize,
     /// Where the scene holds values the project stores, and how each goes
     /// back: what an export writes ([D45]).
     ///
@@ -204,17 +210,24 @@ pub fn import(project: &Project, options: &Options) -> Result<Import> {
 /// from what its format already reported.
 pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result<Import> {
     let project = layered.project.as_ref();
-    let panel = match options.panel.is_empty() {
+    let given = match options.panel.is_empty() {
         true => layered.panel.as_ref(),
         false => options.panel.as_slice(),
     };
-    let made_from = match (&options.comp, panel.is_empty()) {
+    let made_from = match (&options.comp, given.is_empty()) {
         (None, false) => panel_composition(project),
         _ => None,
     };
     let root = match made_from {
         Some(root) => root,
-        None => root(project, options.comp.as_deref())?,
+        None => {
+            root(project, options.comp.as_deref()).map_err(|error| with_reasons(error, layered))?
+        }
+    };
+    let own = layered.panels.iter().find(|(item, _)| *item == root.0.id);
+    let panel = match own {
+        Some((_, own)) if given.is_empty() => own.as_slice(),
+        _ => given,
     };
     let bakes = crate::bake::bake_with(project, Some(root.0.id), &options.layouts);
     let files = footage::Files {
@@ -249,6 +262,14 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             })
             .collect(),
     );
+    let parts = project
+        .items
+        .iter()
+        .filter_map(|item| match &item.kind {
+            ItemKind::Composition(composition) => composition.part_of.map(|_| item.id),
+            _ => None,
+        })
+        .collect();
     let made = match options.plain {
         true => {
             variable::unmark(&mut json);
@@ -261,6 +282,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
                 layer_names: &walk.layer_names,
                 comp_names: &walk.comp_names,
                 comp_items: &walk.comp_items,
+                parts: &parts,
                 layer_items: &walk.layer_items,
                 texts: &walk.texts,
             },
@@ -304,10 +326,35 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             false => Vec::new(),
         },
         fonts: walk.fonts,
+        text_size: layered.text_size,
         sources,
         unmeasured,
     })
 }
+
+/// `error`, with what `layered` says of the whole file where it holds no
+/// composition at all.
+fn with_reasons(error: Diagnostic, layered: &Layered<'_>) -> Diagnostic {
+    let mut items = layered.project.items.iter();
+    if items.any(|item| matches!(item.kind, ItemKind::Composition(_))) {
+        return error;
+    }
+    let whole = layered.notes.iter().filter(|note| note.item.is_none());
+    let reasons: Vec<String> = whole
+        .take(MAX_REASONS)
+        .map(|note| format!("{}: {}", note.at, note.what))
+        .collect();
+    match reasons.is_empty() {
+        true => error,
+        false => Diagnostic {
+            message: format!("{} ({})", error.message, reasons.join("; ")),
+            ..error
+        },
+    }
+}
+
+/// The most reasons an error gives.
+const MAX_REASONS: usize = 5;
 
 /// The items a scene of the composition `root` draws, at any depth, itself
 /// among them.
@@ -357,8 +404,10 @@ const COMP_EXPECTED: &str =
     "the composition to import, by name or item id (`--comp <name>`, `--comp <id>`)";
 
 /// The composition `name` names, or else the one composition no layer
-/// draws. A name is a composition's name or, when no composition is called
+/// draws; of several, the one that holds a layer ([D416]). A name is a composition's name or, when no composition is called
 /// that, its item id; a name several compositions share is refused.
+///
+/// [D416]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D416-an-empty-composition-is-not-a-choice.md
 fn root<'p>(project: &'p Project, name: Option<&str>) -> Result<(&'p Item, &'p Composition)> {
     let compositions: Vec<(&Item, &Composition)> = project
         .items
@@ -389,7 +438,16 @@ fn root<'p>(project: &'p Project, name: Option<&str>) -> Result<(&'p Item, &'p C
         .filter(|(item, _)| !drawn.contains(&item.id))
         .copied()
         .collect();
-    match roots.as_slice() {
+    let filled: Vec<(&Item, &Composition)> = roots
+        .iter()
+        .filter(|(_, composition)| !composition.layers.is_empty())
+        .copied()
+        .collect();
+    let choices = match filled.is_empty() {
+        true => roots,
+        false => filled,
+    };
+    match choices.as_slice() {
         [root] => Ok(*root),
         [] => Err(Diagnostic::new(
             Kind::Missing,
@@ -521,6 +579,8 @@ struct Walk<'p> {
     /// The footage each media layer draws, or would draw, by the number its
     /// mark holds ([`variable::MEDIA`]).
     media: Vec<variable::MediaFact>,
+    /// Where the report lists each footage file met.
+    media_met: HashMap<footage::MediaKey, usize>,
 }
 
 impl<'p> Walk<'p> {
@@ -559,6 +619,7 @@ impl<'p> Walk<'p> {
             comp_items: HashMap::new(),
             layer_items: HashMap::new(),
             media: Vec::new(),
+            media_met: HashMap::new(),
         }
     }
 

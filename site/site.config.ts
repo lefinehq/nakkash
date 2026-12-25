@@ -117,6 +117,7 @@ export const sidebar: Group[] = [
       "docs/design/fcpxml-import.md",
       "docs/design/motn-import.md",
       "docs/design/comp-import.md",
+      "docs/design/drp-import.md",
     ],
   },
   {

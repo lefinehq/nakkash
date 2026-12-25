@@ -510,6 +510,46 @@ fn a_map_centred_on_a_wider_layer_moves_only_what_it_reaches() {
 }
 
 #[test]
+fn a_map_laid_on_the_canvas_still_wraps_round_the_layers_own_box() {
+    // The layer's box is the left half of an 8 px canvas; the map, 2 px
+    // wide, lies centred on the canvas, so it reaches x 3 to 5, and there
+    // every pixel is read from 2 px further on.
+    let mut drawn = Pixels::transparent(8, 1);
+    for (x, pixel) in drawn.data_mut().iter_mut().enumerate() {
+        *pixel = [x as f32 / 8.0, 0.0, 0.0, 1.0];
+    }
+    let mut map = Pixels::transparent(8, 1);
+    map.data_mut().fill([1.0, 0.5, 0.0, 1.0]);
+    let values = [
+        Number(2.0),
+        Number(0.0),
+        Choice(0),
+        Choice(1),
+        Choice(0),
+        Choice(1),
+    ];
+    let read = |on| {
+        let (_, mut space) = stripes();
+        space.transform = Affine::IDENTITY;
+        space.bounds = Some(Rect::new(0.0, 0.0, 4.0, 1.0));
+        space.input = Some(Input {
+            drawn: crate::effect::Drawing::Cpu(map.clone()),
+            bounds: Some(Rect::new(0.0, 0.0, 2.0, 1.0)),
+            origin: [0.0, 0.0],
+            on,
+        });
+        let mut pixels = drawn.clone();
+        displacement_map(&mut pixels, &values, &space);
+        [0, 1, 2, 3].map(|x| (pixels.data()[x][0] * 8.0).round() as u32)
+    };
+    // On the layer's own middle it reaches x 1 to 3.
+    assert_eq!(read(None), [0, 3, 0, 3]);
+    // On the canvas's, x 3 alone, and 5 wraps round the box to 1.
+    let canvas = Rect::new(0.0, 0.0, 8.0, 1.0);
+    assert_eq!(read(Some(canvas)), [0, 1, 2, 1]);
+}
+
+#[test]
 fn a_shifted_oversized_map_samples_past_the_frame_edge_using_origin() {
     let (mut pixels, mut space) = stripes();
     // Layer shifted right by +6 px on an 8 px canvas, reading an 8 px wide map
@@ -522,6 +562,7 @@ fn a_shifted_oversized_map_samples_past_the_frame_edge_using_origin() {
         drawn: crate::effect::Drawing::Cpu(map),
         bounds: Some(Rect::new(0.0, 0.0, 8.0, 1.0)),
         origin: [6.0, 0.0],
+        on: None,
     });
     // Put a stripe pattern at grid x = 6..8 (layer x = 0..2).
     pixels.data_mut().fill([0.0; 4]);
