@@ -237,10 +237,12 @@ fn count(
         };
         // Each drawing inside, with whether it is drawn with float colours.
         let mut inner: Vec<(&[Node], bool)> = Vec::new();
-        for input in layer.effects.iter().filter_map(|effect| effect.input()) {
-            let input = std::slice::from_ref(&**input);
-            if drawn_alone(input, ids, seen) {
-                inner.push((input, inner_floats));
+        for effect in &layer.effects {
+            if let Some(input) = effect.input() {
+                let input = std::slice::from_ref(&**input);
+                if drawn_alone(input, ids, seen) {
+                    inner.push((input, inner_floats || effect.steep()));
+                }
             }
         }
         if let Some(matte) = &layer.matte {

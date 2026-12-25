@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"1f",
+"layers":[
+{"id":"l1","shapes":[{"group":[{"ellipse":[0,0]},{"fill":"#000000"}]},{"star":28},{"wiggle-paths":10},{"fill":"#FFFFFF"},{"repeater":4,"start-opacity":0}],"fx":[{"brightness-contrast":0,"anim":{"brightness":[[1,-0.32]]}}]}
+]}

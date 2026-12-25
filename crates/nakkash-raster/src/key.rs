@@ -128,6 +128,10 @@ const CHROMA_SPAN: f32 = 2.0 * 0.893_304;
 /// `color-key`'s plan from its values: `color`, `tolerance`, `softness`
 /// (both shares 0 to 1), then the `match` and `operation` choices.
 pub(crate) fn color_key_plan(values: &[ParamValue], _: &Space) -> ColorKey {
+    color_key_from(values)
+}
+
+fn color_key_from(values: &[ParamValue]) -> ColorKey {
     ColorKey {
         color: rgb(values, 0),
         tolerance: number(values, 1),
@@ -139,6 +143,16 @@ pub(crate) fn color_key_plan(values: &[ParamValue], _: &Space) -> ColorKey {
         },
         keep: choice(values, 4) == 1,
     }
+}
+
+/// Whether `color-key` amplifies 8-bit input rounding via hue singularities,
+/// hard cuts, or steep softness ramps.
+pub(crate) fn color_key_steep(values: &[ParamValue]) -> bool {
+    let key = color_key_from(values);
+    key.tolerance < 1.0
+        && (key.matching == Match::Hue
+            || key.softness <= 0.0
+            || 2.0 / (SOFTNESS_REACH * key.softness) > 1.0)
 }
 
 /// `color-key`: see [`ColorKey`]. Each pixel's straight colour is measured

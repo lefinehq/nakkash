@@ -1157,6 +1157,8 @@ fn distinct_colours(frame: &Frame, width: u32, quality: Quality) -> usize {
 /// plane holding it. Each grade reads the ramp's float pixels, so each
 /// keeps as many colours as the grade on the layer itself; read at 8 bits,
 /// a dim ramp has a few dozen levels, which the grade spreads into bands.
+/// Because `exposure: 4.0` is steep, `fast` keeps floats too ([D430]), so
+/// the 8-bit baseline quantizes the dim ramp explicitly before grading.
 #[rstest]
 #[case::through_a_filter_layer("filter")]
 #[case::through_a_composition("composition")]
@@ -1196,13 +1198,35 @@ fn precise_grades_keep_the_floats_effects_made(#[case] path: &str) {
             ..layer
         })]),
     };
+    let dim_only = frame(vec![ramp(vec![dim_ramp(WIDTH as f32)])]);
+    let quantized = render_with(
+        &dim_only,
+        WIDTH,
+        4,
+        RenderOptions {
+            quality: Quality::Precise,
+            simd: Simd::Portable,
+            dither: false,
+        },
+    )
+    .unwrap();
+    let quantized_picture = crate::Picture::from_image(&quantized).unwrap();
+    let banded = frame(vec![Node::Layer(Layer {
+        effects: vec![four_stops()],
+        bounds: Some(strip),
+        ..Layer::new(vec![Node::Image(crate::ImageDraw {
+            picture: quantized_picture,
+            rect: strip,
+        })])
+    })]);
     let wanted = distinct_colours(&on_the_layer, WIDTH, Quality::Precise);
     let precise = distinct_colours(&graded, WIDTH, Quality::Precise);
-    let eight_bit = distinct_colours(&graded, WIDTH, Quality::Fast);
+    let fast = distinct_colours(&graded, WIDTH, Quality::Fast);
+    let eight_bit = distinct_colours(&banded, WIDTH, Quality::Precise);
     // A step or two of rounding apart, and far more than at 8 bits.
     assert!(
-        precise + 2 >= wanted && precise > eight_bit * 2,
-        "{path}: {precise} colours, {wanted} on the layer, {eight_bit} at 8 bits"
+        precise + 2 >= wanted && fast + 2 >= wanted && precise > eight_bit * 2,
+        "{path}: {precise} colours, {fast} fast, {wanted} on the layer, {eight_bit} at 8 bits"
     );
 }
 

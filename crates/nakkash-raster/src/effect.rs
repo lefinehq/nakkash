@@ -7753,11 +7753,12 @@ impl Effect {
         self.mix > 0.0 && matches!(self.spec.apply, Apply::WithOriginal(_))
     }
 
-    /// Whether this effect blends, thresholds, or amplifies its input pixels
-    /// steeply enough that 8-bit input rounding at `fast` quality can exceed
-    /// two levels ([D397]).
+    /// Whether this effect blends, thresholds, raises alpha, or amplifies its
+    /// input pixels steeply enough that 8-bit input rounding at `fast` quality
+    /// can exceed two levels ([D397], [D430]).
     ///
     /// [D397]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D397-steep-blending-effects-draw-their-input-in-floats-at-fast-quality.md
+    /// [D430]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D430-steep-colour-and-channel-effects-draw-their-input-in-floats.md
     pub fn steep(&self) -> bool {
         if self.mix <= 0.0 {
             return false;
@@ -7819,6 +7820,25 @@ impl Effect {
                             && op(blur::GLOW_OPERATIONS, 10)
                                 .is_some_and(composite::Operation::steep_self)))
             }
+            "brightness-contrast" => colour::brightness_contrast_steep(&self.values),
+            "levels" => colour::levels_steep(&self.values),
+            "exposure" => colour::exposure_steep(&self.values),
+            "curves" => colour::curves_steep(&self.values),
+            "posterize" => colour::posterize_steep(&self.values),
+            "color-threshold" => colour::color_threshold_steep(&self.values),
+            "hue-saturation" => colour::hue_saturation_steep(&self.values),
+            "tritone" => colour::tritone_steep(&self.values),
+            "toner" => colour::toner_steep(&self.values),
+            "black-white" => colour::black_white_steep(&self.values),
+            "invert" => colour::invert_steep(&self.values),
+            "broadcast-colors" => colour::broadcast_colors_steep(&self.values),
+            "remove-color-matting" => true,
+            "color-key" => key::color_key_steep(&self.values),
+            "extract" => extract::extract_steep(&self.values),
+            "color-cycle" => cycle::color_cycle_steep(&self.values),
+            "shift-channels" => channel::shift_channels_steep(&self.values),
+            "channel-combiner" => channel::channel_combiner_steep(&self.values),
+            "set-matte" => channel::set_matte_steep(&self.values),
             _ => false,
         }
     }

@@ -1144,3 +1144,502 @@ fn shared_node_in_normal_and_steep_effect_layers_draws_without_cache_collision()
     let (diff, x, y) = max_channel_diff(&fast, &precise);
     assert!(diff <= 1, "shared node: max diff {diff} at ({x}, {y})");
 }
+
+#[test]
+fn effect_steep_matches_colour_channel_and_keying_slopes() {
+    use crate::{Curve, Effect, ParamValue};
+    let fx = |name: &str, params: &[(&str, ParamValue)]| {
+        Effect::new(name, params).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let c = |v: u8| ParamValue::Choice(v);
+    let n = |v: f32| ParamValue::Number(v);
+    let col = |r, g, b| ParamValue::Color(crate::Color::rgba(r, g, b, 1.0));
+    let curve = |pts: &[[f32; 2]]| ParamValue::Curve(Curve::new(pts).expect("curve"));
+
+    // brightness-contrast
+    assert!(!fx("brightness-contrast", &[]).steep());
+    assert!(fx("brightness-contrast", &[("brightness", n(-0.10))]).steep());
+    assert!(fx("brightness-contrast", &[("brightness", n(-0.32))]).steep());
+    assert!(fx("brightness-contrast", &[("brightness", n(1.5))]).steep());
+    assert!(fx("brightness-contrast", &[("contrast", n(0.5))]).steep());
+    assert!(!fx("brightness-contrast", &[("legacy", c(1))]).steep());
+    assert!(
+        fx(
+            "brightness-contrast",
+            &[("contrast", n(0.5)), ("legacy", c(1))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "brightness-contrast",
+            &[("contrast", n(-0.5)), ("legacy", c(1))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx("brightness-contrast", &[("brightness", n(-0.32))])
+            .with_mix(0.0)
+            .expect("mix")
+            .steep()
+    );
+
+    // levels
+    assert!(!fx("levels", &[]).steep());
+    assert!(fx("levels", &[("gamma", n(2.0))]).steep());
+    assert!(fx("levels", &[("gamma", n(0.5))]).steep());
+    assert!(!fx("levels", &[("gamma", n(0.5)), ("output-white", n(0.5))]).steep());
+    assert!(
+        fx(
+            "levels",
+            &[("input-black", n(0.45)), ("input-white", n(0.55))]
+        )
+        .steep()
+    );
+    assert!(fx("levels", &[("output-black", n(0.5)), ("channel", c(4))]).steep());
+    assert!(!fx("levels", &[("output-white", n(0.5)), ("channel", c(4))]).steep());
+
+    // exposure
+    assert!(!fx("exposure", &[]).steep());
+    assert!(!fx("exposure", &[("exposure", n(-1.0))]).steep());
+    assert!(fx("exposure", &[("exposure", n(1.0))]).steep());
+    assert!(fx("exposure", &[("gamma", n(2.0))]).steep());
+    assert!(fx("exposure", &[("offset", n(-0.1))]).steep());
+    assert!(!fx("exposure", &[("offset", n(-0.1)), ("space", c(1))]).steep());
+
+    // curves
+    assert!(!fx("curves", &[]).steep());
+    assert!(!fx("curves", &[("rgb", curve(&[[0.0, 0.0], [1.0, 1.0]]))]).steep());
+    assert!(
+        fx(
+            "curves",
+            &[(
+                "rgb",
+                curve(&[[0.0, 0.0], [0.49, 0.0], [0.51, 1.0], [1.0, 1.0]])
+            )]
+        )
+        .steep()
+    );
+    assert!(fx("curves", &[("alpha", curve(&[[0.0, 0.5], [1.0, 1.0]]))]).steep());
+
+    // posterize & color-threshold
+    assert!(fx("posterize", &[("level", n(4.0))]).steep());
+    assert!(!fx("posterize", &[("level", n(255.0))]).steep());
+    assert!(fx("color-threshold", &[("level", n(0.5))]).steep());
+    assert!(!fx("color-threshold", &[("blend", n(1.0))]).steep());
+
+    // hue-saturation
+    assert!(!fx("hue-saturation", &[]).steep());
+    assert!(fx("hue-saturation", &[("hue", n(120.0))]).steep());
+    assert!(fx("hue-saturation", &[("saturation", n(0.5))]).steep());
+    assert!(!fx("hue-saturation", &[("saturation", n(-0.5))]).steep());
+    assert!(
+        fx(
+            "hue-saturation",
+            &[("mode", c(1)), ("colorize-saturation", n(1.0))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "hue-saturation",
+            &[("mode", c(1)), ("colorize-saturation", n(0.0))]
+        )
+        .steep()
+    );
+
+    // tritone & toner
+    assert!(fx("tritone", &[]).steep());
+    assert!(!fx("tritone", &[("midtones", col(0.5, 0.5, 0.5))]).steep());
+    assert!(!fx("tritone", &[("blend", n(1.0))]).steep());
+    assert!(
+        fx(
+            "tritone",
+            &[
+                ("shadows", col(0.0, 0.0, 0.0)),
+                ("midtones", col(1.0, 1.0, 1.0)),
+                ("highlights", col(0.0, 0.0, 0.0)),
+            ]
+        )
+        .steep()
+    );
+    assert!(!fx("toner", &[("tones", c(1))]).steep());
+    assert!(!fx("toner", &[("tones", c(3))]).steep());
+    assert!(
+        fx(
+            "toner",
+            &[
+                ("shadows", col(0.0, 0.0, 0.0)),
+                ("darktones", col(1.0, 1.0, 1.0)),
+                ("tones", c(2)),
+            ]
+        )
+        .steep()
+    );
+
+    // black-white, invert, broadcast-colors, remove-color-matting
+    assert!(!fx("black-white", &[]).steep());
+    assert!(fx("black-white", &[("reds", n(3.0))]).steep());
+    assert!(fx("black-white", &[("greens", n(-0.5))]).steep());
+    assert!(!fx("invert", &[("channel", c(0))]).steep());
+    assert!(fx("invert", &[("channel", c(4))]).steep());
+    assert!(!fx("invert", &[("channel", c(4)), ("blend", n(1.0))]).steep());
+    assert!(!fx("broadcast-colors", &[("action", c(0))]).steep());
+    assert!(fx("broadcast-colors", &[("action", c(2))]).steep());
+    assert!(fx("broadcast-colors", &[("action", c(3))]).steep());
+    assert!(fx("remove-color-matting", &[]).steep());
+
+    // color-key, extract, color-cycle
+    assert!(fx("color-key", &[("tolerance", n(0.1)), ("softness", n(0.0))]).steep());
+    assert!(
+        fx(
+            "color-key",
+            &[("match", c(1)), ("tolerance", n(0.1)), ("softness", n(1.0))]
+        )
+        .steep()
+    );
+    assert!(!fx("color-key", &[("tolerance", n(0.1)), ("softness", n(1.0))]).steep());
+    assert!(
+        fx(
+            "extract",
+            &[("black", n(128.0)), ("black-softness", n(0.0))]
+        )
+        .steep()
+    );
+    assert!(!fx("extract", &[("black", n(0.0)), ("white", n(255.0))]).steep());
+    assert!(!fx("color-cycle", &[("repetitions", n(1.0))]).steep());
+    assert!(fx("color-cycle", &[("repetitions", n(10.0))]).steep());
+    assert!(fx("color-cycle", &[("phase-from", c(4))]).steep());
+    assert!(fx("color-cycle", &[("interpolate", c(1))]).steep());
+    assert!(fx("color-cycle", &[("modify", c(7))]).steep());
+    assert!(
+        !fx(
+            "color-cycle",
+            &[("repetitions", n(10.0)), ("blend", n(1.0))]
+        )
+        .steep()
+    );
+
+    // shift-channels, channel-combiner, set-matte
+    assert!(!fx("shift-channels", &[]).steep());
+    assert!(fx("shift-channels", &[("alpha-from", c(4))]).steep());
+    assert!(fx("shift-channels", &[("alpha-from", c(8))]).steep());
+    assert!(fx("shift-channels", &[("red-from", c(5))]).steep());
+    assert!(!fx("channel-combiner", &[("from", c(2))]).steep());
+    assert!(fx("channel-combiner", &[("from", c(0))]).steep());
+    assert!(fx("channel-combiner", &[("from", c(3))]).steep());
+    assert!(fx("channel-combiner", &[("from", c(5)), ("to", c(4))]).steep());
+    assert!(fx("channel-combiner", &[("from", c(5)), ("solid-alpha", c(1))]).steep());
+    assert!(!fx("set-matte", &[("channel", c(0)), ("composite", c(0))]).steep());
+    assert!(fx("set-matte", &[("channel", c(4)), ("composite", c(1))]).steep());
+    assert!(fx("set-matte", &[("channel", c(5)), ("composite", c(0))]).steep());
+}
+
+#[test]
+fn steep_colour_channel_and_keying_effects_stay_within_one_level_at_fast_quality() {
+    use crate::{Curve, Effect, ParamValue};
+    use std::sync::Arc;
+    use vello_cpu::kurbo::{Rect, Shape};
+
+    let fx = |name: &str, params: &[(&str, ParamValue)]| {
+        Effect::new(name, params).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let c = |v: u8| ParamValue::Choice(v);
+    let n = |v: f32| ParamValue::Number(v);
+    let col = |r, g, b| ParamValue::Color(crate::Color::rgba(r, g, b, 1.0));
+    let curve = |pts: &[[f32; 2]]| ParamValue::Curve(Curve::new(pts).expect("curve"));
+
+    let children = || {
+        let mut nodes = faint_sweep(crate::Color::rgba(0.992, 0.985, 0.99, 0.63));
+        nodes.push(crate::Node::Path(crate::PathDraw {
+            path: Rect::new(0.0, 0.0, 64.0, 8.0).to_path(0.1),
+            paint: crate::Paint::Solid(crate::Color::rgba(0.0, 0.5, 1.0, 0.5)),
+            style: crate::DrawStyle::Fill(crate::FillRule::NonZero),
+        }));
+        nodes.push(crate::Node::Path(crate::PathDraw {
+            path: Rect::new(2.0, 1.0, 62.0, 7.0).to_path(0.1),
+            paint: crate::Paint::Solid(crate::Color::rgba(0.504, 0.500, 0.498, 0.59)),
+            style: crate::DrawStyle::Stroke(crate::StrokeStyle::new(1.5)),
+        }));
+        nodes
+    };
+
+    let matte_input = Arc::new(crate::Node::Layer(crate::Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 8.0)),
+        ..crate::Layer::new(faint_sweep(crate::Color::rgba(0.504, 0.500, 0.498, 0.59)))
+    }));
+
+    let cases: Vec<(&str, Effect)> = vec![
+        (
+            "bc -0.32",
+            fx("brightness-contrast", &[("brightness", n(-0.32))]),
+        ),
+        (
+            "bc -1.5",
+            fx("brightness-contrast", &[("brightness", n(-1.5))]),
+        ),
+        (
+            "bc +1.5 c=+1",
+            fx(
+                "brightness-contrast",
+                &[("brightness", n(1.5)), ("contrast", n(1.0))],
+            ),
+        ),
+        (
+            "bc legacy c=0.5",
+            fx(
+                "brightness-contrast",
+                &[("contrast", n(0.5)), ("legacy", c(1))],
+            ),
+        ),
+        (
+            "bc legacy c=1.0",
+            fx(
+                "brightness-contrast",
+                &[("contrast", n(1.0)), ("legacy", c(1))],
+            ),
+        ),
+        ("levels gamma=2", fx("levels", &[("gamma", n(2.0))])),
+        ("levels gamma=0.2", fx("levels", &[("gamma", n(0.2))])),
+        (
+            "levels narrow",
+            fx(
+                "levels",
+                &[("input-black", n(0.45)), ("input-white", n(0.55))],
+            ),
+        ),
+        (
+            "levels alpha ob=0.5",
+            fx("levels", &[("output-black", n(0.5)), ("channel", c(4))]),
+        ),
+        ("exposure +3", fx("exposure", &[("exposure", n(3.0))])),
+        ("exposure gamma=3", fx("exposure", &[("gamma", n(3.0))])),
+        (
+            "exposure offset=-0.49",
+            fx("exposure", &[("offset", n(-0.49))]),
+        ),
+        (
+            "curves steep",
+            fx(
+                "curves",
+                &[(
+                    "rgb",
+                    curve(&[[0.0, 0.0], [0.49, 0.0], [0.51, 1.0], [1.0, 1.0]]),
+                )],
+            ),
+        ),
+        (
+            "curves alpha",
+            fx("curves", &[("alpha", curve(&[[0.0, 0.5], [1.0, 1.0]]))]),
+        ),
+        ("posterize 4", fx("posterize", &[("level", n(4.0))])),
+        (
+            "color-threshold 0.5",
+            fx("color-threshold", &[("level", n(0.5))]),
+        ),
+        (
+            "hue-sat sat=+1",
+            fx("hue-saturation", &[("saturation", n(1.0))]),
+        ),
+        (
+            "hue-sat hue=120",
+            fx("hue-saturation", &[("hue", n(120.0))]),
+        ),
+        (
+            "hue-sat colorize",
+            fx(
+                "hue-saturation",
+                &[("mode", c(1)), ("colorize-saturation", n(1.0))],
+            ),
+        ),
+        (
+            "tritone sharp",
+            fx(
+                "tritone",
+                &[
+                    ("shadows", col(0.0, 0.0, 0.0)),
+                    ("midtones", col(1.0, 1.0, 1.0)),
+                    ("highlights", col(0.0, 0.0, 0.0)),
+                ],
+            ),
+        ),
+        (
+            "toner pentone",
+            fx(
+                "toner",
+                &[
+                    ("shadows", col(0.0, 0.0, 0.0)),
+                    ("darktones", col(1.0, 1.0, 1.0)),
+                    ("brights", col(1.0, 1.0, 1.0)),
+                    ("highlights", col(0.0, 0.0, 0.0)),
+                    ("tones", c(2)),
+                ],
+            ),
+        ),
+        (
+            "black-white extreme",
+            fx("black-white", &[("reds", n(3.0)), ("greens", n(-2.0))]),
+        ),
+        ("invert alpha", fx("invert", &[("channel", c(4))])),
+        (
+            "broadcast key-out",
+            fx(
+                "broadcast-colors",
+                &[("max-amplitude", n(50.0)), ("action", c(2))],
+            ),
+        ),
+        (
+            "remove-color-matting",
+            fx(
+                "remove-color-matting",
+                &[("background", col(1.0, 1.0, 1.0))],
+            ),
+        ),
+        (
+            "color-key hard",
+            fx(
+                "color-key",
+                &[
+                    ("color", col(0.5, 0.5, 0.5)),
+                    ("tolerance", n(0.01)),
+                    ("softness", n(0.0)),
+                ],
+            ),
+        ),
+        (
+            "color-key hue",
+            fx(
+                "color-key",
+                &[
+                    ("color", col(1.0, 0.0, 0.0)),
+                    ("match", c(1)),
+                    ("tolerance", n(0.2)),
+                    ("softness", n(0.1)),
+                ],
+            ),
+        ),
+        (
+            "color-key soft=0.05",
+            fx(
+                "color-key",
+                &[
+                    ("color", col(0.5, 0.5, 0.5)),
+                    ("tolerance", n(0.01)),
+                    ("softness", n(0.05)),
+                ],
+            ),
+        ),
+        (
+            "extract hard",
+            fx(
+                "extract",
+                &[
+                    ("black", n(128.0)),
+                    ("white", n(255.0)),
+                    ("black-softness", n(0.0)),
+                ],
+            ),
+        ),
+        (
+            "extract soft=5",
+            fx(
+                "extract",
+                &[
+                    ("black", n(128.0)),
+                    ("white", n(255.0)),
+                    ("black-softness", n(5.0)),
+                ],
+            ),
+        ),
+        (
+            "color-cycle rep=10",
+            fx("color-cycle", &[("repetitions", n(10.0))]),
+        ),
+        (
+            "color-cycle hue",
+            fx("color-cycle", &[("phase-from", c(4))]),
+        ),
+        (
+            "color-cycle step",
+            fx(
+                "color-cycle",
+                &[
+                    ("interpolate", c(1)),
+                    ("red", curve(&[[0.0, 0.0], [0.5, 1.0]])),
+                ],
+            ),
+        ),
+        (
+            "shift-channels luma",
+            fx("shift-channels", &[("alpha-from", c(4))]),
+        ),
+        (
+            "shift-channels full",
+            fx("shift-channels", &[("alpha-from", c(8))]),
+        ),
+        (
+            "shift-channels red=hue",
+            fx("shift-channels", &[("red-from", c(5))]),
+        ),
+        (
+            "channel-combiner hue",
+            fx("channel-combiner", &[("from", c(9))]),
+        ),
+        (
+            "channel-combiner solid-a",
+            fx("channel-combiner", &[("from", c(5)), ("solid-alpha", c(1))]),
+        ),
+        (
+            "channel-combiner to-alpha",
+            fx("channel-combiner", &[("from", c(11)), ("to", c(4))]),
+        ),
+        (
+            "channel-combiner yuv-to-rgb",
+            fx("channel-combiner", &[("from", c(3))]),
+        ),
+        (
+            "set-matte non-comp",
+            fx("set-matte", &[("channel", c(4)), ("composite", c(1))]),
+        ),
+        (
+            "set-matte hue",
+            fx("set-matte", &[("channel", c(5)), ("composite", c(0))]),
+        ),
+        (
+            "set-matte external hue",
+            fx("set-matte", &[("channel", c(5)), ("composite", c(0))])
+                .with_input(Arc::clone(&matte_input)),
+        ),
+    ];
+
+    for (label, effect) in cases {
+        let frame = crate::list::Frame {
+            background: Some(crate::Color::rgba(0.12, 0.45, 0.85, 1.0)),
+            nodes: vec![crate::Node::Layer(crate::Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 8.0)),
+                effects: vec![effect],
+                ..crate::Layer::new(children())
+            })],
+            ..crate::list::Frame::default()
+        };
+        let (fast, precise) = draw_pair(&frame, 64, 8);
+        let (diff, x, y) = max_channel_diff(&fast, &precise);
+        assert!(diff <= 1, "{label}: max diff {diff} at ({x}, {y})");
+    }
+
+    let adjust_frame = crate::list::Frame {
+        background: Some(crate::Color::rgba(0.12, 0.45, 0.85, 1.0)),
+        nodes: vec![
+            crate::Node::Layer(crate::Layer::new(children())),
+            crate::Node::Layer(crate::Layer {
+                adjust: true,
+                effects: vec![fx("brightness-contrast", &[("brightness", n(-0.32))])],
+                ..crate::Layer::new(Vec::new())
+            }),
+        ],
+        ..crate::list::Frame::default()
+    };
+    let (fast, precise) = draw_pair(&adjust_frame, 64, 8);
+    let (diff, x, y) = max_channel_diff(&fast, &precise);
+    assert!(diff <= 1, "adjust bc -0.32: max diff {diff} at ({x}, {y})");
+}

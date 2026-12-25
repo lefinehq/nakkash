@@ -1,0 +1,1 @@
+- `fast` quality now draws the inputs of steep, discontinuous, hue/saturation-singular, or alpha-raising colour, channel, and keying effects — and steep effect input layers and `echo`/`time-displace` samples — in floats, preventing 8-bit rounding amplification past two levels (D430).

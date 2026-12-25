@@ -143,6 +143,50 @@ pub(crate) fn color_cycle_plan(values: &[ParamValue], _: &Space) -> ColorCycle {
     }
 }
 
+/// Whether `color-cycle` amplifies 8-bit input rounding via stepped curves,
+/// phase repetition, hue/saturation readings or replacements, or steep curve
+/// segments.
+pub(crate) fn color_cycle_steep(values: &[ParamValue]) -> bool {
+    let blend = number(values, 6);
+    if blend >= 1.0 {
+        return false;
+    }
+    let reps = number(values, 5).abs();
+    let from = PHASE_LEVELS[choice(values, 7)];
+    let add_from = PHASE_LEVELS[choice(values, 8)];
+    let modify = choice(values, 10);
+    let smooth = choice(values, 11) == 0;
+    if !smooth
+        || reps > 1.0
+        || matches!(from, Level::Hue | Level::Saturation)
+        || matches!(add_from, Level::Hue | Level::Saturation)
+        || (7..=12).contains(&modify)
+    {
+        return true;
+    }
+    let gain = reps * (1.0 - blend);
+    for i in 0..4 {
+        let c = curve(values, i);
+        let points = c.points();
+        if points.is_empty() {
+            continue;
+        }
+        let closing = (*points.last().unwrap(), [points[0][0] + 1.0, points[0][1]]);
+        for ([x0, y0], [x1, y1]) in points
+            .windows(2)
+            .map(|w| (w[0], w[1]))
+            .chain(std::iter::once(closing))
+        {
+            let span = x1 - x0;
+            let dy = (y1 - y0).abs();
+            if (span <= 0.0 && dy > 0.0) || (span > 0.0 && (dy / span) * gain > 1.0) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// `color-cycle`, see [`ColorCycle`].
 pub(crate) fn color_cycle(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let ColorCycle {

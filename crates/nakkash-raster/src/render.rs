@@ -950,6 +950,7 @@ impl<'a> Painter<'a> {
     /// Runs `effect` over `pixels` in `transform`, updating `bounds` in place:
     /// an unbounded layer establishes its tight ink bounds before
     /// `repeat-tile`, and any non-empty box grows by what `effect` draws past it.
+    #[allow(clippy::too_many_arguments)]
     fn apply_layer_effect(
         &self,
         pixels: &mut Surface,
@@ -958,6 +959,7 @@ impl<'a> Painter<'a> {
         layer: &Layer,
         bounds: &mut Option<Rect>,
         original: Option<&Drawing>,
+        in_floats: bool,
     ) -> Result<()> {
         if bounds.is_none() && effect.spec().name == "repeat-tile" {
             *bounds = Some(
@@ -968,9 +970,9 @@ impl<'a> Painter<'a> {
         }
         if effect.is_time_displace() {
             let space = self.space(effect, transform, layer, *bounds)?;
-            self.apply_time_displace_surface(pixels, effect, transform, &space)?;
+            self.apply_time_displace_surface(pixels, effect, transform, &space, in_floats)?;
         } else if effect.is_echo() {
-            self.apply_echo_surface(pixels, effect, transform)?;
+            self.apply_echo_surface(pixels, effect, transform, in_floats)?;
         } else {
             let space = self.space_with_original(effect, transform, layer, *bounds, original)?;
             pixels.effect(effect, &space, self.accel)?;
@@ -991,6 +993,7 @@ impl<'a> Painter<'a> {
         pixels: &mut Surface,
         effect: &Effect,
         transform: Affine,
+        in_floats: bool,
     ) -> Result<()> {
         let mix = effect.mix();
         if mix == 0.0 {
@@ -1021,7 +1024,7 @@ impl<'a> Painter<'a> {
                 EchoSample::Empty => acc.accumulate_empty(),
                 _ if w <= 0.0 => acc.accumulate_empty(),
                 EchoSample::Current => acc.accumulate_full(&current, w),
-                EchoSample::Node(node) => match self.drawn_sample(node, transform)? {
+                EchoSample::Node(node) => match self.drawn_sample(node, transform, in_floats)? {
                     Sampled::Nothing => acc.accumulate_empty(),
                     Sampled::Patch(patch, x0, y0) => acc.accumulate_patch(&patch, x0, y0, w),
                     Sampled::Full(full) => acc.accumulate_full(&full, w),
@@ -1043,7 +1046,7 @@ impl<'a> Painter<'a> {
 
     /// Draws a time-offset sample `node` (in coordinates `transform` maps
     /// to this painter's grid) over its tight box on the grid only.
-    fn drawn_sample(&self, node: &Node, transform: Affine) -> Result<Sampled> {
+    fn drawn_sample(&self, node: &Node, transform: Affine, in_floats: bool) -> Result<Sampled> {
         if let Node::Layer(layer) = node
             && let Some(proj) = &layer.projection
             && proj.samples.is_empty()
@@ -1069,20 +1072,29 @@ impl<'a> Painter<'a> {
                     return Ok(Sampled::Nothing);
                 }
                 let corner = Affine::translate((f64::from(x0), f64::from(y0)));
-                let mut sub = Painter::new(
-                    pw,
-                    ph,
-                    self.options,
-                    self.level,
-                    Arc::clone(&self.reads),
-                    self.accel,
-                );
+                let mut sub = match in_floats && !self.floats() {
+                    true => self.in_floats(pw, ph),
+                    false => Painter::new(
+                        pw,
+                        ph,
+                        self.options,
+                        self.level,
+                        Arc::clone(&self.reads),
+                        self.accel,
+                    ),
+                };
                 sub.screen = self.screen.under(Homography::from(corner));
                 sub.nodes(slice, corner.inverse() * transform)?;
                 let patch = sub.finish()?.into_pixels(self.accel)?;
                 Ok(Sampled::Patch(patch, x0, y0))
             }
-            Extent::Everywhere => Ok(Sampled::Full(self.drawn_alone(slice, transform)?)),
+            Extent::Everywhere => match in_floats && !self.floats() {
+                true => Ok(Sampled::Full(
+                    self.drawn_alone_surface_in_floats(slice, transform)?
+                        .into_pixels(self.accel)?,
+                )),
+                false => Ok(Sampled::Full(self.drawn_alone(slice, transform)?)),
+            },
         }
     }
 
@@ -1097,6 +1109,7 @@ impl<'a> Painter<'a> {
         effect: &Effect,
         transform: Affine,
         space: &Space,
+        in_floats: bool,
     ) -> Result<()> {
         let mix = effect.mix();
         if mix == 0.0 {
@@ -1123,7 +1136,7 @@ impl<'a> Painter<'a> {
             let sampled = match sample {
                 EchoSample::Current => continue,
                 EchoSample::Empty => Sampled::Nothing,
-                EchoSample::Node(node) => self.drawn_sample(node, transform)?,
+                EchoSample::Node(node) => self.drawn_sample(node, transform, in_floats)?,
             };
             let picks = picked[index].iter().copied();
             let data = out.data_mut();
@@ -1237,22 +1250,30 @@ impl<'a> Painter<'a> {
                     }
                     _ => (transform, (self.width, self.height), [0.0, 0.0]),
                 };
+                let input_floats = self.floats() || effect.steep();
+                let make_painter = |w: u16, h: u16| match input_floats && !self.floats() {
+                    true => self.in_floats(w, h),
+                    false => Painter {
+                        screen: self.screen,
+                        ..Painter::new(
+                            w,
+                            h,
+                            self.options,
+                            self.level,
+                            Arc::clone(&self.reads),
+                            self.accel,
+                        )
+                    },
+                };
                 let drawn_sized =
                     |nodes: &[Node], tx: Affine, (w, h): (u16, u16)| -> Result<Surface> {
                         if (w, h) == (self.width, self.height) {
-                            self.drawn_alone_surface(nodes, tx)
+                            match input_floats && !self.floats() {
+                                true => self.drawn_alone_surface_in_floats(nodes, tx),
+                                false => self.drawn_alone_surface(nodes, tx),
+                            }
                         } else {
-                            let mut painter = Painter {
-                                screen: self.screen,
-                                ..Painter::new(
-                                    w,
-                                    h,
-                                    self.options,
-                                    self.level,
-                                    Arc::clone(&self.reads),
-                                    self.accel,
-                                )
-                            };
+                            let mut painter = make_painter(w, h);
                             painter.nodes(nodes, tx)?;
                             painter.finish()?.into_working(self.accel)
                         }
@@ -1260,19 +1281,15 @@ impl<'a> Painter<'a> {
                 let drawn_cpu_sized =
                     |nodes: &[Node], tx: Affine, (w, h): (u16, u16)| -> Result<Surface> {
                         if (w, h) == (self.width, self.height) {
-                            self.drawn_alone(nodes, tx).map(Surface::Cpu)
+                            match input_floats && !self.floats() {
+                                true => self
+                                    .drawn_alone_surface_in_floats(nodes, tx)?
+                                    .into_pixels(self.accel)
+                                    .map(Surface::Cpu),
+                                false => self.drawn_alone(nodes, tx).map(Surface::Cpu),
+                            }
                         } else {
-                            let mut painter = Painter {
-                                screen: self.screen,
-                                ..Painter::new(
-                                    w,
-                                    h,
-                                    self.options,
-                                    self.level,
-                                    Arc::clone(&self.reads),
-                                    self.accel,
-                                )
-                            };
+                            let mut painter = make_painter(w, h);
                             painter.nodes(nodes, tx)?;
                             painter.finish()?.into_pixels(self.accel).map(Surface::Cpu)
                         }
@@ -1285,7 +1302,7 @@ impl<'a> Painter<'a> {
                             size,
                             &self.screen,
                             Some(accel),
-                            self.floats(),
+                            input_floats,
                             || drawn_sized(nodes, draw_transform, size),
                         )? {
                             Surface::Held(held) => Drawing::Held(Arc::new(held)),
@@ -1300,7 +1317,7 @@ impl<'a> Painter<'a> {
                                 size,
                                 &self.screen,
                                 self.accel,
-                                self.floats(),
+                                input_floats,
                                 || drawn_cpu_sized(nodes, draw_transform, size),
                             )?
                             .into_pixels(self.accel)?,
@@ -1474,12 +1491,19 @@ impl<'a> Painter<'a> {
             .then(|| Drawing::Cpu(Pixels::transparent(self.width, self.height)));
         let mut changed = drawn.duplicate(self.accel)?;
         let mut bounds = filter.bounds;
+        let in_floats = self.floats() || steep;
         for effect in &filter.effects {
             if effect.is_time_displace() {
                 let space = self.space(effect, transform, filter, bounds)?;
-                self.apply_time_displace_surface(&mut changed, effect, transform, &space)?;
+                self.apply_time_displace_surface(
+                    &mut changed,
+                    effect,
+                    transform,
+                    &space,
+                    in_floats,
+                )?;
             } else if effect.is_echo() {
-                self.apply_echo_surface(&mut changed, effect, transform)?;
+                self.apply_echo_surface(&mut changed, effect, transform, in_floats)?;
             } else {
                 let space =
                     self.space_with_original(effect, transform, filter, bounds, original.as_ref())?;
@@ -2545,6 +2569,7 @@ impl<'a> Painter<'a> {
                 .iter()
                 .fold(b, |b, e| e.grown(b))
         });
+        let after_floats = self.floats() || after_steep;
         for effect in after {
             self.apply_layer_effect(
                 &mut pixels,
@@ -2553,6 +2578,7 @@ impl<'a> Painter<'a> {
                 layer,
                 &mut bounds,
                 original.as_ref(),
+                after_floats,
             )?;
         }
         if blurred && !after.is_empty() {
@@ -2823,6 +2849,7 @@ impl<'a> Painter<'a> {
                 layer,
                 &mut bounds,
                 original.as_ref(),
+                content_floats,
             )?;
         }
         if !steps.motion.is_empty() {

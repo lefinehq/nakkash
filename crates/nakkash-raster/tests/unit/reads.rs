@@ -321,3 +321,46 @@ fn steep_effect_layer_children_are_counted_as_floated_at_fast_quality() {
         Some(&2)
     );
 }
+
+#[test]
+fn steep_effect_input_layer_is_counted_as_floated_at_fast_quality() {
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))])
+        .expect("a known effect");
+    let fill = Effect::new("fill", &[]).expect("a known effect");
+    let mut grandchild = Layer::new(vec![square(2.0, Color::WHITE)]);
+    grandchild.effects = vec![blur];
+    let mut child = Layer::new(vec![Node::Layer(grandchild)]);
+    child.effects = vec![fill];
+
+    let target_with = |extra: Node| {
+        let matte_input = Arc::new(Node::Layer(Layer::new(vec![
+            Node::Layer(child.clone()),
+            extra,
+        ])));
+        let steep_matte = Effect::new(
+            "set-matte",
+            &[
+                ("channel", ParamValue::Choice(5)),
+                ("composite", ParamValue::Choice(0)),
+            ],
+        )
+        .expect("set-matte")
+        .with_input(matte_input);
+        let mut target = Layer::new(vec![square(2.0, Color::WHITE)]);
+        target.effects = vec![steep_matte];
+        Node::Layer(target)
+    };
+
+    let nodes = [
+        target_with(square(1.0, Color::BLACK)),
+        target_with(square(3.0, Color::BLACK)),
+    ];
+    assert!(!crate::render::draws_children_alone(&child, false));
+    assert!(crate::render::draws_children_alone(&child, true));
+    let reads = Reads::of(&nodes, false);
+    let mut ids = Identities::default();
+    assert_eq!(
+        locked(&reads.left).get(&ids.list(&child.children)),
+        Some(&2)
+    );
+}

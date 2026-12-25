@@ -208,12 +208,25 @@ impl Tritone {
 
 /// [`Tritone`] from `tritone`'s values.
 pub(crate) fn tritone_plan(values: &[ParamValue], _: &Space) -> Tritone {
+    tritone_from(values)
+}
+
+fn tritone_from(values: &[ParamValue]) -> Tritone {
     Tritone {
         shadows: rgb(values, 0),
         midtones: rgb(values, 1),
         highlights: rgb(values, 2),
         blend: number(values, 3),
     }
+}
+
+/// Whether `tritone` amplifies 8-bit input rounding past unit slope.
+pub(crate) fn tritone_steep(values: &[ParamValue]) -> bool {
+    let plan = tritone_from(values);
+    let gain = 1.0 - plan.blend.clamp(0.0, 1.0);
+    let seg =
+        |a: [f32; 3], b: [f32; 3]| (0..3).map(|c| (b[c] - a[c]).abs()).fold(0.0_f32, f32::max);
+    2.0 * gain * seg(plan.shadows, plan.midtones).max(seg(plan.midtones, plan.highlights)) > 1.0
 }
 
 /// `tritone`, see [`Tritone`].
@@ -280,6 +293,35 @@ pub(crate) fn toner(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
     });
 }
 
+/// Whether `toner` amplifies 8-bit input rounding past unit slope.
+pub(crate) fn toner_steep(values: &[ParamValue]) -> bool {
+    let gain = 1.0 - number(values, 5).clamp(0.0, 1.0);
+    let seg =
+        |a: [f32; 3], b: [f32; 3]| (0..3).map(|c| (b[c] - a[c]).abs()).fold(0.0_f32, f32::max);
+    match choice(values, 6) {
+        1 | 3 => false,
+        2 => {
+            let stops = [
+                rgb(values, 0),
+                rgb(values, 1),
+                rgb(values, 2),
+                rgb(values, 3),
+                rgb(values, 4),
+            ];
+            let max_seg = stops
+                .windows(2)
+                .map(|w| seg(w[0], w[1]))
+                .fold(0.0_f32, f32::max);
+            4.0 * gain * max_seg > 1.0
+        }
+        _ => {
+            let max_seg =
+                seg(rgb(values, 0), rgb(values, 2)).max(seg(rgb(values, 2), rgb(values, 4)));
+            2.0 * gain * max_seg > 1.0
+        }
+    }
+}
+
 /// `color-threshold`: binarizes luminance, RGB, saturation, or alpha against
 /// `level`, optionally inverted, and blends back with the original by `blend`.
 pub(crate) fn color_threshold(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
@@ -339,6 +381,12 @@ pub(crate) fn color_threshold(pixels: &mut Pixels, values: &[ParamValue], _: &Sp
     });
 }
 
+/// Whether `color-threshold` amplifies 8-bit input rounding (any blend below
+/// 1 applies a binary cut).
+pub(crate) fn color_threshold_steep(values: &[ParamValue]) -> bool {
+    number(values, 1).clamp(0.0, 1.0) < 1.0
+}
+
 /// Added to a level times the bands before it is cut to its band, so a
 /// level on a band's lower edge that rounding left a hair short of it,
 /// such as 8-bit 102 at 255 levels, still falls in it.
@@ -369,9 +417,19 @@ impl Posterize {
 /// [`Posterize`] from `posterize`'s values: `level` to the nearest whole
 /// number, held to 2 to 255.
 pub(crate) fn posterize_plan(values: &[ParamValue], _: &Space) -> Posterize {
+    posterize_from(values)
+}
+
+fn posterize_from(values: &[ParamValue]) -> Posterize {
     Posterize {
         levels: number(values, 0).round().clamp(2.0, 255.0),
     }
+}
+
+/// Whether `posterize` amplifies 8-bit input rounding (any quantization below
+/// 255 levels introduces step discontinuities).
+pub(crate) fn posterize_steep(values: &[ParamValue]) -> bool {
+    posterize_from(values).levels < 255.0
 }
 
 /// `posterize`: each straight colour channel through [`Posterize::level`];
@@ -414,6 +472,10 @@ pub enum HueSaturation {
 
 /// [`HueSaturation`] from `hue-saturation`'s values.
 pub(crate) fn hue_saturation_plan(values: &[ParamValue], _: &Space) -> HueSaturation {
+    hue_saturation_from(values)
+}
+
+fn hue_saturation_from(values: &[ParamValue]) -> HueSaturation {
     match choice(values, 6) == 1 {
         false => HueSaturation::Adjust {
             turn: number(values, 0) / 360.0,
@@ -425,6 +487,21 @@ pub(crate) fn hue_saturation_plan(values: &[ParamValue], _: &Space) -> HueSatura
             saturation: number(values, 4),
             lightness: number(values, 5),
         },
+    }
+}
+
+/// Whether `hue-saturation` amplifies 8-bit input rounding via saturation
+/// boost or hue-rotation singularities near grey.
+pub(crate) fn hue_saturation_steep(values: &[ParamValue]) -> bool {
+    match hue_saturation_from(values) {
+        HueSaturation::Adjust {
+            turn, saturation, ..
+        } => saturation > 0.0 || turn.rem_euclid(1.0) != 0.0,
+        HueSaturation::Colorize {
+            saturation,
+            lightness,
+            ..
+        } => (1.0 + saturation.clamp(0.0, 1.0)) * (1.0 - lightness.clamp(-1.0, 1.0).abs()) > 1.0,
     }
 }
 
@@ -479,12 +556,26 @@ pub struct Exposure {
 
 /// [`Exposure`] from `exposure`'s values.
 pub(crate) fn exposure_plan(values: &[ParamValue], _: &Space) -> Exposure {
+    exposure_from(values)
+}
+
+fn exposure_from(values: &[ParamValue]) -> Exposure {
     Exposure {
         scale: number(values, 0).exp2(),
         offset: number(values, 1),
         gamma: number(values, 2),
         linear: choice(values, 3) == 0,
     }
+}
+
+/// Whether `exposure` amplifies 8-bit input rounding past unit slope.
+pub(crate) fn exposure_steep(values: &[ParamValue]) -> bool {
+    let e = exposure_from(values);
+    !(e.scale.is_finite() && e.offset.is_finite() && e.gamma.is_finite())
+        || e.gamma <= 0.0
+        || e.scale > 1.0
+        || e.gamma != 1.0
+        || (e.linear && e.offset != 0.0)
 }
 
 /// `exposure`, see [`Exposure`].
@@ -579,10 +670,58 @@ impl BrightnessContrast {
             }
         }
     }
+    /// The maximum absolute slope of the transfer curve on `[0, 1]`.
+    pub fn max_slope(&self) -> f32 {
+        match *self {
+            BrightnessContrast::Curved {
+                contrast,
+                power,
+                shape,
+                darken,
+            } => {
+                if darken && power > 1.0 {
+                    return f32::INFINITY;
+                }
+                let contrast_slope = if contrast > 0.0 {
+                    1.0 + 0.5 * contrast
+                } else {
+                    1.0 - contrast
+                };
+                let bright_slope = if power > 1.0 && shape > 1.0 {
+                    let u = (shape - 1.0) / (power * shape - 1.0);
+                    if u > 0.0 && u < 1.0 {
+                        power * shape * u.powf((shape - 1.0) / shape) * (1.0 - u).powf(power - 1.0)
+                    } else {
+                        1.0
+                    }
+                } else {
+                    1.0
+                };
+                contrast_slope * bright_slope
+            }
+            BrightnessContrast::Legacy { slope, .. } => {
+                if slope.is_finite() {
+                    slope.abs()
+                } else {
+                    f32::INFINITY
+                }
+            }
+        }
+    }
+
+    /// Whether the transfer curve amplifies 8-bit input rounding past unit
+    /// slope.
+    pub fn steep(&self) -> bool {
+        self.max_slope() > 1.0
+    }
 }
 
 /// [`BrightnessContrast`] from `brightness-contrast`'s values.
 pub(crate) fn brightness_contrast_plan(values: &[ParamValue], _: &Space) -> BrightnessContrast {
+    brightness_contrast_from(values)
+}
+
+fn brightness_contrast_from(values: &[ParamValue]) -> BrightnessContrast {
     let (brightness, contrast) = (number(values, 0), number(values, 1));
     match choice(values, 2) {
         0 => {
@@ -602,6 +741,12 @@ pub(crate) fn brightness_contrast_plan(values: &[ParamValue], _: &Space) -> Brig
             },
         },
     }
+}
+
+/// Whether `brightness-contrast` amplifies 8-bit input rounding past unit
+/// slope.
+pub(crate) fn brightness_contrast_steep(values: &[ParamValue]) -> bool {
+    brightness_contrast_from(values).steep()
 }
 
 /// `brightness-contrast`, see [`BrightnessContrast`].
@@ -725,6 +870,10 @@ pub struct Levels {
 
 /// [`Levels`] from `levels`' values.
 pub(crate) fn levels_plan(values: &[ParamValue], _: &Space) -> Levels {
+    levels_from(values)
+}
+
+fn levels_from(values: &[ParamValue]) -> Levels {
     let [input_black, input_white, gamma, output_black, output_white] =
         std::array::from_fn(|i| number(values, i));
     Levels {
@@ -735,6 +884,35 @@ pub(crate) fn levels_plan(values: &[ParamValue], _: &Space) -> Levels {
         output_white,
         channels: channels(choice(values, 5)),
     }
+}
+
+/// Whether `levels` raises faint alpha or amplifies 8-bit input rounding past
+/// unit slope.
+pub(crate) fn levels_steep(values: &[ParamValue]) -> bool {
+    let l = levels_from(values);
+    let in_span = (l.input_white - l.input_black).abs();
+    let out_span = (l.output_white - l.output_black).abs();
+    if l.channels.contains(&3) {
+        if l.gamma <= 0.0 {
+            return l.output_black > 0.0;
+        }
+        if l.output_black > 0.0
+            || l.input_black < 0.0
+            || l.gamma > 1.0
+            || in_span <= f32::EPSILON
+            || l.output_white > l.input_white
+            || l.output_black > l.output_white
+        {
+            return true;
+        }
+    }
+    if l.gamma <= 0.0 || out_span <= 0.0 {
+        return false;
+    }
+    if in_span <= f32::EPSILON || l.gamma > 1.0 {
+        return true;
+    }
+    (out_span / in_span) / l.gamma > 1.0
 }
 
 /// `levels`, see [`Levels`].
@@ -780,10 +958,21 @@ pub struct Invert {
 
 /// [`Invert`] from `invert`'s values.
 pub(crate) fn invert_plan(values: &[ParamValue], _: &Space) -> Invert {
+    invert_from(values)
+}
+
+fn invert_from(values: &[ParamValue]) -> Invert {
     Invert {
         blend: number(values, 0),
         channels: channels(choice(values, 1)),
     }
+}
+
+/// Whether `invert` raises faint alpha (exposing unpremultiplied edge colour
+/// rounding).
+pub(crate) fn invert_steep(values: &[ParamValue]) -> bool {
+    let inv = invert_from(values);
+    inv.channels.contains(&3) && inv.blend < 1.0
 }
 
 /// `invert`, see [`Invert`].
@@ -820,6 +1009,10 @@ pub struct BlackWhite {
 
 /// [`BlackWhite`] from `black-white`'s values.
 pub(crate) fn black_white_plan(values: &[ParamValue], _: &Space) -> BlackWhite {
+    black_white_from(values)
+}
+
+fn black_white_from(values: &[ParamValue]) -> BlackWhite {
     // reds, yellows, greens, cyans, blues, magentas
     let share: [f32; 6] = std::array::from_fn(|i| number(values, i));
     let (tint, [h, s, _]) = (number(values, 6), to_hsl(rgb(values, 7)));
@@ -829,6 +1022,15 @@ pub(crate) fn black_white_plan(values: &[ParamValue], _: &Space) -> BlackWhite {
         hue: h,
         saturation: s,
     }
+}
+
+/// Whether `black-white` amplifies 8-bit input rounding via out-of-range
+/// channel shares.
+pub(crate) fn black_white_steep(values: &[ParamValue]) -> bool {
+    black_white_from(values)
+        .share
+        .iter()
+        .any(|&s| !(0.0..=1.0).contains(&s))
 }
 
 /// `black-white`, see [`BlackWhite`].
@@ -892,6 +1094,36 @@ pub(crate) fn curves_plan(values: &[ParamValue], _: &Space) -> Curves {
     Curves {
         tables: std::array::from_fn(|i| CurveTable::new(&curve(i))),
     }
+}
+
+/// Whether `curves` raises faint alpha or has a composed per-channel slope
+/// above 1.
+pub(crate) fn curves_steep(values: &[ParamValue]) -> bool {
+    let curve = |i: usize| match values[i] {
+        ParamValue::Curve(c) => c,
+        _ => unreachable!("`Effect::new` checks the parameter types"),
+    };
+    if (0..5).all(|i| curve(i).points().is_empty()) {
+        return false;
+    }
+    let tables: [Option<CurveTable>; 5] = std::array::from_fn(|i| CurveTable::new(&curve(i)));
+    if let Some(CurveTable(lut)) = &tables[4]
+        && (lut[0] > 0.0 || (1..256).any(|i| lut[i] > i as f32 / 255.0 + 1e-6))
+    {
+        return true;
+    }
+    let table_slope = |t: &Option<CurveTable>| {
+        t.as_ref().map_or(1.0_f32, |CurveTable(lut)| {
+            (0..255)
+                .map(|i| (lut[i + 1] - lut[i]).abs() * 255.0)
+                .fold(0.0_f32, f32::max)
+        })
+    };
+    let rgb_slope = table_slope(&tables[0]);
+    rgb_slope * table_slope(&tables[1]) > 1.0 + 1e-4
+        || rgb_slope * table_slope(&tables[2]) > 1.0 + 1e-4
+        || rgb_slope * table_slope(&tables[3]) > 1.0 + 1e-4
+        || table_slope(&tables[4]) > 1.0 + 1e-4
 }
 
 /// `curves`, see [`Curves`].
@@ -1012,6 +1244,12 @@ pub(crate) fn straight(pixel: crate::pixels::Pixel) -> [f32; 4] {
         true => [pixel[0] / a, pixel[1] / a, pixel[2] / a, a],
         false => [0.0; 4],
     }
+}
+
+/// Whether `broadcast-colors` cuts pixels discontinuously (`key-out-unsafe`
+/// or `key-out-safe`).
+pub(crate) fn broadcast_colors_steep(values: &[ParamValue]) -> bool {
+    matches!(choice(values, 2), 2 | 3)
 }
 
 /// `broadcast-colors`: clamps or keys pixels whose composite NTSC/PAL signal
