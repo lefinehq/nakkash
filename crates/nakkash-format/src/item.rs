@@ -2608,7 +2608,7 @@ pub static BLOB: Registry = Registry {
             "intensity",
             100.0,
             Some((0.0, 1_000.0)),
-            "how strong the light is, in percent",
+            "how strong the light's highlight is, in percent",
         ),
         color("color", WHITE, "the light's colour"),
         number(
@@ -2628,7 +2628,7 @@ pub static BLOB: Registry = Registry {
             "ambient",
             75.0,
             Some((0.0, 200.0)),
-            "how much of the layer's colour shows unlit, out of 200",
+            "how much of the layer's colour shows unlit, in percent",
         ),
         number(
             "diffuse",

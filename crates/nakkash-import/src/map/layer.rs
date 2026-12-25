@@ -459,7 +459,7 @@ impl<'p> Walk<'p> {
     /// picture that was found an image filling the footage's size, found
     /// vector footage that was read an image too, `continuous` when the
     /// layer's switch says so, a found
-    /// clip with a decoder a video filling it, and a found sound with a
+    /// clip with a decoder or a found image sequence a video filling it, and a found sound with a
     /// decoder an audio layer. Other footage is a pivot, reported with why.
     fn footage(
         &mut self,
@@ -479,7 +479,7 @@ impl<'p> Walk<'p> {
                     .insert("fill".into(), super::keys::color_json(color));
                 self.mapping.count("footage: solid", Fate::Mapped);
             }
-            Source::File { path: Some(stored) } => {
+            Source::File { path: Some(stored) } | Source::Sequence { path: stored } => {
                 let file = media(footage, stored, self.files);
                 self.media_report(item, footage, &file, place);
                 if let Some(why) = file.why() {
@@ -496,6 +496,13 @@ impl<'p> Walk<'p> {
                         (IMAGE, path)
                     }
                     Media::Clip(path) => (VIDEO, path),
+                    Media::Sequence(path) => {
+                        if footage.frame_rate > 0.0 {
+                            out.keys
+                                .insert("frame-rate".into(), json!(footage.frame_rate));
+                        }
+                        (VIDEO, path)
+                    }
                     // A sound draws nothing, so it has no box.
                     Media::Sound(path) => {
                         out.keys.insert(AUDIO.into(), json!(path));

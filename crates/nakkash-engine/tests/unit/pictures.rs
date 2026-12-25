@@ -95,3 +95,54 @@ fn a_file_that_is_not_a_picture_names_its_path_and_the_formats() {
         Some("a PNG, JPEG, TIFF, WebP, BMP or PDF file")
     );
 }
+
+#[test]
+fn a_sequence_plays_a_file_a_frame_at_its_rate_and_ends() {
+    let folder = scratch("sequence");
+    for (number, red) in [(8, 80), (9, 160), (10, 240)] {
+        let picture = Image::new(2, 2, [red, 0, 0, 255].repeat(4)).unwrap();
+        fs::write(
+            folder.join(format!("s_{number:02}.png")),
+            picture.to_png().unwrap(),
+        )
+        .unwrap();
+    }
+    let path = folder.join("s_[08-10].png");
+    let session = |rate: &str| -> crate::Session {
+        format!(
+            r##"{{"nakkash":1,"size":"2x2","fps":10,"dur":"1s","bg":"#000000","layers":[{{"id":"s","video":{path:?}{rate},"box":[2,2],"at":"1 1"}}]}}"##
+        )
+        .parse()
+        .unwrap()
+    };
+    let reds = |session: &crate::Session| -> Vec<u8> {
+        (0..8)
+            .map(|frame| session.render(f64::from(frame)).unwrap().pixels()[0])
+            .collect()
+    };
+    assert_eq!(
+        reds(&session(r#","frame-rate":5"#)),
+        [80, 80, 160, 160, 240, 240, 0, 0]
+    );
+    // 30 a second when it does not say: the last of three is over at 0.1 s.
+    assert_eq!(reds(&session(""))[..2], [80, 0]);
+
+    fs::remove_file(folder.join("s_09.png")).unwrap();
+    let e = session(r#","frame-rate":10"#).render(1.0).unwrap_err();
+    assert_eq!(e.kind, Kind::Io);
+    assert!(e.message.contains("s_09.png"), "{e}");
+}
+
+#[test]
+fn only_the_last_pictures_of_sequences_are_kept() {
+    let folder = scratch("sequence-kept");
+    let sequences = Sequences::default();
+    for number in 0..=KEPT {
+        let path = folder.join(format!("{number}.png"));
+        fs::write(&path, png()).unwrap();
+        sequences.get(&path).unwrap();
+    }
+    fs::remove_dir_all(&folder).unwrap();
+    assert!(sequences.get(&folder.join("0.png")).is_err());
+    assert!(sequences.get(&folder.join(format!("{KEPT}.png"))).is_ok());
+}

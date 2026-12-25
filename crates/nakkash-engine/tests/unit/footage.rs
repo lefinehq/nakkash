@@ -180,3 +180,66 @@ fn a_found_vector_file_is_read_for_its_page_art_and_what_it_cannot_draw() {
     assert_eq!(vector("broken.ai").map(|v| v.reads), Some(false));
     assert_eq!(vector("empty.ai"), None);
 }
+
+/// Where the files of the sequence stored at `stored` are found under
+/// `root`, relative to it.
+fn sequence_under(root: &Path, stored: &str) -> Option<String> {
+    let sequence = Sequence::parse(stored).expect("a sequence");
+    let found = locate_sequence(stored, sequence, root, &Index::of(root))?;
+    written(&found, Some(root))
+}
+
+#[test]
+fn a_sequence_is_found_by_the_folder_holding_all_its_files() {
+    let root = scratch("sequence");
+    let stored = r"C:\work\Assets\Smoke_08\Smoke_[8-11].jpg";
+    for number in 8..=10 {
+        touch(&root, &format!("Assets/Smoke_08/smoke_{number:04}.JPG"));
+        touch(&root, &format!("copy/smoke_{number:04}.jpg"));
+    }
+    // One file short everywhere.
+    assert_eq!(sequence_under(&root, stored), None);
+    touch(&root, "copy/smoke_0011.jpg");
+    assert_eq!(
+        sequence_under(&root, stored).as_deref(),
+        Some("copy/smoke_[0008-0011].jpg")
+    );
+    // The folder that shares the stored path's wins, in its own letters.
+    touch(&root, "Assets/Smoke_08/smoke_0011.JPG");
+    assert_eq!(
+        sequence_under(&root, stored).as_deref(),
+        Some("Assets/Smoke_08/smoke_[0008-0011].JPG")
+    );
+}
+
+#[test]
+fn a_sequence_takes_only_files_numbered_one_way() {
+    let root = scratch("sequence-digits");
+    for name in ["a_9.png", "a_010.png", "a_11.png", "a_x.png", "a_.png"] {
+        touch(&root, name);
+    }
+    assert_eq!(sequence_under(&root, "/x/a_[9-11].png"), None);
+    touch(&root, "a_10.png");
+    assert_eq!(
+        sequence_under(&root, "/x/a_[9-11].png").as_deref(),
+        Some("a_[9-11].png")
+    );
+    // A range no folder could hold is not walked.
+    assert_eq!(sequence_under(&root, "/x/a_[9-4294967295].png"), None);
+}
+
+#[test]
+fn a_sequence_whose_stored_folder_is_here_is_taken_from_it() {
+    let root = scratch("sequence-stored");
+    let elsewhere = scratch("sequence-stored-elsewhere");
+    for folder in [&root, &elsewhere] {
+        touch(folder, "a_01.png");
+        touch(folder, "a_02.png");
+    }
+    let stored = format!("{}/a_[1-2].png", elsewhere.display());
+    let sequence = Sequence::parse(&stored).unwrap();
+    assert_eq!(
+        locate_sequence(&stored, sequence, &root, &Index::of(&root)),
+        Some(elsewhere.join("a_[01-02].png"))
+    );
+}
