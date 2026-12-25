@@ -54,7 +54,8 @@ On Linux, run `nakkash codecs fetch` once afterwards to enable fast H.264 encodi
 - [Install](https://github.com/lefinehq/nakkash/blob/main/docs/guide/install.md): `cargo install`, prebuilt binaries for macOS Apple Silicon and Linux x86_64, checksum verification, and source builds.
 - [Getting started](https://github.com/lefinehq/nakkash/blob/main/docs/guide/getting-started.md): why nakkash, use cases, every command.
 - [Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md): every key a scene can hold.
-- [For agents](https://github.com/lefinehq/nakkash/blob/main/docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes, templates, and [gradient backgrounds](https://github.com/lefinehq/nakkash/blob/main/skills/nakkash-gradient-bg/SKILL.md)), then the loop an agent follows.
+- [For agents](https://github.com/lefinehq/nakkash/blob/main/docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes and templates), then the loop an agent follows.
+- [TypeScript SDK (`@nakkash/sdk`)](https://github.com/lefinehq/nakkash/blob/main/packages/sdk/README.md): zero-dependency scene builder and `--verify` runner for Bun and Node 22+.
 - [Writing a video from scratch](https://github.com/lefinehq/nakkash/blob/main/docs/guide/from-scratch.md): the guide for agents.
 - [Filling a template](https://github.com/lefinehq/nakkash/blob/main/docs/guide/fill-a-template.md): how an agent makes a variant of a template from its brief and an instance.
 - [Compatibility](https://github.com/lefinehq/nakkash/blob/main/docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.mogrt`, `.comp`, `.setting`, `.drfx`, vector footage, what is planned.

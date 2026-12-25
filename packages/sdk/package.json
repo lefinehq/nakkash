@@ -1,9 +1,12 @@
 {
   "name": "@nakkash/sdk",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "description": "Type-safe TypeScript scene builder and CLI runner for the nakkash video engine.",
   "license": "Apache-2.0 OR MIT",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/lefinehq/nakkash.git",
@@ -21,15 +24,16 @@
   ],
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "import": "./src/index.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./runner": {
-      "types": "./src/runner.ts",
-      "import": "./src/runner.ts"
+      "types": "./dist/runner.d.ts",
+      "import": "./dist/runner.js"
     }
   },
   "files": [
+    "dist",
     "src",
     "examples",
     "README.md"
@@ -37,7 +41,13 @@
   "engines": {
     "node": ">=22.0.0"
   },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  },
   "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "test": "bun test",
     "example": "bun run examples/two-beat.ts"
   }

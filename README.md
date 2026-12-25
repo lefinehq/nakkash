@@ -56,7 +56,7 @@ The agent writes the scene, `nakkash check` answers with one line per problem an
 | Lower thirds | [`lower-third.json`](examples/lower-third.json) |
 | Vertical social clips | [`social-916.json`](examples/social-916.json) |
 | Many versions of one template | [Filling a template](docs/guide/fill-a-template.md) |
-| Looping gradient backgrounds | [The gradient skill](skills/nakkash-gradient-bg/SKILL.md) |
+| Parametric TypeScript scenes | [`@nakkash/sdk`](packages/sdk/README.md) (`bun add @nakkash/sdk`) |
 
 ## What it does
 
@@ -108,7 +108,8 @@ See [Install](docs/guide/install.md) for prebuilt archive verification and platf
 - [Install](docs/guide/install.md): prebuilt binaries for macOS Apple Silicon and Linux x86_64, checksum verification, and source builds.
 - [Getting started](docs/guide/getting-started.md): why nakkash, use cases, every command.
 - [Scene format](docs/design/scene-format.md): every key a scene can hold.
-- [For agents](docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes, templates, and [gradient backgrounds](skills/nakkash-gradient-bg/SKILL.md)), then the loop an agent follows.
+- [For agents](docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes and templates), then the loop an agent follows.
+- [TypeScript SDK (`@nakkash/sdk`)](packages/sdk/README.md): zero-dependency scene builder and `--verify` runner for Bun and Node 22+.
 - [Writing a video from scratch](docs/guide/from-scratch.md): the guide for agents.
 - [Filling a template](docs/guide/fill-a-template.md): how an agent makes a variant of a template from its brief and an instance.
 - [Compatibility](docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.mogrt`, `.comp`, `.setting`, `.drfx`, vector footage, what is planned.
