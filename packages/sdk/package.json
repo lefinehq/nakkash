@@ -9,7 +9,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/lefinehq/nakkash.git",
+    "url": "git+https://github.com/lefinehq/nakkash.git",
     "directory": "packages/sdk"
   },
   "homepage": "https://github.com/lefinehq/nakkash/tree/main/packages/sdk",
@@ -49,6 +49,7 @@
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "prepack": "npm run build",
     "test": "bun test",
-    "example": "bun run examples/two-beat.ts"
+    "example": "bun run examples/two-beat.ts",
+    "prepublishOnly": "npm run build"
   }
 }
