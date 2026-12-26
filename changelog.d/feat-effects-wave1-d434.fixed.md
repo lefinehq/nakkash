@@ -1,0 +1,1 @@
+- Clipped tapered straight lines and closing edges in `Cull`, replaced eager wave-knot allocation with bounded per-stretch `f64` stepping, capped width refinement, scaled `taper::stretch` safely for extreme transforms, and guarded non-finite screen-space stroke transforms and paths, fixing the `f6ea3357a8fd` `capacity overflow` crash and sibling huge-wave hangs (D434).

@@ -1,0 +1,31 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": "crash",
+  "frames": [],
+  "signature": "panic alloc/src/raw_vec/mod.rs: capacity overflow",
+  "note": "found by the fuzz loop in case 2275: a screen-space waved gradient stroke on a star under a repeater with offset 32 and scale [-29, 0] (~6.25e46 px) panicked in taper::outline_in because Pen::knots allocated (length / step) wave knots across the full unclipped line; fixed in D434 by clipping straight lines and closing edges in Cull, generating wave knots per visible stretch in f64 with a per-outline cap, bounding Pen::refine, scaling stretch() safely, and guarding non-finite screen stroke transforms/paths.",
+  "reduction": {
+    "tests": 143,
+    "cached": 241,
+    "refused": 0,
+    "slipped": 4,
+    "unresolved": 8,
+    "rounds": 12,
+    "before": {
+      "nodes": 61,
+      "fields": 67,
+      "bytes": 2437
+    },
+    "after": {
+      "nodes": 5,
+      "fields": 4,
+      "bytes": 193
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 16.698212216
+  }
+}

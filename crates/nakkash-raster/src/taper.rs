@@ -148,9 +148,21 @@ pub fn tolerance(transform: Affine) -> f64 {
 /// value.
 pub(crate) fn stretch(transform: Affine) -> f64 {
     let [a, b, c, d, _, _] = transform.as_coeffs();
+    if !(a.is_finite() && b.is_finite() && c.is_finite() && d.is_finite()) {
+        return f64::INFINITY;
+    }
+    let scale = a.abs().max(b.abs()).max(c.abs()).max(d.abs());
+    if scale == 0.0 {
+        return 0.0;
+    }
+    let (a, b, c, d, factor) = if (1e-70..=1e70).contains(&scale) {
+        (a, b, c, d, 1.0)
+    } else {
+        (a / scale, b / scale, c / scale, d / scale, scale)
+    };
     let sum = a * a + b * b + c * c + d * d;
     let det = a * d - b * c;
-    ((sum + (sum * sum - 4.0 * det * det).max(0.0).sqrt()) / 2.0).sqrt()
+    factor * ((sum + (sum * sum - 4.0 * det * det).max(0.0).sqrt()) / 2.0).sqrt()
 }
 
 /// The ramp from an end, `u` 0 at the end to 1 where the full width starts,
@@ -325,11 +337,19 @@ const MOST_SPLITS: usize = 4096;
 /// the tolerance (D194).
 const FINEST_SHARE: f64 = 1.0 / (1u64 << 20) as f64;
 
+/// The most wave knots one outline generates across all its visible stretches
+/// (D434). Binds only when visible length spans far more waves than a frame
+/// resolves or under an unbounded view / after [`MOST_SPLITS`] runs out.
+const MOST_WAVE_KNOTS: usize = 32_768;
+
+/// The most refinement halvings one outline adds in [`Pen::refine`] (D434).
+const MOST_REFINES: usize = 65_536;
+
 /// [`outline`] as `view` shows it (D194): what of `path` lies outside the
 /// view's window by more than the stroke reaches is not sampled, so the
 /// work is bounded by what the window shows, however far the view
-/// magnifies the path. Each curve is halved until its pieces either lie
-/// wholly in the window, are no larger than the window there, or lie
+/// magnifies the path. Each curve or line is halved until its pieces either
+/// lie wholly in the window, are no larger than the window there, or lie
 /// outside it; a piece outside counts towards the length the taper runs
 /// along by its arc length, and draws nothing.
 pub fn outline_in(
@@ -341,7 +361,16 @@ pub fn outline_in(
 ) -> BezPath {
     let mut out = BezPath::new();
     let half = style.width / 2.0;
-    if !(half > 0.0 && tolerance > 0.0) {
+    if !(half > 0.0
+        && half.is_finite()
+        && tolerance > 0.0
+        && tolerance.is_finite()
+        && view.transform.as_coeffs().iter().all(|c| c.is_finite())
+        && !view.window.x0.is_nan()
+        && !view.window.y0.is_nan()
+        && !view.window.x1.is_nan()
+        && !view.window.y1.is_nan())
+    {
         return out;
     }
     let dashed: BezPath;
@@ -352,17 +381,26 @@ pub fn outline_in(
         }
         None => path,
     };
+    // How far from its line the outline reaches at most: a mitre's point,
+    // a square cap's corner.
+    let reach = half * style.miter_limit.max(std::f64::consts::SQRT_2);
+    let built = lines(source, tolerance, &Cull::new(view, reach));
+    let total_visible: f64 = built
+        .iter()
+        .flat_map(|line| line.stretches.iter())
+        .filter(|s| !s.hidden && s.length.is_finite())
+        .map(|s| s.length)
+        .sum();
     let pen = Pen {
         half,
         style,
         taper,
         tolerance,
+        wave_knots: Cell::new(MOST_WAVE_KNOTS),
+        refines: Cell::new(MOST_REFINES),
     };
-    // How far from its line the outline reaches at most: a mitre's point,
-    // a square cap's corner.
-    let reach = half * style.miter_limit.max(std::f64::consts::SQRT_2);
-    for line in lines(source, tolerance, &Cull::new(view, reach)) {
-        pen.line(&line, &mut out);
+    for line in &built {
+        pen.line(line, total_visible, &mut out);
     }
     out
 }
@@ -456,6 +494,46 @@ enum Seen {
     Split,
 }
 
+/// The overflow-safe midpoint of `a` and `b`.
+fn midpoint(a: Point, b: Point) -> Point {
+    Point::new(0.5 * a.x + 0.5 * b.x, 0.5 * a.y + 0.5 * b.y)
+}
+
+/// Exact de Casteljau split of `segment` at `t = 0.5` without overflowing
+/// `p1 - p0`.
+fn split_segment(segment: PathSeg) -> (PathSeg, PathSeg) {
+    match segment {
+        PathSeg::Line(l) => {
+            let m = midpoint(l.p0, l.p1);
+            (
+                PathSeg::Line(kurbo::Line::new(l.p0, m)),
+                PathSeg::Line(kurbo::Line::new(m, l.p1)),
+            )
+        }
+        PathSeg::Quad(q) => {
+            let m01 = midpoint(q.p0, q.p1);
+            let m12 = midpoint(q.p1, q.p2);
+            let m = midpoint(m01, m12);
+            (
+                PathSeg::Quad(QuadBez::new(q.p0, m01, m)),
+                PathSeg::Quad(QuadBez::new(m, m12, q.p2)),
+            )
+        }
+        PathSeg::Cubic(c) => {
+            let m01 = midpoint(c.p0, c.p1);
+            let m12 = midpoint(c.p1, c.p2);
+            let m23 = midpoint(c.p2, c.p3);
+            let m012 = midpoint(m01, m12);
+            let m123 = midpoint(m12, m23);
+            let m = midpoint(m012, m123);
+            (
+                PathSeg::Cubic(CubicBez::new(c.p0, m01, m012, m)),
+                PathSeg::Cubic(CubicBez::new(m, m123, m23, c.p3)),
+            )
+        }
+    }
+}
+
 impl Cull {
     fn new(view: View, reach: f64) -> Cull {
         Cull {
@@ -469,14 +547,17 @@ impl Cull {
     /// What to make of a piece whose control points are `points`. Its
     /// outline lies in their hull, widened by the reach.
     fn piece(&self, points: &[Point]) -> Seen {
-        let mut bounds = Rect::from_points(
-            self.view.transform * points[0],
-            self.view.transform * points[0],
-        );
+        let first = self.view.transform * points[0];
+        let mut raw = Rect::from_points(first, first);
         for &p in &points[1..] {
-            bounds = bounds.union_pt(self.view.transform * p);
+            raw = raw.union_pt(self.view.transform * p);
         }
-        let bounds = bounds.inflate(self.reach, self.reach);
+        if raw.x0.is_nan() || raw.y0.is_nan() || raw.x1.is_nan() || raw.y1.is_nan() {
+            return Seen::Hidden;
+        }
+        let sub = |v: f64| if v.is_finite() { v - self.reach } else { v };
+        let add = |v: f64| if v.is_finite() { v + self.reach } else { v };
+        let bounds = Rect::new(sub(raw.x0), sub(raw.y0), add(raw.x1), add(raw.y1));
         let window = self.view.window;
         if bounds.x0 >= window.x0
             && bounds.y0 >= window.y0
@@ -490,7 +571,7 @@ impl Cull {
             || bounds.y0 > window.y1
         {
             Seen::Hidden
-        } else if bounds.width().max(bounds.height()) <= self.side || self.splits.get() == 0 {
+        } else if raw.width().max(raw.height()) <= self.side || self.splits.get() == 0 {
             Seen::Whole
         } else {
             self.splits.set(self.splits.get() - 1);
@@ -524,6 +605,9 @@ impl Cull {
             PathSeg::Quad(q) => &[q.p0, q.p1, q.p2],
             PathSeg::Cubic(c) => &[c.p0, c.p1, c.p2, c.p3],
         };
+        if !points.iter().all(|p| p.x.is_finite() && p.y.is_finite()) {
+            return;
+        }
         let end = points[points.len() - 1];
         // How long its control polygon is: no shorter than the piece.
         let size = points
@@ -532,11 +616,17 @@ impl Cull {
             .sum::<f64>();
         match (self.piece(points), segment) {
             (Seen::Hidden, segment) => {
-                // Below this an arc length is no finer than an `f64` holds.
-                let accuracy = tolerance.max(size * 1e-12);
-                line.to(end, Some(segment.arclen(accuracy)));
+                let len = match segment {
+                    PathSeg::Line(_) => size,
+                    other => {
+                        // Below this an arc length is no finer than an `f64` holds.
+                        let accuracy = tolerance.max(size * 1e-12);
+                        other.arclen(accuracy)
+                    }
+                };
+                line.to(end, Some(len));
             }
-            (_, PathSeg::Line(_)) => line.to(end, None),
+            (Seen::Whole, PathSeg::Line(_)) => line.to(end, None),
             (Seen::Whole, segment) => {
                 let el = match segment {
                     PathSeg::Quad(QuadBez { p1, p2, .. }) => PathEl::QuadTo(p1, p2),
@@ -551,8 +641,9 @@ impl Cull {
                 });
             }
             (Seen::Split, segment) => {
-                waiting.push(segment.subsegment(0.5..1.0));
-                waiting.push(segment.subsegment(0.0..0.5));
+                let (first, second) = split_segment(segment);
+                waiting.push(second);
+                waiting.push(first);
             }
         }
     }
@@ -572,11 +663,20 @@ fn lines(path: &BezPath, tolerance: f64, cull: &Cull) -> Vec<Line> {
                 lines.extend(current.take());
                 start = p;
                 last = p;
-                current = Some(Line::at(p));
+                if p.x.is_finite() && p.y.is_finite() {
+                    current = Some(Line::at(p));
+                }
                 continue;
             }
             PathEl::ClosePath => {
                 if let Some(mut line) = current.take() {
+                    if last != start {
+                        cull.segment(
+                            PathSeg::Line(kurbo::Line::new(last, start)),
+                            tolerance,
+                            &mut line,
+                        );
+                    }
                     line.close();
                     lines.push(line);
                 }
@@ -601,11 +701,13 @@ struct Pen<'a> {
     style: &'a StrokeStyle,
     taper: &'a Taper,
     tolerance: f64,
+    wave_knots: Cell<usize>,
+    refines: Cell<usize>,
 }
 
 impl Pen<'_> {
     /// Adds the pieces of `line` to `out`.
-    fn line(&self, line: &Line, out: &mut BezPath) {
+    fn line(&self, line: &Line, total_visible: f64, out: &mut BezPath) {
         let mut points = line.points.clone();
         if line.closed {
             points.push(points[0]);
@@ -617,47 +719,162 @@ impl Pen<'_> {
             length += stretch.length;
             along.push(length);
         }
-        let hidden = |k: usize| line.stretches[k].hidden;
+        if !length.is_finite() {
+            return;
+        }
         let radius = |s: f64| self.half * self.taper.share(s, length);
         if points.len() < 2 || length <= 0.0 {
             self.dot(points[0], radius(0.0), out);
             return;
         }
-        let knots = self.knots(length);
-        let mut knot = knots.iter().copied().peekable();
-        let directions: Vec<Vec2> = points
+        if line.stretches.iter().all(|s| s.hidden) {
+            return;
+        }
+        let directions: Vec<Option<Vec2>> = points
             .windows(2)
-            .map(|pair| (pair[1] - pair[0]).normalize())
+            .zip(&line.stretches)
+            .map(|(pair, stretch)| {
+                if stretch.hidden || !(stretch.length > 0.0 && stretch.length.is_finite()) {
+                    return None;
+                }
+                let dir = (pair[1] - pair[0]).normalize();
+                (dir.x.is_finite() && dir.y.is_finite()).then_some(dir)
+            })
             .collect();
+        let raw_ramps = self.taper.knots(length);
+        let mut ramp_knots = [0.0; 2];
+        let mut ramp_count = 0;
+        for s in raw_ramps {
+            if s > 0.0 && s < length && (ramp_count == 0 || ramp_knots[0] != s) {
+                ramp_knots[ramp_count] = s;
+                ramp_count += 1;
+            }
+        }
+        if ramp_count == 2 && ramp_knots[1] < ramp_knots[0] {
+            ramp_knots.swap(0, 1);
+        }
+        let ramp_knots = &ramp_knots[..ramp_count];
+        let wave_step = self.taper.wave.wavelength(length).and_then(|wavelength| {
+            let base = (wavelength / 8.0).max(self.tolerance);
+            let floor = if total_visible.is_finite() {
+                total_visible / MOST_WAVE_KNOTS as f64
+            } else {
+                f64::INFINITY
+            };
+            let step = base.max(floor);
+            (step > 0.0 && step.is_finite()).then_some(step)
+        });
+        let width_tolerance = self.tolerance.max(self.half * FINEST_SHARE);
         for (k, pair) in points.windows(2).enumerate() {
+            let Some(dir) = directions[k] else {
+                continue;
+            };
+            let normal = dir.turn_90();
             let (from, to) = (along[k], along[k + 1]);
-            if hidden(k) {
-                while knot.next_if(|&s| s < to).is_some() {}
+            if to <= from {
+                let r = radius(from);
+                if r > 0.0 && r.is_finite() {
+                    polygon(
+                        out,
+                        &[
+                            pair[0] + normal * r,
+                            pair[1] + normal * r,
+                            pair[1] - normal * r,
+                            pair[0] - normal * r,
+                        ],
+                    );
+                }
                 continue;
             }
             let mut stops = vec![(from, radius(from))];
-            while let Some(s) = knot.next_if(|&s| s < to) {
-                if s > from {
-                    self.refine(
-                        length,
-                        stops[stops.len() - 1],
-                        (s, radius(s)),
-                        0,
-                        &mut stops,
-                    );
-                    stops.push((s, radius(s)));
+            let mut ramps = [0.0; 2];
+            let mut r_len = 0;
+            for &s in ramp_knots {
+                if s > from && s < to {
+                    ramps[r_len] = s;
+                    r_len += 1;
                 }
             }
+            let ramps = &ramps[..r_len];
+            let mut ri = 0;
+            if let Some(step) = wave_step
+                && self.wave_knots.get() > 0
+            {
+                let mut idx = (from / step).floor() + 1.0;
+                if idx.is_finite() && idx >= 1.0 {
+                    if idx > 1.0 && (idx - 1.0) * step > from {
+                        idx -= 1.0;
+                    }
+                    let mut prev_s = from;
+                    while self.wave_knots.get() > 0 {
+                        let s = idx * step;
+                        if !s.is_finite() || s >= to {
+                            break;
+                        }
+                        if s > prev_s {
+                            while ri < ramps.len() && ramps[ri] < s {
+                                let rs = ramps[ri];
+                                let pt = (rs, radius(rs));
+                                self.refine(
+                                    length,
+                                    stops[stops.len() - 1],
+                                    pt,
+                                    0,
+                                    width_tolerance,
+                                    &mut stops,
+                                );
+                                stops.push(pt);
+                                ri += 1;
+                            }
+                            let pt = (s, radius(s));
+                            self.refine(
+                                length,
+                                stops[stops.len() - 1],
+                                pt,
+                                0,
+                                width_tolerance,
+                                &mut stops,
+                            );
+                            stops.push(pt);
+                            while ri < ramps.len() && ramps[ri] <= s {
+                                ri += 1;
+                            }
+                            prev_s = s;
+                            self.wave_knots.set(self.wave_knots.get() - 1);
+                        }
+                        let next_idx = idx + 1.0;
+                        if !next_idx.is_finite() || next_idx <= idx {
+                            break;
+                        }
+                        idx = next_idx;
+                    }
+                }
+            }
+            while ri < ramps.len() {
+                let rs = ramps[ri];
+                let pt = (rs, radius(rs));
+                self.refine(
+                    length,
+                    stops[stops.len() - 1],
+                    pt,
+                    0,
+                    width_tolerance,
+                    &mut stops,
+                );
+                stops.push(pt);
+                ri += 1;
+            }
+            let end_pt = (to, radius(to));
             self.refine(
                 length,
                 stops[stops.len() - 1],
-                (to, radius(to)),
+                end_pt,
                 0,
+                width_tolerance,
                 &mut stops,
             );
-            stops.push((to, radius(to)));
-            let normal = directions[k].turn_90();
-            let at = |s: f64| pair[0] + directions[k] * (s - from);
+            stops.push(end_pt);
+            let at = |s: f64| pair[0] + dir * (s - from);
             for step in stops.windows(2) {
                 let ((s0, r0), (s1, r1)) = (step[0], step[1]);
                 let (p0, p1) = (at(s0), at(s1));
@@ -674,69 +891,54 @@ impl Pen<'_> {
         }
         let last = directions.len() - 1;
         // A join or cap beside a hidden stretch lies outside the window with it.
-        for k in (1..=last).filter(|&k| !hidden(k - 1) && !hidden(k)) {
-            self.join(
-                points[k],
-                directions[k - 1],
-                directions[k],
-                radius(along[k]),
-                out,
-            );
+        for k in 1..=last {
+            if let (Some(before), Some(after)) = (directions[k - 1], directions[k]) {
+                self.join(points[k], before, after, radius(along[k]), out);
+            }
         }
         if line.closed {
-            if !hidden(last) && !hidden(0) {
+            if let (Some(before), Some(after)) = (directions[last], directions[0]) {
                 let seam = radius(0.0).min(radius(length));
-                self.join(points[0], directions[last], directions[0], seam, out);
+                self.join(points[0], before, after, seam, out);
             }
         } else {
-            if !hidden(0) {
-                self.cap(points[0], -directions[0], radius(0.0), out);
+            if let Some(first_dir) = directions[0] {
+                self.cap(points[0], -first_dir, radius(0.0), out);
             }
-            if !hidden(last) {
-                self.cap(points[last + 1], directions[last], radius(length), out);
+            if let Some(last_dir) = directions[last] {
+                self.cap(points[last + 1], last_dir, radius(length), out);
             }
         }
-    }
-
-    /// Where a line `length` long is sampled whatever its width does: the
-    /// ramps' knots, and eight points to each wave, strictly inside it and
-    /// in order.
-    fn knots(&self, length: f64) -> Vec<f64> {
-        let mut knots: Vec<f64> = self.taper.knots(length).to_vec();
-        if let Some(wavelength) = self.taper.wave.wavelength(length) {
-            let step = (wavelength / 8.0).max(self.tolerance);
-            let count = (length / step).ceil() as usize;
-            knots.extend((1..count).map(|i| i as f64 * step));
-        }
-        knots.retain(|&s| s > 0.0 && s < length);
-        knots.sort_by(f64::total_cmp);
-        knots.dedup();
-        knots
     }
 
     /// Adds the stops strictly between `a` and `b` on a line `length` long,
     /// each an along and a radius, so the radius between neighbours is
-    /// straight to the tolerance: a stretch whose middle is off the straight
-    /// line between its ends is halved.
+    /// straight to `width_tolerance`: a stretch whose middle is off the
+    /// straight line between its ends is halved.
     fn refine(
         &self,
         length: f64,
         a: (f64, f64),
         b: (f64, f64),
         depth: u32,
+        width_tolerance: f64,
         stops: &mut Vec<(f64, f64)>,
     ) {
-        if depth >= MOST_HALVINGS || b.0 - a.0 <= self.tolerance * 1e-3 {
+        if depth >= MOST_HALVINGS || b.0 - a.0 <= self.tolerance * 1e-3 || self.refines.get() == 0 {
             return;
         }
-        let s = (a.0 + b.0) / 2.0;
+        let s = 0.5 * a.0 + 0.5 * b.0;
+        if !(s > a.0 && s < b.0) {
+            return;
+        }
         let r = self.half * self.taper.share(s, length);
-        if (r - (a.1 + b.1) / 2.0).abs() <= self.tolerance {
+        if !r.is_finite() || (r - 0.5 * (a.1 + b.1)).abs() <= width_tolerance {
             return;
         }
-        self.refine(length, a, (s, r), depth + 1, stops);
+        self.refines.set(self.refines.get() - 1);
+        self.refine(length, a, (s, r), depth + 1, width_tolerance, stops);
         stops.push((s, r));
-        self.refine(length, (s, r), b, depth + 1, stops);
+        self.refine(length, (s, r), b, depth + 1, width_tolerance, stops);
     }
 
     /// Adds the stroke's join at `at`, where the line turns from `before`
@@ -745,7 +947,7 @@ impl Pen<'_> {
     /// a round join, and left as it is otherwise.
     fn join(&self, at: Point, before: Vec2, after: Vec2, radius: f64, out: &mut BezPath) {
         let (cross, dot) = (before.cross(after), before.dot(after));
-        if radius <= 0.0 || (cross == 0.0 && dot >= 0.0) {
+        if !(radius > 0.0 && radius.is_finite()) || (cross == 0.0 && dot >= 0.0) {
             return;
         }
         if cross == 0.0 {
@@ -788,7 +990,7 @@ impl Pen<'_> {
     /// Adds the stroke's cap at the open end `at`, facing `outward`,
     /// `radius` wide on each side.
     fn cap(&self, at: Point, outward: Vec2, radius: f64, out: &mut BezPath) {
-        if radius <= 0.0 {
+        if !(radius > 0.0 && radius.is_finite()) {
             return;
         }
         let across = outward.turn_90();
@@ -811,7 +1013,7 @@ impl Pen<'_> {
     /// side: a dot for a round cap, a square along the axes for a square
     /// one, nothing for a butt cap.
     fn dot(&self, at: Point, radius: f64, out: &mut BezPath) {
-        if radius > 0.0 {
+        if radius > 0.0 && radius.is_finite() {
             match self.style.cap {
                 Cap::Butt => {}
                 Cap::Round => arc(out, at, radius, 0.0, TAU, self.tolerance),
@@ -824,12 +1026,19 @@ impl Pen<'_> {
 /// Adds the pie slice about `centre` of `radius`, from the angle `start`
 /// through `sweep` radians, as a polygon within `tolerance` of the circle.
 fn arc(out: &mut BezPath, centre: Point, radius: f64, start: f64, sweep: f64, tolerance: f64) {
+    if !(radius > 0.0 && radius.is_finite() && start.is_finite() && sweep.is_finite()) {
+        return;
+    }
     let step = if radius > tolerance {
-        2.0 * (1.0 - tolerance / radius).acos()
+        2.0 * (1.0 - tolerance / radius).clamp(-1.0, 1.0).acos()
     } else {
         PI / 2.0
     };
-    let count = ((sweep.abs() / step).ceil() as usize).clamp(1, MOST_ARC_POINTS);
+    let count = if step > 0.0 && step.is_finite() {
+        ((sweep.abs() / step).ceil() as usize).clamp(1, MOST_ARC_POINTS)
+    } else {
+        MOST_ARC_POINTS
+    };
     let mut points = Vec::with_capacity(count + 2);
     if sweep.abs() < TAU {
         points.push(centre);

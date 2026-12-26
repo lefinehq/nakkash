@@ -546,3 +546,144 @@ fn what_a_view_hides_still_counts_towards_the_taper_s_length() {
     }
     assert_eq!(differ, 0);
 }
+
+#[test]
+fn a_long_waved_line_crossing_a_view_clips_to_the_window_and_matches_inside() {
+    let style = StrokeStyle::new(16.0);
+    let taper = wave(1.0, 40.0, WaveUnits::Px, 0.0);
+    let long = line((-5000.0, 50.0), (5000.0, 50.0));
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, 200.0, 100.0),
+    };
+    let clipped = outline_in(&long, &style, &taper, 0.05, view);
+    let full = outline(&long, &style, &taper, 0.05);
+    assert!(
+        clipped.elements().len() < full.elements().len(),
+        "expected clipped ({}) < full ({})",
+        clipped.elements().len(),
+        full.elements().len()
+    );
+    for ix in 0..=39 {
+        let x = 2.5 + 5.0 * f64::from(ix);
+        for iy in 0..=19 {
+            let y = 2.5 + 5.0 * f64::from(iy);
+            assert_eq!(
+                inside(&clipped, x, y),
+                inside(&full, x, y),
+                "mismatch at ({x}, {y})"
+            );
+        }
+    }
+    let extreme = line((-1e46, 50.0), (1e46, 50.0));
+    let extreme_out = outline_in(
+        &extreme,
+        &style,
+        &wave(1.0, 50.0, WaveUnits::Px, 0.0),
+        0.25,
+        view,
+    );
+    assert!(!extreme_out.elements().is_empty());
+    assert!(extreme_out.elements().len() < 100_000);
+    assert!(inside(&extreme_out, 100.0, 50.0));
+}
+
+#[test]
+fn a_closed_outline_clips_its_closing_edge_to_the_view() {
+    let mut rect = BezPath::new();
+    rect.move_to((-1e20, 0.0));
+    rect.line_to((1e20, 0.0));
+    rect.line_to((1e20, 1000.0));
+    rect.line_to((-1e20, 1000.0));
+    rect.close_path();
+    let style = StrokeStyle::new(10.0);
+    let taper = wave(1.0, 50.0, WaveUnits::Px, 0.0);
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, 200.0, 100.0),
+    };
+    let built = outline_in(&rect, &style, &taper, 0.25, view);
+    assert!(!built.elements().is_empty());
+    assert!(built.elements().len() < 100_000);
+    assert!(inside(&built, 100.0, 0.0));
+    let closing = lines(
+        &rect,
+        0.25,
+        &Cull::new(
+            View {
+                transform: Affine::IDENTITY,
+                window: Rect::new(0.0, 2000.0, 200.0, 2200.0),
+            },
+            10.0,
+        ),
+    );
+    assert_eq!(closing.len(), 1);
+    assert!(closing[0].stretches.iter().all(|s| s.hidden));
+}
+
+#[test]
+fn a_huge_waved_curve_and_unbounded_wave_stay_bounded() {
+    let style = StrokeStyle::new(2.0);
+    let px_wave = wave(1.0, 50.0, WaveUnits::Px, 0.0);
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, 214.0, 158.0),
+    };
+    let huge_curve = kurbo::Ellipse::new(Point::ZERO, (1e20, 10.0), 0.0).to_path(0.1);
+    let curve_out = outline_in(&huge_curve, &style, &px_wave, 0.25, view);
+    assert!(curve_out.elements().len() < 1_000_000);
+
+    let unbounded = outline(&line((0.0, 0.0), (1e20, 0.0)), &style, &px_wave, 0.25);
+    assert!(unbounded.elements().len() < 1_000_000);
+
+    let transform = Affine::scale(1e77);
+    let scaled_view = View {
+        transform,
+        window: Rect::new(0.0, 0.0, 214.0, 158.0),
+    };
+    let path = flat_ellipse(27.0);
+    let scaled_px = outline_in(&path, &style, &px_wave, tolerance(transform), scaled_view);
+    assert!(scaled_px.elements().len() < 1_000_000);
+
+    let cycles_wave = wave(1.0, 1e6, WaveUnits::Cycles, 0.0);
+    let scaled_cycles = outline_in(
+        &path,
+        &style,
+        &cycles_wave,
+        tolerance(transform),
+        scaled_view,
+    );
+    assert!(scaled_cycles.elements().len() < 1_000_000);
+}
+
+#[test]
+fn stretch_handles_extreme_and_non_finite_transforms_without_nan() {
+    let huge = stretch(Affine::scale(1e200));
+    assert!(huge.is_finite());
+    assert!((huge - 1e200).abs() / 1e200 < 1e-12);
+    assert_eq!(stretch(Affine::scale(f64::INFINITY)), f64::INFINITY);
+
+    let style = StrokeStyle::new(4.0);
+    let taper = wave(1.0, 20.0, WaveUnits::Px, 0.0);
+    let bad_view = View {
+        transform: Affine::scale(f64::INFINITY),
+        window: Rect::new(0.0, 0.0, 100.0, 100.0),
+    };
+    assert!(
+        outline_in(
+            &line((0.0, 0.0), (10.0, 0.0)),
+            &style,
+            &taper,
+            0.25,
+            bad_view
+        )
+        .elements()
+        .is_empty()
+    );
+    let bad_path = line((0.0, 0.0), (f64::NAN, 10.0));
+    assert!(
+        outline_in(&bad_path, &style, &taper, 0.25, View::EVERYTHING)
+            .elements()
+            .is_empty()
+    );
+}

@@ -114,6 +114,17 @@ pub(crate) fn lay(
     }
 }
 
+/// Whether every coordinate in `path` is finite.
+fn path_is_finite(path: &BezPath) -> bool {
+    let pt = |p: Point| p.x.is_finite() && p.y.is_finite();
+    path.iter().all(|el| match el {
+        PathEl::MoveTo(p) | PathEl::LineTo(p) => pt(p),
+        PathEl::QuadTo(p1, p2) => pt(p1) && pt(p2),
+        PathEl::CurveTo(p1, p2, p3) => pt(p1) && pt(p2) && pt(p3),
+        PathEl::ClosePath => true,
+    })
+}
+
 /// Under an affine map: the outline moved into px of the frame and stroked
 /// there, drawn under the map back.
 fn affine(
@@ -129,7 +140,13 @@ fn affine(
     }
     let back = to_frame.inverse();
     let leaf = to_frame * transform;
+    if !leaf.as_coeffs().iter().all(|c| c.is_finite()) {
+        return None;
+    }
     let path = leaf * path.clone();
+    if !path_is_finite(&path) {
+        return None;
+    }
     Some(match &style.taper {
         None => Laid::Stroke {
             path,
@@ -164,6 +181,9 @@ fn projected(
 ) -> Option<Laid> {
     let back = screen.map.inverse()?;
     let to_frame = screen.map * Homography::from(transform);
+    if !to_frame.rows().iter().flatten().all(|c| c.is_finite()) {
+        return None;
+    }
     // Fine enough on the leaf that the frame sees it within the tolerance
     // where the plane's buffer is magnified the most.
     let tolerance = taper::tolerance(transform) / crate::projected::MAX_SCALE;
