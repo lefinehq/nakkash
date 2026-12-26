@@ -16,7 +16,7 @@ pub(crate) struct Record {
 }
 
 /// What a sequence parameter set says about the pictures' colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Sps {
     /// The video signal type, when the stream carries one.
     pub(crate) signal: Option<Signal>,
@@ -107,7 +107,7 @@ pub(crate) fn instant(sample: &[u8], length_size: usize) -> bool {
 
 /// The NAL units of `sample`, each after a `length_size`-byte length, up to
 /// the first one cut short.
-fn units(sample: &[u8], length_size: usize) -> impl Iterator<Item = &[u8]> {
+pub(crate) fn units(sample: &[u8], length_size: usize) -> impl Iterator<Item = &[u8]> {
     let mut rest = sample;
     std::iter::from_fn(move || {
         if rest.len() <= length_size {
@@ -228,7 +228,7 @@ impl Sps {
 
 /// The start of the VUI parameters, up to the chroma siting; what is not
 /// there is left unset.
-fn vui(bits: &mut Bits<'_>, sps: &mut Sps) -> Option<()> {
+pub(crate) fn vui(bits: &mut Bits<'_>, sps: &mut Sps) -> Option<()> {
     if bits.read(1)? == 1 && bits.read(8)? == 255 {
         bits.read(32)?; // sar_width and sar_height
     }
@@ -273,7 +273,7 @@ fn skip_scaling_list(bits: &mut Bits<'_>, size: usize) -> Option<()> {
 
 /// A NAL unit's payload without its emulation prevention bytes: each `03`
 /// after two zero bytes is dropped.
-fn unescape(payload: &[u8]) -> Vec<u8> {
+pub(crate) fn unescape(payload: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(payload.len());
     let mut zeros = 0;
     for &byte in payload {
@@ -288,18 +288,18 @@ fn unescape(payload: &[u8]) -> Vec<u8> {
 }
 
 /// A reader of bits, most significant first.
-struct Bits<'a> {
+pub(crate) struct Bits<'a> {
     bytes: &'a [u8],
     at: usize,
 }
 
 impl<'a> Bits<'a> {
-    fn new(bytes: &'a [u8]) -> Bits<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Bits<'a> {
         Bits { bytes, at: 0 }
     }
 
     /// The next `count` bits, up to 32, as a number.
-    fn read(&mut self, count: usize) -> Option<u32> {
+    pub(crate) fn read(&mut self, count: usize) -> Option<u32> {
         let mut value = 0u32;
         for _ in 0..count {
             let byte = self.bytes.get(self.at / 8)?;
@@ -310,7 +310,7 @@ impl<'a> Bits<'a> {
     }
 
     /// An unsigned Exp-Golomb number.
-    fn golomb(&mut self) -> Option<u32> {
+    pub(crate) fn golomb(&mut self) -> Option<u32> {
         let mut zeros = 0;
         while self.read(1)? == 0 {
             zeros += 1;
@@ -323,7 +323,7 @@ impl<'a> Bits<'a> {
     }
 
     /// A signed Exp-Golomb number.
-    fn signed_golomb(&mut self) -> Option<i32> {
+    pub(crate) fn signed_golomb(&mut self) -> Option<i32> {
         let k = i64::from(self.golomb()?);
         let value = if k % 2 == 1 { (k + 1) / 2 } else { -(k / 2) };
         Some(value as i32)

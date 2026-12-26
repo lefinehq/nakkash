@@ -1,0 +1,1 @@
+- H.265 clips (`hvc1`, `hev1`) play on macOS, through the system's decoder. HLG and PQ clips, as phones record them, are shown in standard range, as macOS shows them ([D431](docs/design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md)).

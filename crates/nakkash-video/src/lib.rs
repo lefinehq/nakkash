@@ -28,6 +28,8 @@ pub mod container;
 mod flv;
 mod fragments;
 mod h264;
+mod hdr;
+mod hevc;
 mod jpeg;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod library;
@@ -45,7 +47,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use nakkash_format::{Diagnostic, Kind, Result};
 
-use container::{FourCc, Track, name};
+use container::{FourCc, Track, Turn, name};
 pub use h264::offer_h264_library;
 
 /// One decoded frame: straight-alpha RGBA, row by row from the top.
@@ -57,6 +59,43 @@ pub struct Frame {
     pub height: u32,
     /// Four bytes a pixel: red, green, blue, alpha.
     pub pixels: Vec<u8>,
+}
+
+/// The side of the squares a frame is turned in, in pixels, so the rows read
+/// and the rows written both stay in the processor's cache.
+const SQUARE: usize = 32;
+
+impl Frame {
+    /// The frame turned as `turn` says.
+    fn turned(self, turn: Turn) -> Frame {
+        if turn == Turn::default() {
+            return self;
+        }
+        let (from_width, from_height) = (self.width as usize, self.height as usize);
+        let (width, height) = turn.size((self.width, self.height));
+        let (across, down) = (width as usize, height as usize);
+        let mut pixels = vec![0; self.pixels.len()];
+        for top in (0..down).step_by(SQUARE) {
+            for left in (0..across).step_by(SQUARE) {
+                for y in top..(top + SQUARE).min(down) {
+                    for x in left..(left + SQUARE).min(across) {
+                        let u = if turn.across { across - 1 - x } else { x };
+                        let v = if turn.down { down - 1 - y } else { y };
+                        let (column, row) = if turn.swapped { (v, u) } else { (u, v) };
+                        debug_assert!(column < from_width && row < from_height);
+                        let from = (row * from_width + column) * 4;
+                        let to = (y * across + x) * 4;
+                        pixels[to..to + 4].copy_from_slice(&self.pixels[from..from + 4]);
+                    }
+                }
+            }
+        }
+        Frame {
+            width,
+            height,
+            pixels,
+        }
+    }
 }
 
 /// Turns one codec's samples into pictures, in decode order.
@@ -161,14 +200,24 @@ const CODECS: &[Codec] = &[
         here: h264::here,
         make: h264::decoder,
     },
+    Codec {
+        code: *b"hvc1",
+        name: "H.265",
+        here: hevc::here,
+        make: hevc::decoder,
+    },
+    Codec {
+        code: *b"hev1",
+        name: "H.265",
+        here: hevc::here,
+        make: hevc::decoder,
+    },
 ];
 
 /// The name of the codec `code`, as reports say it: ours, a known one, or
 /// the code itself.
 pub fn codec_name(code: FourCc) -> String {
     const OTHERS: &[(FourCc, &str)] = &[
-        (*b"hvc1", "H.265"),
-        (*b"hev1", "H.265"),
         (*b"ap4h", "ProRes 4444"),
         (*b"apch", "ProRes 422 HQ"),
         (*b"apcn", "ProRes 422"),
@@ -211,6 +260,8 @@ pub struct Clip {
 /// What decoding has reached.
 struct State {
     file: File,
+    /// How the clip's pictures are turned to be shown.
+    turn: Turn,
     decoder: Box<dyn Decoder>,
     /// The next sample the decoder can take without starting again.
     next: usize,
@@ -229,6 +280,8 @@ struct State {
 /// the clip's lock, so render workers convert frames side by side while
 /// samples decode one at a time.
 struct Kept {
+    /// How the picture is turned to be shown.
+    turn: Turn,
     /// `None` only while it converts, or after a conversion that panicked.
     slot: Mutex<Option<Slot>>,
 }
@@ -239,8 +292,9 @@ enum Slot {
 }
 
 impl Kept {
-    fn new(picture: Box<dyn Picture>) -> Kept {
+    fn new(picture: Box<dyn Picture>, turn: Turn) -> Kept {
         Kept {
+            turn,
             slot: Mutex::new(Some(Slot::Picture(picture))),
         }
     }
@@ -249,7 +303,9 @@ impl Kept {
     fn frame(&self) -> Result<Arc<Frame>> {
         let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
         let frame = match slot.take() {
-            Some(Slot::Picture(picture)) => picture.frame().map(Arc::new),
+            Some(Slot::Picture(picture)) => picture
+                .frame()
+                .map(|frame| Arc::new(frame.turned(self.turn))),
             Some(Slot::Converted(frame)) => frame,
             None => Err(Diagnostic::new(
                 Kind::Invalid,
@@ -280,7 +336,10 @@ impl Clip {
             .find(|c| c.code == track.codec && (c.here)())
             .ok_or_else(|| {
                 if CODECS.iter().any(|c| c.code == track.codec) {
-                    return named(h264::unsupported_here(&codec_name(track.codec)));
+                    return named(match &track.codec {
+                        b"hvc1" | b"hev1" => hevc::unsupported_here(),
+                        _ => h264::unsupported_here(&codec_name(track.codec)),
+                    });
                 }
                 named(
                     Diagnostic::new(
@@ -302,12 +361,14 @@ impl Clip {
     fn with(path: &Path, file: File, track: Track, decoder: Box<dyn Decoder>) -> Clip {
         let mut shown: Vec<usize> = (0..track.samples.len()).collect();
         shown.sort_by_key(|&i| track.samples[i].show);
+        let turn = track.turn;
         Clip {
             path: path.to_path_buf(),
             track,
             shown,
             state: Mutex::new(State {
                 file,
+                turn,
                 decoder,
                 next: 0,
                 waiting: BTreeMap::new(),
@@ -317,9 +378,9 @@ impl Clip {
         }
     }
 
-    /// Its frame size in pixels.
+    /// The size in pixels of a frame, turned as the clip says.
     pub fn size(&self) -> (u32, u32) {
-        (self.track.width, self.track.height)
+        self.track.turn.size((self.track.width, self.track.height))
     }
 
     /// Its length in seconds.
@@ -426,7 +487,10 @@ impl Clip {
         let mut bytes = Vec::new();
         let mut start = self.track.start_for(target);
         let held = state.waiting.values().any(|&i| i == target);
-        if !held && (state.next > target || state.next < start) {
+        // The target may be a picture passed over on the way: one that
+        // shows before the sync sample decoding started from.
+        let passed = self.track.samples[target].show < state.from;
+        if !held && (state.next > target || state.next < start || passed) {
             while start > 0
                 && !state
                     .decoder
@@ -434,7 +498,7 @@ impl Clip {
             {
                 start = self.track.start_for(start - 1);
             }
-            if state.next > target || state.next < start {
+            if state.next > target || state.next < start || passed {
                 state.decoder.reset();
                 state.waiting.clear();
                 state.next = start;
@@ -494,7 +558,9 @@ impl Clip {
     /// Keeps `picture` as sample `index`'s, forgetting the oldest kept
     /// picture past [`KEPT`].
     fn keep(state: &mut State, index: usize, picture: Box<dyn Picture>) {
-        state.kept.push_back((index, Arc::new(Kept::new(picture))));
+        state
+            .kept
+            .push_back((index, Arc::new(Kept::new(picture, state.turn))));
         if state.kept.len() > KEPT {
             state.kept.pop_front();
         }

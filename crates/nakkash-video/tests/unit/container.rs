@@ -173,3 +173,29 @@ fn a_damaged_fragment_is_an_error() {
     far[trun + 8..trun + 12].copy_from_slice(&[0x7f, 0xff, 0xff, 0xff]);
     assert!(e(&far).contains("past the end of the file"), "{}", e(&far));
 }
+
+#[test]
+fn a_header_matrix_turns_by_quarters_and_mirrors() {
+    let turn = |[a, b, c, d]: [f64; 4]| {
+        let mut tkhd = vec![0u8; 84];
+        for (i, v) in [a, b, 0.0, c, d].into_iter().enumerate() {
+            let fixed = (v * 65536.0) as i32;
+            tkhd[40 + 4 * i..44 + 4 * i].copy_from_slice(&fixed.to_be_bytes());
+        }
+        Turn::of(&tkhd).unwrap()
+    };
+    let is = |swapped, across, down| Turn {
+        swapped,
+        across,
+        down,
+    };
+    assert_eq!(turn([1.0, 0.0, 0.0, 1.0]), is(false, false, false));
+    assert_eq!(turn([-1.0, 0.0, 0.0, -1.0]), is(false, true, true));
+    assert_eq!(turn([-1.0, 0.0, 0.0, 1.0]), is(false, true, false));
+    assert_eq!(turn([0.0, 1.0, -1.0, 0.0]), is(true, true, false));
+    assert_eq!(turn([0.0, -1.0, 1.0, 0.0]), is(true, false, true));
+    // No quarter turn, and no matrix at all.
+    assert_eq!(turn([0.7, 0.7, -0.7, 0.7]), is(false, false, false));
+    assert_eq!(turn([0.0; 4]), is(false, false, false));
+    assert!(Turn::of(&[0; 30]).is_err());
+}

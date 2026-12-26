@@ -22,7 +22,8 @@ pub type FourCc = [u8; 4];
 pub struct Track {
     /// The codec of its samples, from the sample description.
     pub codec: FourCc,
-    /// Frame size in pixels, from the sample description.
+    /// Frame size in pixels as coded, from the sample description, before
+    /// [`Track::turn`].
     pub width: u32,
     /// Frame height in pixels.
     pub height: u32,
@@ -41,6 +42,60 @@ pub struct Track {
     /// its first edit starts at; without an edit list, less the time its
     /// first frame shows at.
     pub shift: i64,
+    /// How a coded frame is turned to be shown.
+    pub turn: Turn,
+}
+
+/// How a coded frame is turned to be shown ([D431]), as a track header's
+/// matrix says: a camera held upright stores its frames on their side.
+/// First the axes change places, then each may run the other way.
+///
+/// [D431]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Turn {
+    /// Coded rows are shown as columns.
+    pub swapped: bool,
+    /// Left and right change places, as shown.
+    pub across: bool,
+    /// Top and bottom change places, as shown.
+    pub down: bool,
+}
+
+impl Turn {
+    /// The turn a track header asks for. A matrix
+    /// that is no turn by quarters, mirrored or not, turns nothing.
+    fn of(tkhd: &[u8]) -> Result<Turn> {
+        let at = match tkhd.first() {
+            Some(1) => 52,
+            _ => 40,
+        };
+        let entry = |i: usize| be32(tkhd, at + 4 * i).map(u32::cast_signed);
+        // A point (x, y) is shown at (a x + c y, b x + d y).
+        let (a, b, c, d) = (entry(0)?, entry(1)?, entry(3)?, entry(4)?);
+        // A hundredth, in 16.16 fixed point.
+        let none = |v: i32| v.unsigned_abs() < 0x1_0000 / 100;
+        Ok(match (none(a) && none(d), none(b) && none(c)) {
+            (false, true) => Turn {
+                swapped: false,
+                across: a < 0,
+                down: d < 0,
+            },
+            (true, false) => Turn {
+                swapped: true,
+                across: c < 0,
+                down: b < 0,
+            },
+            _ => Turn::default(),
+        })
+    }
+
+    /// A size as shown, of one as coded.
+    pub fn size(self, (width, height): (u32, u32)) -> (u32, u32) {
+        match self.swapped {
+            true => (height, width),
+            false => (width, height),
+        }
+    }
 }
 
 /// One coded frame.
@@ -332,6 +387,10 @@ fn track(trak: &[u8], movie_scale: u32) -> Result<(Track, Option<i64>)> {
         extensions: description.extensions,
         timescale: scale,
         shift: 0,
+        turn: match child(trak, b"tkhd")? {
+            Some(tkhd) => Turn::of(tkhd)?,
+            None => Turn::default(),
+        },
         samples,
     };
     Ok((track, shift(trak, movie_scale, scale)?))

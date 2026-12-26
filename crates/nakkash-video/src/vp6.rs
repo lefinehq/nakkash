@@ -178,6 +178,7 @@ impl Picture for Vp6Picture {
                 matrix: Matrix::Bt601,
                 full_range: false,
                 site: Site { x: 1, y: 1 },
+                hdr: None,
             },
         );
         if let Some(alpha) = &self.alpha {
