@@ -111,7 +111,7 @@ fn help_describes_the_tool_and_lists_its_commands() {
 #[test]
 fn check_clean_example_exits_zero() {
     let out = nakkash(&["check", LAUNCH]);
-    assert_eq!(stdout(&out), "OK 12\n");
+    assert_eq!(stdout(&out), "OK 13\n");
     assert_eq!(out.status.code(), Some(0));
 }
 
@@ -473,7 +473,7 @@ fn json_logs_carry_the_step_counts() {
 #[test]
 fn timings_print_one_line_on_stderr() {
     let out = nakkash(&["--timings", "check", LAUNCH]);
-    assert_eq!(stdout(&out), "OK 12\n");
+    assert_eq!(stdout(&out), "OK 13\n");
     let text = stderr(&out);
     let line = text
         .lines()

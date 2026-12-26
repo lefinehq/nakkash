@@ -1,0 +1,35 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 60,
+  "dur": "348f",
+  "bg": "#CBE9F2",
+  "labels": {"landed": "198f"},
+  "layers": [
+    {"id": "land", "position": [0, 0], "check": {"unsafe": "intended"},
+      "shapes": [
+        {"path": "M0,707.519 C420,657.519 760,647.519 1080,673.519 C1420,699.519 1700,691.519 1920,663.519 L1920,1080 L0,1080 Z"},
+        {"fill": "#8CC46B"}
+      ]},
+    {"id": "field", "position": [0, 0],
+      "shapes": [
+        {"group": [{"group": [{"group": [{"ellipse": [67.29685047978859, 58.32393708248345], "position": [-22.432283493262865, -174.97181124745035]}, {"fill": "#3C9A62"}]}, {"group": [{"ellipse": [139.08015765822975, 148.0530710555349], "position": [0, -150.2962994048612]}, {"fill": "#1F7A4D"}]}, {"group": [{"rect": [16.824212619947147, 94.21559067170402], "position": [0, -47.10779533585201], "round": 6.729685047978859}, {"fill": "#6B4A2F"}]}, {"group": [{"ellipse": [153.436819093918, 22.432283493262865]}, {"fill": "#000000", "opacity": 0.12}]}], "anim": {"scale": [[22, 0, "out-back"], [42, 1]]}}, {"repeater": 8, "position": [212.5, 0], "stagger": 1.614}], "position": [190.7562, 1004]},
+        {"group": [{"group": [{"group": [{"ellipse": [56.52935440302241, 48.99210714928609], "position": [-18.843118134340806, -146.97632144785828]}, {"fill": "#439E63"}]}, {"group": [{"ellipse": [116.82733243291298, 124.36457968664931], "position": [0, -126.2488915000834]}, {"fill": "#288050"}]}, {"group": [{"rect": [14.132338600755602, 79.14109616423137], "position": [0, -39.570548082115685], "round": 5.652935440302241}, {"fill": "#6E5434"}]}, {"group": [{"ellipse": [128.88692803889109, 18.843118134340806]}, {"fill": "#000000", "opacity": 0.12}]}], "anim": {"scale": [[34.91, 0, "out-back"], [54.91, 1]]}}, {"repeater": 11, "position": [154.55, 0], "stagger": 1.947}], "position": [196.7102, 909.7844]},
+        {"group": [{"group": [{"group": [{"ellipse": [47.48465769853882, 41.15337000540031], "position": [-15.828219232846275, -123.46011001620094]}, {"fill": "#49A164"}]}, {"group": [{"ellipse": [98.1349592436469, 104.46624693678541], "position": [0, -106.04906886007004]}, {"fill": "#318652"}]}, {"group": [{"rect": [11.871164424634705, 66.47852077795434], "position": [0, -33.23926038897717], "round": 4.748465769853882}, {"fill": "#715E39"}]}, {"group": [{"ellipse": [108.2650195526685, 15.828219232846275]}, {"fill": "#000000", "opacity": 0.12}]}], "anim": {"scale": [[56.32, 0, "out-back"], [76.32, 1]]}}, {"repeater": 12, "position": [141.67, 0], "stagger": 2.423}], "position": [166.9816, 830.6433]},
+        {"group": [{"group": [{"group": [{"ellipse": [39.88711246677261, 34.56883080453626], "position": [-13.295704155590869, -103.70649241360879]}, {"fill": "#50A564"}]}, {"group": [{"ellipse": [82.43336576466339, 87.75164742689974], "position": [0, -89.08121784245883]}, {"fill": "#3A8D55"}]}, {"group": [{"rect": [9.971778116693152, 55.84195745348165], "position": [0, -27.920978726740824], "round": 3.9887112466772603}, {"fill": "#73693E"}]}, {"group": [{"ellipse": [90.94261642424154, 13.295704155590869]}, {"fill": "#000000", "opacity": 0.12}]}], "anim": {"scale": [[85.4, 0, "out-back"], [105.4, 1]]}}, {"repeater": 14, "position": [121.43, 0], "stagger": 3.019}], "position": [183.564, 764.1648]},
+        {"group": [{"group": [{"group": [{"ellipse": [33.50517447208899, 29.03781787581046], "position": [-11.168391490696331, -87.11345362743138]}, {"fill": "#57A865"}]}, {"group": [{"ellipse": [69.24402724231724, 73.7113838385958], "position": [0, -74.82822298766543]}, {"fill": "#449357"}]}, {"group": [{"rect": [8.376293618022247, 46.907244260924585], "position": [0, -23.453622130462293], "round": 3.350517447208899}, {"fill": "#767343"}]}, {"group": [{"ellipse": [76.3917977963629, 11.168391490696331]}, {"fill": "#000000", "opacity": 0.12}]}], "anim": {"scale": [[127.66, 0, "out-back"], [147.66, 1]]}}, {"repeater": 17, "position": [100, 0], "stagger": 3.785}], "position": [150.2062, 708.3228]}
+      ]},
+    {"id": "number", "position": [0, 0], "anchor": [0, 0], "text": "0,000", "font": "Inter Variable 320 700", "fill": "#16302A", "style": {"leading": 1, "kerning": "none", "tracking": -40}, "paragraphs": [{"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 1}], "char-align": "center", "anim": {"char-offset": [[28, -0.4995], [41, -0.1795], [62, 0.2605], [91, 0.7405], [134, 1.3005], [198, 1.9805]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 2, "end": 3}], "char-align": "center", "anim": {"char-offset": [[28, -0.495], [41, 2.705], [62, 7.105], [91, 11.905], [134, 17.505], [198, 24.305]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 3, "end": 4}], "char-align": "center", "anim": {"char-offset": [[28, -0.45], [41, 31.55], [62, 75.55], [91, 123.55], [134, 179.55], [198, 247.55]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 4, "end": 5}], "char-align": "center", "anim": {"char-offset": [[28, 0], [41, 320], [62, 760], [91, 1240], [134, 1800], [198, 2480]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "anim": {"end": [[28, 4, "hold"], [29, 3, "hold"], [33, 2, "hold"], [77, 0]]}}], "opacity": 0},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [96, 368.4]},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "anim": {"position": [[28, [-702.72, 0], "in-out-quad"], [29, [-499.84, 0], "in-out-quad"], [33, [-296.96, 0], "in-out-quad"], [70, [-296.96, 0], "in-out-quad"], [77, [0, 0]]]}}
+      ]},
+    {"id": "what", "position": [96, 496.3], "anchor": [0, 0], "text": "trees planted on the hill", "font": "Inter Variable 62 600", "fill": "#16302A", "style": {"tracking": -20}},
+    {"id": "source", "position": [96, 550.3], "anchor": [0, 0], "text": "Each tree is 40. Sample data, 2025", "font": "Inter Variable 32 500", "fill": "#16302A"}
+  ]
+}

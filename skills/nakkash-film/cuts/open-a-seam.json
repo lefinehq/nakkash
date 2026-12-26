@@ -1,0 +1,54 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "114f",
+  "bg": "#F5F0E6",
+  "comps": {
+    "harbour": {
+      "size": "1920x1080",
+      "dur": "114f",
+      "layers": [
+        {"id": "sky", "rect": "1920x1080", "at": "center center", "fill": "#F7D9B5", "fx": [{"ramp": 0, "start": [960, 0], "start-color": "#F3B78A", "end": [960, 640], "end-color": "#FBEBD2"}]},
+        {"id": "sun", "at": "620 520", "shapes": [{"ellipse": [300, 300]}, {"fill": "#F2603C"}]},
+        {"id": "far-hills", "at": "0 0", "shapes": [{"path": "M0,560 C260,430 420,520 640,540 C900,560 1120,400 1400,470 C1620,520 1760,470 1920,500 L1920,700 L0,700 Z"}, {"fill": "#8FB0A6"}]},
+        {"id": "sea", "rect": "1920x460", "at": "960 850", "fill": "#2C7C84", "check": {"unsafe": "intended"}},
+        {"id": "boat", "at": "1180 600", "shapes": [{"rect": [36, 64], "position": [0, -88]}, {"fill": "#F2603C"}, {"group": [{"rect": [26, 26], "position": [-80, -32], "round": 5}, {"rect": [26, 26], "position": [-35, -32], "round": 5}, {"rect": [26, 26], "position": [10, -32], "round": 5}, {"rect": [26, 26], "position": [55, -32], "round": 5}, {"fill": "#17474F"}]}, {"group": [{"rect": [210, 60], "position": [-10, -30], "round": 8}, {"fill": "#F5F0E6"}]}, {"group": [{"path": "M-190,0 L190,0 L150,70 L-160,70 Z"}, {"fill": "#10292E"}]}]},
+        {"id": "swell", "at": "0 0", "check": {"unsafe": "intended"}, "shapes": [{"path": "M0,672 C160,652 320,692 480,672 C640,652 800,692 960,672 C1120,652 1280,692 1440,672 C1600,652 1760,692 1920,672 L1920,1080 L0,1080 Z"}, {"fill": "#23666E"}]}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "view",
+      "comp": "harbour",
+      "mblur": true,
+      "anchor": [1180, 590],
+      "position": [960, 540],
+      "span": "38f-114f",
+      "anim": {"scale": [["38f", 0.62], ["60f", 0.62, "cubic(.7,0,.2,1)"], ["76f", 1.02]], "position": [["60f", [960, 540], "cubic(.7,0,.2,1)"], ["76f", [1170, 590]]]},
+      "check": {"offscreen": "intended"},
+      "mask": [
+        {"mask": "M1179,490 L1181,490 L1181,690 L1179,690 Z", "anim": {"path": [["38f", "M1179,490 L1181,490 L1181,690 L1179,690 Z", "cubic(.2,0,0,1)"], ["50f", "M980,490 L1380,490 L1380,690 L980,690 Z", "hold"], ["60f", "M980,490 L1380,490 L1380,690 L980,690 Z", "cubic(.7,0,.2,1)"], ["76f", "M-420,-360 L2780,-360 L2780,1540 L-420,1540 Z"]]}}
+      ]
+    },
+    {
+      "id": "left",
+      "text": "Catch the",
+      "font": "Inter Variable 92 500",
+      "fill": "#10292E",
+      "position": [756, 540],
+      "mblur": true,
+      "anim": {"x": [["32f", 756, "cubic(.2,0,0,1)"], ["50f", 600], ["60f", 600, "cubic(.7,0,.2,1)"], ["76f", -500]]}
+    },
+    {
+      "id": "right",
+      "text": "next one",
+      "font": "Inter Variable 92 500",
+      "fill": "#10292E",
+      "position": [1192, 540],
+      "mblur": true,
+      "anim": {"x": [["32f", 1192, "cubic(.2,0,0,1)"], ["50f", 1296], ["60f", 1296, "cubic(.7,0,.2,1)"], ["76f", 2400]]}
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "180f",
+  "bg": "#24506B",
+  "labels": {"whip": "26f", "look": "54f", "back": "78f", "rest": "142f"},
+  "slots": {"before": {"text": "Planned"}, "after": {"text": "Built"}, "plan": "#2B6A8F", "sky": "#F9C9A0"},
+  "comps": {
+    "plan": {
+      "size": "1920x1080",
+      "dur": "180f",
+      "layers": [
+        {"id": "paper", "rect": "1920x1080", "at": "960 540", "fill": "$plan"},
+        {
+          "id": "grid",
+          "at": "0 0",
+          "shapes": [
+            {"group": [{"path": "M0,60 L1920,60"}, {"stroke": "#FFFFFF", "width": 2, "opacity": 0.22}, {"repeater": 9, "position": [0, 120]}]},
+            {"group": [{"path": "M60,0 L60,1080"}, {"stroke": "#FFFFFF", "width": 2, "opacity": 0.22}, {"repeater": 16, "position": [120, 0]}]}
+          ]
+        },
+        {"id": "ground-line", "at": "0 0", "shapes": [{"path": "M0,900 L1920,900"}, {"stroke": "#FFFFFF", "width": 7}]},
+        {
+          "id": "house",
+          "at": "0 0",
+          "shapes": [
+            {"group": [{"rect": [130, 200], "position": [1160, 800]}, {"stroke": "#FFFFFF", "width": 7, "cap": "round", "join": "round"}]},
+            {
+              "group": [
+                {"rect": [180, 150], "position": [760, 560]},
+                {"rect": [180, 150], "position": [1160, 560]},
+                {"stroke": "#FFFFFF", "width": 7, "cap": "round", "join": "round"}
+              ]
+            },
+            {"group": [{"rect": [180, 150], "position": [760, 765]}, {"stroke": "#FFFFFF", "width": 7, "cap": "round", "join": "round"}]},
+            {
+              "group": [{"path": "M560,450 L960,190 L1010,222 L1010,150 L1090,150 L1090,275 L1360,450 Z"}, {"stroke": "#FFFFFF", "width": 7, "cap": "round", "join": "round"}]
+            },
+            {"group": [{"rect": [720, 460], "position": [960, 670]}, {"stroke": "#FFFFFF", "width": 7, "cap": "round", "join": "round"}]},
+            {"group": [{"path": "M1500,900 L1500,640"}, {"stroke": "#FFFFFF", "width": 7, "cap": "round", "join": "round"}]},
+            {"group": [{"ellipse": [270, 330], "position": [1500, 560]}, {"stroke": "#FFFFFF", "width": 7, "cap": "round", "join": "round"}]},
+            {"group": [{"ellipse": [200, 190], "position": [390, 820]}, {"stroke": "#FFFFFF", "width": 7, "cap": "round", "join": "round"}]}
+          ]
+        },
+        {"id": "word", "text": "$before", "font": "Inter Variable 100 600", "fill": "#FFFFFF", "anchor": [0, 0], "position": [1810, 1000], "style": {"align": "right"}}
+      ]
+    },
+    "built": {
+      "size": "1920x1080",
+      "dur": "180f",
+      "layers": [
+        {"id": "sky", "rect": "1920x1080", "at": "960 540", "fill": "$sky"},
+        {"id": "sun", "at": "330 290", "shapes": [{"ellipse": [190, 190]}, {"fill": "#FFF1C4"}]},
+        {"id": "lawn", "rect": "1920x180", "at": "960 990", "fill": "#7DB56B"},
+        {
+          "id": "house",
+          "at": "0 0",
+          "shapes": [
+            {"group": [{"rect": [130, 200], "position": [1160, 800]}, {"fill": "#B8432F"}]},
+            {"group": [{"rect": [180, 150], "position": [760, 560]}, {"rect": [180, 150], "position": [1160, 560]}, {"fill": "#FFE6A8"}]},
+            {"group": [{"rect": [180, 150], "position": [760, 765]}, {"fill": "#FFE6A8"}]},
+            {"group": [{"path": "M560,450 L960,190 L1010,222 L1010,150 L1090,150 L1090,275 L1360,450 Z"}, {"fill": "#7A2E2A"}]},
+            {"group": [{"rect": [720, 460], "position": [960, 670]}, {"fill": "#F6EFE2"}]},
+            {"group": [{"path": "M1500,900 L1500,640"}, {"stroke": "#5B3A29", "width": 30, "cap": "round", "join": "round"}]},
+            {"group": [{"ellipse": [270, 330], "position": [1500, 560]}, {"fill": "#3F7F55"}]},
+            {"group": [{"ellipse": [200, 190], "position": [390, 820]}, {"fill": "#5DA06B"}]}
+          ]
+        },
+        {"id": "word", "text": "$after", "font": "Inter Variable 100 600", "fill": "#173A22", "anchor": [0, 0], "position": [110, 1000]}
+      ]
+    }
+  },
+  "layers": [
+    {"id": "plan", "comp": "plan", "at": "center center"},
+    {
+      "id": "built",
+      "comp": "built",
+      "at": "center center",
+      "check": {"unsafe": "intended"},
+      "mask": [
+        {
+          "mask": "M0,0 L250,0 L250,1080 L0,1080 Z",
+          "anim": {
+            "path": [
+              ["18f", "M0,0 L250,0 L250,1080 L0,1080 Z", "in-out-sine"],
+              ["26f", "M0,0 L205,0 L205,1080 L0,1080 Z", "cubic(.4,0,.1,1)"],
+              ["42f", "M0,0 L1530,0 L1530,1080 L0,1080 Z", "in-out-sine"],
+              ["54f", "M0,0 L1430,0 L1430,1080 L0,1080 Z", "in-out-sine"],
+              ["78f", "M0,0 L1430,0 L1430,1080 L0,1080 Z", "cubic(.45,0,.35,1)"],
+              ["142f", "M0,0 L880,0 L880,1080 L0,1080 Z"]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "handle",
+      "position": [250, 540],
+      "mblur": true,
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "shapes": [
+        {"group": [{"path": "M-22,-22 L-44,0 L-22,22"}, {"path": "M22,-22 L44,0 L22,22"}, {"stroke": "#5A2A1C", "width": 10, "cap": "round", "join": "round"}]},
+        {"group": [{"ellipse": [150, 150]}, {"rect": [12, 1080]}, {"fill": "#FFFFFF"}]}
+      ],
+      "fx": [{"drop-shadow": 0, "direction": 180, "softness": 40, "opacity": 0.25, "color": "#000000"}],
+      "anim": {
+        "x": [
+          ["18f", 250, "in-out-sine"],
+          ["26f", 205, "cubic(.4,0,.1,1)"],
+          ["42f", 1530, "in-out-sine"],
+          ["54f", 1430, "in-out-sine"],
+          ["78f", 1430, "cubic(.45,0,.35,1)"],
+          ["142f", 880]
+        ]
+      }
+    }
+  ]
+}

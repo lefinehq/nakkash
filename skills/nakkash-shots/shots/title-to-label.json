@@ -1,0 +1,112 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "180f",
+  "bg": "#F9A8B8",
+  "labels": {"shrink": "30f", "label": "58f"},
+  "slots": {
+    "title": {"text": "Lemon tart"},
+    "line-1": {"text": "Four lemons"},
+    "much-1": {"text": "juice and zest"},
+    "line-2": {"text": "Six eggs"},
+    "much-2": {"text": "yolks only"},
+    "line-3": {"text": "Butter, cold"},
+    "much-3": {"text": "cut into cubes"},
+    "ink": "#5A1230"
+  },
+  "layers": [
+    {
+      "id": "tart",
+      "at": "1420 560",
+      "shapes": [
+        {
+          "group": [
+            {"group": [{"path": "M0,0 L0,-150"}, {"stroke": "#FFF6C9", "width": 10, "cap": "round", "join": "round"}, {"repeater": 8, "position": [0, 0], "rotate": 45}]},
+            {"group": [{"ellipse": [330, 330]}, {"fill": "#F5B80C"}]},
+            {"group": [{"ellipse": [390, 390]}, {"fill": "#FFF6C9"}]},
+            {"repeater": 6, "position": [0, 0], "anchor": [0, 300], "rotate": 60}
+          ],
+          "position": [0, -300],
+          "id": "slices"
+        },
+        {"group": [{"ellipse": [1010, 1010]}, {"fill": "#FFE27A"}]},
+        {"group": [{"star": 28, "outer-radius": 590, "inner-radius": 545, "outer-roundness": 0.6, "inner-roundness": 0.6}, {"fill": "#C9803A"}]}
+      ],
+      "mblur": true,
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"x": [["34f", 2560, "cubic(.3,0,.1,1)"], ["76f", 1420]], "rotate": [["34f", 130, "cubic(.25,0,.1,1)"], ["100f", 0]]}
+    },
+    {
+      "id": "title",
+      "text": "$title",
+      "font": "Inter Variable 352 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [118.725, 660],
+      "style": {"tracking": -45},
+      "mblur": true,
+      "anim": {"position": [["30f", [118.725, 660], "cubic(.6,0,.18,1)"], ["58f", [110, 190]]], "scale": [["30f", 1, "cubic(.6,0,.18,1)"], ["58f", 0.23]]}
+    },
+    {
+      "id": "line-1",
+      "text": "$line-1",
+      "font": "Inter Variable 92 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [110, 430],
+      "span": "54f-180f",
+      "in": "fade-up 70px 20f out-expo"
+    },
+    {
+      "id": "much-1",
+      "text": "$much-1",
+      "font": "Inter Variable 50 500",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [112, 496],
+      "span": "58f-180f",
+      "in": "fade-up 60px 20f out-expo"
+    },
+    {
+      "id": "line-2",
+      "text": "$line-2",
+      "font": "Inter Variable 92 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [110, 620],
+      "span": "63f-180f",
+      "in": "fade-up 70px 20f out-expo"
+    },
+    {
+      "id": "much-2",
+      "text": "$much-2",
+      "font": "Inter Variable 50 500",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [112, 686],
+      "span": "67f-180f",
+      "in": "fade-up 60px 20f out-expo"
+    },
+    {
+      "id": "line-3",
+      "text": "$line-3",
+      "font": "Inter Variable 92 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [110, 810],
+      "span": "72f-180f",
+      "in": "fade-up 70px 20f out-expo"
+    },
+    {
+      "id": "much-3",
+      "text": "$much-3",
+      "font": "Inter Variable 50 500",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [112, 876],
+      "span": "76f-180f",
+      "in": "fade-up 60px 20f out-expo"
+    }
+  ]
+}

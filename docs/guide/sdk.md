@@ -76,7 +76,7 @@ node film.ts --out film.mp4   # check, and render
 With Bun, write `bun film.ts`. `--verify` prints:
 
 ```text
-OK 16
+OK 17
 sheet: …/verify-sheet.png (4 tiles, frames: 18,45,78,105, 9ms)
 ```
 

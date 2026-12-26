@@ -1,5 +1,6 @@
-//! Every scene shipped in `examples/` passes `nakkash check` with nothing
-//! found: the whole command, its rules over every frame and its pixel
+//! Every scene shipped in `examples/` and in the skills (the cuts of
+//! `nakkash-film`, the shots of `nakkash-shots`, the charts of
+//! `nakkash-data`) passes `nakkash check` with nothing found: the whole command, its rules over every frame and its pixel
 //! gates (`contrast`, `flash`), held to a single `OK` line and exit code 0.
 //! Every batch shipped there checks each of its variants the same way.
 //!
@@ -74,6 +75,30 @@ fn a_shipped_example_passes_check(
     #[exclude("/split/comps/")]
     #[exclude("/showcase/")]
     scene: PathBuf,
+) {
+    passes_check(&scene);
+}
+
+/// The scenes an agent copies its cuts from, in the `nakkash-film` skill.
+#[rstest]
+fn a_cut_of_the_film_skill_passes_check(
+    #[files("../../skills/nakkash-film/cuts/*.json")] scene: PathBuf,
+) {
+    passes_check(&scene);
+}
+
+/// The scenes the `nakkash-shots` skill places in a film.
+#[rstest]
+fn a_shot_of_the_shots_skill_passes_check(
+    #[files("../../skills/nakkash-shots/shots/*.json")] scene: PathBuf,
+) {
+    passes_check(&scene);
+}
+
+/// The charts the `nakkash-data` skill made from its samples.
+#[rstest]
+fn a_chart_of_the_data_skill_passes_check(
+    #[files("../../skills/nakkash-data/charts/*.json")] scene: PathBuf,
 ) {
     passes_check(&scene);
 }

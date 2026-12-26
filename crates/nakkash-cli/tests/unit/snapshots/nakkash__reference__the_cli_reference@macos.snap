@@ -4204,6 +4204,26 @@ expression: text
                   "help": null
                 },
                 {
+                  "name": "nakkash-film",
+                  "help": null
+                },
+                {
+                  "name": "nakkash-launch",
+                  "help": null
+                },
+                {
+                  "name": "nakkash-shots",
+                  "help": null
+                },
+                {
+                  "name": "nakkash-data",
+                  "help": null
+                },
+                {
+                  "name": "nakkash-sound",
+                  "help": null
+                },
+                {
                   "name": "nakkash-template",
                   "help": null
                 }

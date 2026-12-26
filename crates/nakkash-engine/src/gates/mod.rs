@@ -18,6 +18,7 @@
 mod contrast;
 mod flash;
 mod footage;
+mod watch;
 
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -48,9 +49,11 @@ pub(crate) fn gates(session: &Session) -> Result<Report> {
         mut flash,
         contrast,
         footage,
+        watch,
     } = pass(session)?;
     flash.join(contrast);
     flash.join(footage);
+    flash.join(watch);
     // What the scene says a layer does on purpose is not reported ([D132]).
     //
     // [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
@@ -69,6 +72,8 @@ struct Found {
     contrast: Report,
     /// The report of `no_frame` and `upscale`.
     footage: Report,
+    /// The report of `still` and `small_text`.
+    watch: Report,
 }
 
 /// The gates measured in one pass over the frames of `session`'s scene,
@@ -85,6 +90,8 @@ fn pass(session: &Session) -> Result<Found> {
     let means = Mutex::new(vec![[0.0; CELLS]; frames.len()]);
     let samples: Mutex<Vec<Sampled>> = Mutex::new(Vec::new());
     let files = Mutex::new(Vec::new());
+    let pictures = Mutex::new(vec![0_u128; if flashes { frames.len() } else { 0 }]);
+    let texts = Mutex::new(vec![None; frames.len()]);
     session.on_threads(frames, |frame| {
         let state = session.frame(f64::from(frame)).map_err(|d| (frame, d))?;
         // Every list of this frame shares the moments its motion blur
@@ -103,7 +110,11 @@ fn pass(session: &Session) -> Result<Found> {
         if let Some(whole) = &whole {
             means.lock().unwrap_or_else(PoisonError::into_inner)[frame as usize] =
                 flash::cells(whole);
+            pictures.lock().unwrap_or_else(PoisonError::into_inner)[frame as usize] =
+                watch::picture(whole);
         }
+        texts.lock().unwrap_or_else(PoisonError::into_inner)[frame as usize] =
+            watch::largest(graph, &state);
         if contrast.samples(frame) {
             let seen = contrast.sample(session, frame, &state, &lists, whole.as_ref());
             samples
@@ -132,10 +143,16 @@ fn pass(session: &Session) -> Result<Found> {
     let contrast = contrast.report(samples)?;
     let files = files.into_inner().unwrap_or_else(PoisonError::into_inner);
     let footage = footage::report(session.scene(), graph, files)?;
+    let pictures = pictures
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
+    let texts = texts.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let watch = watch::report(graph, &pictures, &texts);
     Ok(Found {
         flash,
         contrast,
         footage,
+        watch,
     })
 }
 

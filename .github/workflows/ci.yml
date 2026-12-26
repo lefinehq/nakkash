@@ -109,6 +109,31 @@ jobs:
       - uses: taiki-e/install-action@cargo-nextest
       - run: cargo nextest run --locked -p nakkash-cli --test examples
 
+  # The TypeScript SDK, and the scripts of the skills as a user has them: in a
+  # project of their own, under Node and under Bun, with the nakkash built here.
+  sdk:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: examples
+          save-if: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: cargo build --locked -p nakkash-cli
+      # A film with sound is H.264 here, in a `.mov` file.
+      - run: target/debug/nakkash codecs fetch
+      - run: npm install --no-audit --no-fund && npm run build && bun test
+        working-directory: packages/sdk
+        env:
+          NAKKASH_BIN: ${{ github.workspace }}/target/debug/nakkash
+
   # Licences, advisories, bans and sources, as configured in deny.toml.
   deny:
     if: github.event_name != 'pull_request'

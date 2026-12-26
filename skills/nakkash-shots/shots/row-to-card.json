@@ -1,0 +1,125 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "156f",
+  "bg": "#7FB069",
+  "labels": {"pick": "12f", "first": "38f", "planted": "92f"},
+  "slots": {"title": {"text": "This spring"}, "item-1": {"text": "Squash"}, "item-2": {"text": "Radish"}, "item-3": {"text": "Aubergine"}, "item-4": {"text": "Beans"}},
+  "comps": {
+    "bed": {
+      "size": "700x420",
+      "dur": "224f",
+      "slots": {"name": {"text": "Squash"}, "tone": {"color": "#C4641A"}},
+      "layers": [
+        {
+          "id": "plate",
+          "at": "350 210",
+          "shapes": [{"rect": [600, 150], "round": 36, "anim": {"size": [["80f", [600, 150], "cubic(.5,0,.15,1)"], ["106f", [350, 350]]]}}, {"fill": "$tone"}]
+        },
+        {
+          "id": "name",
+          "text": "$name",
+          "font": "Inter Variable 64 600",
+          "fill": "#FFFFFF",
+          "anchor": [0, 0],
+          "position": [100, 233],
+          "mblur": true,
+          "anim": {"position": [["78f", [100, 233], "cubic(.5,0,.15,1)"], ["104f", [207, 118]]], "scale": [["78f", 1, "cubic(.5,0,.15,1)"], ["104f", 0.84]]}
+        },
+        {
+          "id": "plants",
+          "at": "350 210",
+          "shapes": [
+            {
+              "group": [{"group": [{"path": "M0,40 C-60,30 -60,-20 -46,-44 C-10,-40 6,0 0,40 C-6,0 10,-40 46,-44 C60,-20 60,30 0,40 Z"}, {"fill": "#FFF6E6"}]}],
+              "position": [-95, 15],
+              "scale": 0,
+              "anim": {"scale": "0 -> 0.72 @102f-118f out-back(2)"}
+            },
+            {"repeater": 3, "position": [95, 0], "stagger": 3},
+            {"repeater": 2, "position": [0, 95], "stagger": 5}
+          ]
+        }
+      ]
+    }
+  },
+  "layers": [
+    {"id": "list", "rect": "820x1080", "at": "410 540", "fill": "#FFF6E6", "check": {"unsafe": "intended"}},
+    {"id": "heading", "text": "$title", "font": "Inter Variable 84 600", "fill": "#24331C", "anchor": [0, 0], "position": [100, 160]},
+    {
+      "id": "beds",
+      "at": "0 0",
+      "shapes": [
+        {
+          "group": [
+            {"rect": [350, 350], "position": [1268, 330], "round": 44},
+            {"rect": [350, 350], "position": [1636, 560], "round": 44},
+            {"rect": [350, 350], "position": [1268, 790], "round": 44},
+            {"rect": [350, 350], "position": [1636, 120], "round": 44},
+            {"rect": [350, 250], "position": [1636, 1010], "round": 44},
+            {"fill": "#5E8F4B"}
+          ]
+        }
+      ],
+      "check": {"offscreen": "intended", "unsafe": "intended"}
+    },
+    {
+      "id": "holes",
+      "at": "400 0",
+      "shapes": [
+        {
+          "group": [
+            {"rect": [596, 146], "position": [0, 290], "round": 36},
+            {"stroke": "#CDBFA3", "width": 4, "cap": "round", "join": "round", "dash": 16, "gap": 14},
+            {"repeater": 3, "position": [0, 180]}
+          ]
+        }
+      ]
+    },
+    {"id": "stays", "rect": "600x150 r36", "at": "400 830", "fill": "#F0E3C8"},
+    {"id": "stays-name", "text": "$item-4", "font": "Inter Variable 64 600", "fill": "#24331C", "anchor": [0, 0], "position": [150, 853]},
+    {
+      "id": "bed-1",
+      "comp": "bed",
+      "collapse": true,
+      "mblur": true,
+      "offset": "-66f",
+      "position": [400, 290],
+      "overrides": {"$name": "$item-1", "$tone": "#C4641A"},
+      "anim": {
+        "position": [{"t": "78f", "v": [400, 290], "curve": "cubic(.5,0,.15,1)", "path": [[260, -170], [-160, -190]]}, {"t": "104f", "v": [1268, 330]}],
+        "rotate": [["78f", 0, "out-sine"], ["88f", -6, "in-out-sine"], ["104f", 0]],
+        "scale": [["70f", 1, "out-cubic"], ["76f", 1.05, "cubic(.5,0,.15,1)"], ["104f", 1, "out-quad"], ["108f", [1.04, 0.95], "out-back(2)"], ["118f", 1]]
+      }
+    },
+    {
+      "id": "bed-2",
+      "comp": "bed",
+      "collapse": true,
+      "mblur": true,
+      "offset": "-48f",
+      "position": [400, 470],
+      "overrides": {"$name": "$item-2", "$tone": "#C93A47"},
+      "anim": {
+        "position": [{"t": "78f", "v": [400, 470], "curve": "cubic(.5,0,.15,1)", "path": [[260, -170], [-160, -190]]}, {"t": "104f", "v": [1636, 560]}],
+        "rotate": [["78f", 0, "out-sine"], ["88f", 4, "in-out-sine"], ["104f", 0]],
+        "scale": [["70f", 1, "out-cubic"], ["76f", 1.05, "cubic(.5,0,.15,1)"], ["104f", 1, "out-quad"], ["108f", [1.04, 0.95], "out-back(2)"], ["118f", 1]]
+      }
+    },
+    {
+      "id": "bed-3",
+      "comp": "bed",
+      "collapse": true,
+      "mblur": true,
+      "offset": "-30f",
+      "position": [400, 650],
+      "overrides": {"$name": "$item-3", "$tone": "#7C4A8C"},
+      "anim": {
+        "position": [{"t": "78f", "v": [400, 650], "curve": "cubic(.5,0,.15,1)", "path": [[260, -170], [-160, -190]]}, {"t": "104f", "v": [1268, 790]}],
+        "rotate": [["78f", 0, "out-sine"], ["88f", -4, "in-out-sine"], ["104f", 0]],
+        "scale": [["70f", 1, "out-cubic"], ["76f", 1.05, "cubic(.5,0,.15,1)"], ["104f", 1, "out-quad"], ["108f", [1.04, 0.95], "out-back(2)"], ["118f", 1]]
+      }
+    }
+  ]
+}

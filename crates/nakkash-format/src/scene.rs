@@ -323,6 +323,8 @@ pub enum CheckRule {
     NoFrame,
     /// The layer's picture or clip is drawn far above its own size.
     Upscale,
+    /// The text is all there is to read and too small for a phone.
+    SmallText,
 }
 
 /// The one word a rule in a layer's `check` is set to ([D132]).

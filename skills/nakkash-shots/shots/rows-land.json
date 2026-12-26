@@ -1,0 +1,134 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "156f",
+  "bg": "#BFD68C",
+  "labels": {"first": "17f", "last": "53f"},
+  "slots": {
+    "row-1": {"text": "Tent"},
+    "note-1": {"text": "both poles"},
+    "row-2": {"text": "Stove"},
+    "note-2": {"text": "gas is full"},
+    "row-3": {"text": "Lantern"},
+    "note-3": {"text": "charged"},
+    "row-4": {"text": "Coffee"},
+    "note-4": {"text": "the good one"},
+    "slot": "#A9C474"
+  },
+  "comps": {
+    "item": {
+      "size": "1560x190",
+      "dur": "156f",
+      "slots": {"name": {"text": "Tent"}, "note": {"text": "two poles"}, "plate": {"color": "#FF6B4A"}, "ink": {"color": "#3A0F16"}},
+      "layers": [
+        {"id": "plate", "rect": "1560x190 r46", "at": "780 95", "fill": "$plate"},
+        {"id": "name", "text": "$name", "font": "Inter Variable 86 600", "fill": "$ink", "anchor": [0, 0], "position": [64, 122]},
+        {"id": "note", "text": "$note", "font": "Inter Variable 56 500", "fill": "$ink", "anchor": [0, 0], "position": [1496, 118], "style": {"align": "right"}}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "board",
+      "pivot": true,
+      "3d": true,
+      "position": [960, 560],
+      "anim": {
+        "rotate-x": [["0f", -46, "in-out-sine"], ["150f", -22]],
+        "rotate": [["0f", -11, "in-out-sine"], ["150f", -4]],
+        "scale": [["0f", 0.9, "in-out-sine"], ["150f", 0.98]]
+      }
+    },
+    {
+      "id": "slots",
+      "3d": true,
+      "parent": "board",
+      "position": [0, 0],
+      "check": {"unsafe": "intended"},
+      "shapes": [{"group": [{"rect": [1560, 190], "position": [0, -330], "round": 46}, {"fill": "$slot"}, {"repeater": 4, "position": [0, 220]}]}]
+    },
+    {
+      "id": "shadows",
+      "3d": true,
+      "parent": "board",
+      "check": {"unsafe": "intended"},
+      "position": [0, 0],
+      "shapes": [
+        {
+          "group": [{"rect": [1540, 170], "round": 46}, {"fill": "#2A3A12"}],
+          "position": [0, -330],
+          "opacity": 0,
+          "anim": {"opacity": "0 -> 0.42 @2f-17f in-cubic", "x": "60 -> 0 @2f-17f in(2.4)", "y": "-210 -> -330 @2f-17f in(2.4)"}
+        },
+        {
+          "group": [{"rect": [1540, 170], "round": 46}, {"fill": "#2A3A12"}],
+          "position": [0, -110],
+          "opacity": 0,
+          "anim": {"opacity": "0 -> 0.42 @17f-32f in-cubic", "x": "60 -> 0 @17f-32f in(2.4)", "y": "10 -> -110 @17f-32f in(2.4)"}
+        },
+        {
+          "group": [{"rect": [1540, 170], "round": 46}, {"fill": "#2A3A12"}],
+          "position": [0, 110],
+          "opacity": 0,
+          "anim": {"opacity": "0 -> 0.42 @28f-43f in-cubic", "x": "60 -> 0 @28f-43f in(2.4)", "y": "230 -> 110 @28f-43f in(2.4)"}
+        },
+        {
+          "group": [{"rect": [1540, 170], "round": 46}, {"fill": "#2A3A12"}],
+          "position": [0, 330],
+          "opacity": 0,
+          "anim": {"opacity": "0 -> 0.42 @38f-53f in-cubic", "x": "60 -> 0 @38f-53f in(2.4)", "y": "450 -> 330 @38f-53f in(2.4)"}
+        }
+      ],
+      "fx": [{"gaussian-blur": 60, "anim": {"blurriness": "90 -> 14 @12f-53f"}}]
+    },
+    {
+      "id": "row-1",
+      "3d": true,
+      "parent": "board",
+      "comp": "item",
+      "position": [0, -330],
+      "mblur": true,
+      "span": "2f-156f",
+      "overrides": {"$name": "$row-1", "$note": "$note-1", "$plate": "#FF6B4A", "$ink": "#3A0F16"},
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"z": [["2f", -1500, "in(2.4)"], ["17f", -1, "out-quad"], ["21f", -16, "in-quad"], ["26f", -1]], "rotate-x": [["2f", 24, "in(2.4)"], ["17f", 0]]}
+    },
+    {
+      "id": "row-2",
+      "3d": true,
+      "parent": "board",
+      "comp": "item",
+      "position": [0, -110],
+      "mblur": true,
+      "span": "17f-156f",
+      "overrides": {"$name": "$row-2", "$note": "$note-2", "$plate": "#FFF3D6", "$ink": "#3A0F16"},
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"z": [["17f", -1500, "in(2.4)"], ["32f", -1, "out-quad"], ["36f", -16, "in-quad"], ["41f", -1]], "rotate-x": [["17f", 24, "in(2.4)"], ["32f", 0]]}
+    },
+    {
+      "id": "row-3",
+      "3d": true,
+      "parent": "board",
+      "comp": "item",
+      "position": [0, 110],
+      "mblur": true,
+      "span": "28f-156f",
+      "overrides": {"$name": "$row-3", "$note": "$note-3", "$plate": "#FFC23D", "$ink": "#3A0F16"},
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"z": [["28f", -1500, "in(2.4)"], ["43f", -1, "out-quad"], ["47f", -16, "in-quad"], ["52f", -1]], "rotate-x": [["28f", 24, "in(2.4)"], ["43f", 0]]}
+    },
+    {
+      "id": "row-4",
+      "3d": true,
+      "parent": "board",
+      "comp": "item",
+      "position": [0, 330],
+      "mblur": true,
+      "span": "38f-156f",
+      "overrides": {"$name": "$row-4", "$note": "$note-4", "$plate": "#7A1F3D", "$ink": "#FFE3D9"},
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"z": [["38f", -1500, "in(2.4)"], ["53f", -1, "out-quad"], ["57f", -16, "in-quad"], ["62f", -1]], "rotate-x": [["38f", 24, "in(2.4)"], ["53f", 0]]}
+    }
+  ]
+}

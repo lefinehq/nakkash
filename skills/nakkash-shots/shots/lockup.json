@@ -1,0 +1,52 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "190f",
+  "bg": "$ground",
+  "labels": {"closed": "56f", "aside": "66f", "signed": "118f"},
+  "slots": {"name": {"text": "Halden"}, "line": {"text": "Boats, by the hour"}, "mark": "#FFF0D9", "dot": "#FFC93C", "ground": "#1F6F64"},
+  "layers": [
+    {
+      "id": "mark",
+      "position": [960, 540],
+      "mblur": true,
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "shapes": [
+        {"group": [{"ellipse": [74, 74]}, {"fill": "$dot"}], "scale": 0, "anim": {"scale": "0 -> 1 @50f-68f out-back(2.4)"}},
+        {
+          "group": [
+            {"ellipse": [190, 190]},
+            {"trim": 0.22, "anim": {"end": [["6f", 0.16, "cubic(.6,0,.12,1)"], ["56f", 0.336]]}},
+            {"stroke": "$mark", "width": 60},
+            {"repeater": 3, "position": [0, 0], "rotate": 120}
+          ],
+          "anim": {"rotate": [["0f", -250, "cubic(.35,0,.12,1)"], ["58f", 0]]}
+        }
+      ],
+      "anim": {"scale": [["0f", 7.8, "cubic(.6,0,.15,1)"], ["48f", 1.12, "in-out-sine"], ["60f", 1.2]], "x": [["66f", 960, "cubic(.6,0,.12,1)"], ["92f", 407.115]]}
+    },
+    {
+      "id": "name",
+      "text": "$name",
+      "font": "Inter Variable 330 600",
+      "fill": "$mark",
+      "anchor": [0, 0],
+      "position": [627.115, 658.8],
+      "style": {"tracking": -45},
+      "span": "85f-190f",
+      "mblur": true,
+      "in": "fade-left char 90px 20f out-expo stagger 3f"
+    },
+    {
+      "id": "line",
+      "text": "$line",
+      "font": "Inter Variable 64 500",
+      "fill": "$mark",
+      "anchor": [0, 0],
+      "position": [637.115, 778.8],
+      "span": "108f-190f",
+      "in": "fade-up 24px 18f out-cubic"
+    }
+  ]
+}

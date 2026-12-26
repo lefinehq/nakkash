@@ -73,7 +73,8 @@ export type CheckRule =
   | "contrast"
   | "overlap"
   | "no_frame"
-  | "upscale";
+  | "upscale"
+  | "small_text";
 
 /** Per-layer check rule overrides (`"intended"` suppresses findings on that rule). */
 export type CheckOverrides = Partial<Record<CheckRule, "intended">>;

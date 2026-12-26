@@ -22,7 +22,7 @@ fn a_clear_px_shows_black() {
     assert_eq!(over_black(&[255, 128, 0, 255]), [255, 128, 0]);
 }
 
-/// Both gates measured the straightforward way, as before the one pass
+/// The gates that draw measured the straightforward way, as before the one pass
 /// ([D90]): for `flash`, each frame's list made afresh and drawn; for
 /// `contrast`, each sample's texts measured on their own, each display
 /// list made afresh, its motion blur's moments evaluated in its own graph,
@@ -33,13 +33,16 @@ fn a_clear_px_shows_black() {
 pub(super) fn reference(session: &Session) -> Result<Found> {
     let graph = session.graph()?;
     let frames = session.frames()?;
+    let mut pictures = Vec::new();
     let flash = match frames.len() >= 2 {
         true => {
             let means = frames
                 .clone()
                 .map(|frame| {
                     let list = session.display_list(f64::from(frame))?;
-                    Ok(flash::cells(&shrunk(session, list)?))
+                    let whole = shrunk(session, list)?;
+                    pictures.push(watch::picture(&whole));
+                    Ok(flash::cells(&whole))
                 })
                 .collect::<Result<Vec<_>>>()?;
             flash::report(&means, graph.root.fps)
@@ -49,6 +52,11 @@ pub(super) fn reference(session: &Session) -> Result<Found> {
             passed: 0,
         },
     };
+    let texts = frames
+        .clone()
+        .map(|frame| Ok(watch::largest(graph, &session.frame(f64::from(frame))?)))
+        .collect::<Result<Vec<_>>>()?;
+    let watch = watch::report(graph, &pictures, &texts);
     let gate = Contrast::new(graph);
     let afresh = |graph: &SceneGraph, state: &FrameState| {
         session.list_in(graph, state, &Moments::new(graph))
@@ -65,6 +73,7 @@ pub(super) fn reference(session: &Session) -> Result<Found> {
         flash,
         contrast,
         footage,
+        watch,
     })
 }
 
@@ -75,9 +84,11 @@ fn both(session: &Session) -> (String, String) {
     let Found {
         mut flash,
         contrast,
+        watch,
         ..
     } = reference(session).expect("the reference");
     flash.join(contrast);
+    flash.join(watch);
     (passed, flash.to_string())
 }
 
@@ -162,6 +173,6 @@ fn the_shared_scene_is_read_where_it_shows() {
     let report = gates(&session).expect("the gates").to_string();
     assert_eq!(
         report,
-        "E flash scene 31-35f 6/s >3\nE contrast a-0 0-12f 1.4:1 <3\nE contrast a-1 0-12f 1.4:1 <3\nOK 6"
+        "E flash scene 31-35f 6/s >3\nE contrast a-0 0-12f 1.4:1 <3\nE contrast a-1 0-12f 1.4:1 <3\nOK 7"
     );
 }

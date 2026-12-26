@@ -1,0 +1,166 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "170f",
+  "bg": "#14452C",
+  "labels": {"alert": "18f", "snap": "44f", "hit": "52f", "answer": "84f"},
+  "slots": {"name": {"text": "Basil"}, "state": {"text": "Thirsty"}, "fixed": {"text": "Watered"}, "alert": "#FFC94D"},
+  "comps": {
+    "card": {
+      "size": "760x486",
+      "dur": "170f",
+      "layers": [
+        {
+          "id": "plate",
+          "at": "380 243",
+          "shapes": [
+            {"rect": [760, 486], "round": 48},
+            {"fill": "#CFE58F", "anim": {"color": [["18f", "#CFE58F", "in-out-cubic"], ["36f", "$alert"], ["84f", "$alert", "in-out-cubic"], ["110f", "#CFE58F"]]}}
+          ]
+        },
+        {"id": "name", "text": "$name", "font": "Inter Variable 84 600", "fill": "#14452C", "anchor": [0, 0], "position": [56, 122]},
+        {"id": "state", "text": "$state", "font": "Inter Variable 44 500", "fill": "#14452C", "anchor": [0, 0], "position": [58, 186], "span": "26f-86f", "in": "fade 8f"},
+        {
+          "id": "fixed",
+          "text": "$fixed",
+          "font": "Inter Variable 44 500",
+          "fill": "#14452C",
+          "anchor": [0, 0],
+          "position": [58, 186],
+          "span": "90f-170f",
+          "in": "fade 8f"
+        },
+        {
+          "id": "plant",
+          "at": "540 320",
+          "shapes": [
+            {
+              "group": [
+                {"path": "M0,0 C46,-34 58,-120 0,-190 C-58,-120 -46,-34 0,0 Z"},
+                {"fill": "#1C6238"},
+                {
+                  "repeater": 4,
+                  "position": [0, 0],
+                  "rotate": 34,
+                  "anim": {"rotate": [["18f", 34, "in-out-cubic"], ["40f", 84], ["84f", 84, "out-back(1.4)"], ["112f", 34]]}
+                }
+              ],
+              "rotate": -51,
+              "scale": 0.9,
+              "anim": {"rotate": [["18f", -51, "in-out-cubic"], ["40f", -126], ["84f", -126, "out-back(1.4)"], ["112f", -51]]}
+            },
+            {
+              "group": [
+                {"path": "M0,0 C46,-34 58,-120 0,-190 C-58,-120 -46,-34 0,0 Z"},
+                {"fill": "#2F7A4B"},
+                {
+                  "repeater": 5,
+                  "position": [0, 0],
+                  "rotate": 30,
+                  "anim": {"rotate": [["18f", 30, "in-out-cubic"], ["40f", 64], ["84f", 64, "out-back(1.4)"], ["112f", 30]]}
+                }
+              ],
+              "rotate": -60,
+              "scale": 1.05,
+              "anim": {"rotate": [["18f", -60, "in-out-cubic"], ["40f", -128], ["84f", -128, "out-back(1.4)"], ["112f", -60]]}
+            },
+            {"group": [{"path": "M-90,-10 L90,-10 L66,130 L-66,130 Z"}, {"round-corners": 18}, {"fill": "#E4502F"}]}
+          ],
+          "scale": 1.1
+        },
+        {
+          "id": "drop",
+          "at": "540 90",
+          "shapes": [{"path": "M0,-34 C16,-8 26,6 26,20 C26,36 14,46 0,46 C-14,46 -26,36 -26,20 C-26,6 -16,-8 0,-34 Z"}, {"fill": "#2C8FB0"}],
+          "span": "66f-85f",
+          "mblur": true,
+          "anim": {"y": "-60 -> 270 @66f-85f in-quad"}
+        }
+      ]
+    },
+    "garden": {
+      "size": "1920x1080",
+      "dur": "170f",
+      "layers": [
+        {"id": "fig-tile", "rect": "560x1000 r48", "at": "320 540", "fill": "#2F7A4B"},
+        {
+          "id": "fig",
+          "at": "320 790",
+          "shapes": [
+            {
+              "group": [{"path": "M0,0 C46,-34 58,-120 0,-190 C-58,-120 -46,-34 0,0 Z"}, {"fill": "#1C6238"}, {"repeater": 4, "position": [0, 0], "rotate": 42}],
+              "rotate": -63,
+              "scale": 1
+            },
+            {
+              "group": [{"path": "M0,0 C46,-34 58,-120 0,-190 C-58,-120 -46,-34 0,0 Z"}, {"fill": "#0F4A2C"}, {"repeater": 5, "position": [0, 0], "rotate": 40}],
+              "rotate": -80,
+              "scale": 1.12
+            },
+            {"group": [{"path": "M-90,-10 L90,-10 L66,130 L-66,130 Z"}, {"round-corners": 18}, {"fill": "#F28C5A"}]}
+          ],
+          "scale": 1.42
+        },
+        {"id": "fig-name", "text": "Fig", "font": "Inter Variable 84 600", "fill": "#E9F5C9", "anchor": [0, 0], "position": [90, 170]},
+        {"id": "tomato-tile", "rect": "760x486 r48", "at": "1008 283", "fill": "#E9F5C9"},
+        {
+          "id": "tomato",
+          "at": "1196 300",
+          "shapes": [
+            {"group": [{"star": 5, "outer-radius": 74, "inner-radius": 20, "position": [0, -92]}, {"fill": "#2F7A4B"}]},
+            {"group": [{"ellipse": [230, 206]}, {"fill": "#E4502F"}]},
+            {"group": [{"ellipse": [150, 140], "position": [-170, 70]}, {"fill": "#F28C5A"}]}
+          ]
+        },
+        {"id": "tomato-name", "text": "Tomato", "font": "Inter Variable 84 600", "fill": "#14452C", "anchor": [0, 0], "position": [676, 160]},
+        {"id": "mint-tile", "rect": "464x486 r48", "at": "1648 283", "fill": "#8FCB8B"},
+        {
+          "id": "mint",
+          "at": "1690 380",
+          "shapes": [
+            {
+              "group": [{"path": "M0,0 C46,-34 58,-120 0,-190 C-58,-120 -46,-34 0,0 Z"}, {"fill": "#2F7A4B"}, {"repeater": 3, "position": [0, 0], "rotate": 60}],
+              "rotate": -60,
+              "scale": 0.85
+            },
+            {
+              "group": [{"path": "M0,0 C46,-34 58,-120 0,-190 C-58,-120 -46,-34 0,0 Z"}, {"fill": "#14452C"}, {"repeater": 4, "position": [0, 0], "rotate": 50}],
+              "rotate": -75,
+              "scale": 1
+            },
+            {"group": [{"path": "M-90,-10 L90,-10 L66,130 L-66,130 Z"}, {"round-corners": 18}, {"fill": "#E9F5C9"}]}
+          ]
+        },
+        {"id": "mint-name", "text": "Mint", "font": "Inter Variable 84 600", "fill": "#14452C", "anchor": [0, 0], "position": [1464, 160]},
+        {"id": "chilli-tile", "rect": "464x486 r48", "at": "860 797", "fill": "#0A2C1C"},
+        {
+          "id": "chilli",
+          "at": "920 800",
+          "shapes": [
+            {"group": [{"path": "M0,-90 C-6,-120 10,-140 30,-146"}, {"stroke": "#8FCB8B", "width": 16, "cap": "round", "join": "round"}]},
+            {"group": [{"path": "M-44,-84 C-10,-104 30,-100 46,-76 C60,10 20,110 -70,150 C-30,80 -50,0 -44,-84 Z"}, {"fill": "#FF5A36"}]}
+          ],
+          "scale": 1.15
+        },
+        {"id": "chilli-name", "text": "Chilli", "font": "Inter Variable 84 600", "fill": "#E9F5C9", "anchor": [0, 0], "position": [676, 674]},
+        {"id": "target", "comp": "card", "collapse": true, "at": "1500 797"}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "camera",
+      "comp": "garden",
+      "collapse": true,
+      "mblur": true,
+      "anchor": [1500, 797],
+      "position": [1500, 797],
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {
+        "scale": [["36f", 1, "in-out-sine"], ["44f", 0.965, "in(2.6)"], ["52f", 2.2, "out-cubic"], ["56f", 2.27, "in-out-sine"], ["68f", 2.18]],
+        "position": [["44f", [1500, 797], "in(2.6)"], ["52f", [960, 540]]]
+      }
+    }
+  ]
+}

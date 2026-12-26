@@ -1,0 +1,75 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "90f",
+  "bg": "#E4D8C2",
+  "comps": {
+    "ticket": {
+      "size": "420x260",
+      "dur": "90f",
+      "slots": {"to": {"text": "Moda"}, "time": {"text": "09:40"}, "tone": {"color": "#2C7C84"}, "ink": {"color": "#F5F0E6"}},
+      "layers": [
+        {"id": "card", "rect": "420x260 r30", "at": "center center", "fill": "$tone"},
+        {"id": "to", "text": "$to", "font": "Inter Variable 48 600", "fill": "$ink", "at": "center 96"},
+        {"id": "time", "text": "$time", "font": "Inter Variable 64 500", "fill": "$ink", "at": "center 172"}
+      ]
+    },
+    "lane-a": {
+      "size": "2880x260",
+      "dur": "90f",
+      "layers": [
+        {"id": "t1", "comp": "ticket", "at": "240 130", "overrides": {"$to": "Moda", "$time": "09:40", "$tone": "#F2603C", "$ink": "#10292E"}},
+        {"id": "t2", "comp": "ticket", "at": "720 130", "overrides": {"$to": "Üsküdar", "$time": "10:05", "$tone": "#17474F", "$ink": "#F5F0E6"}},
+        {"id": "t3", "comp": "ticket", "at": "1200 130", "overrides": {"$to": "Bostancı", "$time": "10:30", "$tone": "#F5F0E6", "$ink": "#10292E"}},
+        {"id": "t4", "comp": "ticket", "at": "1680 130", "overrides": {"$to": "Karaköy", "$time": "09:10", "$tone": "#2C7C84", "$ink": "#FFFFFF"}},
+        {"id": "t5", "comp": "ticket", "at": "2160 130", "overrides": {"$to": "Beşiktaş", "$time": "09:25", "$tone": "#F5F0E6", "$ink": "#10292E"}},
+        {"id": "t6", "comp": "ticket", "at": "2640 130", "overrides": {"$to": "Kadıköy", "$time": "09:55", "$tone": "#17474F", "$ink": "#F5F0E6"}}
+      ]
+    },
+    "lane-b": {
+      "size": "2880x260",
+      "dur": "90f",
+      "layers": [
+        {"id": "t1", "comp": "ticket", "at": "240 130", "overrides": {"$to": "Karaköy", "$time": "09:10", "$tone": "#2C7C84", "$ink": "#FFFFFF"}},
+        {"id": "t2", "comp": "ticket", "at": "720 130", "overrides": {"$to": "Beşiktaş", "$time": "09:25", "$tone": "#F5F0E6", "$ink": "#10292E"}},
+        {"id": "t3", "comp": "ticket", "at": "1200 130", "overrides": {"$to": "Kadıköy", "$time": "09:55", "$tone": "#17474F", "$ink": "#F5F0E6"}},
+        {"id": "t4", "comp": "ticket", "at": "1680 130", "overrides": {"$to": "Moda", "$time": "09:40", "$tone": "#F2603C", "$ink": "#10292E"}},
+        {"id": "t5", "comp": "ticket", "at": "2160 130", "overrides": {"$to": "Üsküdar", "$time": "10:05", "$tone": "#17474F", "$ink": "#F5F0E6"}},
+        {"id": "t6", "comp": "ticket", "at": "2640 130", "overrides": {"$to": "Bostancı", "$time": "10:30", "$tone": "#F5F0E6", "$ink": "#10292E"}}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "far",
+      "comp": "lane-a",
+      "position": [2700, 250],
+      "scale": 0.9,
+      "mblur": true,
+      "check": {"offscreen": "intended", "unsafe": "intended", "text_hold": "intended"},
+      "span": "0f-46f",
+      "anim": {"x": "2900 -> -1100 @0f-46f in-quad"}
+    },
+    {
+      "id": "near",
+      "comp": "lane-b",
+      "position": [684, 840],
+      "scale": 1.15,
+      "mblur": true,
+      "check": {"offscreen": "intended", "unsafe": "intended", "text_hold": "intended"},
+      "span": "0f-46f",
+      "anim": {"x": "-2100 -> 684 @0f-46f in-sine"}
+    },
+    {"id": "line", "text": "Every crossing", "font": "Inter Variable 96 500", "fill": "#10292E", "position": [960, 540], "span": "0f-46f"},
+    {
+      "id": "chosen",
+      "comp": "ticket",
+      "at": "center center",
+      "span": "46f-90f",
+      "overrides": {"$tone": "#F2603C", "$ink": "#10292E"},
+      "mblur": true,
+      "anim": {"scale": "1.3 -> 2.7 @46f-60f out-expo", "y": "800 -> 540 @46f-60f out-expo"}
+    }
+  ]
+}

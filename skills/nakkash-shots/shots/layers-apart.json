@@ -1,0 +1,278 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "240f",
+  "bg": "$ground",
+  "labels": {"apart": "20f", "read": "74f", "together": "166f", "whole": "204f"},
+  "slots": {
+    "layer-4": {"text": "Next turn"},
+    "layer-3": {"text": "Stops"},
+    "layer-2": {"text": "Route"},
+    "layer-1": {"text": "Map"},
+    "say": {"text": "Left at the mill"},
+    "then": {"text": "then follow the river"},
+    "stop-1": {"text": "Old Mill"},
+    "stop-2": {"text": "Weir"},
+    "stop-3": {"text": "Inn"},
+    "route": "#F0552F",
+    "ground": "#FFC9B0"
+  },
+  "comps": {
+    "ground": {
+      "size": "1920x1080",
+      "dur": "240f",
+      "layers": [
+        {"id": "land", "rect": "1920x1080", "at": "960 540", "fill": "#CBE3A3"},
+        {
+          "id": "river",
+          "at": "0 0",
+          "shapes": [{"path": "M-60,820 C300,700 420,980 760,900 C1100,820 1180,420 1500,360 C1700,320 1800,260 1990,120"}, {"stroke": "#8CCBD6", "width": 150}],
+          "check": {"offscreen": "intended", "unsafe": "intended"}
+        },
+        {
+          "id": "woods",
+          "at": "0 0",
+          "shapes": [
+            {
+              "group": [
+                {"ellipse": [300, 240], "position": [300, 240]},
+                {"ellipse": [220, 220], "position": [470, 330]},
+                {"ellipse": [260, 200], "position": [1640, 860]},
+                {"ellipse": [180, 180], "position": [1480, 930]},
+                {"fill": "#9CCB7A"}
+              ]
+            }
+          ]
+        },
+        {
+          "id": "roads",
+          "at": "0 0",
+          "shapes": [{"path": "M-20,560 L640,520 L1180,760 L1940,700"}, {"stroke": "#FFFFFF", "width": 34}],
+          "check": {"offscreen": "intended", "unsafe": "intended"}
+        },
+        {
+          "id": "lanes",
+          "at": "0 0",
+          "shapes": [{"path": "M640,-20 L640,520 L560,1100"}, {"stroke": "#FFFFFF", "width": 24}],
+          "check": {"offscreen": "intended", "unsafe": "intended"}
+        }
+      ]
+    },
+    "route": {
+      "size": "1920x1080",
+      "dur": "240f",
+      "layers": [
+        {
+          "id": "sheet",
+          "rect": "1920x1080",
+          "at": "960 540",
+          "fill": "#FFFFFF30",
+          "opacity": 0,
+          "check": {"unsafe": "intended"},
+          "anim": {"opacity": [["26f", 0, "in-out-sine"], ["58f", 1], ["160f", 1, "in-out-sine"], ["176f", 0]]}
+        },
+        {
+          "id": "line",
+          "at": "0 0",
+          "shapes": [
+            {"path": "M300,545 L640,520 L1180,760 L1560,730"},
+            {"round-corners": 50},
+            {"trim": 1, "anim": {"end": "0.25 -> 1 @70f-130f in-out-cubic"}},
+            {"stroke": "$route", "width": 40, "cap": "round", "join": "round"}
+          ]
+        },
+        {"id": "start", "at": "300 545", "shapes": [{"ellipse": [44, 44]}, {"fill": "#FFFFFF"}, {"group": [{"ellipse": [86, 86]}, {"fill": "$route"}]}]}
+      ]
+    },
+    "stops": {
+      "size": "1920x1080",
+      "dur": "240f",
+      "layers": [
+        {
+          "id": "sheet",
+          "rect": "1920x1080",
+          "at": "960 540",
+          "fill": "#FFFFFF30",
+          "opacity": 0,
+          "check": {"unsafe": "intended"},
+          "anim": {"opacity": [["26f", 0, "in-out-sine"], ["58f", 1], ["160f", 1, "in-out-sine"], ["176f", 0]]}
+        },
+        {
+          "id": "mill",
+          "at": "640 500",
+          "shapes": [
+            {"group": [{"ellipse": [48, 48], "position": [0, -84]}, {"fill": "#FFFFFF"}]},
+            {"group": [{"path": "M0,0 C-20,-30 -56,-50 -56,-90 C-56,-122 -30,-144 0,-144 C30,-144 56,-122 56,-90 C56,-50 20,-30 0,0 Z"}, {"fill": "#1F4F4A"}]}
+          ]
+        },
+        {"id": "mill-tag", "rect": "330x92 r46", "at": "885.0 416", "fill": "#FFFFFF"},
+        {"id": "mill-name", "text": "$stop-1", "font": "Inter Variable 46 600", "fill": "#1F3B36", "anchor": [0, 0], "position": [760, 432]},
+        {
+          "id": "weir",
+          "at": "1180 740",
+          "shapes": [
+            {"group": [{"ellipse": [48, 48], "position": [0, -84]}, {"fill": "#FFFFFF"}]},
+            {"group": [{"path": "M0,0 C-20,-30 -56,-50 -56,-90 C-56,-122 -30,-144 0,-144 C30,-144 56,-122 56,-90 C56,-50 20,-30 0,0 Z"}, {"fill": "#1F4F4A"}]}
+          ]
+        },
+        {"id": "weir-tag", "rect": "240x92 r46", "at": "1380.0 656", "fill": "#FFFFFF"},
+        {"id": "weir-name", "text": "$stop-2", "font": "Inter Variable 46 600", "fill": "#1F3B36", "anchor": [0, 0], "position": [1300, 672]},
+        {
+          "id": "inn",
+          "at": "1580 712",
+          "shapes": [
+            {"group": [{"ellipse": [48, 48], "position": [0, -84]}, {"fill": "#FFFFFF"}]},
+            {"group": [{"path": "M0,0 C-20,-30 -56,-50 -56,-90 C-56,-122 -30,-144 0,-144 C30,-144 56,-122 56,-90 C56,-50 20,-30 0,0 Z"}, {"fill": "#1F4F4A"}]}
+          ]
+        },
+        {"id": "inn-tag", "rect": "250x92 r46", "at": "1785.0 628", "fill": "#FFFFFF"},
+        {"id": "inn-name", "text": "$stop-3", "font": "Inter Variable 46 600", "fill": "#1F3B36", "anchor": [0, 0], "position": [1700, 644]}
+      ]
+    },
+    "turn": {
+      "size": "1920x1080",
+      "dur": "240f",
+      "layers": [
+        {
+          "id": "sheet",
+          "rect": "1920x1080",
+          "at": "960 540",
+          "fill": "#FFFFFF30",
+          "opacity": 0,
+          "check": {"unsafe": "intended"},
+          "anim": {"opacity": [["26f", 0, "in-out-sine"], ["58f", 1], ["160f", 1, "in-out-sine"], ["176f", 0]]}
+        },
+        {"id": "bar", "rect": "900x230 r56", "at": "550 185", "fill": "#1F4F4A"},
+        {
+          "id": "arrow",
+          "at": "220 190",
+          "shapes": [
+            {"path": "M50,60 L50,0 C50,-26 34,-34 12,-34 L-50,-34"},
+            {"stroke": "#FFE08A", "width": 22, "cap": "round", "join": "round"},
+            {"group": [{"path": "M-16,-72 L-56,-34 L-16,4"}, {"stroke": "#FFE08A", "width": 22, "cap": "round", "join": "round"}]}
+          ]
+        },
+        {"id": "say", "text": "$say", "font": "Inter Variable 70 600", "fill": "#FFFFFF", "anchor": [0, 0], "position": [330, 178]},
+        {"id": "then", "text": "$then", "font": "Inter Variable 46 500", "fill": "#BFE0C8", "anchor": [0, 0], "position": [332, 244]}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "stand",
+      "pivot": true,
+      "3d": true,
+      "mblur": true,
+      "position": [960, 540],
+      "anim": {
+        "rotate-x": [["20f", 0, "cubic(.6,0,.15,1)"], ["66f", -56], ["166f", -56, "cubic(.6,0,.15,1)"], ["204f", 0]],
+        "rotate": [["20f", 0, "cubic(.6,0,.15,1)"], ["66f", -30, "in-out-sine"], ["166f", -38, "cubic(.6,0,.15,1)"], ["204f", 0]],
+        "scale": [["20f", 1, "cubic(.6,0,.15,1)"], ["66f", 0.57], ["166f", 0.57, "cubic(.6,0,.15,1)"], ["204f", 1]],
+        "position": [["20f", [960, 540], "cubic(.6,0,.15,1)"], ["66f", [810, 800]], ["166f", [810, 800], "cubic(.6,0,.15,1)"], ["204f", [960, 540]]]
+      }
+    },
+    {"id": "ground", "comp": "ground", "3d": true, "parent": "stand", "position": [0, 0], "check": {"offscreen": "intended", "unsafe": "intended"}},
+    {
+      "id": "route",
+      "comp": "route",
+      "3d": true,
+      "parent": "stand",
+      "position": [0, 0],
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"z": [["24f", -1, "cubic(.6,0,.15,1)"], ["70f", -200, "in-out-sine"], ["84f", -170], ["166f", -170, "cubic(.6,0,.3,1)"], ["200f", -1]]},
+      "fx": [
+        {
+          "drop-shadow": 0,
+          "direction": 180,
+          "softness": 50,
+          "opacity": 0,
+          "color": "#5A2A1C",
+          "anim": {"opacity": [["24f", 0], ["60f", 0.28], ["170f", 0.28], ["198f", 0]], "distance": [["24f", 0], ["70f", 36], ["166f", 36], ["198f", 0]]}
+        }
+      ]
+    },
+    {
+      "id": "stops",
+      "comp": "stops",
+      "3d": true,
+      "parent": "stand",
+      "position": [0, 0],
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"z": [["24f", -1, "cubic(.6,0,.15,1)"], ["70f", -370, "in-out-sine"], ["84f", -340], ["166f", -340, "cubic(.6,0,.3,1)"], ["200f", -1]]},
+      "fx": [
+        {
+          "drop-shadow": 0,
+          "direction": 180,
+          "softness": 50,
+          "opacity": 0,
+          "color": "#5A2A1C",
+          "anim": {"opacity": [["24f", 0], ["60f", 0.28], ["170f", 0.28], ["198f", 0]], "distance": [["24f", 0], ["70f", 36], ["166f", 36], ["198f", 0]]}
+        }
+      ]
+    },
+    {
+      "id": "turn",
+      "comp": "turn",
+      "3d": true,
+      "parent": "stand",
+      "position": [0, 0],
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"z": [["24f", -1, "cubic(.6,0,.15,1)"], ["70f", -540, "in-out-sine"], ["84f", -510], ["166f", -510, "cubic(.6,0,.3,1)"], ["200f", -1]]},
+      "fx": [
+        {
+          "drop-shadow": 0,
+          "direction": 180,
+          "softness": 50,
+          "opacity": 0,
+          "color": "#5A2A1C",
+          "anim": {"opacity": [["24f", 0], ["60f", 0.28], ["170f", 0.28], ["198f", 0]], "distance": [["24f", 0], ["70f", 36], ["166f", 36], ["198f", 0]]}
+        }
+      ]
+    },
+    {
+      "id": "name-1",
+      "text": "$layer-4",
+      "font": "Inter Variable 64 600",
+      "fill": "#5A2A1C",
+      "anchor": [0, 0],
+      "position": [1530, 330],
+      "span": "74f-166f",
+      "in": "fade-left 40px 14f out-cubic",
+      "out": "fade 8f"
+    },
+    {
+      "id": "name-2",
+      "text": "$layer-3",
+      "font": "Inter Variable 64 600",
+      "fill": "#5A2A1C",
+      "anchor": [0, 0],
+      "position": [1530, 490],
+      "span": "80f-166f",
+      "in": "fade-left 40px 14f out-cubic",
+      "out": "fade 8f"
+    },
+    {
+      "id": "name-3",
+      "text": "$layer-2",
+      "font": "Inter Variable 64 600",
+      "fill": "#5A2A1C",
+      "anchor": [0, 0],
+      "position": [1530, 650],
+      "span": "86f-166f",
+      "in": "fade-left 40px 14f out-cubic",
+      "out": "fade 8f"
+    },
+    {
+      "id": "name-4",
+      "text": "$layer-1",
+      "font": "Inter Variable 64 600",
+      "fill": "#5A2A1C",
+      "anchor": [0, 0],
+      "position": [1530, 810],
+      "span": "92f-166f",
+      "in": "fade-left 40px 14f out-cubic",
+      "out": "fade 8f"
+    }
+  ]
+}

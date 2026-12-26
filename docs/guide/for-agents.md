@@ -16,6 +16,86 @@ nakkash skill install --to project
 
 ```text
 created .agents/skills/nakkash/SKILL.md
+created .agents/skills/nakkash-film/SKILL.md
+created .agents/skills/nakkash-film/LICENSE.txt
+created .agents/skills/nakkash-film/cuts/advancing-matte.json
+created .agents/skills/nakkash-film/cuts/focus.json
+created .agents/skills/nakkash-film/cuts/light-on-contact.json
+created .agents/skills/nakkash-film/cuts/moving-bands.json
+created .agents/skills/nakkash-film/cuts/open-a-seam.json
+created .agents/skills/nakkash-film/cuts/passing-pictures.json
+created .agents/skills/nakkash-film/cuts/resolution-cut.json
+created .agents/skills/nakkash-film/cuts/shape-transfer.json
+created .agents/skills/nakkash-film/references/argument.md
+created .agents/skills/nakkash-film/references/cuts.md
+created .agents/skills/nakkash-film/references/review.md
+created .agents/skills/nakkash-launch/SKILL.md
+created .agents/skills/nakkash-launch/LICENSE.txt
+created .agents/skills/nakkash-shots/SKILL.md
+created .agents/skills/nakkash-shots/LICENSE.txt
+created .agents/skills/nakkash-shots/package.json
+created .agents/skills/nakkash-shots/place.ts
+created .agents/skills/nakkash-shots/shots/before-after.json
+created .agents/skills/nakkash-shots/shots/card-fan.json
+created .agents/skills/nakkash-shots/shots/crane-rise.json
+created .agents/skills/nakkash-shots/shots/cursor-tour.json
+created .agents/skills/nakkash-shots/shots/filter-to-one.json
+created .agents/skills/nakkash-shots/shots/gather.json
+created .agents/skills/nakkash-shots/shots/layers-apart.json
+created .agents/skills/nakkash-shots/shots/letter-window.json
+created .agents/skills/nakkash-shots/shots/lockup.json
+created .agents/skills/nakkash-shots/shots/read-along.json
+created .agents/skills/nakkash-shots/shots/retype.json
+created .agents/skills/nakkash-shots/shots/row-to-card.json
+created .agents/skills/nakkash-shots/shots/rows-land.json
+created .agents/skills/nakkash-shots/shots/side-glide.json
+created .agents/skills/nakkash-shots/shots/snap-zoom.json
+created .agents/skills/nakkash-shots/shots/strip-away.json
+created .agents/skills/nakkash-shots/shots/tape-stop.json
+created .agents/skills/nakkash-shots/shots/theme-sweep.json
+created .agents/skills/nakkash-shots/shots/thumb-slide.json
+created .agents/skills/nakkash-shots/shots/tilt-up.json
+created .agents/skills/nakkash-shots/shots/title-to-label.json
+created .agents/skills/nakkash-shots/shots/word-slot.json
+created .agents/skills/nakkash-data/SKILL.md
+created .agents/skills/nakkash-data/LICENSE.txt
+created .agents/skills/nakkash-data/chart.ts
+created .agents/skills/nakkash-data/charts/bars.json
+created .agents/skills/nakkash-data/charts/count.json
+created .agents/skills/nakkash-data/charts/line.json
+created .agents/skills/nakkash-data/charts/pair.json
+created .agents/skills/nakkash-data/charts/race.json
+created .agents/skills/nakkash-data/charts/share.json
+created .agents/skills/nakkash-data/charts/stairs.json
+created .agents/skills/nakkash-data/data/cycle-paths.csv
+created .agents/skills/nakkash-data/data/farm.csv
+created .agents/skills/nakkash-data/data/heating.csv
+created .agents/skills/nakkash-data/data/ice-cream.csv
+created .agents/skills/nakkash-data/data/lemons.csv
+created .agents/skills/nakkash-data/data/lido.csv
+created .agents/skills/nakkash-data/data/trees.csv
+created .agents/skills/nakkash-data/package.json
+created .agents/skills/nakkash-data/src/chart.ts
+created .agents/skills/nakkash-data/src/charts/bars.ts
+created .agents/skills/nakkash-data/src/charts/count.ts
+created .agents/skills/nakkash-data/src/charts/line.ts
+created .agents/skills/nakkash-data/src/charts/pair.ts
+created .agents/skills/nakkash-data/src/charts/race.ts
+created .agents/skills/nakkash-data/src/charts/share.ts
+created .agents/skills/nakkash-data/src/charts/stairs.ts
+created .agents/skills/nakkash-data/src/format.ts
+created .agents/skills/nakkash-data/src/layout.ts
+created .agents/skills/nakkash-data/src/numbers.ts
+created .agents/skills/nakkash-data/src/page.ts
+created .agents/skills/nakkash-data/src/table.ts
+created .agents/skills/nakkash-data/src/tracks.ts
+created .agents/skills/nakkash-data/src/type.ts
+created .agents/skills/nakkash-sound/SKILL.md
+created .agents/skills/nakkash-sound/LICENSE.txt
+created .agents/skills/nakkash-sound/earshot.ts
+created .agents/skills/nakkash-sound/master.ts
+created .agents/skills/nakkash-sound/package.json
+created .agents/skills/nakkash-sound/sound.ts
 created .agents/skills/nakkash-template/SKILL.md
 ```
 
@@ -29,7 +109,7 @@ created .agents/skills/nakkash-template/SKILL.md
 
 For a team on more than one agent, install into each folder: run the command once per `--to`.
 
-`nakkash` writes a scene from a brief ([Writing a video from scratch](from-scratch.md)); `nakkash-template` fills a template without reading it ([Filling a template](fill-a-template.md)). Name one to install only it: `nakkash skill install nakkash --to project`. `--dry-run` prints what would be written and writes nothing. A file that is already there and differs, such as a skill you edited, is never written over: the install stops before writing anything, exits 2 and names the file, and `--force` replaces it. Run the command again after updating nakkash, so the skill matches the binary.
+`nakkash` writes a scene from a brief ([Writing a video from scratch](from-scratch.md)); `nakkash-film` directs a launch film, a product video or an explainer from an open brief, with eight cuts to build on ([skill](../../skills/nakkash-film/SKILL.md)); `nakkash-launch` reads the project in the folder, or a website, and makes its launch video without a brief ([skill](../../skills/nakkash-launch/SKILL.md)); `nakkash-shots` has twenty-two known film shots as ready scenes ([skill](../../skills/nakkash-shots/SKILL.md)); `nakkash-data` turns a small table into a chart film ([skill](../../skills/nakkash-data/SKILL.md)); `nakkash-sound` makes the sound effects, lays them on their frames and sets the mix ([skill](../../skills/nakkash-sound/SKILL.md)); `nakkash-template` fills a template without reading it ([Filling a template](fill-a-template.md)). Name one to install only it: `nakkash skill install nakkash --to project`. `--dry-run` prints what would be written and writes nothing. A file that is already there and differs, such as a skill you edited, is never written over: the install stops before writing anything, exits 2 and names the file, and `--force` replaces it. Run the command again after updating nakkash, so the skill matches the binary.
 
 ## TypeScript SDK (`@nakkash/sdk`)
 

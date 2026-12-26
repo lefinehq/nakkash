@@ -1,0 +1,11 @@
+# title: Pistachio went from last to first
+# unit: thousand scoops sold a summer
+# source: Sample data, 2020 to 2025
+# colors: #F6E3A8,#6B3E2E,#F0607F,#8DBF5A,#FFA62B,#8E5AA8
+summer,Vanilla,Chocolate,Strawberry,Pistachio,Mango,Blackcurrant
+2020,96,88,61,22,30,41
+2021,101,104,70,39,44,43
+2022,99,112,74,68,71,40
+2023,95,118,69,97,92,46
+2024,97,115,78,121,110,52
+2025,93,119,80,158,131,49

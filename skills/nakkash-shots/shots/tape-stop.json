@@ -1,0 +1,138 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "170f",
+  "bg": "#9CC9D9",
+  "labels": {"run": "24f", "brake": "74f", "rest": "102f"},
+  "slots": {"unit": {"text": "Warm by six"}, "cold": "#9CC9D9", "warm": "#FF9F5A", "ink": "#3A1420"},
+  "comps": {
+    "tape": {
+      "size": "6160x620",
+      "dur": "170f",
+      "layers": [
+        {
+          "id": "n-14",
+          "text": "14",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [280, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-15",
+          "text": "15",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [840, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-16",
+          "text": "16",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [1400, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-17",
+          "text": "17",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [1960, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-18",
+          "text": "18",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [2520, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-19",
+          "text": "19",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [3080, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-20",
+          "text": "20",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [3640, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-21",
+          "text": "21",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [4200, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-22",
+          "text": "22",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [4760, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-23",
+          "text": "23",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [5320, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "n-24",
+          "text": "24",
+          "font": "Inter Variable 400 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [5880, 430],
+          "style": {"align": "center", "tracking": -50}
+        },
+        {
+          "id": "ticks",
+          "at": "0 0",
+          "shapes": [
+            {"group": [{"path": "M280.0,510 L280.0,620"}, {"stroke": "$ink", "width": 16, "cap": "round", "join": "round"}, {"repeater": 11, "position": [560, 0]}]},
+            {"group": [{"path": "M56,560 L56,620"}, {"stroke": "$ink", "width": 8, "cap": "round", "join": "round"}, {"repeater": 55, "position": [112, 0]}]}
+          ]
+        }
+      ]
+    }
+  },
+  "layers": [
+    {"id": "room", "at": "960 540", "shapes": [{"rect": [1920, 1080]}, {"fill": "$cold", "anim": {"color": [["24f", "$cold", "in-out-cubic"], ["84f", "$warm"]]}}]},
+    {
+      "id": "tape",
+      "comp": "tape",
+      "anchor": [0, 0],
+      "mblur": true,
+      "check": {"offscreen": "intended", "unsafe": "intended", "text_hold": "intended"},
+      "position": [-440, 190],
+      "anim": {"x": [["10f", -440, "in-out-sine"], ["24f", -300, "cubic(.55,0,.35,1)"], ["74f", -3363.2, "in-out-sine"], ["90f", -3206.4, "in-out-sine"], ["102f", -3240]]}
+    },
+    {"id": "pointer", "at": "960 830", "shapes": [{"path": "M0,0 L64,110 L-64,110 Z"}, {"round-corners": 18}, {"fill": "$ink"}]},
+    {"id": "unit", "text": "$unit", "font": "Inter Variable 60 500", "fill": "$ink", "anchor": [0, 0], "position": [960, 1008], "style": {"align": "center"}}
+  ]
+}

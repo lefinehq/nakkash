@@ -1,0 +1,12 @@
+{
+  "name": "nakkash-sound",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@nakkash/sdk": "^1.1.1"
+  }
+}

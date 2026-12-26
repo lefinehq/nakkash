@@ -1,0 +1,110 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "200f",
+  "bg": "$ground",
+  "labels": {"voice": "14f", "end": "172f"},
+  "slots": {"line": {"text": "Ring the vet,\nbook the train\nand buy\nmore oats"}, "ground": "#D8472B", "said": "#FFF1DE", "now": "#FFD34D"},
+  "layers": [
+    {
+      "id": "line",
+      "text": "$line",
+      "font": "Inter Variable 210 600",
+      "fill": "$said",
+      "anchor": [0, 0],
+      "position": [130, 290],
+      "style": {"leading": 226, "tracking": -40},
+      "check": {"contrast": "intended"},
+      "animate": [
+        {
+          "animator": [
+            {
+              "range": "word",
+              "units": "index",
+              "end": 10,
+              "anim": {
+                "start": [
+                  ["0f", 0, "hold"],
+                  ["14f", 1, "hold"],
+                  ["26f", 2, "hold"],
+                  ["34f", 3, "hold"],
+                  ["60f", 4, "hold"],
+                  ["74f", 5, "hold"],
+                  ["82f", 6, "hold"],
+                  ["108f", 7, "hold"],
+                  ["120f", 8, "hold"],
+                  ["136f", 9, "hold"],
+                  ["150f", 10, "hold"]
+                ]
+              }
+            }
+          ],
+          "by": "word",
+          "fill-opacity": 0.3
+        },
+        {
+          "animator": [
+            {
+              "range": "word",
+              "units": "index",
+              "anim": {
+                "start": [
+                  ["0f", -1, "hold"],
+                  ["14f", 0, "hold"],
+                  ["26f", 1, "hold"],
+                  ["34f", 2, "hold"],
+                  ["60f", 3, "hold"],
+                  ["74f", 4, "hold"],
+                  ["82f", 5, "hold"],
+                  ["108f", 6, "hold"],
+                  ["120f", 7, "hold"],
+                  ["136f", 8, "hold"],
+                  ["150f", 9, "hold"],
+                  ["172f", 10]
+                ],
+                "end": [
+                  ["0f", 0, "hold"],
+                  ["14f", 1, "hold"],
+                  ["26f", 2, "hold"],
+                  ["34f", 3, "hold"],
+                  ["60f", 4, "hold"],
+                  ["74f", 5, "hold"],
+                  ["82f", 6, "hold"],
+                  ["108f", 7, "hold"],
+                  ["120f", 8, "hold"],
+                  ["136f", 9, "hold"],
+                  ["150f", 10, "hold"],
+                  ["172f", 11]
+                ]
+              }
+            }
+          ],
+          "by": "word",
+          "fill": "$now"
+        }
+      ]
+    },
+    {
+      "id": "voice",
+      "at": "1230 850",
+      "shapes": [
+        {
+          "group": [
+            {
+              "group": [{"rect": [24, 250], "round": 12}, {"fill": "$now"}],
+              "anim": {
+                "scale-y": {
+                  "keys": [["0f", 0.1, "in-out-sine"], ["9f", 1, "in-out-sine"], ["20f", 0.35, "in-out-sine"], ["31f", 0.8, "in-out-sine"], ["44f", 0.1]],
+                  "repeat": {"after": "cycle", "before": "cycle"}
+                }
+              }
+            },
+            {"repeater": 14, "position": [44, 0], "stagger": 7, "order": "random", "seed": 4}
+          ],
+          "anim": {"scale-y": [["8f", 0.12, "out-cubic"], ["18f", 1], ["160f", 1, "in-out-cubic"], ["174f", 0.12]]}
+        }
+      ]
+    }
+  ]
+}
