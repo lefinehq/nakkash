@@ -1,0 +1,12 @@
+### D431. H.265 footage decodes through the system's decoder, turned upright and in standard range
+
+- **Decision:** on macOS a clip in H.265 (`hvc1`, `hev1`) plays through the system's decoder, as H.264 does ([D60](D060-h-264-footage-decodes-through-the-system-decoder.md), [D13](D013-codec-licence-policy.md)). Elsewhere it stays an error, which asks for the clip in H.264.
+  - **A clip stored on its side is shown upright**, in every codec: the track header's matrix is followed when it is a turn by quarters, mirrored or not, and the clip's size is that of the turned frame. Any other matrix is left alone.
+  - **High range is shown in standard range as macOS shows it**, in H.264 and H.265. A clip tagged HLG is read as the scene's light, shown through a gamma of 0.86 by the mean of a pixel's luminance and its brightest channel, and coded with sRGB's curve. A clip tagged PQ is read as nits up to 1000: its reference white, 203 nits (ITU-R BT.2408), is shown near white, and what is brighter is rolled off under it by the curve of ITU-R BT.2390, on luminance, and coded with a gamma of 2.4. The colours of both are brought from BT.2020 or P3 into BT.709 and cut there.
+  - A clip of standard range is read as before: its primaries and transfer are not converted.
+- **Why:**
+  - Phones record H.265 by default, often in 10-bit HLG and on its side, so a film made from phone clips could not start without converting each ([#576](https://github.com/lefinehq/nakkash/issues/576)).
+  - A clip should look in a film as it does in the system's own player and exports, which is how whoever recorded it has seen it. macOS publishes no formula, so its converter was measured on charts of greys and colours. HLG comes within 3 levels of 255 on greys and 7 on colours, a mean of about 1; PQ within 4 on greys and 12 on colours, a mean of about 3.
+  - The turn is applied to the frame and not left to the scene: two clips of one phone may be turned opposite ways, and nothing in the scene says so.
+- **What follows from it:** one light does not look the same from both transfers, as it does not on macOS. A reference white is shown at level 155 from HLG and at about 230 from PQ, so a white shirt in an HLG clip is darker than white text beside it.
+- **Not now:** H.265 on Linux, for which there is no library under [D13](D013-codec-licence-policy.md); the per-scene curves of Dolby Vision and HDR10+, whose base layer is shown; a scene drawn in high range; and primaries in standard range.

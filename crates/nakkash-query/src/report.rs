@@ -38,6 +38,16 @@ pub enum Code {
     Flash,
     /// Two readable text layers' glyphs run into each other.
     Overlap,
+    /// A video layer shows at a time its clip has no frame for, so it draws
+    /// nothing there ([D428]).
+    ///
+    /// [D428]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D428-a-video-layer-with-nothing-to-draw-is-reported.md
+    NoFrame,
+    /// A picture or a clip is drawn far above its own size, so it is soft
+    /// ([D429]).
+    ///
+    /// [D429]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D429-a-picture-drawn-far-above-its-own-size-is-reported.md
+    Upscale,
     /// A corner pin's corners make no quad its layer's box can be laid
     /// onto, so the layer draws nothing ([D89]).
     ///
@@ -88,6 +98,9 @@ pub enum Unit {
     /// A contrast ratio, against 1: `2.1:1`.
     #[strum(serialize = ":1")]
     Ratio,
+    /// Times a size: `3x`.
+    #[strum(serialize = "x")]
+    Times,
     /// Times a second.
     #[strum(serialize = "/s")]
     PerSecond,

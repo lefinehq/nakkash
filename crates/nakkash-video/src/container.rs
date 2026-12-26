@@ -2,7 +2,8 @@
 //! share their structure: a tree of boxes, each a size and a four-letter
 //! type. Only what finding a video track's frames takes is read: the first
 //! video track's sample description and sample table, its timescale, and
-//! the edit list that places it on the movie's timeline.
+//! the edit list that places it on the movie's timeline. A clip in
+//! fragments goes on in tables of its own (`fragments.rs`).
 //!
 //! Sample data stays in the file; a sample is where it starts and how long
 //! it is.
@@ -10,6 +11,8 @@
 use std::io::{Read, Seek, SeekFrom};
 
 use nakkash_format::{Diagnostic, Kind, Result};
+
+use crate::fragments::Fragments;
 
 /// A four-letter box or codec type.
 pub type FourCc = [u8; 4];
@@ -19,7 +22,8 @@ pub type FourCc = [u8; 4];
 pub struct Track {
     /// The codec of its samples, from the sample description.
     pub codec: FourCc,
-    /// Frame size in pixels, from the sample description.
+    /// Frame size in pixels as coded, from the sample description, before
+    /// [`Track::turn`].
     pub width: u32,
     /// Frame height in pixels.
     pub height: u32,
@@ -38,6 +42,60 @@ pub struct Track {
     /// its first edit starts at; without an edit list, less the time its
     /// first frame shows at.
     pub shift: i64,
+    /// How a coded frame is turned to be shown.
+    pub turn: Turn,
+}
+
+/// How a coded frame is turned to be shown ([D431]), as a track header's
+/// matrix says: a camera held upright stores its frames on their side.
+/// First the axes change places, then each may run the other way.
+///
+/// [D431]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Turn {
+    /// Coded rows are shown as columns.
+    pub swapped: bool,
+    /// Left and right change places, as shown.
+    pub across: bool,
+    /// Top and bottom change places, as shown.
+    pub down: bool,
+}
+
+impl Turn {
+    /// The turn a track header asks for. A matrix
+    /// that is no turn by quarters, mirrored or not, turns nothing.
+    fn of(tkhd: &[u8]) -> Result<Turn> {
+        let at = match tkhd.first() {
+            Some(1) => 52,
+            _ => 40,
+        };
+        let entry = |i: usize| be32(tkhd, at + 4 * i).map(u32::cast_signed);
+        // A point (x, y) is shown at (a x + c y, b x + d y).
+        let (a, b, c, d) = (entry(0)?, entry(1)?, entry(3)?, entry(4)?);
+        // A hundredth, in 16.16 fixed point.
+        let none = |v: i32| v.unsigned_abs() < 0x1_0000 / 100;
+        Ok(match (none(a) && none(d), none(b) && none(c)) {
+            (false, true) => Turn {
+                swapped: false,
+                across: a < 0,
+                down: d < 0,
+            },
+            (true, false) => Turn {
+                swapped: true,
+                across: c < 0,
+                down: b < 0,
+            },
+            _ => Turn::default(),
+        })
+    }
+
+    /// A size as shown, of one as coded.
+    pub fn size(self, (width, height): (u32, u32)) -> (u32, u32) {
+        match self.swapped {
+            true => (height, width),
+            false => (width, height),
+        }
+    }
 }
 
 /// One coded frame.
@@ -99,7 +157,8 @@ impl Track {
 ///
 /// # Errors
 /// An invalid-value diagnostic when the file has no movie box, no video
-/// track, or a box that runs past its parent.
+/// track, a video track without a frame, or a box that runs past its
+/// parent.
 pub fn read<F: Read + Seek>(file: &mut F) -> Result<Track> {
     let end = file.seek(SeekFrom::End(0)).map_err(io)?;
     let mut signature = [0; 3];
@@ -108,17 +167,58 @@ pub fn read<F: Read + Seek>(file: &mut F) -> Result<Track> {
         return crate::flv::read(file);
     }
     let mut at = 0;
+    let mut found: Option<Movie> = None;
     while at < end {
         let (kind, start, size) = header(file, at, end)?;
-        if &kind == b"moov" {
-            let mut body = vec![0; usize::try_from(size).map_err(|_| too_big())?];
-            file.seek(SeekFrom::Start(start)).map_err(io)?;
-            file.read_exact(&mut body).map_err(io)?;
-            return movie(&body);
+        match (&kind, &mut found) {
+            (b"moov", None) => {
+                let movie = movie(&body(file, start, size)?)?;
+                // Only fragments say more after the movie box.
+                let whole = movie.fragments.is_none();
+                found = Some(movie);
+                if whole {
+                    break;
+                }
+            }
+            (
+                b"moof",
+                Some(Movie {
+                    track,
+                    fragments: Some(fragments),
+                    ..
+                }),
+            ) => fragments.read(&body(file, start, size)?, at, end, &mut track.samples)?,
+            _ => {}
         }
         at = start + size;
     }
-    Err(invalid("no movie box (`moov`)"))
+    let Movie {
+        mut track, edit, ..
+    } = found.ok_or_else(|| invalid("no movie box (`moov`)"))?;
+    let first = track.samples.iter().map(|s| s.show).min();
+    let first = first.ok_or_else(|| invalid("a video track with no frames"))?;
+    track.shift = edit.unwrap_or(-first);
+    Ok(track)
+}
+
+/// The body of a box, `size` bytes from `start` of `file`.
+fn body<F: Read + Seek>(file: &mut F, start: u64, size: u64) -> Result<Vec<u8>> {
+    let mut body = vec![0; usize::try_from(size).map_err(|_| too_big())?];
+    file.seek(SeekFrom::Start(start)).map_err(io)?;
+    file.read_exact(&mut body).map_err(io)?;
+    Ok(body)
+}
+
+/// What a movie box says of the first video track.
+struct Movie {
+    /// The track, with the samples of the movie box's own table; its
+    /// `shift` is set once all its samples are known.
+    track: Track,
+    /// The shift its edit list asks for ([`shift`]).
+    edit: Option<i64>,
+    /// Where the rest of its samples are read from, for a movie in
+    /// fragments.
+    fragments: Option<Fragments>,
 }
 
 /// A box header at `at` in a file of `end` bytes: its type, where its body
@@ -148,7 +248,7 @@ fn header<F: Read + Seek>(file: &mut F, at: u64, end: u64) -> Result<(FourCc, u6
 }
 
 /// The boxes directly inside `bytes`, each with its type and body.
-fn boxes(bytes: &[u8]) -> Result<Vec<(FourCc, &[u8])>> {
+pub(crate) fn boxes(bytes: &[u8]) -> Result<Vec<(FourCc, &[u8])>> {
     let mut out = Vec::new();
     let mut rest = bytes;
     while rest.len() >= 8 {
@@ -172,7 +272,7 @@ fn boxes(bytes: &[u8]) -> Result<Vec<(FourCc, &[u8])>> {
 }
 
 /// The first box of type `kind` directly inside `bytes`.
-fn child<'b>(bytes: &'b [u8], kind: &FourCc) -> Result<Option<&'b [u8]>> {
+pub(crate) fn child<'b>(bytes: &'b [u8], kind: &FourCc) -> Result<Option<&'b [u8]>> {
     Ok(boxes(bytes)?
         .into_iter()
         .find(|(k, _)| k == kind)
@@ -192,7 +292,7 @@ fn find<'b>(bytes: &'b [u8], path: &[&FourCc]) -> Result<Option<&'b [u8]>> {
 }
 
 /// The movie box: its timescale, and the first track whose handler is video.
-fn movie(moov: &[u8]) -> Result<Track> {
+fn movie(moov: &[u8]) -> Result<Movie> {
     let movie_scale = match child(moov, b"mvhd")? {
         Some(mvhd) => timescale(mvhd)?,
         None => return Err(invalid("no movie header (`mvhd`)")),
@@ -203,7 +303,13 @@ fn movie(moov: &[u8]) -> Result<Track> {
         }
         let handler = find(trak, &[b"mdia", b"hdlr"])?;
         if handler.is_some_and(|h| h.get(8..12) == Some(b"vide")) {
-            return track(trak, movie_scale);
+            let (track, edit) = track(trak, movie_scale)?;
+            let fragments = Fragments::of(moov, number(trak)?)?;
+            return Ok(Movie {
+                track,
+                edit,
+                fragments,
+            });
         }
     }
     Err(invalid("no video track"))
@@ -217,7 +323,18 @@ fn timescale(header: &[u8]) -> Result<u32> {
     }
 }
 
-fn track(trak: &[u8], movie_scale: u32) -> Result<Track> {
+/// A track's number (`tkhd`), which its fragments name it by; 0, which no
+/// track has, without one.
+fn number(trak: &[u8]) -> Result<u32> {
+    match child(trak, b"tkhd")? {
+        Some(tkhd) if tkhd.first() == Some(&1) => be32(tkhd, 20),
+        Some(tkhd) => be32(tkhd, 12),
+        None => Ok(0),
+    }
+}
+
+/// The track `trak` describes, and the shift its edit list asks for.
+fn track(trak: &[u8], movie_scale: u32) -> Result<(Track, Option<i64>)> {
     let mdhd = find(trak, &[b"mdia", b"mdhd"])?.ok_or_else(|| invalid("no media header"))?;
     let scale = timescale(mdhd)?;
     if scale == 0 {
@@ -262,17 +379,21 @@ fn track(trak: &[u8], movie_scale: u32) -> Result<Track> {
             }
         })
         .collect();
-    Ok(Track {
+    let track = Track {
         codec: description.codec,
         width: description.width,
         height: description.height,
         depth: description.depth,
         extensions: description.extensions,
         timescale: scale,
-        shift: shift(trak, movie_scale, scale)?
-            .unwrap_or_else(|| -samples.iter().map(|s| s.show).min().unwrap_or(0)),
+        shift: 0,
+        turn: match child(trak, b"tkhd")? {
+            Some(tkhd) => Turn::of(tkhd)?,
+            None => Turn::default(),
+        },
         samples,
-    })
+    };
+    Ok((track, shift(trak, movie_scale, scale)?))
 }
 
 /// A video sample description's codec, size, depth and extension boxes.
@@ -466,14 +587,14 @@ fn be16(bytes: &[u8], at: usize) -> Result<u16> {
         .ok_or_else(truncated)
 }
 
-fn be32(bytes: &[u8], at: usize) -> Result<u32> {
+pub(crate) fn be32(bytes: &[u8], at: usize) -> Result<u32> {
     bytes
         .get(at..at + 4)
         .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
         .ok_or_else(truncated)
 }
 
-fn be64(bytes: &[u8], at: usize) -> Result<u64> {
+pub(crate) fn be64(bytes: &[u8], at: usize) -> Result<u64> {
     bytes
         .get(at..at + 8)
         .map(|b| u64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
@@ -497,11 +618,11 @@ pub fn name(kind: FourCc) -> String {
     kind.iter().map(|&b| char::from(b)).collect()
 }
 
-fn invalid(message: impl Into<String>) -> Diagnostic {
+pub(crate) fn invalid(message: impl Into<String>) -> Diagnostic {
     Diagnostic::new(Kind::Invalid, message.into()).expected("an MP4 or QuickTime clip")
 }
 
-fn truncated() -> Diagnostic {
+pub(crate) fn truncated() -> Diagnostic {
     invalid("a box shorter than its fields")
 }
 

@@ -827,7 +827,9 @@ fn render_aims_a_video_at_a_size_and_says_what_it_wrote() {
 #[case::bitrate(&["--video-bitrate", "fast"], "is not a bitrate")]
 #[case::size(&["--video-size", "3 MB"], "is not a file size")]
 #[case::small(&["--video-size", "1KB"], "at least 50 kbit/s")]
-fn render_refuses_a_bitrate_or_size_it_cannot_take(#[case] extra: &[&str], #[case] why: &str) {
+#[case::keyframes(&["--keyframe-every", "often"], "is not a valid time")]
+#[case::no_time(&["--keyframe-every", "0s"], "a keyframe every 0s")]
+fn render_refuses_a_rate_it_cannot_take(#[case] extra: &[&str], #[case] why: &str) {
     let (dir, scene) = small_scene(&format!("render-rate-{}", extra[0].len() + extra[1].len()));
     let file = dir.join("a.mp4");
     let args = [

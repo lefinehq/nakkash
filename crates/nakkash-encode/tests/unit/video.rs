@@ -371,6 +371,71 @@ fn an_mp4_file_without_an_aac_encoder_refuses_sound() {
     assert!(refused.to_string().contains(".mov"), "{refused}");
 }
 
+/// The most frames from one keyframe to the next, or to the end, in 5 s
+/// of a slow fade, which asks for no keyframe of its own.
+fn longest_gap(codec: Codec, fps: f64, settings: VideoSettings) -> u32 {
+    let name = format!("gap-{codec}-{fps}-{:?}", settings.quality);
+    let path = scratch(&name).join("a.mp4");
+    let spec = VideoSpec { fps, ..SPEC };
+    let mut writer = VideoWriter::create(&path, spec, settings, &CodecLibraries::none()).unwrap();
+    let count = (fps * 5.0) as u32;
+    for frame in 0..count {
+        let level = 40 + (frame * 60 / count) as u8;
+        writer
+            .push(&[level, level, 90, 255].repeat(48 * 32))
+            .unwrap();
+    }
+    writer.finish().unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let mut buf = &bytes[..];
+    Ftyp::decode(&mut buf).unwrap();
+    let moov = Moov::decode(&mut buf).unwrap();
+    let table = &moov.trak[0].mdia.minf.stbl;
+    let mut keys = match &table.stss {
+        Some(stss) => stss.entries.clone(),
+        None => (1..=count).collect(),
+    };
+    assert_eq!(keys[0], 1);
+    keys.push(count + 1);
+    keys.windows(2).map(|pair| pair[1] - pair[0]).max().unwrap()
+}
+
+#[rstest]
+#[case::av1(Codec::Av1)]
+#[cfg_attr(target_os = "macos", case::h264(Codec::H264))]
+#[cfg_attr(target_os = "macos", case::hevc(Codec::Hevc))]
+fn no_quality_goes_longer_without_a_keyframe_than_its_interval(
+    #[case] codec: Codec,
+    #[values(24.0, 30.0, 60.0)] fps: f64,
+    #[values(VideoQuality::Draft, VideoQuality::Web, VideoQuality::Master)] quality: VideoQuality,
+) {
+    let gap = longest_gap(codec, fps, settings(codec, quality));
+    let limit = (quality.keyframe_seconds() * fps) as u32;
+    // The system's encoders may add keyframes of their own.
+    assert!(gap <= limit, "{gap} of {limit}");
+    if codec == Codec::Av1 {
+        assert_eq!(gap, limit);
+    }
+}
+
+#[rstest]
+#[case::av1(Codec::Av1)]
+#[cfg_attr(target_os = "macos", case::h264(Codec::H264))]
+#[cfg_attr(target_os = "macos", case::hevc(Codec::Hevc))]
+fn a_keyframe_comes_as_often_as_asked(#[case] codec: Codec) {
+    for (every, frames) in [("0.25s", 7), ("10f", 10), ("0.01s", 1), ("4s", 120)] {
+        let settings = VideoSettings {
+            keyframe_every: Some(every.parse().unwrap()),
+            ..VideoSettings::new(codec)
+        };
+        let gap = longest_gap(codec, 30.0, settings);
+        assert!(gap <= frames, "{every}: {gap}");
+        if codec == Codec::Av1 {
+            assert_eq!(gap, frames, "{every}");
+        }
+    }
+}
+
 /// A small video, so software encoders finish quickly.
 const NOISY: VideoSpec = VideoSpec {
     width: 160,
@@ -425,10 +490,10 @@ fn a_smaller_size_makes_a_smaller_file_near_it(#[case] codec: Codec) {
     assert!(small < large, "{small} < {large}");
     for (bytes, asked) in [(small, small_asked), (large, large_asked)] {
         let ratio = bytes as f64 / asked as f64;
-        // The system's encoders run up to a third over at this small size,
+        // The system's encoders run up to a half over at this small size,
         // within a fifth on whole films (D208).
         assert!(
-            (0.5..1.4).contains(&ratio),
+            (0.5..1.6).contains(&ratio),
             "{bytes} bytes for {asked}: {ratio}"
         );
     }
@@ -464,4 +529,33 @@ fn prores_refuses_a_bitrate() {
         .unwrap()
         .to_string();
     assert!(err.contains("10 Mbit/s for ProRes 4444"), "{err}");
+}
+
+#[test]
+fn a_keyframe_interval_of_nothing_is_refused() {
+    let settings = VideoSettings {
+        keyframe_every: Some("0f".parse().unwrap()),
+        ..VideoSettings::new(Codec::Av1)
+    };
+    let path = scratch("no-interval").join("a.mp4");
+    let err = VideoWriter::create(&path, SPEC, settings, &CodecLibraries::none())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(err.contains("a keyframe every 0f"), "{err}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn prores_refuses_a_keyframe_interval() {
+    let settings = VideoSettings {
+        keyframe_every: Some("1s".parse().unwrap()),
+        ..VideoSettings::new(Codec::ProRes)
+    };
+    let path = scratch("prores-interval").join("a.mov");
+    let err = VideoWriter::create(&path, SPEC, settings, &CodecLibraries::none())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(err.contains("every frame of ProRes 4444 is one"), "{err}");
 }

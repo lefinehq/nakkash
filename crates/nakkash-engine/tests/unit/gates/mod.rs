@@ -59,7 +59,13 @@ pub(super) fn reference(session: &Session) -> Result<Found> {
         found.push((frame, gate.sample(session, frame, &state, &afresh, None)));
     }
     let contrast = gate.report(found)?;
-    Ok(Found { flash, contrast })
+    // None of the scenes held to the reference draws a file.
+    let footage = Report::default();
+    Ok(Found {
+        flash,
+        contrast,
+        footage,
+    })
 }
 
 /// The gates' report on `session`, from the pass and from the
@@ -69,6 +75,7 @@ fn both(session: &Session) -> (String, String) {
     let Found {
         mut flash,
         contrast,
+        ..
     } = reference(session).expect("the reference");
     flash.join(contrast);
     (passed, flash.to_string())

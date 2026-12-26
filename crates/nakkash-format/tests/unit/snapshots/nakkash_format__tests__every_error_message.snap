@@ -109,9 +109,9 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","specular":1}` → a.specular: `specular` is how lights shade a 3D layer, and `a` is flat; expected "3d":true on the layer
 `{"id":"a","camera":true,"rim":1}` → a.rim: `rim` is how lights shade a 3D layer, and `a` is a camera, which draws nothing; expected material rows on the 3D layers lights shade
 `{"id":"a","rect":"1x1","check":["offscreen"]}` → a.check: `check` is not an object; expected an object of check rules, each "intended", e.g. {"offscreen":"intended"}
-`{"id":"a","rect":"1x1","check":{"offscren":"intended"}}` → a.check.offscren: unknown check rule `offscren`; expected one of offscreen, unsafe, judder, text_hold, easing, contrast, overlap
+`{"id":"a","rect":"1x1","check":{"offscren":"intended"}}` → a.check.offscren: unknown check rule `offscren`; expected one of offscreen, unsafe, judder, text_hold, easing, contrast, overlap, no_frame, upscale
 `{"id":"a","rect":"1x1","check":{"offscreen":true}}` → a.check.offscreen: unknown intent `true`; expected one of intended
-`{"id":"a","rect":"1x1","check":{"crowd":"intended"}}` → a.check.crowd: unknown check rule `crowd`; expected one of offscreen, unsafe, judder, text_hold, easing, contrast, overlap
+`{"id":"a","rect":"1x1","check":{"crowd":"intended"}}` → a.check.crowd: unknown check rule `crowd`; expected one of offscreen, unsafe, judder, text_hold, easing, contrast, overlap, no_frame, upscale
 `{"id":"a","rect":"1x1","seen-by":"top"}` → a.seen-by: `seen-by` is not a list of layer ids; expected a list of camera layer ids of the same list, e.g. ["top"]
 `{"id":"a","rect":"1x1","seen-by":["top","top"]}` → a.seen-by: `seen-by` names `top` twice; expected each camera once
 `{"id":"a","rect":"1x1","hidden-from":["top"]}` → a.hidden-from: unknown camera `top`; expected a camera layer of the same list, which has none

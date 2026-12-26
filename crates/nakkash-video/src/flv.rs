@@ -11,7 +11,7 @@ use std::io::{Read, Seek, SeekFrom};
 
 use nakkash_format::{Diagnostic, Kind, Result};
 
-use crate::container::{Sample, Track};
+use crate::container::{Sample, Track, Turn};
 use crate::vp6;
 
 /// The first bytes of every FLV file.
@@ -117,6 +117,7 @@ pub(crate) fn read<F: Read + Seek>(file: &mut F) -> Result<Track> {
         timescale: TIMESCALE,
         samples,
         shift,
+        turn: Turn::default(),
     })
 }
 

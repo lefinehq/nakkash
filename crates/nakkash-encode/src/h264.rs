@@ -26,9 +26,6 @@ use openh264::formats::YUVSlices;
 use crate::rate::RateControl;
 use crate::video::{DecoderConfig, Frame, Packet, VideoEncoder, VideoQuality, VideoSpec};
 
-/// A keyframe at least this often, in frames, so a player can seek.
-const MAX_KEYFRAME_INTERVAL: u32 = 240;
-
 /// A target rate, in bits per second, that no frame reaches, so the
 /// quantizer alone sets the quality: under the 288 Mbit/s the library allows
 /// at its level, 5.2.
@@ -231,11 +228,13 @@ pub(crate) struct LoadedH264 {
 
 impl LoadedH264 {
     /// An encoder of `spec`-sized frames at `quality`, spending bits as
-    /// `rate` says, on the library at `library`.
+    /// `rate` says, with a keyframe at least every `keyframe_interval`
+    /// frames, on the library at `library`.
     pub(crate) fn new(
         spec: VideoSpec,
         quality: VideoQuality,
         rate: RateControl,
+        keyframe_interval: u32,
         library: &Path,
     ) -> Result<Self> {
         if !spec.width.is_multiple_of(2) || !spec.height.is_multiple_of(2) {
@@ -268,7 +267,7 @@ impl LoadedH264 {
             .complexity(complexity)
             .skip_frames(false)
             .max_frame_rate(FrameRate::from_hz(spec.fps as f32))
-            .intra_frame_period(IntraFramePeriod::from_num_frames(MAX_KEYFRAME_INTERVAL))
+            .intra_frame_period(IntraFramePeriod::from_num_frames(keyframe_interval))
             .num_threads(1)
             .vui(VuiConfig::bt709());
         let encoder = Encoder::with_api_config(api, config).map_err(|e| {

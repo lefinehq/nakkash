@@ -1,0 +1,1 @@
+- A video file has a keyframe at least every 1 s at `draft`, 2 s at `web` and 0.5 s at `master`, where it had one every 240 frames in each. On a 19.5 s film the files are 3 % smaller to 9 % larger ([D430](docs/design/decisions/D430-a-video-has-a-keyframe-every-so-many-seconds.md)).

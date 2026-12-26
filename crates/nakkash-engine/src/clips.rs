@@ -62,6 +62,16 @@ fn cell<K: Eq + Hash, T>(map: &Mutex<HashMap<K, Once<T>>>, key: K) -> Once<T> {
 }
 
 impl Clips {
+    /// The clip at `path`, opened on first use.
+    ///
+    /// # Errors
+    /// As [`Clips::frame`], but for a frame that does not decode.
+    pub(crate) fn get(&self, path: &Path) -> Result<Arc<Clip>> {
+        cell(&self.opened, path.to_path_buf())
+            .get_or_init(|| stage("clip", || Clip::open(path).map(Arc::new)))
+            .clone()
+    }
+
     /// The frame of the clip at `path` showing `seconds` into it, as a
     /// picture, or `None` before it starts and from its end on. With a
     /// `cutout`, its alpha is multiplied by the baked matte's, read from
@@ -82,9 +92,7 @@ impl Clips {
         cutout: Option<&Cutout>,
         store: &dyn Fn() -> Result<Store>,
     ) -> Result<Option<Picture>> {
-        let clip = cell(&self.opened, path.to_path_buf())
-            .get_or_init(|| stage("clip", || Clip::open(path).map(Arc::new)))
-            .clone()?;
+        let clip = self.get(path)?;
         let Some(index) = clip.shown_at(seconds) else {
             return Ok(None);
         };
