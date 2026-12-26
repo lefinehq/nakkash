@@ -367,6 +367,7 @@ enum Command {
                 "video_quality",
                 "video_bitrate",
                 "video_size",
+                "keyframe_every",
             ]
         )]
         sheet: Option<PathBuf>,
@@ -393,7 +394,7 @@ enum Command {
         /// comparing renders bit for bit without wearing a disk.
         #[arg(
             long,
-            conflicts_with_all = ["out", "sheet", "codec", "video_quality", "video_bitrate", "video_size"]
+            conflicts_with_all = ["out", "sheet", "codec", "video_quality", "video_bitrate", "video_size", "keyframe_every"]
         )]
         digest: bool,
         /// How colours are computed: `precise` for delivered frames, `fast`
@@ -429,6 +430,13 @@ enum Command {
         /// drawn, as `--video-bitrate` takes it (D208).
         #[arg(long, value_name = "SIZE")]
         video_size: Option<String>,
+        /// Put a keyframe in a video file at least this often, `0.5s` or
+        /// `15f`, so a player or an editor jumps to any moment at once.
+        /// More keyframes make a larger file. Without it, `draft` has one
+        /// at least every 1 s, `web` every 2 s and `master` every 0.5 s
+        /// (D430).
+        #[arg(long, value_name = "TIME")]
+        keyframe_every: Option<String>,
         /// Hand compositing and the heaviest effects to the GPU, for a
         /// faster preview that approximates the CPU's frames (D74). A
         /// machine without a hardware GPU says so and draws on the CPU.
@@ -956,6 +964,7 @@ pub fn run() -> ExitCode {
             video_quality,
             video_bitrate,
             video_size,
+            keyframe_every,
             gpu,
             cache,
             digest,
@@ -964,6 +973,7 @@ pub fn run() -> ExitCode {
             video_quality.as_deref(),
             video_bitrate.as_deref(),
             video_size.as_deref(),
+            keyframe_every.as_deref(),
         )
         .and_then(|encoding| {
             commands::render::run(

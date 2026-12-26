@@ -101,6 +101,7 @@ In a fast renderer, encoding is usually the slowest step.
 - Each codec is one `VideoEncoder`; each container one `Muxer`. MP4 and QuickTime are our own writer on `mp4-atom`'s boxes: packets stream to a scratch file and the file is laid out with its index first.
 - The system's encoders are reached through `nakkash-videotoolbox`, the one crate allowed unsafe code ([D48](decisions/D048-unsafe-code-lives-only-in-platform-bindings.md)).
 - `--video-quality draft|web|master` is a row in one table per codec; ProRes has `master` only.
+- A keyframe comes at least every 1 s at `draft`, 2 s at `web` and 0.5 s at `master`, or as `--keyframe-every` says, so jumping in a player or an editor is quick ([D430](decisions/D430-a-video-has-a-keyframe-every-so-many-seconds.md)). More keyframes make a larger file.
 
 **Size** ([D208](decisions/D208-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md)). A video is sized in one of three ways, the same in every codec but ProRes:
 

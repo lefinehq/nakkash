@@ -21,6 +21,7 @@ use nakkash_engine::sheet::{
 };
 use nakkash_engine::telemetry::timing::timed;
 use nakkash_engine::{Diagnostic, FrameCache, Kind, Quality, RenderOptions, Result, Session};
+use nakkash_format::units::Time;
 
 /// One inclusive frame span, `first..=last`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,7 +148,7 @@ pub fn codec_libraries() -> Result<CodecLibraries> {
 }
 
 /// How a video file is encoded, as asked for; unset parts take the defaults.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Encoding {
     /// `--codec`.
     pub codec: Option<Codec>,
@@ -157,6 +158,8 @@ pub struct Encoding {
     pub bitrate: Option<Bitrate>,
     /// `--video-size`.
     pub size: Option<FileSize>,
+    /// `--keyframe-every`.
+    pub keyframe_every: Option<Time>,
 }
 
 impl Encoding {
@@ -164,13 +167,14 @@ impl Encoding {
     ///
     /// # Errors
     /// An unknown-name diagnostic for a codec or quality this build lacks,
-    /// a syntax diagnostic for a bitrate or size that is not one, or an
+    /// a syntax diagnostic for a bitrate, size or time that is not one, or an
     /// invalid-value diagnostic for both a bitrate and a size.
     pub fn named(
         codec: Option<&str>,
         quality: Option<&str>,
         bitrate: Option<&str>,
         size: Option<&str>,
+        keyframe_every: Option<&str>,
     ) -> Result<Encoding> {
         if bitrate.is_some() && size.is_some() {
             return Err(
@@ -183,6 +187,7 @@ impl Encoding {
             quality: quality.map(VideoQuality::named).transpose()?,
             bitrate: bitrate.map(str::parse).transpose()?,
             size: size.map(str::parse).transpose()?,
+            keyframe_every: keyframe_every.map(str::parse).transpose()?,
         })
     }
 }
@@ -450,7 +455,7 @@ pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
             return Err(Diagnostic::new(
                 Kind::Invalid,
                 format!(
-                    "`--codec`, `--video-quality`, `--video-bitrate` or `--video-size` for the sound file `{}`",
+                    "`--codec`, `--video-quality`, `--video-bitrate`, `--video-size` or `--keyframe-every` for the sound file `{}`",
                     out.display()
                 ),
             )
@@ -474,7 +479,7 @@ pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
         return Err(Diagnostic::new(
             Kind::Invalid,
             format!(
-                "`--codec`, `--video-quality`, `--video-bitrate` or `--video-size` for the output `{}`",
+                "`--codec`, `--video-quality`, `--video-bitrate`, `--video-size` or `--keyframe-every` for the output `{}`",
                 out.display()
             ),
         )
@@ -732,6 +737,7 @@ fn video_list(
         quality,
         bitrate,
         frames: Some(count),
+        keyframe_every: encoding.keyframe_every,
     };
     let has_sound = sound.is_some();
     let mut writer: Option<VideoWriter> = None;

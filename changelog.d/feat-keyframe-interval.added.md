@@ -1,0 +1,1 @@
+- `nakkash render --keyframe-every 0.5s` puts a keyframe in a video file at least that often, so a player or an editor jumps to any moment at once; a batch variant takes it as `keyframe_every` ([D430](docs/design/decisions/D430-a-video-has-a-keyframe-every-so-many-seconds.md)).
