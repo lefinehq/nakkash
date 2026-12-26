@@ -284,6 +284,15 @@ under = "vendor/vello_cpu/examples/"
 [[ignore]]
 file = "vendor/nihav-vp6/COPYING"
 
+[[ignore]]
+file = "vendor/nihav-vp6/nihav-codec-support/COPYING"
+
+[[ignore]]
+file = "vendor/nihav-vp6/nihav-core/COPYING"
+
+[[ignore]]
+file = "vendor/nihav-vp6/nihav-duck/COPYING"
+
 # Every crate's tests, their data and snapshots: test targets, never the
 # binary. A Rust file the binary's module tree reads, or a file an item
 # includes, is judged as such wherever it lies; no build script reads

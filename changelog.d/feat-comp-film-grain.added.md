@@ -1,1 +1,0 @@
-- The `.comp` and `.setting` import carries `FilmGrain` over as `grain`, and names in its report what it assumes of it ([D404](docs/design/decisions/D404-the-film-grain-of-a-composition-of-nodes.md)).

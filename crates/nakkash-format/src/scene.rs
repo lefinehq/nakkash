@@ -319,6 +319,10 @@ pub enum CheckRule {
     Contrast,
     /// The text's glyphs run into another text's.
     Overlap,
+    /// The layer's clip has no frame for some of the time the layer shows.
+    NoFrame,
+    /// The layer's picture or clip is drawn far above its own size.
+    Upscale,
 }
 
 /// The one word a rule in a layer's `check` is set to ([D132]).

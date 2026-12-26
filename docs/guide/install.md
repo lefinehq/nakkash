@@ -22,22 +22,22 @@ Each release publishes `.tar.gz` archives containing the `nakkash` binary, `READ
 **macOS Apple Silicon (`aarch64-apple-darwin`):**
 
 ```sh
-curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.0.0/nakkash-v1.0.0-aarch64-apple-darwin.tar.gz
-curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.0.0/SHA256SUMS.txt
-grep nakkash-v1.0.0-aarch64-apple-darwin.tar.gz SHA256SUMS.txt | shasum -a 256 -c -
-tar -xzf nakkash-v1.0.0-aarch64-apple-darwin.tar.gz
-install -m 755 nakkash-v1.0.0-aarch64-apple-darwin/nakkash /usr/local/bin/nakkash
+curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.1.0/nakkash-v1.1.0-aarch64-apple-darwin.tar.gz
+curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.1.0/SHA256SUMS.txt
+grep nakkash-v1.1.0-aarch64-apple-darwin.tar.gz SHA256SUMS.txt | shasum -a 256 -c -
+tar -xzf nakkash-v1.1.0-aarch64-apple-darwin.tar.gz
+install -m 755 nakkash-v1.1.0-aarch64-apple-darwin/nakkash /usr/local/bin/nakkash
 nakkash --version
 ```
 
 **Linux x86_64 (`x86_64-unknown-linux-gnu`):**
 
 ```sh
-curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.0.0/nakkash-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.0.0/SHA256SUMS.txt
-grep nakkash-v1.0.0-x86_64-unknown-linux-gnu.tar.gz SHA256SUMS.txt | sha256sum -c -
-tar -xzf nakkash-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
-install -m 755 nakkash-v1.0.0-x86_64-unknown-linux-gnu/nakkash /usr/local/bin/nakkash
+curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.1.0/nakkash-v1.1.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/lefinehq/nakkash/releases/download/v1.1.0/SHA256SUMS.txt
+grep nakkash-v1.1.0-x86_64-unknown-linux-gnu.tar.gz SHA256SUMS.txt | sha256sum -c -
+tar -xzf nakkash-v1.1.0-x86_64-unknown-linux-gnu.tar.gz
+install -m 755 nakkash-v1.1.0-x86_64-unknown-linux-gnu/nakkash /usr/local/bin/nakkash
 nakkash --version
 nakkash codecs fetch
 ```
@@ -101,7 +101,7 @@ cargo run -q -p nakkash-cli -- check examples/launch.json
 
 Windows binaries are planned and not built or tested yet. PNG frames work on both macOS and Linux: give `--out` a folder instead of a file name.
 
-H.264 footage in a scene or an imported project decodes through the system's decoder on macOS. On Linux it decodes through Cisco's OpenH264 library once `nakkash codecs fetch` has put it in the codec store; without it, such footage is reported and drawn as nothing ([D225](../design/decisions/D225-h-264-footage-decodes-through-the-fetched-library-off-macos.md)).
+H.264 and H.265 footage in a scene or an imported project decodes through the system's decoder on macOS ([D431](../design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md)). On Linux H.265 does not decode, and H.264 decodes through Cisco's OpenH264 library once `nakkash codecs fetch` has put it in the codec store; without it, such footage is reported and drawn as nothing ([D225](../design/decisions/D225-h-264-footage-decodes-through-the-fetched-library-off-macos.md)).
 
 Sound in an MP4 file needs the system's AAC encoder, which nakkash uses on macOS today. Elsewhere a scene with sound is refused in MP4, and `.mov` or `.wav` is offered instead.
 
@@ -111,6 +111,14 @@ The commands that use learned models, `nakkash ml`, are behind the CLI's `ml` fe
 
 ```sh
 cargo build --release --locked -p nakkash-cli --features ml
+```
+
+## TypeScript SDK (`@nakkash/sdk`)
+
+To write films in TypeScript, add [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) to a project ([Films in TypeScript](sdk.md)):
+
+```sh
+npm install @nakkash/sdk   # or: bun add @nakkash/sdk
 ```
 
 ## Next

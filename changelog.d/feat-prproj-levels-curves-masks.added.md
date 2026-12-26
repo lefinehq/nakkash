@@ -1,1 +1,0 @@
-- import: in `.prproj` projects, an effect with masks of its own applies within them, `ADBE Levels` and `ADBE Black & White` import, and the colour panel's curves of red, green and blue become `curves`, in `.aep` projects too (D386).

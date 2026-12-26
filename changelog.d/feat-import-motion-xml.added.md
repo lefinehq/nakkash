@@ -1,1 +1,0 @@
-- `nakkash inspect` reads `.motn` projects and the `.moti`, `.moef` and `.motr` templates made with the same application: groups, shapes, texts, pictures, generators, masks, filters, behaviours, rigs, keys and published parameters ([D380](docs/design/decisions/D380-a-motn-is-read-as-objects-inside-one-another.md), [how a file is laid out](docs/design/motn-import.md)).

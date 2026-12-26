@@ -1,6 +1,6 @@
 # Security policy
 
-Security fixes are supported for the current `v1.0.x` release line.
+Security fixes are supported for the current `v1.1.x` release line.
 
 ## Reporting a vulnerability
 

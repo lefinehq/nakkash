@@ -1,0 +1,2 @@
+- A clip stored on its side, as phones store upright video, is shown upright, in every codec ([D431](docs/design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md)).
+- Seeking back in a clip with open groups of pictures to a frame passed over on the way finds it. It was an error, `the decoder gave no picture for a sample`.

@@ -50,26 +50,6 @@ pub static SKILLS: &[Skill] = &[
     skill!("nakkash": "SKILL.md"),
     // Filling a template through an instance, without reading the scene.
     skill!("nakkash-template": "SKILL.md"),
-    // Gradient-background loops (soft glow, light rays or edge glows), drawn from a seed and edited end to end.
-    skill!(
-        "nakkash-gradient-bg": "SKILL.md",
-        "design.py",
-        "diffstats.py",
-        "edge.py",
-        "gradbg.py",
-        "motion_stats.py",
-        "rays.py",
-        "recipes/brand-exact.json",
-        "recipes/edge-hero.json",
-        "recipes/ember-story.json",
-        "recipes/rays-dawn.json",
-        "recipes/teal-mix.json",
-        "recipes/violet-wide.json",
-        "references/checks.md",
-        "references/edge.md",
-        "references/glow.md",
-        "references/rays.md",
-    ),
 ];
 
 /// The names of every skill, for the command line to offer.

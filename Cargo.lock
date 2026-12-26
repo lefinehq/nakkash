@@ -1858,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "nakkash-cli",
  "nakkash-machine",
@@ -1866,7 +1866,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-audio"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "claxon",
  "lewton",
@@ -1879,7 +1879,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-baked"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-format",
  "png",
@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-checkout"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-hash",
  "rstest",
@@ -1899,7 +1899,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "insta",
@@ -1927,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-edit"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "derive_more",
  "insta",
@@ -1942,7 +1942,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-encode"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bzip2",
  "mp4-atom",
@@ -1963,7 +1963,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-engine"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "binrw",
  "glam",
@@ -1999,7 +1999,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-eval"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "insta",
@@ -2026,7 +2026,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-expr"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "boa_ast",
  "boa_engine",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fill"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-machine",
  "proptest",
@@ -2050,7 +2050,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fonts"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64",
  "insta",
@@ -2067,7 +2067,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-format"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "derive_more",
  "indexmap",
@@ -2090,7 +2090,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-fuzz"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-engine",
  "nakkash-format",
@@ -2109,7 +2109,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-gpu"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bytemuck",
  "naga",
@@ -2123,7 +2123,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-hash"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "proptest",
  "siphasher",
@@ -2131,7 +2131,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-import"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64",
  "binrw",
@@ -2159,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-machine"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "libc",
@@ -2172,7 +2172,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-ml"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64",
  "insta",
@@ -2192,8 +2192,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nakkash-nihav-codec-support"
+version = "0.1.0"
+dependencies = [
+ "nakkash-nihav-core",
+]
+
+[[package]]
+name = "nakkash-nihav-core"
+version = "0.1.0"
+
+[[package]]
+name = "nakkash-nihav-duck"
+version = "0.1.0"
+dependencies = [
+ "nakkash-nihav-codec-support",
+ "nakkash-nihav-core",
+]
+
+[[package]]
 name = "nakkash-onnx"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-baked",
  "nakkash-fonts",
@@ -2208,7 +2227,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-postscript"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flate2",
  "indexmap",
@@ -2221,7 +2240,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-profile"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "nakkash-format",
@@ -2234,7 +2253,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-query"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "kurbo",
@@ -2253,7 +2272,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-raster"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "fearless_simd",
  "image-webp",
@@ -2277,7 +2296,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-scene"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glam",
  "kurbo",
@@ -2293,7 +2312,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-text"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "kurbo",
@@ -2311,7 +2330,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-trace"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "libm",
  "nakkash-engine",
@@ -2325,7 +2344,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-vector"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hayro-interpret",
  "hayro-syntax",
@@ -2337,7 +2356,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-vello-cpu"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "bytemuck",
  "fearless_simd",
@@ -2350,13 +2369,13 @@ dependencies = [
 
 [[package]]
 name = "nakkash-video"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nakkash-encode",
  "nakkash-format",
+ "nakkash-nihav-core",
+ "nakkash-nihav-duck",
  "nakkash-videotoolbox",
- "nihav_core",
- "nihav_duck",
  "openh264",
  "rstest",
  "zune-jpeg",
@@ -2364,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "nakkash-videotoolbox"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
@@ -2413,25 +2432,6 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
-
-[[package]]
-name = "nihav_codec_support"
-version = "0.1.0"
-dependencies = [
- "nihav_core",
-]
-
-[[package]]
-name = "nihav_core"
-version = "0.1.0"
-
-[[package]]
-name = "nihav_duck"
-version = "0.1.0"
-dependencies = [
- "nihav_codec_support",
- "nihav_core",
-]
 
 [[package]]
 name = "nix"
@@ -4829,7 +4829,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "pretty_assertions",
  "rstest",

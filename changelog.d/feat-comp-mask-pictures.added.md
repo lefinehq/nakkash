@@ -1,1 +1,0 @@
-- A mask of a `.comp`, `.setting` or `.drp` that is moved, joined or shown as a picture is drawn, and cuts what it is a mask of, by `nakkash import`; a `TriangleMask` is one too ([D415](docs/design/decisions/D415-a-mask-of-a-composition-of-nodes-is-a-picture-too.md)).

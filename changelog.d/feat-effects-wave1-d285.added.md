@@ -1,1 +1,0 @@
-- Add `twirl`, `twirly`, `vortex`, `fire`, and `jet-sideways` animations, polygon/lens particle shapes (`motion-polygon`, `tri-polygon`, `quad-polygon`, `cube`, `lens-convex`, `lens-concave`), and `inherit-velocity` to `particles` (D285).

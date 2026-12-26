@@ -1,1 +1,0 @@
-- import: a `.fcpxml` generator that states the corners, colour and opacity of a rectangle is drawn (D387).

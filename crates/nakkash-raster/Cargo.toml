@@ -10,10 +10,10 @@ publish.workspace = true
 
 exclude = ["tests/**"]
 [dependencies]
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
 kurbo.workspace = true
 peniko.workspace = true
-vello_cpu = { package = "nakkash-vello-cpu", version = "0.4.0", path = "../../vendor/vello_cpu", default-features = false, features = [
+vello_cpu = { package = "nakkash-vello-cpu", version = "0.4.1", path = "../../vendor/vello_cpu", default-features = false, features = [
   "std",
   "text",
   "u8_pipeline",
@@ -24,9 +24,9 @@ rayon.workspace = true
 # 128-bit identities of what display-list nodes draw (D90), keyed by the
 # one content hash.
 siphasher = "1"
-nakkash-hash = { version = "1.0.0", path = "../nakkash-hash" }
+nakkash-hash = { version = "1.1.0", path = "../nakkash-hash" }
 # Grids written whole in parallel into the block they are made in.
-nakkash-fill = { version = "1.0.0", path = "../nakkash-fill" }
+nakkash-fill = { version = "1.1.0", path = "../nakkash-fill" }
 # The per-effect timing log (`nakkash::effect`, at debug level).
 tracing.workspace = true
 # JPEG pictures; PNG ones go through `png` (D37: both stay private).

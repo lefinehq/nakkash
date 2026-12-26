@@ -22,9 +22,6 @@ use nakkash_videotoolbox::{
 use crate::rate::{Bitrate, Budget, RateControl, Steer};
 use crate::video::{DecoderConfig, Frame, Packet, VideoEncoder, VideoQuality, VideoSpec};
 
-/// A keyframe at least this often, in frames, so a player can seek.
-const MAX_KEYFRAME_INTERVAL: u32 = 240;
-
 /// Each quality's setting, from 0 (smallest) to 1 (closest to the frames).
 fn quality_of(quality: VideoQuality) -> f32 {
     match quality {
@@ -68,12 +65,14 @@ pub(crate) struct Toolbox {
 
 impl Toolbox {
     /// An encoder of `spec`-sized frames in `codec` at `quality`, spending
-    /// bits as `rate` says.
+    /// bits as `rate` says, with a keyframe at least every
+    /// `keyframe_interval` frames.
     pub(crate) fn new(
         spec: VideoSpec,
         codec: System,
         quality: VideoQuality,
         rate: RateControl,
+        keyframe_interval: u32,
     ) -> Result<Toolbox> {
         let mut settings = Settings {
             codec,
@@ -81,7 +80,7 @@ impl Toolbox {
             height: spec.height,
             fps: spec.fps,
             quality: quality_of(quality),
-            keyframe_interval: MAX_KEYFRAME_INTERVAL,
+            keyframe_interval,
             average_bitrate: None,
         };
         let ceiling = match rate {

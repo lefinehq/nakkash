@@ -1,6 +1,18 @@
 # `@nakkash/sdk`
 
-Zero-dependency TypeScript scene builder and CLI runner for the [`nakkash`](../../README.md) video engine, runnable directly under **Bun** (and Node 22+ ESM).
+Zero-dependency TypeScript scene builder and CLI runner for the [`nakkash`](https://github.com/lefinehq/nakkash) video engine, runnable directly under **Bun** and **Node 22+**.
+
+New here? Start with the guide, [Films in TypeScript](https://github.com/lefinehq/nakkash/blob/development/docs/guide/sdk.md).
+
+## Install
+
+```bash
+bun add @nakkash/sdk
+# or
+npm install @nakkash/sdk
+```
+
+Requires the `nakkash` binary on `PATH` (or `NAKKASH_BIN`): `cargo install --locked nakkash`.
 
 Describe typed beats, parametric layouts, and curves in TypeScript and run `nakkash check` or `nakkash render` directly:
 

@@ -1,1 +1,0 @@
-- `motion-tile` no longer shows a thin line where two tiles of a moving layer meet ([D412](docs/design/decisions/D412-where-two-tiles-meet-nothing-shows-through.md)).

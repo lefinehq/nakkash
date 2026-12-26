@@ -1,2 +1,0 @@
-- Add `perspective` setting to `beam` effect for projective 3D endpoint and thickness interpolation (D279).
-- Add timed `pixel-polly` effect for ballistic polygonal and square grid shatter explosions (D280).

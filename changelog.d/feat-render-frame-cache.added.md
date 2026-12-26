@@ -1,1 +1,0 @@
-- Added opt-in content-addressed disk frame caching (`nakkash render --cache <DIR>`) keyed by backend and display-list `frame_identity` with LZ4 compression so iterative renders reuse unchanged beats bit-for-bit ([D369](docs/design/decisions/D369-content-addressed-disk-frame-cache-for-iterative-renders.md)).

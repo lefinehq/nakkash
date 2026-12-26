@@ -1,1 +1,0 @@
-- Importing a text whose last style run covers only the closing paragraph break no longer fails: a run that covers no character is left out.

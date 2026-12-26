@@ -1,1 +1,0 @@
-- The import no longer reports a Fill effect whose Fill Mask names no mask as unsupported: a mask parameter rests at 0, no mask (D179).

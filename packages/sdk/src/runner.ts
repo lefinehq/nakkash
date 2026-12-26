@@ -2,11 +2,14 @@
  * Bun / Node CLI bridge for checking, verifying, and rendering scenes built
  * with `@nakkash/sdk`.
  *
- * Temporary files are always written inside a fresh directory under `os.tmpdir()`
- * and removed in `finally` blocks so script runs never leave stale artifacts.
+ * `nakkash` reads the files a scene names from the scene file's own folder, so
+ * a built scene is written for the run into the folder its paths are relative
+ * to (`cwd`), as a hidden file that is removed when the run ends, also when it
+ * is interrupted.
  */
 
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
@@ -26,7 +29,11 @@ export type SceneInput = SceneBuilder | SceneDoc | string;
 export interface BinaryOptions {
   /** Path to the `nakkash` executable (default `process.env.NAKKASH_BIN ?? "nakkash"`). */
   bin?: string;
-  /** Working directory for relative asset paths inside the scene. */
+  /**
+   * The folder relative paths inside a built scene are read from, and the
+   * working directory of `nakkash` (default `process.cwd()`). A scene given
+   * as a path on disk reads them from its own folder.
+   */
   cwd?: string;
   /** Cap render worker threads (`--threads`). */
   threads?: number;
@@ -210,21 +217,74 @@ export function writeSceneFile(
   return abs;
 }
 
+/** Thrown when Ctrl-C ended `nakkash`, so the scene file goes before we do. */
+class Interrupted extends Error {}
+
+function run(
+  bin: string,
+  args: string[],
+  cwd: string,
+): SpawnSyncReturns<string> {
+  const proc = spawnSync(bin, args, { cwd, encoding: "utf8" });
+  if (proc.error) {
+    throw new Error(`failed to run "${bin}": ${proc.error.message}`);
+  }
+  if (proc.signal === "SIGINT") throw new Interrupted(`"${bin}" was interrupted`);
+  return proc;
+}
+
+/**
+ * Writes `text` as a new file in `folder`, or in a temporary folder when
+ * `folder` cannot be written to; there only absolute paths are found.
+ */
+function writeTemporary(
+  text: string,
+  folder: string,
+): { path: string; remove: () => void } {
+  const path = join(folder, `.nakkash-sdk-${randomUUID()}.json`);
+  try {
+    writeFileSync(path, text, { encoding: "utf8", flag: "wx" });
+    return { path, remove: () => rmSync(path, { force: true }) };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    if (!["EACCES", "EPERM", "EROFS"].includes(code)) throw error;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "nakkash-sdk-"));
+  const inDir = join(dir, "scene.json");
+  writeFileSync(inDir, text, "utf8");
+  return {
+    path: inDir,
+    remove: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
 function withSceneFile<T>(
   input: SceneInput,
   cwd: string | undefined,
   fn: (scenePath: string) => T,
 ): T {
+  const folder = resolve(cwd ?? process.cwd());
   if (typeof input === "string") {
-    return fn(resolve(cwd ?? process.cwd(), input));
+    return fn(resolve(folder, input));
   }
-  const dir = mkdtempSync(join(tmpdir(), "nakkash-sdk-"));
-  const filePath = join(dir, "scene.json");
+  const scene = writeTemporary(serialiseInput(input, false), folder);
+  // While something listens, Ctrl-C ends `nakkash` and not this process,
+  // which then removes the file and ends as it would have.
+  const hold = () => {};
+  process.on("SIGINT", hold);
+  let interrupted = false;
   try {
-    writeFileSync(filePath, serialiseInput(input, false), "utf8");
-    return fn(filePath);
+    return fn(scene.path);
+  } catch (error) {
+    interrupted = error instanceof Interrupted;
+    throw error;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    scene.remove();
+    process.off("SIGINT", hold);
+    // A listener of the caller's own is told by the signal itself.
+    if (interrupted && process.listenerCount("SIGINT") === 0) {
+      process.kill(process.pid, "SIGINT");
+    }
   }
 }
 
@@ -358,14 +418,7 @@ export function checkScene(
     if (opts.threads !== undefined) args.push("--threads", String(opts.threads));
     if (opts.timings) args.push("--timings");
 
-    const proc = spawnSync(bin, args, {
-      cwd: opts.cwd ?? dirname(scenePath),
-      encoding: "utf8",
-    });
-
-    if (proc.error) {
-      throw new Error(`failed to run "${bin}": ${proc.error.message}`);
-    }
+    const proc = run(bin, args, opts.cwd ?? dirname(scenePath));
 
     const stdout = proc.stdout ?? "";
     const stderr = proc.stderr ?? "";
@@ -479,14 +532,7 @@ export function renderScene(
     if (opts.threads !== undefined) args.push("--threads", String(opts.threads));
     if (opts.timings) args.push("--timings");
 
-    const proc = spawnSync(bin, args, {
-      cwd: opts.cwd ?? dirname(scenePath),
-      encoding: "utf8",
-    });
-
-    if (proc.error) {
-      throw new Error(`failed to run "${bin}": ${proc.error.message}`);
-    }
+    const proc = run(bin, args, opts.cwd ?? dirname(scenePath));
 
     const stdout = proc.stdout ?? "";
     const stderr = proc.stderr ?? "";
@@ -541,14 +587,7 @@ export function renderContactSheet(
     if (opts.threads !== undefined) args.push("--threads", String(opts.threads));
     if (opts.timings) args.push("--timings");
 
-    const proc = spawnSync(bin, args, {
-      cwd: opts.cwd ?? dirname(scenePath),
-      encoding: "utf8",
-    });
-
-    if (proc.error) {
-      throw new Error(`failed to run "${bin}": ${proc.error.message}`);
-    }
+    const proc = run(bin, args, opts.cwd ?? dirname(scenePath));
 
     const stdout = proc.stdout ?? "";
     const stderr = proc.stderr ?? "";

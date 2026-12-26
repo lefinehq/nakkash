@@ -1,0 +1,1 @@
+- An MP4 clip in fragments (`moof`), as screen recorders write them, plays. It drew nothing, and the render ended with success. A clip with no frame at all is an error ([D428](docs/design/decisions/D428-a-video-layer-with-nothing-to-draw-is-reported.md)).

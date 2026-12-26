@@ -1,1 +1,0 @@
-- An uncollapsed composition that lands magnified is now drawn on its own px and resampled also when it sits inside another composition shown at its size, as it is at the root; before, it was drawn sharp there with its edges cut twice ([D219](docs/design/decisions/D219-a-composition-drawn-on-its-own-px-is-so-inside-another.md)).

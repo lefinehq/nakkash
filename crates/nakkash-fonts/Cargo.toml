@@ -15,12 +15,12 @@ exclude = ["tests/**"]
 fetch = ["dep:base64", "dep:nakkash-text", "dep:ureq"]
 
 [dependencies]
-nakkash-format = { version = "1.0.0", path = "../nakkash-format" }
+nakkash-format = { version = "1.1.0", path = "../nakkash-format" }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 base64 = { workspace = true, optional = true }
-nakkash-text = { version = "1.0.0", path = "../nakkash-text", optional = true }
+nakkash-text = { version = "1.1.0", path = "../nakkash-text", optional = true }
 ureq = { workspace = true, optional = true }
 
 [dev-dependencies]

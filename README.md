@@ -1,31 +1,71 @@
+<img src="docs/media/logo.svg" width="64" alt="">
+
 # nakkash
 
-**An open-source, AI-native engine for programmable motion graphics and video.**
+**Motion graphics from a JSON file. Built for AI agents, open source, written in Rust.**
 
-Describe a video as a small scene file. nakkash checks it, edits it and renders it, with no browser and no runtime to install (on Linux, `nakkash codecs fetch` once adds fast H.264).
+Change one line, render again, get a new video. No browser, no timeline.
+
+[![crates.io](https://img.shields.io/crates/v/nakkash?color=black)](https://crates.io/crates/nakkash) [![npm](https://img.shields.io/npm/v/%40nakkash%2Fsdk?color=black)](https://www.npmjs.com/package/@nakkash/sdk) [![CI](https://github.com/lefinehq/nakkash/actions/workflows/ci.yml/badge.svg)](https://github.com/lefinehq/nakkash/actions/workflows/ci.yml) [![Licence: MIT or Apache-2.0](https://img.shields.io/badge/licence-MIT%20or%20Apache--2.0-black)](#licence)
 
 ![A scene file, the render command, and the video nakkash made from it](docs/media/demo.gif)
+
+```sh
+cargo install --locked nakkash
+```
+
+Needs Rust 1.92 or newer (`rustup update`).
+
+[Try it in Colab](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb) · [Install](docs/guide/install.md) · [Gallery](docs/guide/gallery.md) · [Docs](docs/README.md) · [nakkash.lefine.ai](https://nakkash.lefine.ai)
+
+## Made with nakkash
+
+Each film is one JSON scene and the pictures it plays, rendered by nakkash. Click one to see its scene.
+
+[![Forma](docs/media/showcase/forma-wide.gif)](examples/showcase/forma.json)
+
+[![Solis](docs/media/showcase/solis-wide.gif)](examples/showcase/solis.json)
+
+[![Velo](docs/media/showcase/velo-wide.gif)](examples/showcase/velo.json)
+
+| | |
+|:---:|:---:|
+| [![Lumen](docs/media/showcase/lumen.gif)](examples/showcase/lumen.json) | [![Koma](docs/media/showcase/koma.gif)](examples/showcase/koma.json) |
+
+How each was made: [showcase notes](examples/showcase/README.md).
+
+## Use it with your agent
+
+Install the skill in your project once:
+
+```sh
+nakkash skill install --to claude-project   # Claude Code
+nakkash skill install --to project          # Codex and other agents that read .agents/skills
+```
+
+Then ask for a video:
+
+> Use the nakkash skill to make a 6-second title that says "Launch Week" on a dark background. Check the scene, fix what the check reports, then render it to launch.mp4.
+
+The agent writes the scene, `nakkash check` answers with one line per problem and its fix, and the agent applies it. For parametric multi-beat scenes in TypeScript (Bun or Node 22+), install [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) (`bun add @nakkash/sdk` or `npm install @nakkash/sdk`). [For agents](docs/guide/for-agents.md) shows the whole loop.
+
+## What you can make
+
+| Video | Start from |
+|---|---|
+| Launch and product films | [Velo](examples/showcase/velo.json), [Koma](examples/showcase/koma.json) |
+| Title cards | [`title-card.json`](examples/title-card.json) |
+| Lower thirds | [`lower-third.json`](examples/lower-third.json) |
+| Vertical social clips | [`social-916.json`](examples/social-916.json) |
+| Many versions of one template | [Filling a template](docs/guide/fill-a-template.md) |
+| Parametric TypeScript scenes | [`@nakkash/sdk`](packages/sdk/README.md) (`bun add @nakkash/sdk`) |
+
+## What it does
 
 - **Scenes are data.** A few lines say what should happen; nakkash works out every frame.
 - **Made for agents.** One-line edits, checks that answer in numbers, and no frames to look at.
 - **Native rendering.** Float-precision compositing, true motion blur, H.264/HEVC/ProRes/AV1 straight out.
-- **Existing work comes in.** `.aep`, `.prproj`, `.fcpxml` and `.motn` projects and `.mogrt` and `.moti` templates import as scenes ([compatibility](docs/compatibility.md)).
-
-**Status:** `v1.0.0` — prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), [crates.io](https://crates.io/crates/nakkash) (`cargo install --locked nakkash`), zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions/D073-the-project-is-named-nakkash.md)).
-
-## Showcase
-
-Every frame below is rendered natively by nakkash.
-
-| | | |
-|:---:|:---:|:---:|
-| [![Velo](docs/media/showcase/velo.gif)](examples/showcase/velo.json) | [![Solis](docs/media/showcase/solis.gif)](examples/showcase/solis.json) | [![Lumen](docs/media/showcase/lumen.gif)](examples/showcase/lumen.json) |
-| [Velo](examples/showcase/README.md#velo) | [Solis](examples/showcase/README.md#solis) | [Lumen](examples/showcase/README.md#lumen) |
-
-| | |
-|:---:|:---:|
-| [![Koma](docs/media/showcase/koma.gif)](examples/showcase/koma.json) | [![Forma](docs/media/showcase/forma.gif)](examples/showcase/forma.json) |
-| [Koma](examples/showcase/README.md#koma) | [Forma](examples/showcase/README.md#forma) |
+- **Existing work comes in.** `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt` and `.moti` templates, and `.comp`, `.setting` and `.drfx` compositions of nodes import as scenes. Imports are partial: each one prints what it carried over and what it left out ([compatibility](docs/compatibility.md)).
 
 ### Short reels
 
@@ -40,12 +80,20 @@ Every frame below is rendered natively by nakkash.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb)
 
-Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), install from [crates.io](https://crates.io/crates/nakkash), download a `v1.0.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases) (`nakkash-v1.0.0-<target>.tar.gz` verified with `SHA256SUMS.txt`; run `nakkash codecs fetch` on Linux to enable H.264), or run from source locally:
-
 ```sh
 cargo install --locked nakkash
-nakkash render examples/launch.json --out /tmp/launch.mp4
+curl -LO https://raw.githubusercontent.com/lefinehq/nakkash/main/examples/launch.json
+nakkash render launch.json --out launch.mp4
 ```
+
+Then open `launch.json`, change a word or a colour, and render again.
+
+<details>
+<summary>Binaries, platforms and building from source</summary>
+
+**Status:** `v1.1.0` — prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), [crates.io](https://crates.io/crates/nakkash) (`cargo install --locked nakkash`), zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions/D073-the-project-is-named-nakkash.md)).
+
+Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), install from [crates.io](https://crates.io/crates/nakkash), download a `v1.1.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases) (`nakkash-v1.1.0-<target>.tar.gz` verified with `SHA256SUMS.txt`; run `nakkash codecs fetch` on Linux to enable H.264).
 
 Or run directly from a checkout without installing:
 
@@ -53,17 +101,20 @@ Or run directly from a checkout without installing:
 cargo run -q -p nakkash-cli -- render examples/launch.json --out /tmp/launch.mp4
 ```
 
-See [Install](docs/guide/install.md) for prebuilt archive verification and platform codec support. The first source build compiles the workspace once. Then open the scene, change a word or a colour, and render again.
+See [Install](docs/guide/install.md) for prebuilt archive verification and platform codec support. The first source build compiles the workspace once.
+
+</details>
 
 ## Documentation
 
 - [Install](docs/guide/install.md): prebuilt binaries for macOS Apple Silicon and Linux x86_64, checksum verification, and source builds.
 - [Getting started](docs/guide/getting-started.md): why nakkash, use cases, every command.
 - [Scene format](docs/design/scene-format.md): every key a scene can hold.
-- [For agents](docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes, templates, and [gradient backgrounds](skills/nakkash-gradient-bg/SKILL.md)), then the loop an agent follows.
+- [For agents](docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes and templates), then the loop an agent follows.
+- [TypeScript SDK (`@nakkash/sdk`)](packages/sdk/README.md): zero-dependency scene builder and `--verify` runner on [npm](https://www.npmjs.com/package/@nakkash/sdk) for Bun and Node 22+.
 - [Writing a video from scratch](docs/guide/from-scratch.md): the guide for agents.
 - [Filling a template](docs/guide/fill-a-template.md): how an agent makes a variant of a template from its brief and an instance.
-- [Compatibility](docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.mogrt`, vector footage, what is planned.
+- [Compatibility](docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.mogrt`, `.comp`, `.setting`, `.drfx`, vector footage, what is planned.
 - [Fidelity ledger](docs/research/fidelity/README.md): `v1.0.0` corpus measurement numbers and ledger format.
 - [All documentation](docs/README.md) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
