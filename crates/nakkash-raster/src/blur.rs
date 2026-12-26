@@ -1187,65 +1187,76 @@ pub(crate) fn find_edges(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
 #[path = "../tests/unit/blur.rs"]
 mod tests;
 
-/// `simple-choker`'s plan: how far the matte's edge moves in, in px of the
-/// grid, and whether it moves out instead.
+/// The standard deviation of the blur that chokes a matte, in shares of
+/// `simple-choker`'s choke ([D427]).
+///
+/// [D427]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D427-a-choke-blurs-the-matte-and-keeps-its-top-third.md
+pub const SIGMA_PER_CHOKE: f32 = 0.4;
+
+/// The level of the blurred matte that a choke makes clear; from there to
+/// opaque the matte is stretched over the whole range ([D427]).
+///
+/// [D427]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D427-a-choke-blurs-the-matte-and-keeps-its-top-third.md
+pub const CHOKED_AWAY: f32 = 2.0 / 3.0;
+
+/// `simple-choker`'s plan, in px of the grid: the choke times the mean of
+/// the layer's two scales.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SimpleChoker {
-    /// How far the edge moves, in grid px, 0 or more: half the choke, times
-    /// the mean of the layer's two scales. The choke is the disc's width
-    /// across, not its radius: the reference moves a matte's
-    /// edge by half its choke, so a line narrower than the choke but under
-    /// a px of radius fades rather than vanishes.
-    pub radius: f32,
-    /// Whether the edge moves out (a negative choke), spreading the matte,
-    /// rather than in.
-    pub spread: bool,
+pub enum SimpleChoker {
+    /// The matte's edge moves in: it is blurred by a Gaussian of `sigma` and
+    /// keeps what lies above [`CHOKED_AWAY`].
+    Choke {
+        /// The blur's standard deviation: [`SIGMA_PER_CHOKE`] of the choke.
+        sigma: f32,
+    },
+    /// The matte's edge moves out (a negative choke), dilated by a disc.
+    Spread {
+        /// The disc's radius: half the choke.
+        radius: f32,
+    },
 }
 
 /// [`SimpleChoker`] from `simple-choker`'s values.
 pub(crate) fn simple_choker_plan(values: &[ParamValue], space: &Space) -> SimpleChoker {
-    let choke = number(values, 0);
     let [sx, sy] = scales(space);
-    SimpleChoker {
-        radius: choke.abs() / 2.0 * (sx + sy) / 2.0,
-        spread: choke < 0.0,
+    let choke = number(values, 0) * (sx + sy) / 2.0;
+    match choke < 0.0 {
+        true => SimpleChoker::Spread {
+            radius: -choke / 2.0,
+        },
+        false => SimpleChoker::Choke {
+            sigma: choke * SIGMA_PER_CHOKE,
+        },
     }
 }
 
-/// `simple-choker`: the layer's alpha eroded
-/// (or, spreading, dilated) by a disc as wide across as the choke, of
-/// [`SimpleChoker::radius`] grid px, a fractional
-/// radius a mix of the two whole discs either side of it. The straight
-/// colours stay where the alpha only shrinks; where it spreads, each
-/// colour is dilated with it. Past the grid's edges a pixel stands for
-/// its missing neighbours, so the frame's edge chokes nothing.
+/// `simple-choker`: the layer's alpha blurred and cut below
+/// [`CHOKED_AWAY`], never above what it was, its straight colours left as
+/// they are; or, spreading, dilated with its colours by a disc as wide
+/// across as the choke, a fractional radius a mix of the two whole discs
+/// either side of it. Past the grid's edges a pixel stands for its missing
+/// neighbours, so the frame's edge chokes nothing.
 pub(crate) fn simple_choker(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
-    let SimpleChoker { radius, spread } = simple_choker_plan(values, space);
-    if radius.is_nan() || radius <= 0.0 {
-        return;
-    }
+    let radius = match simple_choker_plan(values, space) {
+        SimpleChoker::Choke { sigma } if sigma > 0.0 => return choke(pixels, sigma),
+        SimpleChoker::Spread { radius } if radius > 0.0 => radius,
+        _ => return,
+    };
     let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
     let whole = radius.floor();
     let share = radius - whole;
     let whole = whole as usize;
     let channel = |c: usize| par::map(pixels.data(), |_, p: &[f32; 4]| p[c]);
-    // Each channel morphed by the discs either side of `radius`, mixed.
+    // Each channel dilated by the discs either side of `radius`, mixed.
     let morphed = |plane: &[f32]| -> Vec<f32> {
-        let lower = disc_morph(plane, width, height, whole, spread);
+        let lower = disc_morph(plane, width, height, whole, true);
         if share <= 0.0 {
             return lower;
         }
-        let upper = disc_morph(plane, width, height, whole + 1, spread);
+        let upper = disc_morph(plane, width, height, whole + 1, true);
         par::map(&lower, |i, &l| l + (upper[i] - l) * share)
     };
     let alpha = morphed(&channel(3));
-    if !spread {
-        par::each_with(pixels.data_mut(), &alpha, |_, p, &a| {
-            let keep = if p[3] > 0.0 { (a / p[3]).min(1.0) } else { 0.0 };
-            *p = [p[0] * keep, p[1] * keep, p[2] * keep, a.min(p[3])];
-        });
-        return;
-    }
     let colours: [Vec<f32>; 3] = std::array::from_fn(|c| morphed(&channel(c)));
     par::each(pixels.data_mut(), |i, p| {
         let a = alpha[i].clamp(0.0, 1.0);
@@ -1255,6 +1266,20 @@ pub(crate) fn simple_choker(pixels: &mut Pixels, values: &[ParamValue], space: &
             colours[2][i].min(a),
             a,
         ];
+    });
+}
+
+/// [`SimpleChoker::Choke`]: the matte blurred by `sigma` and what lies
+/// above [`CHOKED_AWAY`] stretched to the whole range.
+fn choke(pixels: &mut Pixels, sigma: f32) {
+    let mut matte = Pixels::made(pixels.width(), pixels.height(), |i| {
+        [pixels.data()[i][3]; 4]
+    });
+    gaussian(&mut matte, [sigma; 2], Edges::Repeat);
+    par::each_with(pixels.data_mut(), matte.data(), |_, p, m: &[f32; 4]| {
+        let a = ((m[3] - CHOKED_AWAY) / (1.0 - CHOKED_AWAY)).clamp(0.0, p[3].clamp(0.0, 1.0));
+        let keep = if p[3] > 0.0 { a / p[3] } else { 0.0 };
+        *p = [p[0] * keep, p[1] * keep, p[2] * keep, a];
     });
 }
 

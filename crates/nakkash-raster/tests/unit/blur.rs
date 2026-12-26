@@ -970,59 +970,48 @@ fn alphas(pixels: &Pixels, y: usize) -> Vec<f32> {
 }
 
 #[test]
-fn a_thick_fill_loses_half_the_choke_on_each_side_and_keeps_its_colour() {
-    let mut pixels = square(15, 3, 12, [0.2, 0.4, 0.6]);
+fn a_choke_moves_a_thick_fills_edge_in_and_keeps_its_colour() {
+    let mut pixels = square(31, 5, 26, [0.2, 0.4, 0.6]);
     simple_choker(&mut pixels, &[ParamValue::Number(4.0)], &ONE);
-    // The choke is the disc's width across: the 9 px square loses 2 px on
-    // each side, not 4; its colour stays.
-    assert_eq!(
-        alphas(&pixels, 7),
-        [vec![0.0; 5], vec![1.0; 5], vec![0.0; 5]].concat()
-    );
-    assert_eq!(pixels.get(7, 7), [0.2, 0.4, 0.6, 1.0]);
-    assert_eq!(pixels.get(7, 4), [0.0; 4]);
+    // Blurred by 1.6 px, the matte crosses the middle of its top third
+    // 1.5 px inside the edge at x 5, between the centres of px 6 and 7.
+    let row = alphas(&pixels, 15);
+    assert_eq!(row[..5], [0.0; 5]);
+    assert!(row[5] < 0.1 && row[6] < 0.5 && row[7] > 0.6, "{row:?}");
+    assert!(row[15] > 0.999, "{row:?}");
+    let [r, g, b, a] = pixels.get(15, 15);
+    for (got, straight) in [(r, 0.2), (g, 0.4), (b, 0.6)] {
+        assert!((got / a - straight).abs() < 1e-5, "{got} of {a}");
+    }
 }
 
 #[test]
-fn a_line_thinner_than_the_disc_fades_rather_than_vanishing() {
-    // A 1 px opaque line down the middle, and a choke of 1.75: the disc is
-    // wider than the line, but its radius, 0.875 px, is under a px, so the
-    // line keeps the eighth of it the radius falls short of a whole px by.
-    // A radius of the whole choke would have eroded it to nothing.
-    let mut pixels = Pixels::transparent(9, 9);
-    for y in 0..9 {
-        pixels.data_mut()[y * 9 + 4] = [1.0; 4];
-    }
-    simple_choker(&mut pixels, &[ParamValue::Number(1.75)], &ONE);
-    assert_eq!(
-        alphas(&pixels, 4),
-        [vec![0.0; 4], vec![0.125], vec![0.0; 4]].concat()
-    );
-    assert_eq!(pixels.get(4, 4), [0.125; 4]);
-    // A line 3 px wide keeps its middle whole and its sides an eighth.
-    let mut pixels = Pixels::transparent(9, 9);
-    for y in 0..9 {
-        for x in 3..6 {
-            pixels.data_mut()[y * 9 + x] = [1.0; 4];
+fn a_choke_clears_a_flat_matte_up_to_two_thirds_and_stretches_the_rest() {
+    for (level, kept) in [
+        (0.5, 0.0),
+        (2.0 / 3.0, 0.0),
+        (0.75, 0.25),
+        (0.9, 0.7),
+        (1.0, 1.0),
+    ] {
+        let mut pixels = Pixels::made(9, 9, |_| [level * 0.5, 0.0, 0.0, level]);
+        simple_choker(&mut pixels, &[ParamValue::Number(1.75)], &ONE);
+        // To the frame's edge too, which chokes nothing.
+        for (x, y) in [(4, 4), (0, 0)] {
+            let [r, _, _, a] = pixels.get(x, y);
+            assert!((a - kept).abs() < 1e-5, "{level}: {a}");
+            assert!((r - kept * 0.5).abs() < 1e-5, "{level}: {r}");
         }
     }
-    simple_choker(&mut pixels, &[ParamValue::Number(1.75)], &ONE);
-    assert_eq!(
-        alphas(&pixels, 4),
-        [vec![0.0; 3], vec![0.125, 1.0, 0.125], vec![0.0; 3]].concat()
-    );
 }
 
 #[test]
-fn a_fractional_choke_mixes_the_whole_discs_either_side() {
-    let mut pixels = square(15, 3, 12, [1.0; 3]);
-    simple_choker(&mut pixels, &[ParamValue::Number(0.5)], &ONE);
-    // A quarter of the way to a 1 px radius: the edge ring keeps 3/4.
-    let row = alphas(&pixels, 7);
-    assert_eq!(row[3], 0.75);
-    assert_eq!(row[4], 1.0);
-    assert_eq!(row[2], 0.0);
-    assert_eq!(pixels.get(3, 7), [0.75; 4]);
+fn a_choke_adds_nothing_where_the_matte_was_thin() {
+    // A faint px in an opaque fill is lifted by the blur, not by the choke.
+    let mut pixels = Pixels::made(21, 21, |_| [1.0; 4]);
+    pixels.data_mut()[10 * 21 + 10] = [0.25; 4];
+    simple_choker(&mut pixels, &[ParamValue::Number(6.0)], &ONE);
+    assert!(pixels.get(10, 10)[3] <= 0.25);
 }
 
 #[test]
@@ -1047,10 +1036,11 @@ fn a_choke_is_measured_in_the_layer_px_its_scale_draws() {
     // 3 layer px across, half of it each side, at twice the size.
     assert_eq!(
         simple_choker_plan(&[ParamValue::Number(-3.0)], &doubled),
-        SimpleChoker {
-            radius: 3.0,
-            spread: true
-        }
+        SimpleChoker::Spread { radius: 3.0 }
+    );
+    assert_eq!(
+        simple_choker_plan(&[ParamValue::Number(5.0)], &doubled),
+        SimpleChoker::Choke { sigma: 4.0 }
     );
     let mut pixels = square(9, 2, 7, [1.0; 3]);
     let before = pixels.clone();
