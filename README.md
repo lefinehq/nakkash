@@ -47,6 +47,14 @@ Then ask for a video:
 
 > Use the nakkash skill to make a 6-second title that says "Launch Week" on a dark background. Check the scene, fix what the check reports, then render it to launch.mp4.
 
+For a whole film from a short brief, add the [`nakkash-film`](skills/nakkash-film/SKILL.md) skill. It directs the argument, the words, the cuts and the pace, and brings eight cuts to build on:
+
+```sh
+npx skills add lefinehq/nakkash --skill nakkash nakkash-film
+```
+
+> Use the nakkash-film skill to make a 20-second launch film for our app. It tells home bakers when to start so the bread is ready for lunch.
+
 The agent writes the scene, `nakkash check` answers with one line per problem and its fix, and the agent applies it. For parametric multi-beat scenes in TypeScript (Bun or Node 22+), install [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) (`bun add @nakkash/sdk` or `npm install @nakkash/sdk`). [For agents](docs/guide/for-agents.md) shows the whole loop.
 
 ## What you can make
