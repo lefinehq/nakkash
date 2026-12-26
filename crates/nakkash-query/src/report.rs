@@ -48,6 +48,14 @@ pub enum Code {
     ///
     /// [D429]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D429-a-picture-drawn-far-above-its-own-size-is-reported.md
     Upscale,
+    /// The picture does not change at all for too long ([D432]).
+    ///
+    /// [D432]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md
+    Still,
+    /// Every text on screen is too small to read on a phone ([D432]).
+    ///
+    /// [D432]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md
+    SmallText,
     /// A corner pin's corners make no quad its layer's box can be laid
     /// onto, so the layer draws nothing ([D89]).
     ///
@@ -89,6 +97,9 @@ pub enum Unit {
     /// Pixels of the canvas per frame.
     #[strum(serialize = "px/f")]
     PxPerFrame,
+    /// Pixels of the canvas.
+    #[strum(serialize = "px")]
+    Px,
     /// Seconds.
     #[strum(serialize = "s")]
     Seconds,

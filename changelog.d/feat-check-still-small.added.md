@@ -1,0 +1,2 @@
+- `nakkash check` reports a film of 10 s and longer whose picture does not change at all for more than 1.5 s: `W still scene 899-999f 1.7s >1.5` ([D432](docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md)).
+- `nakkash check` reports a stretch in which every text on screen is too small to read on a phone: `W small_text eta 120-300f 22px <32` ([D432](docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md)).

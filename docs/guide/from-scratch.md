@@ -30,6 +30,8 @@ These are the limits the check holds every scene to. They are measured, and an a
 | `flash` (error) | a quarter of the frame flashing at most 3 times a second | No strobing cuts or flicker. |
 | `no_frame` | a `video` layer's clip has a frame for all the time the layer shows | Cut the layer's `span` to its clip, slow the clip with `stretch`, or use a longer one: past its end the layer draws nothing. |
 | `upscale` | a picture or a clip drawn at most 2 times its own size, through its box, scale, pivots and compositions | Use a larger file, or push in less. |
+| `still` | in a scene of 10 s and up, the picture never stands still for more than 1.5 s | Keep one thing alive through a hold, bring the next picture in earlier, or cut the hold. |
+| `small_text` | the largest text on screen is at least 32 px (of a 1080 px short side), but for 1 s or less | Push in on what is to be read, enlarge it, or say it in a line of its own. |
 | `pin` (error) | a `corner-pin`'s corners make a quad: not crossed, bent in, flat, or out of the layer's sight | Name corner pivots in order, top left then clockwise; `"pivots":"screen"` reads `screen-tl`, `-tr`, `-br`, `-bl`. |
 
 A layer that breaks a rule on purpose, such as a prop meant to bleed past the frame, says so: `"check":{"offscreen":"intended"}`. The check then leaves that rule's findings on it, and on the layers inside it, out ([D132](../design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)).

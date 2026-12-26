@@ -19,7 +19,8 @@ pub fn rule_of(code: Code) -> Option<CheckRule> {
         Code::Overlap => Some(CheckRule::Overlap),
         Code::NoFrame => Some(CheckRule::NoFrame),
         Code::Upscale => Some(CheckRule::Upscale),
-        Code::Crowd | Code::Flash | Code::Pin => None,
+        Code::SmallText => Some(CheckRule::SmallText),
+        Code::Crowd | Code::Flash | Code::Pin | Code::Still => None,
     }
 }
 

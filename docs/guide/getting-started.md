@@ -27,7 +27,7 @@ After the first build (which compiles the workspace once), from the repository r
 
 ```
 cargo run -q -p nakkash-cli -- check examples/launch.json
-OK 20
+OK 21
 
 cargo run -q -p nakkash-cli -- render examples/launch.json --out launch.mp4
 120 frames written to launch.mp4 (H.264, web, 1920x1080, 30 fps, 4 s)
@@ -43,7 +43,7 @@ Build the `nakkash` tool and point it at the example scene, editing a copy in a 
 
 ```
 cargo run -q -p nakkash-cli -- check examples/launch.json
-OK 20
+OK 21
 
 cargo run -q -p nakkash-cli -- at examples/launch.json 1s title
 title x=960 y=580 w=1173.58 h=222.63

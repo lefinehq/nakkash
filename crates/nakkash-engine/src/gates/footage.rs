@@ -17,7 +17,7 @@ use nakkash_format::address::Id;
 use nakkash_format::key::{IMAGE, VIDEO};
 use nakkash_format::{Address, Diagnostic, Fitted, Result, Scene};
 use nakkash_query::{Code, Measure, Report, Severity, Unit, Violation};
-use nakkash_raster::kurbo::Rect;
+use nakkash_raster::kurbo::{Point, Rect};
 use nakkash_scene::{ContentState, FrameState, SceneGraph, Visit, address_of, walk};
 
 use crate::session::Session;
@@ -131,7 +131,7 @@ impl<T> At<T> for Result<T> {
 }
 
 /// Whether some of `visit` can show on `canvas`.
-fn shows(visit: &Visit<'_>, canvas: Rect) -> bool {
+pub(super) fn shows(visit: &Visit<'_>, canvas: Rect) -> bool {
     visit.visible
         && visit.opacity > 0.0
         && visit.showing(visit.bounds()).is_some_and(|box_| {
@@ -151,6 +151,16 @@ fn scale(visit: &Visit<'_>, fitted: Fitted) -> f64 {
     ));
     let middle = rect.center();
     let largest = largest_stretch(slope(visit.plane, DVec2::new(middle.x, middle.y)) * own);
+    match largest.is_finite() {
+        true => largest,
+        false => 0.0,
+    }
+}
+
+/// How much `plane` stretches what is drawn at `at`, in the direction it
+/// stretches most; 0 behind a camera.
+pub(super) fn stretch_at(plane: DMat3, at: Point) -> f64 {
+    let largest = largest_stretch(slope(plane, DVec2::new(at.x, at.y)));
     match largest.is_finite() {
         true => largest,
         false => 0.0,
