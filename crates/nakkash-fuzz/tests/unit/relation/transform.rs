@@ -103,6 +103,44 @@ fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] c
 }
 
 #[rstest::rstest]
+// Repro 2d91595d531d: white glyph with magenta stroke under `channel-combiner: "hue"`.
+#[case::repro_2d91595d531d(json!({"nakkash":1,"size":"306x64","dur":"6f","layers":[{"id":"l0","text":"П","animate":[{"animator":[],"stroke":"#FF00FF"}],"fx":[{"channel-combiner":"hue"}]}]}), false)]
+#[case::default_rgb_to_hls(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"rgb-to-hls"}]}]}), false)]
+#[case::hls_to_rgb(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"hls-to-rgb"}]}]}), false)]
+#[case::yuv_to_rgb(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"yuv-to-rgb"}]}]}), false)]
+#[case::straight_to_premultiplied(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"straight-to-premultiplied"}]}]}), false)]
+#[case::green_with_default_lightness_target(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"green"}]}]}), false)]
+#[case::red_to_alpha(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"alpha"}]}]}), false)]
+#[case::red_to_alpha_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"alpha-only"}]}]}), false)]
+#[case::red_to_hue(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"hue"}]}]}), false)]
+#[case::red_to_hue_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"hue-only"}]}]}), false)]
+#[case::red_to_saturation(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"saturation"}]}]}), false)]
+#[case::red_to_red_solid_alpha(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"red","solid-alpha":"on"}]}]}), false)]
+#[case::rgb_to_yuv_solid_alpha(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"rgb-to-yuv","solid-alpha":"on"}]}]}), false)]
+#[case::alpha_to_alpha_inverted(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"alpha","to":"alpha","inverted":"on"}]}]}), false)]
+#[case::alpha_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"alpha","to":"lightness-only"}]}]}), false)]
+#[case::max_rgb_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"max-rgb","to":"lightness-only"}]}]}), false)]
+#[case::min_rgb_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"min-rgb","to":"lightness-only"}]}]}), false)]
+#[case::lightness_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"lightness","to":"lightness-only"}]}]}), false)]
+#[case::saturation_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"saturation","to":"lightness-only"}]}]}), false)]
+#[case::non_linear_in_a_composition(json!({"nakkash":1,"size":"48x48","dur":"1f","comps":{"c0":{"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"hue"}]}]}},"layers":[{"id":"i0","comp":"c0"}]}), false)]
+// Linear modes commute with 2 × 2 averaging and stay compared.
+#[case::rgb_to_yuv(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"rgb-to-yuv"}]}]}), true)]
+#[case::red_to_red(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"red"}]}]}), true)]
+#[case::red_to_lightness_only_inverted(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"lightness-only","inverted":"on"}]}]}), true)]
+#[case::luminance_to_saturation_only_inverted(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"luminance","to":"saturation-only","inverted":"on"}]}]}), true)]
+#[case::alpha_to_alpha(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"alpha","to":"alpha"}]}]}), true)]
+#[case::alpha_to_alpha_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"alpha","to":"alpha-only"}]}]}), true)]
+#[case::comp_named_channel_combiner_without_effect(json!({"nakkash":1,"size":"48x48","dur":"1f","comps":{"channel-combiner":{"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30"}]}},"layers":[{"id":"i0","comp":"channel-combiner"}]}), true)]
+fn supersample_leaves_out_non_linear_channel_combiner(
+    #[case] scene: Value,
+    #[case] compared: bool,
+) {
+    valid(&scene);
+    assert_eq!(supersample(&scene).is_some(), compared);
+}
+
+#[rstest::rstest]
 // Repro afc00c36bd54: rays of 24464 % over text, 9 levels from `precise`.
 #[case::rays_of_24464_percent(json!({"nakkash":1,"dur":"11f","layers":[{"id":"l1","text":"Ab","fill":"#A1B3CB","fx":[{"light-burst":24464}],"collapse":true}]}), false)]
 #[case::rays_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":100,"anim":{"intensity":[[0,100],[1,9000]]}}]}]}), false)]

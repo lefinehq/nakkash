@@ -1,0 +1,4 @@
+{"nakkash":1,"size":"306x64","dur":"6f",
+"layers":[
+{"id":"l0","text":"П","animate":[{"animator":[],"stroke":"#FF00FF"}],"fx":[{"channel-combiner":"hue"}]}
+]}

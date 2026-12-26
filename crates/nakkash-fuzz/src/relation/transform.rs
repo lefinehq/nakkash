@@ -280,8 +280,9 @@ pub const LEAST_DASH_REPEAT: f64 = 2.0;
 const DASH_KEYS: [&str; 6] = ["dash", "gap", "dash-2", "gap-2", "dash-3", "gap-3"];
 
 /// Whether `value`, any part of a scene, holds an effect of
-/// [`ON_THE_GRID`] or a stroke whose dash pattern repeats in less than
-/// [`LEAST_DASH_REPEAT`] or is animated.
+/// [`ON_THE_GRID`], a non-linear `channel-combiner`
+/// (`nonlinear_channel_combiner`), or a stroke whose dash pattern repeats in
+/// less than [`LEAST_DASH_REPEAT`] or is animated.
 fn drawn_on_the_grid(value: &Value) -> bool {
     match value {
         Value::Object(map) => {
@@ -293,6 +294,7 @@ fn drawn_on_the_grid(value: &Value) -> bool {
                         ON_THE_GRID
                             .iter()
                             .any(|(kind, _)| item.get(*kind).is_some())
+                            || item.as_object().is_some_and(nonlinear_channel_combiner)
                     })
                 });
             effect
@@ -335,6 +337,56 @@ fn point_lit_extrude(item: &Map<String, Value>) -> bool {
     item.contains_key("extrude") && item.get("light-type").and_then(Value::as_str) == Some("point")
 }
 
+/// Whether `item`, an effect in an `fx` list, is a `channel-combiner` whose
+/// conversion is non-linear or discontinuous across anti-aliased edge
+/// mixtures ([D431]).
+///
+/// Anti-aliasing at 1× mixes adjacent fills and strokes inside one pixel
+/// before `channel-combiner` runs, whereas at 2× the colours stay on
+/// separate subpixels and are averaged afterward. Non-linear and
+/// discontinuous modes — colour-space conversions other than `rgb-to-yuv`,
+/// scalar sources other than `{red, green, blue, luminance}` (and
+/// non-inverted `alpha` into `alpha`/`alpha-only`), HLS or alpha
+/// destinations (including the default `to: "lightness"`), and
+/// `solid-alpha: "on"` — jump by 100–253 levels along colour or alpha
+/// boundaries and break `supersample` on small frames (repro `2d91595d531d`:
+/// a mean of 0.52 at 1×, dropping to 0.25 at 2×, 0.06 at 4× and 0.02 at
+/// 10×). Linear modes commute with 2 × 2 averaging and stay compared.
+///
+/// [D431]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D431-supersample-leaves-out-non-linear-channel-combiner.md
+fn nonlinear_channel_combiner(item: &Map<String, Value>) -> bool {
+    let Some(from) = item.get("channel-combiner").and_then(Value::as_str) else {
+        return false;
+    };
+    if item.get("solid-alpha").and_then(Value::as_str) == Some("on") {
+        return true;
+    }
+    if from == "rgb-to-yuv" {
+        return false;
+    }
+    let to = item
+        .get("to")
+        .and_then(Value::as_str)
+        .unwrap_or("lightness");
+    let inverted = item.get("inverted").and_then(Value::as_str) == Some("on");
+    if from == "alpha" && !inverted && matches!(to, "alpha" | "alpha-only") {
+        return false;
+    }
+    let linear_from = matches!(from, "red" | "green" | "blue" | "luminance");
+    let linear_to = matches!(
+        to,
+        "red"
+            | "green"
+            | "blue"
+            | "red-only"
+            | "green-only"
+            | "blue-only"
+            | "lightness-only"
+            | "saturation-only"
+    );
+    !(linear_from && linear_to)
+}
+
 /// Whether the root's camera draws a 3D layer: one of the root, or of a
 /// composition a collapsed instance draws, through any chain of them.
 ///
@@ -366,15 +418,17 @@ const MOST_NESTING: usize = 64;
 
 /// Every root layer moved into a composition shown at twice its size on a
 /// canvas twice the size; none when the scene draws something of
-/// [`ON_THE_GRID`], dashes finer than [`LEAST_DASH_REPEAT`] or an extrusion
-/// a point light shades (`point_lit_extrude`), and none when its camera
-/// draws a 3D layer (`drawn_in_depth`). The instance
-/// collapses its composition, so its outlines are drawn at twice their
-/// size: an uncollapsed one, magnified, is drawn as its own px and
-/// resampled ([D122]), which is not the same
+/// [`ON_THE_GRID`], a non-linear `channel-combiner`
+/// (`nonlinear_channel_combiner`, [D431]), dashes finer than
+/// [`LEAST_DASH_REPEAT`] or an extrusion a point light shades
+/// (`point_lit_extrude`), and none when its camera draws a 3D layer
+/// (`drawn_in_depth`). The instance collapses its composition, so its
+/// outlines are drawn at twice their size: an uncollapsed one, magnified,
+/// is drawn as its own px and resampled ([D122]), which is not the same
 /// drawing at a finer grid.
 ///
 /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
+/// [D431]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D431-supersample-leaves-out-non-linear-channel-combiner.md
 pub fn supersample(scene: &Value) -> Option<Other> {
     if drawn_on_the_grid(scene) || drawn_in_depth(scene) {
         return None;
