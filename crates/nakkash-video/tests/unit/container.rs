@@ -92,3 +92,84 @@ fn a_file_that_is_not_a_clip_says_so() {
     let e = read(&mut bytes).unwrap_err();
     assert!(e.message.contains("runs past the end"), "{}", e.message);
 }
+
+/// The bytes of each sample of the fixture `name`, when each shows on the
+/// clip's own time, how long, and whether decoding can start at it.
+fn told(name: &str) -> Vec<(Vec<u8>, i64, u32, bool)> {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    let file = std::fs::read(path).unwrap();
+    let t = read(&mut std::io::Cursor::new(&file)).unwrap();
+    let samples = t.samples.iter();
+    samples
+        .map(|s| {
+            let start = usize::try_from(s.offset).unwrap();
+            let bytes = file[start..start + s.size as usize].to_vec();
+            (bytes, s.show + t.shift, s.duration, s.sync)
+        })
+        .collect()
+}
+
+/// `h264-count.mp4` written in fragments, with every way a fragment has to
+/// say where its data starts:
+///
+/// ```text
+/// C="ffmpeg -i h264-count.mp4 -c copy"
+/// $C -movflags +frag_keyframe+empty_moov+default_base_moof h264-frag.mp4
+/// $C -movflags +frag_keyframe h264-frag-after.mp4
+/// ffmpeg -i h264-count.mp4 -f lavfi -i "sine=440:d=0.9" -c:v copy -c:a aac -b:a 32k \
+///   -map 0 -map 1 -movflags +frag_keyframe+empty_moov+omit_tfhd_offset \
+///   h264-frag-sound.mp4
+/// ```
+#[test]
+fn a_clip_in_fragments_has_the_samples_of_the_same_clip_whole() {
+    let whole = told("h264-count.mp4");
+    assert_eq!(whole.len(), 20);
+    for name in [
+        "h264-frag.mp4",
+        "h264-frag-after.mp4",
+        "h264-frag-sound.mp4",
+    ] {
+        assert!(told(name) == whole, "{name}");
+    }
+}
+
+/// The file `bytes` with the first `from` replaced by `to`, as long.
+fn with(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let at = bytes.windows(from.len()).position(|w| w == from).unwrap();
+    let mut out = bytes.to_vec();
+    out[at..at + to.len()].copy_from_slice(to);
+    out
+}
+
+#[test]
+fn a_clip_without_a_frame_is_an_error_rather_than_nothing() {
+    let path = format!(
+        "{}/tests/fixtures/h264-frag.mp4",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut file = std::fs::read(path).unwrap();
+    // Its fragments hidden, all that is left is the empty movie box.
+    while file.windows(4).any(|w| w == b"moof") {
+        file = with(&file, b"moof", b"free");
+    }
+    let e = read(&mut std::io::Cursor::new(&file)).unwrap_err();
+    assert_eq!(e.message, "a video track with no frames");
+}
+
+#[test]
+fn a_damaged_fragment_is_an_error() {
+    let path = format!(
+        "{}/tests/fixtures/h264-frag.mp4",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let file = std::fs::read(path).unwrap();
+    let e = |file: &[u8]| read(&mut std::io::Cursor::new(file)).unwrap_err().message;
+    let trun = file.windows(4).position(|w| w == b"trun").unwrap() + 4;
+    // More samples than the run has fields for, then data far past the file.
+    let mut many = file.clone();
+    many[trun + 4..trun + 8].copy_from_slice(&[0xff; 4]);
+    assert_eq!(e(&many), "a box shorter than its fields");
+    let mut far = file.clone();
+    far[trun + 8..trun + 12].copy_from_slice(&[0x7f, 0xff, 0xff, 0xff]);
+    assert!(e(&far).contains("past the end of the file"), "{}", e(&far));
+}

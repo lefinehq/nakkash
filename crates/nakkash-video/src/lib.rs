@@ -26,6 +26,7 @@ mod avc;
 mod colour;
 pub mod container;
 mod flv;
+mod fragments;
 mod h264;
 mod jpeg;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
