@@ -256,8 +256,10 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 }
                 pos
             };
-            let size = (birth_size + (death_size - birth_size) * life)
-                * (1.0 + (draw(4) - 0.5) * 2.0 * variation);
+            let size = ((birth_size + (death_size - birth_size) * life)
+                * (1.0 + (draw(4) - 0.5) * 2.0 * variation))
+                .max(0.0);
+            let radius = size * scale / 2.0;
             let opacity = max_opacity
                 * match fade {
                     // Fade out.
@@ -287,45 +289,21 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                     LINE_WIDTH * scale,
                     paint,
                 ),
-                Shape::Star => star(&mut out, centre, size.max(0.0), (axes, scale), paint),
+                Shape::Star => star(&mut out, centre, size, (axes, scale), paint),
                 Shape::MotionPolygon => {
                     let prev = on_grid(at((age - 0.01).max(0.0)));
                     let ang = (centre[1] - prev[1]).atan2(centre[0] - prev[0]);
-                    regular_polygon(
-                        &mut out,
-                        centre,
-                        (size * scale / 2.0).max(0.5),
-                        3,
-                        ang,
-                        1.5,
-                        paint,
-                    );
+                    regular_polygon(&mut out, centre, radius, 3, ang, 1.5, paint);
                 }
                 Shape::TriPolygon => {
                     let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
-                    regular_polygon(
-                        &mut out,
-                        centre,
-                        (size * scale / 2.0).max(0.5),
-                        3,
-                        ang,
-                        1.0,
-                        paint,
-                    );
+                    regular_polygon(&mut out, centre, radius, 3, ang, 1.0, paint);
                 }
                 Shape::QuadPolygon | Shape::Cube => {
                     let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
-                    regular_polygon(
-                        &mut out,
-                        centre,
-                        (size * scale / 2.0).max(0.5),
-                        4,
-                        ang,
-                        1.0,
-                        paint,
-                    );
+                    regular_polygon(&mut out, centre, radius, 4, ang, 1.0, paint);
                 }
-                dot => splat(&mut out, centre, (size * scale / 2.0).max(0.35), dot, paint),
+                dot => splat(&mut out, centre, radius, dot, paint),
             }
         }
     }
@@ -383,9 +361,119 @@ pub(crate) fn cover_box(
     }
 }
 
+/// Sub-samples along each axis inside the overlap of a pixel and a small
+/// particle's support box ([`integrate_box`]).
+const SUB_SAMPLES: usize = 4;
+
+/// Grid-pixel radius below which particle splats integrate over each pixel
+/// square instead of point-sampling pixel centres.
+const SMALL_RADIUS: f32 = 4.0;
+
+/// Integrates `density(x, y, step)` over `[x, x + 1] × [y, y + 1]` for every
+/// pixel overlapped by the particle's support `[bx0, by0, bx1, by1]`, laying
+/// the resulting coverage of `paint` onto `out`.
+///
+/// Sample points lie inside the intersection of each pixel square and
+/// `[bx0, by0, bx1, by1]`, weighted by that intersection's area, so tiny
+/// sub-pixel particles conserve area without needing a fixed grid-pixel
+/// size floor. `step` is the longer sub-cell side for edge anti-aliasing.
+fn integrate_box(
+    out: &mut Pixels,
+    [bx0, by0, bx1, by1]: [f32; 4],
+    paint: Paint,
+    density: impl Fn(f32, f32, f32) -> f32,
+) {
+    if paint.opacity <= 0.0
+        || !bx0.is_finite()
+        || !by0.is_finite()
+        || !bx1.is_finite()
+        || !by1.is_finite()
+        || bx1 <= bx0
+        || by1 <= by0
+    {
+        return;
+    }
+    let (width, height) = (i64::from(out.width()), i64::from(out.height()));
+    let x0 = (bx0.floor() as i64).max(0);
+    let x1 = (bx1.ceil() as i64).min(width);
+    let y0 = (by0.floor() as i64).max(0);
+    let y1 = (by1.ceil() as i64).min(height);
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    const INV_N: f32 = 1.0 / SUB_SAMPLES as f32;
+    const INV_N2: f32 = 1.0 / (SUB_SAMPLES * SUB_SAMPLES) as f32;
+    let data = out.data_mut();
+    for y in y0..y1 {
+        let py0 = (y as f32).max(by0);
+        let py1 = (y as f32 + 1.0).min(by1);
+        let ph = py1 - py0;
+        if ph <= 0.0 {
+            continue;
+        }
+        let step_y = ph * INV_N;
+        let row = (y * width) as usize;
+        for x in x0..x1 {
+            let px0 = (x as f32).max(bx0);
+            let px1 = (x as f32 + 1.0).min(bx1);
+            let pw = px1 - px0;
+            if pw <= 0.0 {
+                continue;
+            }
+            let step_x = pw * INV_N;
+            let step = step_x.max(step_y);
+            let mut sum = 0.0_f32;
+            for sy in 0..SUB_SAMPLES {
+                let fy = py0 + (sy as f32 + 0.5) * step_y;
+                for sx in 0..SUB_SAMPLES {
+                    let fx = px0 + (sx as f32 + 0.5) * step_x;
+                    sum += density(fx, fy, step);
+                }
+            }
+            let c = (sum * INV_N2 * pw * ph).min(1.0);
+            if c > 0.0 {
+                paint.lay(&mut data[row + x as usize], c);
+            }
+        }
+    }
+}
+
 /// Draws one dot of `radius` px at `centre`: a soft dot ([`Shape::Faded`]),
-/// a solid one ([`Shape::Disc`]), or a ring ([`Shape::Bubble`]).
+/// a solid one ([`Shape::Disc`]), a lens, or a ring ([`Shape::Bubble`]).
 fn splat(out: &mut Pixels, centre: [f32; 2], radius: f32, shape: Shape, paint: Paint) {
+    if !(radius > 0.0 && radius.is_finite() && centre[0].is_finite() && centre[1].is_finite()) {
+        return;
+    }
+    if radius < SMALL_RADIUS {
+        let bounds = [
+            centre[0] - radius,
+            centre[1] - radius,
+            centre[0] + radius,
+            centre[1] + radius,
+        ];
+        integrate_box(out, bounds, paint, |x, y, step| {
+            let d = (x - centre[0]).hypot(y - centre[1]);
+            match shape {
+                Shape::Faded => {
+                    let t = (1.0 - d / radius).max(0.0);
+                    t * t
+                }
+                Shape::Disc => ((radius - d) / step + 0.5).clamp(0.0, 1.0),
+                Shape::LensConvex => {
+                    let edge = ((radius - d) / step + 0.5).clamp(0.0, 1.0);
+                    let norm = (d / radius).min(1.0);
+                    edge * (0.55 + 0.45 * (1.0 - norm * norm).sqrt())
+                }
+                Shape::LensConcave => {
+                    let edge = ((radius - d) / step + 0.5).clamp(0.0, 1.0);
+                    let norm = (d / radius).min(1.0);
+                    edge * (0.25 + 0.75 * norm * norm)
+                }
+                _ => across_step((d - radius * 0.9).abs(), radius * 0.2, step),
+            }
+        });
+        return;
+    }
     let reach = radius + 1.0;
     let bounds = [
         centre[0] - reach,
@@ -411,7 +499,7 @@ fn splat(out: &mut Pixels, centre: [f32; 2], radius: f32, shape: Shape, paint: P
                 let norm = (d / radius.max(1e-3)).clamp(0.0, 1.0);
                 edge * (0.25 + 0.75 * norm * norm)
             }
-            _ => (radius * 0.1 + 0.5 - (d - radius * 0.9).abs()).clamp(0.0, 1.0),
+            _ => across((d - radius * 0.9).abs(), radius * 0.2),
         }
     });
 }
@@ -427,17 +515,14 @@ fn regular_polygon(
     elongation: f32,
     paint: Paint,
 ) {
-    let reach = radius * elongation.max(1.0) + 1.0;
-    let bounds = [
-        centre[0] - reach,
-        centre[1] - reach,
-        centre[0] + reach,
-        centre[1] + reach,
-    ];
+    if !(radius > 0.0 && radius.is_finite() && centre[0].is_finite() && centre[1].is_finite()) {
+        return;
+    }
+    let bound = radius * elongation.max(1.0);
     let (sin, cos) = angle.sin_cos();
     let step = std::f32::consts::TAU / sides as f32;
     let apothem = radius * (step * 0.5).cos();
-    cover_box(out, bounds, paint, |x, y| {
+    let signed_dist = |x: f32, y: f32| {
         let dx = x - centre[0];
         let dy = y - centre[1];
         let lx = (dx * cos + dy * sin) / elongation;
@@ -450,7 +535,29 @@ fn regular_polygon(
                 max_d = d;
             }
         }
-        (0.5 - max_d).clamp(0.0, 1.0)
+        max_d
+    };
+    if bound < SMALL_RADIUS {
+        let bounds = [
+            centre[0] - bound,
+            centre[1] - bound,
+            centre[0] + bound,
+            centre[1] + bound,
+        ];
+        integrate_box(out, bounds, paint, |x, y, cell| {
+            (-signed_dist(x, y) / cell + 0.5).clamp(0.0, 1.0)
+        });
+        return;
+    }
+    let reach = bound + 1.0;
+    let bounds = [
+        centre[0] - reach,
+        centre[1] - reach,
+        centre[0] + reach,
+        centre[1] + reach,
+    ];
+    cover_box(out, bounds, paint, |x, y| {
+        (0.5 - signed_dist(x, y)).clamp(0.0, 1.0)
     });
 }
 
@@ -459,6 +566,16 @@ fn regular_polygon(
 /// on a pixel's centre fills it, and a thinner one fills its share at most.
 fn across(d: f32, width: f32) -> f32 {
     (width / 2.0 + 0.5 - d).clamp(0.0, width.min(1.0))
+}
+
+/// Coverage of a 1D strip `width` wide at distance `d` from its centre,
+/// averaged over a sample cell `step` wide (identical to [`across`] when
+/// `step == 1.0`).
+fn across_step(d: f32, width: f32, step: f32) -> f32 {
+    if width <= 0.0 || step <= 0.0 {
+        return 0.0;
+    }
+    (width * 0.5 + step * 0.5 - d).clamp(0.0, width.min(step)) / step
 }
 
 /// Draws a streak from `ends[0]` to `ends[1]`, `width` px wide with round
@@ -565,10 +682,41 @@ fn polygon_splat(
     sides: u8,
     paint: Paint,
 ) {
-    if radius < 0.35 || paint.opacity <= 0.0 {
+    if !(radius > 0.0
+        && radius.is_finite()
+        && centre[0].is_finite()
+        && centre[1].is_finite()
+        && paint.opacity > 0.0)
+    {
         return;
     }
     let squash = tilt.cos().abs().max(0.15);
+    let (sin_a, cos_a) = angle.sin_cos();
+    if radius < SMALL_RADIUS {
+        let bounds = [
+            centre[0] - radius,
+            centre[1] - radius,
+            centre[0] + radius,
+            centre[1] + radius,
+        ];
+        integrate_box(out, bounds, paint, |x, y, cell| {
+            let dx = x - centre[0];
+            let dy = y - centre[1];
+            let lx = (dx * cos_a + dy * sin_a) / radius;
+            let ly = (-dx * sin_a + dy * cos_a) / (radius * squash);
+            if sides == 3 {
+                let edge = (0.5 - ly)
+                    .min(0.5 - (0.866_025_4 * lx - 0.5 * ly))
+                    .min(0.5 - (-0.866_025_4 * lx - 0.5 * ly));
+                (edge * radius * squash / cell + 0.5).clamp(0.0, 1.0)
+            } else {
+                let ex = (1.0 - lx.abs()) * radius;
+                let ey = (1.0 - ly.abs()) * radius * squash;
+                (ex.min(ey) / cell + 0.5).clamp(0.0, 1.0)
+            }
+        });
+        return;
+    }
     let reach = radius + 1.0;
     let bounds = [
         centre[0] - reach,
@@ -576,7 +724,6 @@ fn polygon_splat(
         centre[0] + reach,
         centre[1] + reach,
     ];
-    let (sin_a, cos_a) = angle.sin_cos();
     cover_box(out, bounds, paint, |x, y| {
         let dx = x - centre[0];
         let dy = y - centre[1];
@@ -633,17 +780,90 @@ fn textured_quad_splat(
     tex: &Texture<'_>,
     paint: Paint,
 ) {
-    if radius < 0.35 || paint.opacity <= 0.0 {
+    if !(radius > 0.0
+        && radius.is_finite()
+        && centre[0].is_finite()
+        && centre[1].is_finite()
+        && paint.opacity > 0.0)
+    {
         return;
     }
     let squash = tilt.cos().abs().max(0.15);
-    let reach = radius + 1.0;
+    let (sin_a, cos_a) = angle.sin_cos();
     let (width, height) = (i64::from(out.width()), i64::from(out.height()));
+    if radius < SMALL_RADIUS {
+        let (bx0, bx1) = (centre[0] - radius, centre[0] + radius);
+        let (by0, by1) = (centre[1] - radius, centre[1] + radius);
+        let x0 = (bx0.floor() as i64).max(0);
+        let x1 = (bx1.ceil() as i64).min(width);
+        let y0 = (by0.floor() as i64).max(0);
+        let y1 = (by1.ceil() as i64).min(height);
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        const INV_N: f32 = 1.0 / SUB_SAMPLES as f32;
+        const INV_N2: f32 = 1.0 / (SUB_SAMPLES * SUB_SAMPLES) as f32;
+        let data = out.data_mut();
+        for y in y0..y1 {
+            let py0 = (y as f32).max(by0);
+            let py1 = (y as f32 + 1.0).min(by1);
+            let ph = py1 - py0;
+            if ph <= 0.0 {
+                continue;
+            }
+            let step_y = ph * INV_N;
+            let row = (y * width) as usize;
+            for x in x0..x1 {
+                let px0 = (x as f32).max(bx0);
+                let px1 = (x as f32 + 1.0).min(bx1);
+                let pw = px1 - px0;
+                if pw <= 0.0 {
+                    continue;
+                }
+                let step_x = pw * INV_N;
+                let (mut sum_r, mut sum_g, mut sum_b, mut sum_a) =
+                    (0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32);
+                for sy in 0..SUB_SAMPLES {
+                    let fy = py0 + (sy as f32 + 0.5) * step_y;
+                    let dy = fy - centre[1];
+                    for sx in 0..SUB_SAMPLES {
+                        let fx = px0 + (sx as f32 + 0.5) * step_x;
+                        let dx = fx - centre[0];
+                        let u = 0.5 + 0.5 * (dx * cos_a + dy * sin_a) / radius;
+                        let v = 0.5 + 0.5 * (-dx * sin_a + dy * cos_a) / (radius * squash);
+                        if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+                            continue;
+                        }
+                        let at = tex.to * Point::new(f64::from(u), f64::from(v));
+                        let s = tex.pixels.sample(at.x, at.y);
+                        let sa = s[3].clamp(0.0, 1.0);
+                        if sa <= 0.0 {
+                            continue;
+                        }
+                        sum_r += (s[0] / sa).clamp(0.0, 1.0) * paint.color[0] * sa;
+                        sum_g += (s[1] / sa).clamp(0.0, 1.0) * paint.color[1] * sa;
+                        sum_b += (s[2] / sa).clamp(0.0, 1.0) * paint.color[2] * sa;
+                        sum_a += sa;
+                    }
+                }
+                let cov = (sum_a * INV_N2 * pw * ph).min(1.0);
+                if cov > 0.0 && sum_a > 0.0 {
+                    let tinted = Paint {
+                        color: [sum_r / sum_a, sum_g / sum_a, sum_b / sum_a],
+                        opacity: paint.opacity,
+                        transfer: paint.transfer,
+                    };
+                    tinted.lay(&mut data[row + x as usize], cov);
+                }
+            }
+        }
+        return;
+    }
+    let reach = radius + 1.0;
     let x0 = (centre[0] - reach).floor() as i64;
     let x1 = (centre[0] + reach).ceil() as i64;
     let y0 = (centre[1] - reach).floor() as i64;
     let y1 = (centre[1] + reach).ceil() as i64;
-    let (sin_a, cos_a) = angle.sin_cos();
     let data = out.data_mut();
     for y in y0.max(0)..y1.min(height) {
         for x in x0.max(0)..x1.min(width) {
@@ -877,7 +1097,7 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
 
         let size_world = (birth_size + (death_size - birth_size) * life)
             * (1.0 + (draw(7) - 0.5) * 2.0 * size_var).max(0.0);
-        let radius_px = (size_world * 0.012 * world_unit * persp * grid_scale).max(0.35);
+        let radius_px = size_world * 0.012 * world_unit * persp * grid_scale;
         let near_fade = ((z_cam - 0.25) / 0.30).clamp(0.0, 1.0);
 
         let opacity = max_opacity

@@ -481,3 +481,211 @@ fn a_textured_quad_without_a_box_shows_the_whole_drawing() {
     let out = textured_quad(crate::effect::Input::new(tex, None));
     assert!(out.data().iter().filter(|p| p[2] > 0.5).count() > 20);
 }
+
+fn alpha_sum(pixels: &Pixels) -> f64 {
+    pixels.data().iter().map(|p| f64::from(p[3])).sum()
+}
+
+fn world_values(size_world: f32, shape: u8) -> Vec<ParamValue> {
+    let spec = crate::effect::EFFECTS
+        .iter()
+        .find(|e| e.name == "particle-world")
+        .expect("particle-world spec");
+    let mut vals: Vec<ParamValue> = spec.params.iter().map(|p| p.default).collect();
+    vals[0] = Number(1.0); // rate: one particle by 0.5 s
+    vals[1] = Number(10.0); // longevity
+    vals[5] = Number(0.0); // radius-x
+    vals[6] = Number(0.0); // radius-y
+    vals[7] = Number(0.0); // radius-z
+    vals[8] = Number(0.0); // velocity
+    vals[9] = Number(0.0); // gravity
+    vals[19] = Number(size_world); // birth-size
+    vals[20] = Number(size_world); // death-size
+    vals[21] = Number(0.0); // size-variation
+    vals[22] = Number(1.0); // max-opacity
+    vals[23] = ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0));
+    vals[30] = Number(0.0); // rotation-speed
+    vals[31] = Number(0.0); // initial-rotation
+    vals[39] = Choice(shape);
+    vals[40] = Choice(2); // birth colour throughout
+    vals[41] = Choice(1); // constant opacity
+    vals
+}
+
+fn draw_world(
+    vals: &[ParamValue],
+    transform: Affine,
+    input: Option<crate::effect::Input>,
+) -> Pixels {
+    let mut pixels = Pixels::transparent(64, 64);
+    let space = Space {
+        transform,
+        bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 64.0, 64.0)),
+        time: 0.5,
+        input,
+        ..Space::default()
+    };
+    particle_world(&mut pixels, vals, &space);
+    pixels
+}
+
+#[test]
+fn zero_size_particles_draw_nothing_for_every_sized_shape() {
+    for shape in [0u8, 1, 2, 4, 5, 6, 7, 8, 9, 10] {
+        let out = System {
+            size: 0.0,
+            shape,
+            ..System::default()
+        }
+        .draw(0.5, None, on_pixels());
+        assert_eq!(
+            alpha_sum(&out),
+            0.0,
+            "particles shape {shape} drew alpha at size 0"
+        );
+    }
+
+    let mut tex = Pixels::transparent(8, 8);
+    tex.data_mut().fill([1.0, 1.0, 1.0, 1.0]);
+    for shape in 1u8..=9 {
+        let input = (shape == 9).then(|| crate::effect::Input::new(tex.clone(), None));
+        let out = draw_world(&world_values(0.0, shape), Affine::IDENTITY, input);
+        assert_eq!(
+            alpha_sum(&out),
+            0.0,
+            "particle-world shape {shape} drew alpha at size 0"
+        );
+    }
+}
+
+#[test]
+fn subpixel_particles_conserve_area_with_layer_scale() {
+    for shape in [0u8, 1, 2, 6, 7] {
+        for anchor in [[32.5, 32.5], [32.0, 32.0]] {
+            let draw = |scale: f64| {
+                let transform = Affine::translate((anchor[0], anchor[1]))
+                    * Affine::scale(scale)
+                    * Affine::translate((-32.0, -32.0));
+                alpha_sum(
+                    &System {
+                        size: 0.4,
+                        shape,
+                        ..System::default()
+                    }
+                    .draw(0.5, None, transform),
+                )
+            };
+            let (a1, a2, a4) = (draw(1.0), draw(2.0), draw(4.0));
+            assert!(
+                a1 > 0.0,
+                "shape {shape} anchor {anchor:?} drew nothing at 1x"
+            );
+            let r2 = a2 / a1;
+            let r4 = a4 / a2;
+            // A `bubble` ring is only `0.2 * r` wide, so 4×4 midpoint quadrature
+            // across a pixel-centred `r = 0.8` arc measures ~88% of exact ring area
+            // (`r4 = 3.38`, while `r2 = 4.000` and corner-anchored `r4 = 4.000`).
+            let range = if shape == 2 { 3.3..=4.4 } else { 3.6..=4.4 };
+            assert!(
+                range.contains(&r2) && range.contains(&r4),
+                "shape {shape} anchor {anchor:?}: a1={a1:.5} a2={a2:.5} a4={a4:.5} r2={r2:.3} r4={r4:.3}"
+            );
+        }
+    }
+}
+
+#[test]
+fn subpixel_particle_world_shapes_draw_below_old_floor_and_scale() {
+    // On a 64x64 layer, radius_px = size_world * 0.012 * 64.0 * grid_scale.
+    let size_world = 0.25 / (0.012 * 64.0);
+    let mut tex = Pixels::transparent(8, 8);
+    tex.data_mut().fill([1.0, 1.0, 1.0, 1.0]);
+    for shape in [7u8, 8, 9] {
+        let vals = world_values(size_world, shape);
+        let draw = |scale: f64| {
+            let transform = Affine::translate((32.0, 32.0))
+                * Affine::scale(scale)
+                * Affine::translate((-32.0, -32.0));
+            let input = (shape == 9).then(|| crate::effect::Input::new(tex.clone(), None));
+            alpha_sum(&draw_world(&vals, transform, input))
+        };
+        let (a1, a2) = (draw(1.0), draw(2.0));
+        assert!(
+            a1 > 0.0,
+            "particle-world shape {shape} drew nothing below 0.35 px"
+        );
+        let ratio = a2 / a1;
+        assert!(
+            (3.6..=4.4).contains(&ratio),
+            "particle-world shape {shape}: a1={a1:.5} a2={a2:.5} ratio={ratio:.3}"
+        );
+    }
+}
+
+#[test]
+fn small_faded_particle_matches_twice_resolution_averaged() {
+    let values = [
+        Number(1.0),
+        Number(1.0),
+        At([32.0, 32.0]),
+        Number(0.0),
+        Number(0.0),
+        Number(0.0),
+        Number(0.0),
+        Number(0.0),
+        Number(90.0),
+        Number(0.0),
+        Number(1.0),
+        Number(1.0),
+        Number(0.0),
+        Number(1.0),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        Number(0.0),
+        Number(STREAK),
+        Number(0.0),
+        Choice(1),
+        Choice(0), // Faded
+        Choice(1),
+        Choice(0),
+    ];
+    let run = |w: u16, h: u16, transform: Affine| {
+        let mut pixels = Pixels::transparent(w, h);
+        let space = Space {
+            transform,
+            time: 0.5,
+            ..Space::default()
+        };
+        particles(&mut pixels, &values, &space);
+        pixels
+    };
+    let one = run(
+        64,
+        64,
+        Affine::translate((32.3, 32.7)) * Affine::translate((-32.0, -32.0)),
+    );
+    let two = run(
+        128,
+        128,
+        Affine::translate((64.6, 65.4)) * Affine::scale(2.0) * Affine::translate((-32.0, -32.0)),
+    );
+    let mut worst = 0.0_f32;
+    for y in 0..64 {
+        for x in 0..64 {
+            let p1 = one.get(x, y);
+            for (c, &p1c) in p1.iter().enumerate() {
+                let avg = (two.get(2 * x, 2 * y)[c]
+                    + two.get(2 * x + 1, 2 * y)[c]
+                    + two.get(2 * x, 2 * y + 1)[c]
+                    + two.get(2 * x + 1, 2 * y + 1)[c])
+                    * 0.25;
+                worst = worst.max((p1c - avg).abs());
+            }
+        }
+    }
+    assert!(
+        worst * 255.0 <= 4.0,
+        "1x vs 2x averaged differed by {:.2} levels",
+        worst * 255.0
+    );
+}
