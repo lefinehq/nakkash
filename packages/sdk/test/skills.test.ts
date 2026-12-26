@@ -159,16 +159,37 @@ describe.if(hasNakkash).each(["node", "bun"])("the skills' scripts under %s", (r
     expect(done.stderr.trim().split("\n")).toHaveLength(1);
   }, 30_000);
 
-  test("every shot goes into a film and renders", () => {
-    writeFileSync(join(project, "wide.json"), JSON.stringify({ ...read("film.json"), size: "1920x1080", dur: "12s" }));
+  const wide = () => ({ ...read("film.json"), size: "1920x1080" });
+
+  test("a shot is placed from the command line and the film is checked", () => {
+    writeFileSync(join(project, "wide.json"), JSON.stringify({ ...wide(), dur: "5s" }));
+    const done = run(runtime, ["skills/nakkash-shots/place.ts", "wide.json", "lockup", "--at", "1s", "-o", "placed.json"]);
+    expect(done.stderr).toBe("");
+    expect(done.status).toBe(0);
+  }, 60_000);
+
+  // Every shot by itself is held to `nakkash check` in the CLI's `examples` test.
+  test("a film takes all the shots at once, each under names of its own", () => {
     const shots = readdirSync(join(project, "skills/nakkash-shots/shots")).map((name) => name.replace(".json", ""));
     expect(shots).toHaveLength(22);
-    // The scenes are the same for both runtimes, so one of them goes through all.
-    for (const shot of runtime === "node" ? shots : shots.slice(0, 2)) {
-      const done = run(runtime, ["skills/nakkash-shots/place.ts", "wide.json", shot, "--at", "1s", "-o", "placed.json"]);
-      expect(done.stderr).toBe("");
-      expect(run(BIN, ["render", "placed.json", "--quality", "fast", "--frame", "45", "--out", "frame.png"]).status).toBe(0);
-    }
+    writeFileSync(join(project, "wide.json"), JSON.stringify({ ...wide(), dur: `${shots.length * 5}s` }));
+    writeFileSync(
+      join(project, "all.mts"),
+      `import { readFileSync, writeFileSync } from "node:fs";
+import { placeShot } from "./skills/nakkash-shots/place.ts";
+const film = JSON.parse(readFileSync("wide.json", "utf8"));
+${JSON.stringify(shots)}.forEach((shot, i) => placeShot(film, shot, { at: \`\${i * 5}s\` }));
+writeFileSync("all.json", JSON.stringify(film));
+`,
+    );
+    const done = run(runtime, ["all.mts"]);
+    expect(done.stderr).toBe("");
+    // A frame inside each shot, all in one run.
+    const frames = shots.map((_, i) => (i * 5 + 2) * 30).join(",");
+    const sheet = run(BIN, ["render", "all.json", "--quality", "fast", "--frames", frames, "--digest"]);
+    expect(sheet.stderr).toBe("");
+    const digests = sheet.stdout.trim().split("\n");
+    expect(new Set(digests.map((line) => line.split(" ").at(-1))).size).toBe(22);
   }, 60_000);
 
   test("a chart is made from a table and agrees with it", () => {
