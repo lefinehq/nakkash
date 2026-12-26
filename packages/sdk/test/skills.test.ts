@@ -137,11 +137,11 @@ describe.if(hasNakkash).each(["node", "bun"])("the skills' scripts under %s", (r
 
   test("the finished film has the loudness asked for and leaves nothing behind", () => {
     const list = cues("film-cues.json", [{ at: 0, until: "4s", file: "music.wav" }, { at: "cut", want: "a click" }]);
-    const done = run(runtime, [SOUND, "film.json", list, "-o", "final.mp4", "--to", "-18"]);
+    const done = run(runtime, [SOUND, "film.json", list, "-o", "final.mov", "--to", "-18"]);
     expect(done.stderr).toBe("");
-    const [, level] = /final\.mp4: (\S+) LUFS/.exec(done.stdout)!;
+    const [, level] = /final\.mov: (\S+) LUFS/.exec(done.stdout)!;
     expect(Math.abs(Number(level) + 18)).toBeLessThan(0.5);
-    expect(existsSync(join(project, "final.mp4"))).toBe(true);
+    expect(existsSync(join(project, "final.mov"))).toBe(true);
     expect(readdirSync(project).filter((name) => name.startsWith(".nakkash"))).toEqual([]);
   }, 60_000);
 

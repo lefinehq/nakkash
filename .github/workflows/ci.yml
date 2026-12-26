@@ -127,6 +127,8 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: cargo build --locked -p nakkash-cli
+      # A film with sound is H.264 here, in a `.mov` file.
+      - run: target/debug/nakkash codecs fetch
       - run: npm install --no-audit --no-fund && npm run build && bun test
         working-directory: packages/sdk
         env:

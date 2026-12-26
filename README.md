@@ -55,6 +55,13 @@ npx skills add lefinehq/nakkash --skill nakkash nakkash-film
 
 > Use the nakkash-film skill to make a 20-second launch film for our app. It tells home bakers when to start so the bread is ready for lunch.
 
+More skills to add the same way:
+
+- [`nakkash-launch`](skills/nakkash-launch/SKILL.md) reads your project or website and makes its launch video.
+- [`nakkash-shots`](skills/nakkash-shots/SKILL.md) has 22 ready shots, such as a crane shot, a snap zoom and a logo close.
+- [`nakkash-data`](skills/nakkash-data/SKILL.md) turns a small table into a chart film.
+- [`nakkash-sound`](skills/nakkash-sound/SKILL.md) makes sound effects and lays each on its frame.
+
 The agent writes the scene, `nakkash check` answers with one line per problem and its fix, and the agent applies it. For parametric multi-beat scenes in TypeScript (Bun or Node 22+), install [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) (`bun add @nakkash/sdk` or `npm install @nakkash/sdk`). [For agents](docs/guide/for-agents.md) shows the whole loop.
 
 ## What you can make
