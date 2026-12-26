@@ -1,0 +1,1 @@
+- A third agent skill, `nakkash-film`, directs a film from an open brief: the argument, the words on screen, eight cuts as ready scenes, a pace pass and a review of the export. It is adapted from Cinetic Studio by Leonxlnx, under the MIT licence. `nakkash skill install` brings it with the others, and `nakkash skill install nakkash-film` alone.

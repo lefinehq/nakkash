@@ -48,6 +48,23 @@ macro_rules! skill {
 pub static SKILLS: &[Skill] = &[
     // Writing a video from scratch: the loop and the limits `check` holds.
     skill!("nakkash": "SKILL.md"),
+    // Directing a film from an open brief: the argument, the cuts, the pace.
+    skill!(
+        "nakkash-film":
+        "SKILL.md",
+        "LICENSE.txt",
+        "cuts/advancing-matte.json",
+        "cuts/focus.json",
+        "cuts/light-on-contact.json",
+        "cuts/moving-bands.json",
+        "cuts/open-a-seam.json",
+        "cuts/passing-pictures.json",
+        "cuts/resolution-cut.json",
+        "cuts/shape-transfer.json",
+        "references/argument.md",
+        "references/cuts.md",
+        "references/review.md",
+    ),
     // Filling a template through an instance, without reading the scene.
     skill!("nakkash-template": "SKILL.md"),
 ];

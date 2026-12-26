@@ -43,15 +43,27 @@ fn install_writes_every_skill_into_the_folder() {
     let folder = scratch("skill_install_all").join("skills");
     let out = nakkash(&["skill", "install", "--dir", arg(&folder)]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let expected = format!(
-        "created {}\ncreated {}\n",
-        installed(&folder, "nakkash").display(),
-        installed(&folder, "nakkash-template").display()
+    let text = stdout(&out);
+    assert!(
+        text.lines().all(|line| line.starts_with("created ")),
+        "{text}"
     );
-    assert_eq!(stdout(&out), expected);
-    for skill in ["nakkash", "nakkash-template"] {
+    for skill in ["nakkash", "nakkash-film", "nakkash-template"] {
+        let line = format!("created {}\n", installed(&folder, skill).display());
+        assert!(text.contains(&line), "{line}{text}");
         let text = fs::read_to_string(installed(&folder, skill)).expect("installed");
         assert_eq!(text, repo_skill(skill), "{skill}");
+    }
+}
+
+#[test]
+fn a_skill_brings_the_files_it_links_to() {
+    let folder = scratch("skill_install_files");
+    let out = nakkash(&["skill", "install", "nakkash-film", "--dir", arg(&folder)]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let skill = folder.join("nakkash-film");
+    for file in ["LICENSE.txt", "references/cuts.md", "cuts/open-a-seam.json"] {
+        assert!(skill.join(file).is_file(), "{file}");
     }
 }
 
