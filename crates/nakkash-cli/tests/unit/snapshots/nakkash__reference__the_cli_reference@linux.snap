@@ -1357,7 +1357,8 @@ expression: text
             "codec",
             "video_quality",
             "video_bitrate",
-            "video_size"
+            "video_size",
+            "keyframe_every"
           ],
           "help": "Write a single native contact-sheet PNG (tiled in one session with no external tools; defaults to `--quality fast` and auto-samples beat midpoints when no frames are named)",
           "long_help": null
@@ -1460,7 +1461,8 @@ expression: text
             "codec",
             "video_quality",
             "video_bitrate",
-            "video_size"
+            "video_size",
+            "keyframe_every"
           ],
           "help": "Write nothing: print each frame's SHA-256, of its RGBA bytes as a PNG would hold them, one line a frame in frame order. For comparing renders bit for bit without wearing a disk",
           "long_help": null
@@ -1606,6 +1608,24 @@ expression: text
           "possible_values": [],
           "conflicts_with": [],
           "help": "Aim a video file at this size, `3MB` or `800KB`, sound and container included: the bitrate that fills it over the frames drawn, as `--video-bitrate` takes it (D208)",
+          "long_help": null
+        },
+        {
+          "id": "keyframe_every",
+          "long": "keyframe-every",
+          "short": null,
+          "value_names": [
+            "TIME"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Put a keyframe in a video file at least this often, `0.5s` or `15f`, so a player or an editor jumps to any moment at once. More keyframes make a larger file. Without it, `draft` has one at least every 1 s, `web` every 2 s and `master` every 0.5 s (D430)",
           "long_help": null
         },
         {

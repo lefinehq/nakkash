@@ -60,7 +60,7 @@ fn an_odd_size_is_refused_before_the_library_is_loaded() {
         height: 32,
         fps: 30.0,
     };
-    let err = LoadedH264::new(spec, VideoQuality::Web, QUALITY, Path::new("/nowhere"))
+    let err = LoadedH264::new(spec, VideoQuality::Web, QUALITY, 240, Path::new("/nowhere"))
         .err()
         .unwrap();
     assert!(err.message.contains("33x32"), "{}", err.message);
@@ -73,7 +73,7 @@ fn a_library_that_is_not_pinned_does_not_load() {
         height: 32,
         fps: 30.0,
     };
-    let err = LoadedH264::new(spec, VideoQuality::Web, QUALITY, Path::new("/nowhere"))
+    let err = LoadedH264::new(spec, VideoQuality::Web, QUALITY, 240, Path::new("/nowhere"))
         .err()
         .unwrap();
     assert!(err.message.contains("does not load"), "{}", err.message);
@@ -98,7 +98,7 @@ fn encode(library: &Path, count: u32) -> (Vec<Packet>, DecoderConfig) {
         height: h,
         fps: 30.0,
     };
-    let mut encoder = LoadedH264::new(spec, VideoQuality::Web, QUALITY, library).unwrap();
+    let mut encoder = LoadedH264::new(spec, VideoQuality::Web, QUALITY, 240, library).unwrap();
     let mut packets = Vec::new();
     for frame in 0..count {
         let mut rgba = [20, 20, 60, 255].repeat((w * h) as usize);
@@ -175,7 +175,7 @@ fn noise_bytes(library: &Path, quality: VideoQuality, rate: RateControl, count: 
         height: h,
         fps: 30.0,
     };
-    let mut encoder = LoadedH264::new(spec, quality, rate, library).unwrap();
+    let mut encoder = LoadedH264::new(spec, quality, rate, 240, library).unwrap();
     let mut seed = 0x9e37_79b9_u32;
     let mut bytes = 0;
     for _ in 0..count {

@@ -58,7 +58,7 @@ fn every_frame_comes_out_in_order_and_the_first_is_a_keyframe() {
         height: 16,
         fps: 24.0,
     };
-    let mut encoder = Av1::new(spec, VideoQuality::Web, QUALITY).unwrap();
+    let mut encoder = Av1::new(spec, VideoQuality::Web, QUALITY, 240).unwrap();
     let mut packets = Vec::new();
     for level in 0..6u8 {
         let rgba = [level * 40, 0, 255 - level * 40, 255].repeat(32 * 16);
@@ -111,12 +111,12 @@ fn the_number_of_threads_does_not_change_the_bytes() {
     };
     assert_eq!(tiles(spec), 2);
     let one = encode(
-        &mut Av1::with_threads(spec, VideoQuality::Draft, QUALITY, 1).unwrap(),
+        &mut Av1::with_threads(spec, VideoQuality::Draft, QUALITY, 240, 1).unwrap(),
         640,
         360,
     );
     let four = encode(
-        &mut Av1::with_threads(spec, VideoQuality::Draft, QUALITY, 4).unwrap(),
+        &mut Av1::with_threads(spec, VideoQuality::Draft, QUALITY, 240, 4).unwrap(),
         640,
         360,
     );
@@ -131,7 +131,7 @@ fn higher_quality_keeps_more() {
         fps: 30.0,
     };
     let size = |quality| -> usize {
-        encode(&mut Av1::new(spec, quality, QUALITY).unwrap(), 64, 64)
+        encode(&mut Av1::new(spec, quality, QUALITY, 240).unwrap(), 64, 64)
             .iter()
             .map(|p| p.data.len())
             .sum()
@@ -166,7 +166,7 @@ fn a_frame_with_alpha_is_refused() {
         height: 16,
         fps: 30.0,
     };
-    let mut encoder = Av1::new(spec, VideoQuality::Web, QUALITY).unwrap();
+    let mut encoder = Av1::new(spec, VideoQuality::Web, QUALITY, 240).unwrap();
     let frame = Frame::Ayuv16(crate::colour::to_ayuv16(&[0; 16 * 16 * 4], 16, 16));
     assert!(encoder.encode(&frame).is_err());
 }
