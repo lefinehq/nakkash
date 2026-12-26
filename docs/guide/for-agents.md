@@ -17,7 +17,18 @@ nakkash skill install --to project
 ```text
 created .agents/skills/nakkash/SKILL.md
 created .agents/skills/nakkash-film/SKILL.md
-…
+created .agents/skills/nakkash-film/LICENSE.txt
+created .agents/skills/nakkash-film/cuts/advancing-matte.json
+created .agents/skills/nakkash-film/cuts/focus.json
+created .agents/skills/nakkash-film/cuts/light-on-contact.json
+created .agents/skills/nakkash-film/cuts/moving-bands.json
+created .agents/skills/nakkash-film/cuts/open-a-seam.json
+created .agents/skills/nakkash-film/cuts/passing-pictures.json
+created .agents/skills/nakkash-film/cuts/resolution-cut.json
+created .agents/skills/nakkash-film/cuts/shape-transfer.json
+created .agents/skills/nakkash-film/references/argument.md
+created .agents/skills/nakkash-film/references/cuts.md
+created .agents/skills/nakkash-film/references/review.md
 created .agents/skills/nakkash-template/SKILL.md
 ```
 
