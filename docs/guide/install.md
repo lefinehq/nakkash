@@ -101,7 +101,7 @@ cargo run -q -p nakkash-cli -- check examples/launch.json
 
 Windows binaries are planned and not built or tested yet. PNG frames work on both macOS and Linux: give `--out` a folder instead of a file name.
 
-H.264 footage in a scene or an imported project decodes through the system's decoder on macOS. On Linux it decodes through Cisco's OpenH264 library once `nakkash codecs fetch` has put it in the codec store; without it, such footage is reported and drawn as nothing ([D225](../design/decisions/D225-h-264-footage-decodes-through-the-fetched-library-off-macos.md)).
+H.264 and H.265 footage in a scene or an imported project decodes through the system's decoder on macOS ([D431](../design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md)). On Linux H.265 does not decode, and H.264 decodes through Cisco's OpenH264 library once `nakkash codecs fetch` has put it in the codec store; without it, such footage is reported and drawn as nothing ([D225](../design/decisions/D225-h-264-footage-decodes-through-the-fetched-library-off-macos.md)).
 
 Sound in an MP4 file needs the system's AAC encoder, which nakkash uses on macOS today. Elsewhere a scene with sound is refused in MP4, and `.mov` or `.wav` is offered instead.
 

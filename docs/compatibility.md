@@ -14,7 +14,7 @@ nakkash reads files from desktop compositing and editing tools by their file for
 | `.comp` and `.setting` compositions of nodes | **In development.** Merges, transforms, dissolves, colours and gradients, shape tools, texts, masks, files, retiming, keys with their eases and paths import as layers, and what a macro publishes as slots ([what is read](design/comp-import.md)). One-line expressions are evaluated, scripts named; of picture effects only gain and brightness are mapped. |
 | Edits back into `.aep` | **In development.** `nakkash export` patches changed values into the original project and lists what cannot go back. |
 | Vector footage (`.ai`, `.pdf`, `.eps`) | **Supported**, drawn by nakkash's own renderer, including a built-in PostScript interpreter. |
-| Video footage (`.mp4`, `.mov`, `.flv`) | **Supported** in H.264 (the system's decoder on macOS, a fetched library elsewhere), QuickTime Animation, Photo JPEG and, in FLV files, VP6 with or without alpha ([D313](design/decisions/D313-vp6-footage-in-flv-files-decodes-through-nihav.md)). |
+| Video footage (`.mp4`, `.mov`, `.flv`) | **Supported** in H.264 (the system's decoder on macOS, a fetched library elsewhere), H.265 on macOS, in high range too ([D431](design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md)), QuickTime Animation, Photo JPEG and, in FLV files, VP6 with or without alpha ([D313](design/decisions/D313-vp6-footage-in-flv-files-decodes-through-nihav.md)). |
 
 What the import cannot do yet, it says: every import prints what it mapped, defaulted, ignored or could not support.
 
