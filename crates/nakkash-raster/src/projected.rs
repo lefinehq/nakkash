@@ -27,7 +27,7 @@ use skrifa::{FontRef, GlyphId, MetadataProvider};
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
 
 use crate::echo::EchoSample;
-use crate::effect::{Effect, Reach};
+use crate::effect::{Effect, Reach, SpillPasses};
 use crate::homography::Homography;
 use crate::list::{Clip, Finish, GlyphDraw, Layer, LayerMask, Node};
 use crate::par;
@@ -201,16 +201,23 @@ pub(crate) fn extent(layer: &Layer) -> Extent {
 /// a corner pin lays is drawn ([D89]).
 ///
 /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
-pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
-    let content = match layer.bounds {
+fn content_extent(layer: &Layer) -> Extent {
+    match layer.bounds {
         Some(bounds) => Extent::Box(bounds),
         None => nodes_extent(&layer.children),
-    };
+    }
+}
+
+fn extent_from(layer: &Layer, content: Extent, effects: &[Effect]) -> Extent {
     let drawn = after_effects(content, effects, layer.bounds, Some(layer));
     match layer.clip_after(effects) {
         Some(clip) => drawn.within(clip_box(&clip)),
         None => drawn,
     }
+}
+
+pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
+    extent_from(layer, content_extent(layer), effects)
 }
 
 /// Where `extent` draws once `effects` have run on it, for a layer whose
@@ -461,24 +468,6 @@ pub(crate) fn grid_reach(layer: &Layer) -> Option<f64> {
 }
 
 /// How far the drawing of `layer` reads from each point it shows, in its
-/// own units, as its masks and `effects`, the first of its own, run on its
-/// buffer: `None` when one reads anywhere in its box.
-pub(crate) fn reach_of(layer: &Layer, effects: &[Effect]) -> Option<f64> {
-    let masks = mask_reach(&layer.masks);
-    let reads_orig = effects.iter().any(Effect::reads_original);
-    let mut on_pixels = effects
-        .iter()
-        .skip_while(|e| !reads_orig && e.movement().is_some());
-    on_pixels.try_fold(masks, |sum, effect| match effect.movement() {
-        Some(_) => None,
-        None => match effect.reach() {
-            Reach::Within(by) => Some(sum + f64::from(by)),
-            Reach::Bounds | Reach::Grows(_) | Reach::Anywhere => None,
-        },
-    })
-}
-
-/// How far the drawing of `layer` reads from each point it shows, in its
 /// own units, as its masks and effects run on its buffer: `None` when
 /// some effect reads anywhere in its box.
 pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
@@ -626,6 +615,133 @@ pub(crate) struct Plan {
     pub(crate) filter: Filter,
 }
 
+#[derive(Clone, Copy)]
+enum ReachMode<'a> {
+    Flat(Option<f64>),
+    Steps(&'a Layer, &'a [Effect]),
+}
+
+/// The region of `layer`'s plane a buffer must hold for `effects` (a prefix
+/// of `layer.effects`) to produce exact pixels on `seen_box` ([D433]).
+///
+/// Mirrors `Painter::widened_grid` ([D187]) in layer coordinates: when every
+/// effect from `start` on has a bounded local reach (`Reach::Within`), step
+/// `k` needs `needs[k]` intersected with the layer's extent at step `k` when
+/// `k == start` or `effects[k - 1].spills().is_some()`, and `needs[0]`
+/// otherwise so an effect that reads the buffer's edges keeps the full reach.
+/// Multi-pass spilling blurs also retain the intermediate-pass rectangles
+/// needed so energy written past `needs[k]` on one pass is not dropped before
+/// a later pass reads it back ([`SpillPasses`]).
+/// Falls back to the full bounded `extent` (or `seen_box` when unbounded)
+/// whenever an effect from `start` on moves pixels, reads globally, or
+/// overflows `f64`.
+///
+/// [D187]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D187-a-widened-grid-holds-only-what-later-effects-read.md
+/// [D433]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D433-projected-buffers-bound-spilling-effects-step-by-step.md
+fn step_region(layer: &Layer, effects: &[Effect], extent: Extent, seen_box: Rect) -> Option<Rect> {
+    let flat_none = || match extent {
+        Extent::Nothing => None,
+        Extent::Box(b) => Some(b),
+        Extent::Everywhere => Some(seen_box),
+    };
+    let start = match effects.iter().any(|e| e.reads_original() || e.is_echo()) {
+        true => 0,
+        false => effects
+            .iter()
+            .take_while(|e| e.movement().is_some())
+            .count(),
+    };
+    let mut needs = vec![seen_box; effects.len() + 1];
+    for k in (start..effects.len()).rev() {
+        let effect = &effects[k];
+        if effect.movement().is_some() {
+            return flat_none();
+        }
+        let Reach::Within(by) = effect.reach() else {
+            return flat_none();
+        };
+        let by = f64::from(by).max(0.0);
+        needs[k] = needs[k + 1].inflate(by, by);
+    }
+    let masks = mask_reach(&layer.masks).max(0.0);
+    let content_need = needs[start].inflate(masks, masks);
+    needs[..=start].fill(content_need);
+    let finite = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite());
+    if !needs.iter().all(finite) {
+        return flat_none();
+    }
+    let content = (!effects.is_empty()).then(|| content_extent(layer));
+    let mut region: Option<Rect> = None;
+    let mut prev_held = Extent::Nothing;
+    for k in start..=effects.len() {
+        let spill =
+            (k > start && effects[k - 1].spills().is_some()).then(|| effects[k - 1].spill_passes());
+        if let Some(SpillPasses::ShiftedBlur {
+            offset,
+            step,
+            passes,
+        }) = spill
+        {
+            if !offset.is_finite() || !step.is_finite() {
+                return flat_none();
+            }
+            let src = prev_held.moved(Affine::translate(offset));
+            let need_k = needs[k];
+            let mut add = |held: Extent| {
+                let r = match held {
+                    Extent::Nothing => return true,
+                    Extent::Everywhere => need_k,
+                    Extent::Box(b) => b,
+                };
+                if !finite(&r) {
+                    return false;
+                }
+                if r.width() > 0.0 && r.height() > 0.0 {
+                    region = Some(region.map_or(r, |g| g.union(r)));
+                }
+                true
+            };
+            if offset != vello_cpu::kurbo::Vec2::ZERO {
+                let total = passes as f64 * step;
+                let kept = src.within(need_k.inflate(total, total));
+                if !add(kept) {
+                    return flat_none();
+                }
+            }
+            for p in 0..passes.saturating_sub(1) {
+                let fwd = (p + 1) as f64 * step;
+                let bwd = (passes - 1 - p) as f64 * step;
+                let mid = src.inflate(fwd).within(need_k.inflate(bwd, bwd));
+                if !add(mid) {
+                    return flat_none();
+                }
+            }
+        }
+        let cut = k == start
+            || matches!(
+                spill,
+                Some(SpillPasses::Single | SpillPasses::ShiftedBlur { .. })
+            );
+        let need = if cut { needs[k] } else { needs[0] };
+        let at_step = if k == effects.len() {
+            extent
+        } else {
+            extent_from(layer, content.expect("non-empty effects"), &effects[..k])
+        };
+        let held_extent = at_step.within(need);
+        if let Extent::Box(held) = held_extent {
+            if !finite(&held) {
+                return flat_none();
+            }
+            if held.width() > 0.0 && held.height() > 0.0 {
+                region = Some(region.map_or(held, |g| g.union(held)));
+            }
+        }
+        prev_held = held_extent;
+    }
+    region
+}
+
 impl Plan {
     /// The buffer of a layer that draws within `extent` and reads `reach`
     /// from each point it shows (`None`: anywhere in `extent`), laid
@@ -653,7 +769,28 @@ impl Plan {
     ) -> Option<Plan> {
         Plan::made(
             extent,
-            reach,
+            ReachMode::Flat(reach),
+            maps,
+            (width, height),
+            density,
+            Filter::Footprint,
+        )
+    }
+
+    /// As [`Plan::at`], bounding `layer`'s buffer step by step for spilling
+    /// effects ([D433]).
+    ///
+    /// [D433]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D433-projected-buffers-bound-spilling-effects-step-by-step.md
+    pub(crate) fn for_layer(
+        layer: &Layer,
+        maps: &[Homography],
+        width: u16,
+        height: u16,
+        density: Density,
+    ) -> Option<Plan> {
+        Plan::made(
+            extent(layer),
+            ReachMode::Steps(layer, &layer.effects),
             maps,
             (width, height),
             density,
@@ -680,6 +817,7 @@ impl Plan {
     /// [`Filter::Box`].
     ///
     /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
+    #[cfg(test)]
     pub(crate) fn pinned(
         extent: Extent,
         reach: Option<f64>,
@@ -689,7 +827,28 @@ impl Plan {
     ) -> Option<Plan> {
         Plan::made(
             extent,
-            reach,
+            ReachMode::Flat(reach),
+            maps,
+            (width, height),
+            Density::AtLeast(0.0),
+            Filter::Box,
+        )
+    }
+
+    /// As [`Plan::pinned`], bounding `layer`'s buffer step by step for
+    /// spilling effects before a pin ([D433]).
+    ///
+    /// [D433]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D433-projected-buffers-bound-spilling-effects-step-by-step.md
+    pub(crate) fn pinned_layer(
+        layer: &Layer,
+        effects: &[Effect],
+        maps: &[Homography],
+        width: u16,
+        height: u16,
+    ) -> Option<Plan> {
+        Plan::made(
+            extent_of(layer, effects),
+            ReachMode::Steps(layer, effects),
             maps,
             (width, height),
             Density::AtLeast(0.0),
@@ -701,7 +860,7 @@ impl Plan {
     /// [`PIN_OVERSAMPLE`] times denser than its maps magnify it.
     fn made(
         extent: Extent,
-        reach: Option<f64>,
+        reach: ReachMode<'_>,
         maps: &[Homography],
         (width, height): (u16, u16),
         density: Density,
@@ -738,11 +897,16 @@ impl Plan {
             .filter(|p| !p.is_empty())
             .map(|p| polygon_box(p))
             .reduce(|a, b| a.union(b))?;
-        let region = match (reach, extent) {
-            (Some(reach), Extent::Box(b)) => seen_box.inflate(reach, reach).intersect(b),
-            (Some(reach), _) => seen_box.inflate(reach, reach),
-            (None, Extent::Box(b)) => b,
-            (None, _) => seen_box,
+        let region = match reach {
+            ReachMode::Flat(Some(reach)) => match extent {
+                Extent::Box(b) => seen_box.inflate(reach, reach).intersect(b),
+                _ => seen_box.inflate(reach, reach),
+            },
+            ReachMode::Flat(None) => match extent {
+                Extent::Box(b) => b,
+                _ => seen_box,
+            },
+            ReachMode::Steps(layer, effects) => step_region(layer, effects, extent, seen_box)?,
         };
         if !(region.width() > 0.0 && region.height() > 0.0) {
             return None;

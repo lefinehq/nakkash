@@ -2212,9 +2212,7 @@ impl<'a> Painter<'a> {
             true => vec![to_canvas * projection.matrix],
             false => projection.samples.iter().map(|s| to_canvas * *s).collect(),
         };
-        let extent = projected::extent(layer);
-        let reach = projected::read_reach(layer);
-        let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density) else {
+        let Some(plan) = Plan::for_layer(layer, &maps, self.width, self.height, density) else {
             return self.nothing_laid(blend);
         };
         let clip = layer.shown_clip();
@@ -2246,10 +2244,8 @@ impl<'a> Painter<'a> {
     ) -> Result<Option<(Surface, crate::solid::Caster)>> {
         let to_canvas = Homography::from(parent);
         let maps = crate::solid::slices(to_canvas * projection.matrix, to_canvas * solid.back);
-        let extent = projected::extent(layer);
-        let reach = projected::read_reach(layer);
         let density = Density::AtLeast(0.0);
-        let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density) else {
+        let Some(plan) = Plan::for_layer(layer, &maps, self.width, self.height, density) else {
             return Ok(None);
         };
         let Some(to_view) = Some(solid.from_parent * parent.inverse()).filter(Affine::is_finite)
@@ -2359,11 +2355,8 @@ impl<'a> Painter<'a> {
                 true => vec![matrix],
                 false => projection.samples.iter().map(|s| to_canvas * *s).collect(),
             };
-            let extent = projected::extent(layer);
-            let reach = projected::read_reach(layer);
             let density = Density::AtLeast(0.0);
-            let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density)
-            else {
+            let Some(plan) = Plan::for_layer(layer, &maps, self.width, self.height, density) else {
                 continue;
             };
             let clip = layer.shown_clip();
@@ -2578,28 +2571,29 @@ impl<'a> Painter<'a> {
             true => (0..count).filter_map(at_moment).collect(),
             false => frame.map(|map| to_grid * map).into_iter().collect(),
         };
-        let extent = projected::extent_of(layer, before_effects);
-        let reach = projected::reach_of(layer, before_effects);
         let clip = layer.clip_after(before_effects);
         let after_steep = after.iter().any(Effect::steep);
         let any_steep = layer.effects.iter().any(Effect::steep);
-        let mut pixels = match Plan::pinned(extent, reach, &maps, self.width, self.height) {
-            Some(plan) => {
-                self.laid_lit(&plan, &maps, None, self.floats() || after_steep, |sub| {
-                    sub.on_plane(
-                        layer,
-                        &before,
-                        clip.as_ref(),
-                        plan.local,
-                        !layer.finishes.is_empty(),
-                    )
-                })?
-            }
-            None => match (self.accel, self.floats()) {
-                (Some(accel), true) => Surface::Held(accel.transparent(self.width, self.height)?),
-                _ => Surface::Cpu(Pixels::transparent(self.width, self.height)),
-            },
-        };
+        let mut pixels =
+            match Plan::pinned_layer(layer, before_effects, &maps, self.width, self.height) {
+                Some(plan) => {
+                    self.laid_lit(&plan, &maps, None, self.floats() || after_steep, |sub| {
+                        sub.on_plane(
+                            layer,
+                            &before,
+                            clip.as_ref(),
+                            plan.local,
+                            !layer.finishes.is_empty(),
+                        )
+                    })?
+                }
+                None => match (self.accel, self.floats()) {
+                    (Some(accel), true) => {
+                        Surface::Held(accel.transparent(self.width, self.height)?)
+                    }
+                    _ => Surface::Cpu(Pixels::transparent(self.width, self.height)),
+                },
+            };
         // Each effect after it sees the box it and those before it grew.
         let original = match after.iter().any(Effect::reads_original) {
             true => {

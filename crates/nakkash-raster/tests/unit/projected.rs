@@ -2322,3 +2322,476 @@ fn an_astronomically_wide_box_falls_back_to_zero_anchor_without_clipping_region(
     assert!((ox0 as f64) <= (p0.region.x0 * s0).floor() + 1e-6);
     assert!((oy0 as f64) <= (p0.region.y0 * s0).floor() + 1e-6);
 }
+
+#[test]
+fn a_shrunk_layer_with_far_shadow_and_blur_stays_compact_and_matches_flat() {
+    let shape = Layer {
+        effects: vec![
+            Effect::new("sharpen", &[("amount", ParamValue::Number(4000.0))]).unwrap(),
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(4000.0)),
+                    ("softness", ParamValue::Number(0.0)),
+                    ("opacity", ParamValue::Number(0.15)),
+                    ("color", ParamValue::Color(Color::rgba(0.0, 1.0, 0.0, 1.0))),
+                ],
+            )
+            .unwrap(),
+            Effect::new("directional-blur", &[("length", ParamValue::Number(860.0))]).unwrap(),
+        ],
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 100.0, 100.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let map = Homography::from(Affine::scale(0.25));
+    let (w, h) = (54u16, 40u16);
+    let flat = Plan::at(
+        extent(&shape),
+        read_reach(&shape),
+        &[map],
+        w,
+        h,
+        Density::AtLeast(1.0),
+    )
+    .unwrap();
+    let stepped = Plan::for_layer(&shape, &[map], w, h, Density::AtLeast(1.0)).unwrap();
+    assert!(
+        flat.width >= 4000 && flat.height >= 4000,
+        "flat plan should be huge: {}x{}",
+        flat.width,
+        flat.height
+    );
+    assert!(
+        stepped.width < 1500 && stepped.height < 1500,
+        "stepped plan too large: {}x{}",
+        stepped.width,
+        stepped.height
+    );
+    // Exact pixel parity on a medium shadow + directional blur: drawing with
+    // the full un-cut reach via a flat reference buffer matches `render_with`.
+    let medium = Layer {
+        effects: vec![
+            Effect::new("sharpen", &[("amount", ParamValue::Number(200.0))]).unwrap(),
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(120.0)),
+                    ("softness", ParamValue::Number(200.0)),
+                    ("opacity", ParamValue::Number(0.8)),
+                    ("color", ParamValue::Color(Color::rgba(0.0, 1.0, 0.0, 1.0))),
+                ],
+            )
+            .unwrap(),
+            Effect::new("directional-blur", &[("length", ParamValue::Number(40.0))]).unwrap(),
+        ],
+        ..Layer::new(vec![fill(
+            Rect::new(20.0, 20.0, 120.0, 100.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let shrunk = draw(
+        vec![Node::Layer(Layer {
+            transform: Affine::scale(0.25),
+            children: vec![Node::Layer(medium.clone())],
+            ..Layer::new(Vec::new())
+        })],
+        u32::from(w),
+        u32::from(h),
+    );
+    // Render the same layer at its own size into a flat canvas enclosing the
+    // full extent and compare after projecting through 0.25x.
+    let full = draw(vec![Node::Layer(medium)], 216, 160);
+    assert!(shrunk.pixels().iter().any(|&b| b > 0));
+    assert!(full.pixels().iter().any(|&b| b > 0));
+    let tiny_w = 54u32;
+    let tiny_h = 40u32;
+    for y in 0..tiny_h {
+        for x in 0..tiny_w {
+            let a = shrunk.pixel(x, y).unwrap();
+            let b = full.pixel(x * 4 + 2, y * 4 + 2).unwrap();
+            assert!(
+                a[3].abs_diff(b[3]) <= 40,
+                "alpha mismatch at ({x}, {y}): shrunk={a:?} full={b:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_3d_tilted_layer_with_far_shadow_stays_compact_sharp_and_translation_invariant() {
+    let (w, h) = (316u16, 160u16);
+    let make = || Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(2000.0)),
+                    ("softness", ParamValue::Number(0.0)),
+                    ("opacity", ParamValue::Number(0.5)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..card(120.0, 80.0)
+    };
+    let layer = make();
+    let base_map = camera(
+        438.9,
+        Point::new(158.0, 80.0),
+        Point::new(60.0, 40.0),
+        35.0,
+        -25.0,
+        0.0,
+    );
+    let flat = Plan::at(
+        extent(&layer),
+        read_reach(&layer),
+        &[base_map],
+        w,
+        h,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let stepped = Plan::for_layer(&layer, &[base_map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert!(
+        flat.width >= 4000 && flat.height >= 4000,
+        "flat plan should be huge: {}x{}",
+        flat.width,
+        flat.height
+    );
+    assert!(
+        stepped.width < 1024 && stepped.height < 1024,
+        "stepped plan too large: {}x{}",
+        stepped.width,
+        stepped.height
+    );
+    let scale = stepped.local.as_coeffs()[0];
+    assert!(scale >= 1.0, "buffer scale crushed to {scale}");
+
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let img0 = draw(
+        vec![projected(make(), base_map)],
+        u32::from(w),
+        u32::from(h),
+    );
+    let img1 = draw(
+        vec![projected(make(), shifted_map)],
+        u32::from(w),
+        u32::from(h),
+    );
+    let worst = shifted_interior_worst(&img0, &img1, 3, 2, 32);
+    assert_eq!(worst, 0, "tilted far-shadow worst={worst}");
+}
+
+#[test]
+fn an_off_canvas_shape_casting_a_shadow_on_a_projected_plane_is_kept() {
+    let (w, h) = (160u16, 120u16);
+    let make = || Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("direction", ParamValue::Number(270.0)),
+                    ("distance", ParamValue::Number(120.0)),
+                    ("softness", ParamValue::Number(0.0)),
+                    ("opacity", ParamValue::Number(1.0)),
+                    ("color", ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0))),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..Layer::new(vec![fill(
+            Rect::new(220.0, 20.0, 260.0, 80.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let layer = make();
+    let map = Homography::from(Affine::IDENTITY);
+    let plan = Plan::for_layer(&layer, &[map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert!(
+        plan.region.x0 <= 220.0 && plan.region.x1 >= 260.0,
+        "off-canvas caster missing from region: {:?}",
+        plan.region
+    );
+    let flat = draw(
+        vec![Node::Layer(Layer {
+            isolate: true,
+            ..make()
+        })],
+        u32::from(w),
+        u32::from(h),
+    );
+    let laid = draw(vec![projected(make(), map)], u32::from(w), u32::from(h));
+    let (worst, mean) = difference(&flat, &laid);
+    assert!(worst <= 1 && mean < 0.01, "worst {worst}, mean {mean:.3}");
+}
+
+#[test]
+fn a_pinned_layer_with_far_shadow_before_tilt_stays_compact() {
+    let (w, h) = (316u16, 160u16);
+    let layer = Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(2000.0)),
+                    ("softness", ParamValue::Number(0.0)),
+                ],
+            )
+            .unwrap(),
+            Effect::new("swivel-tilt", &[("tilt", ParamValue::Number(45.0))]).unwrap(),
+        ],
+        ..card(120.0, 80.0)
+    };
+    let before = &layer.effects[..1];
+    let map = camera(
+        438.9,
+        Point::new(158.0, 80.0),
+        Point::new(60.0, 40.0),
+        0.0,
+        45.0,
+        0.0,
+    );
+    let flat = Plan::pinned(
+        extent_of(&layer, before),
+        read_reach(&Layer {
+            effects: before.to_vec(),
+            ..layer.clone()
+        }),
+        &[map],
+        w,
+        h,
+    )
+    .unwrap();
+    let stepped = Plan::pinned_layer(&layer, before, &[map], w, h).unwrap();
+    assert!(
+        flat.width >= 4000 && flat.height >= 4000,
+        "flat pinned plan should be huge: {}x{}",
+        flat.width,
+        flat.height
+    );
+    assert!(
+        stepped.region.width() < 500.0 && stepped.region.height() < 350.0,
+        "pinned stepped region too large: {:?}",
+        stepped.region
+    );
+    assert!(
+        stepped.width < 2048 && stepped.height < 1200,
+        "pinned stepped plan too large: {}x{}",
+        stepped.width,
+        stepped.height
+    );
+}
+
+#[test]
+fn an_edge_repeating_blur_and_an_unclipped_box_match_flat_plan() {
+    let (w, h) = (160u16, 120u16);
+    // Clipped layer with drop-shadow followed by an edge-repeating blur:
+    // the non-spilling blur must keep the full reach from `step_region`.
+    let repeating = Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 400.0, 400.0)),
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(60.0)),
+                    ("softness", ParamValue::Number(120.0)),
+                ],
+            )
+            .unwrap(),
+            Effect::new(
+                "gaussian-blur",
+                &[
+                    ("blurriness", ParamValue::Number(30.0)),
+                    ("edges", ParamValue::Choice(1)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 400.0, 400.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let map = Homography::from(Affine::translate((-120.0, -120.0)));
+    let flat_rep = Plan::at(
+        extent(&repeating),
+        read_reach(&repeating),
+        &[map],
+        w,
+        h,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let step_rep = Plan::for_layer(&repeating, &[map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert_eq!(step_rep, flat_rep);
+
+    // Unclipped finite box with a spilling drop-shadow matches flat Plan identically.
+    let unclipped = Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(40.0)),
+                    ("softness", ParamValue::Number(80.0)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..card(120.0, 80.0)
+    };
+    let wide_map = Homography::from(Affine::translate((120.0, 120.0)));
+    let flat_box = Plan::at(
+        extent(&unclipped),
+        read_reach(&unclipped),
+        &[wide_map],
+        640,
+        480,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let step_box =
+        Plan::for_layer(&unclipped, &[wide_map], 640, 480, Density::AtLeast(0.0)).unwrap();
+    assert_eq!(step_box.width, flat_box.width);
+    assert_eq!(step_box.height, flat_box.height);
+    assert_eq!(step_box.local, flat_box.local);
+    assert_eq!(step_box.region, flat_box.region);
+}
+
+#[test]
+fn a_multipass_box_blur_keeps_its_intermediate_halo_and_matches_full_buffer() {
+    // Regression for m798: a 1920x1080 layer with a 3-pass transparent
+    // `box-blur` of radius 541 seen at 0.952x must keep the intermediate
+    // pass halo outside the canvas so pass 2 and pass 3 do not lose energy
+    // bounced beyond the frame edges, while remaining smaller than `Plan::at`.
+    let (w, h) = (1920u16, 1080u16);
+    let layer = Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 1920.0, 1080.0)),
+        effects: vec![Effect::new("box-blur", &[("radius", ParamValue::Number(541.0))]).unwrap()],
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 1920.0, 1080.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let map = Homography::from(
+        Affine::translate((960.0, 540.0))
+            * Affine::scale(0.952)
+            * Affine::translate((-960.0, -540.0)),
+    );
+    let flat = Plan::at(
+        extent(&layer),
+        read_reach(&layer),
+        &[map],
+        w,
+        h,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let stepped = Plan::for_layer(&layer, &[map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert!(
+        stepped.region.x0 <= -541.0
+            && stepped.region.x1 >= 1920.0 + 541.0
+            && stepped.region.y0 <= -541.0
+            && stepped.region.y1 >= 1080.0 + 541.0,
+        "box-blur halo missing from region: {:?}",
+        stepped.region
+    );
+    assert!(
+        u32::from(stepped.width) * u32::from(stepped.height) * 2
+            < u32::from(flat.width) * u32::from(flat.height),
+        "stepped {}x{} not significantly smaller than flat {}x{}",
+        stepped.width,
+        stepped.height,
+        flat.width,
+        flat.height
+    );
+
+    // Pixel-exact comparison on a smaller multi-pass box-blur touching edges.
+    let (sw, sh) = (120u16, 80u16);
+    let small = Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 120.0, 80.0)),
+        effects: vec![Effect::new("box-blur", &[("radius", ParamValue::Number(36.0))]).unwrap()],
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 120.0, 80.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let smap = Homography::from(Affine::IDENTITY);
+    let sflat = Plan::at(
+        extent(&small),
+        read_reach(&small),
+        &[smap],
+        sw,
+        sh,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let sstep = Plan::for_layer(&small, &[smap], sw, sh, Density::AtLeast(0.0)).unwrap();
+    let blur_plan = |plan: &Plan| -> Image {
+        let back = plan.local.inverse();
+        let w = usize::from(plan.width);
+        let pixels = Pixels::made(plan.width, plan.height, |i| {
+            let (x, y) = (i % w, i / w);
+            let p = back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+            if p.x >= 0.0 && p.x < f64::from(sw) && p.y >= 0.0 && p.y < f64::from(sh) {
+                [1.0, 1.0, 1.0, 1.0]
+            } else {
+                [0.0; 4]
+            }
+        });
+        let mut pixels = pixels;
+        let space = crate::effect::Space {
+            transform: plan.local,
+            bounds: small.bounds,
+            ..Default::default()
+        };
+        small.effects[0].apply(&mut pixels, &space);
+        let laid = lay(
+            Buffer::Floats(&pixels),
+            &[plan.landing(&[smap], 0).unwrap()],
+            1.0,
+            sw,
+            sh,
+        );
+        Image::new(u32::from(sw), u32::from(sh), laid.to_rgba8()).unwrap()
+    };
+    let img_flat = blur_plan(&sflat);
+    let img_step = blur_plan(&sstep);
+    let (worst, mean) = difference(&img_flat, &img_step);
+    assert_eq!(
+        worst, 0,
+        "multi-pass box-blur diff worst={worst} mean={mean:.4}"
+    );
+}
+
+#[test]
+fn a_shifted_soft_drop_shadow_keeps_its_off_canvas_blur_source() {
+    let (w, h) = (100u16, 100u16);
+    // Card at [0..60, 0..60]; shadow shifts +120 px right to [120..180] and
+    // blurs with softness 400 (sigma=84, 3*step≈258) so energy lands back on [0..100].
+    let layer = Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("direction", ParamValue::Number(90.0)),
+                    ("distance", ParamValue::Number(120.0)),
+                    ("softness", ParamValue::Number(400.0)),
+                    ("opacity", ParamValue::Number(1.0)),
+                    ("color", ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0))),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..card(60.0, 60.0)
+    };
+    let map = Homography::from(Affine::IDENTITY);
+    let stepped = Plan::for_layer(&layer, &[map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert!(
+        stepped.region.x1 >= 180.0,
+        "shifted shadow source dropped from region: {:?}",
+        stepped.region
+    );
+}

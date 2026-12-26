@@ -313,3 +313,61 @@ fn a_far_reaching_shadow_widens_the_grid_only_where_the_layer_draws(
     let stats = memory::stats();
     assert!(stats.peak_working < 64 << 20, "{stats:?}");
 }
+
+/// A shrunk layer (`whole_scale`, D76) or a 3D projected layer whose stack
+/// contains a far-reaching spilling effect bounds its `projected::Plan` region
+/// step by step ([D433]) rather than allocating an 8192 × 8192 float buffer.
+/// Found by the scene fuzzer (`70890c59239d` `l0`, `stopped by its time limit`,
+/// left open by D187): sharpen 4000, drop-shadow 4000 (softness 0) and
+/// directional-blur 860 at quarter scale on a 54 × 40 canvas held 4096 MiB of
+/// working grids.
+#[rstest]
+fn projected_and_whole_scale_far_spilling_effects_stay_within_budget(
+    #[values(false, true)] as_3d: bool,
+) {
+    let _turn = turn();
+    memory::reset_peaks();
+    let effects = vec![
+        effect("sharpen", &[("amount", ParamValue::Number(4000.0))]),
+        effect(
+            "drop-shadow",
+            &[
+                ("distance", ParamValue::Number(4000.0)),
+                ("softness", ParamValue::Number(0.0)),
+                ("opacity", ParamValue::Number(0.15)),
+            ],
+        ),
+        effect("directional-blur", &[("length", ParamValue::Number(860.0))]),
+    ];
+    let rect = Node::Path(PathDraw {
+        path: Rect::new(0.0, 0.0, 100.0, 100.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame = if as_3d {
+        let map = nakkash_raster::Homography::from(Affine::new([0.9, 0.1, -0.05, 0.9, 10.0, 10.0]));
+        Frame {
+            nodes: vec![Node::Layer(Layer {
+                projection: Some(nakkash_raster::Projection::new(map)),
+                effects,
+                ..Layer::new(vec![rect])
+            })],
+            ..Frame::default()
+        }
+    } else {
+        Frame {
+            nodes: vec![Node::Layer(Layer {
+                transform: Affine::scale(0.25),
+                children: vec![Node::Layer(Layer {
+                    effects,
+                    ..Layer::new(vec![rect])
+                })],
+                ..Layer::new(Vec::new())
+            })],
+            ..Frame::default()
+        }
+    };
+    render_with(&frame, 54, 40, RenderOptions::default()).expect("drawn");
+    let stats = memory::stats();
+    assert!(stats.peak_working < 64 << 20, "{stats:?}");
+}

@@ -170,6 +170,25 @@ pub struct EffectSpec {
     pub reach: fn(&[ParamValue]) -> Reach,
 }
 
+/// How a spilling effect propagates pixels through intermediate passes inside
+/// its single working buffer ([D433]).
+///
+/// [D433]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D433-projected-buffers-bound-spilling-effects-step-by-step.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum SpillPasses {
+    /// Reads the input straight into the output without intermediate blur passes.
+    Single,
+    /// Translates the input by `offset` (layer units) and runs `passes`
+    /// separable box passes of half-width `step` (layer units) in place.
+    ShiftedBlur {
+        offset: Vec2,
+        step: f64,
+        passes: usize,
+    },
+    /// Cannot narrow intermediate passes safely; keep the full upstream reach.
+    Whole,
+}
+
 /// How far an effect's drawing reaches from what its layer drew, in px of
 /// the layer's own coordinates: the room a projected layer's buffer keeps
 /// around its content ([D58]). Each row errs on the large side, since too
@@ -7881,6 +7900,81 @@ impl Effect {
             _ => false,
         };
         (spills && by > 0.0).then_some(by)
+    }
+
+    /// How a spilling effect propagates pixels through intermediate passes
+    /// inside its single working buffer ([D433]).
+    ///
+    /// [D433]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D433-projected-buffers-bound-spilling-effects-step-by-step.md
+    pub(crate) fn spill_passes(&self) -> SpillPasses {
+        if self.mix == 0.0 {
+            return SpillPasses::Single;
+        }
+        let transparent = |i: usize| matches!(self.values[i], ParamValue::Choice(0));
+        let gauss = |sigma: f32, offset: Vec2| {
+            let sigma = sigma.max(0.0);
+            if !sigma.is_finite() || sigma <= 0.0 {
+                return SpillPasses::Single;
+            }
+            SpillPasses::ShiftedBlur {
+                offset,
+                step: f64::from(blur::gaussian_radius(sigma)) + 2.0,
+                passes: 3,
+            }
+        };
+        match self.spec.name {
+            "directional-blur" => SpillPasses::Single,
+            "box-blur" if transparent(3) => {
+                let radius = number_at(&self.values, 0).max(0.0);
+                let passes = number_at(&self.values, 1).round().max(1.0) as usize;
+                if !radius.is_finite() || radius <= 0.0 || passes <= 1 {
+                    SpillPasses::Single
+                } else {
+                    SpillPasses::ShiftedBlur {
+                        offset: Vec2::ZERO,
+                        step: f64::from(radius) + 2.0,
+                        passes,
+                    }
+                }
+            }
+            "gaussian-blur" if transparent(2) => gauss(
+                number_at(&self.values, 0) * blur::SIGMA_PER_BLURRINESS,
+                Vec2::ZERO,
+            ),
+            "channel-blur" if transparent(4) => {
+                let widest = (0..4)
+                    .map(|i| number_at(&self.values, i))
+                    .fold(0.0f32, f32::max);
+                gauss(widest * blur::SIGMA_PER_BLURRINESS, Vec2::ZERO)
+            }
+            "glow" => gauss(
+                number_at(&self.values, 1) * blur::SIGMA_PER_GLOW_RADIUS,
+                Vec2::ZERO,
+            ),
+            "drop-shadow" => {
+                let direction = number_at(&self.values, 2).to_radians();
+                let distance = number_at(&self.values, 3);
+                let offset = Vec2::new(
+                    f64::from(direction.sin() * distance),
+                    f64::from(-direction.cos() * distance),
+                );
+                gauss(
+                    number_at(&self.values, 4) * blur::SIGMA_PER_SOFTNESS,
+                    offset,
+                )
+            }
+            "matte-choker" => {
+                let iters = number_at(&self.values, 6).round().clamp(0.0, 5.0) as usize;
+                let s1 = number_at(&self.values, 0).max(0.0);
+                let s2 = number_at(&self.values, 3).max(0.0);
+                if iters == 0 || (s1 <= 0.0 && s2 <= 0.0) {
+                    SpillPasses::Single
+                } else {
+                    SpillPasses::Whole
+                }
+            }
+            _ => SpillPasses::Whole,
+        }
     }
 
     /// The layer's box once it has run: `bounds` grown as far as it draws
