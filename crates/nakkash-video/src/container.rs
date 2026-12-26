@@ -3,7 +3,7 @@
 //! type. Only what finding a video track's frames takes is read: the first
 //! video track's sample description and sample table, its timescale, and
 //! the edit list that places it on the movie's timeline. A clip in
-//! fragments goes on in tables of its own ([`crate::fragments`]).
+//! fragments goes on in tables of its own (`fragments.rs`).
 //!
 //! Sample data stays in the file; a sample is where it starts and how long
 //! it is.
