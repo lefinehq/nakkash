@@ -364,3 +364,61 @@ fn steep_effect_input_layer_is_counted_as_floated_at_fast_quality() {
         Some(&2)
     );
 }
+
+#[test]
+fn steep_lighting_and_map_effect_layers_are_counted_as_floated_at_fast_quality() {
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))])
+        .expect("a known effect");
+    let fill = Effect::new("fill", &[]).expect("a known effect");
+    let mut grandchild = Layer::new(vec![square(2.0, Color::WHITE)]);
+    grandchild.effects = vec![blur];
+    let mut child = Layer::new(vec![Node::Layer(grandchild)]);
+    child.effects = vec![fill];
+
+    let light_sweep = Effect::new(
+        "light-sweep",
+        &[
+            ("intensity", ParamValue::Number(0.0)),
+            ("edge-intensity", ParamValue::Number(5.0)),
+        ],
+    )
+    .expect("light-sweep");
+    let mut sweep_layer = Layer::new(vec![Node::Layer(child.clone())]);
+    sweep_layer.effects = vec![light_sweep];
+
+    let map_with = |extra: Node| {
+        Arc::new(Node::Layer(Layer::new(vec![
+            Node::Layer(child.clone()),
+            extra,
+        ])))
+    };
+    let mut displace_layer = Layer::new(vec![square(2.0, Color::WHITE)]);
+    displace_layer.effects = vec![
+        Effect::new(
+            "displacement-map",
+            &[("horizontal", ParamValue::Number(8.0))],
+        )
+        .expect("displacement-map")
+        .with_input(map_with(square(1.0, Color::BLACK))),
+    ];
+    let mut compound_layer = Layer::new(vec![square(2.0, Color::WHITE)]);
+    compound_layer.effects = vec![
+        Effect::new("compound-blur", &[("blurriness", ParamValue::Number(8.0))])
+            .expect("compound-blur")
+            .with_input(map_with(square(3.0, Color::BLACK))),
+    ];
+
+    let nodes = [
+        Node::Layer(sweep_layer),
+        Node::Layer(displace_layer),
+        Node::Layer(compound_layer),
+    ];
+    assert!(!crate::render::draws_children_alone(&child, false));
+    assert!(crate::render::draws_children_alone(&child, true));
+    let reads = Reads::of(&nodes, false);
+    let mut ids = Identities::default();
+    assert_eq!(
+        locked(&reads.left).get(&ids.list(&child.children)),
+        Some(&3)
+    );
+}

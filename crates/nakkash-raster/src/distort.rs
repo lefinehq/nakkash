@@ -1729,6 +1729,17 @@ pub(crate) fn displacement_map_plan(values: &[ParamValue]) -> DisplacementMap {
     }
 }
 
+/// Whether `displacement-map` reads a pixel level to shift pixels, amplifying
+/// 8-bit input rounding past `fast` quality's two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn displacement_map_steep(values: &[ParamValue]) -> bool {
+    let hx = number(values, 0);
+    let vy = number(values, 1);
+    (hx.is_finite() && hx != 0.0 && choice(values, 2) < 8)
+        || (vy.is_finite() && vy != 0.0 && choice(values, 3) < 8)
+}
+
 /// `displacement-map`: every pixel read from up to `horizontal` and
 /// `vertical` px away, by levels of the map layer (its own drawing when it
 /// names none) at the same place: 0.5 moves nothing, 1 the most one way

@@ -77,6 +77,33 @@ fn box_blur_alpha(src: &[f32], width: usize, height: usize, r: usize) -> Vec<f32
     dst
 }
 
+/// Whether `light-sweep` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn light_sweep_steep(values: &[ParamValue]) -> bool {
+    let intensity = number(values, 0).max(0.0);
+    let width = number(values, 3);
+    let edge_intensity = number(values, 4).max(0.0);
+    let edge_thickness = number(values, 5).max(0.0);
+    let reception = choice(values, 8);
+    if !width.is_finite() || width <= 1e-6 || (intensity <= 0.0 && edge_intensity <= 0.0) {
+        return false;
+    }
+    let edge_active = edge_intensity > 0.0 && edge_thickness > 0.0;
+    if reception == 2 {
+        intensity
+            + if edge_active {
+                3.0 * edge_intensity
+            } else {
+                0.0
+            }
+            > 1.0
+    } else {
+        edge_active && (intensity.min(1.0) + 2.0 * edge_intensity > 1.0)
+    }
+}
+
 /// `light-sweep`: sweeps a directional beam across `pixels` and highlights its
 /// alpha edges according to `reception` (`add`, `composite`, or `cutout`).
 pub(crate) fn light_sweep(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {

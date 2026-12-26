@@ -7781,10 +7781,11 @@ impl Effect {
 
     /// Whether this effect blends, thresholds, raises alpha, or amplifies its
     /// input pixels steeply enough that 8-bit input rounding at `fast` quality
-    /// can exceed two levels ([D397], [D430]).
+    /// can exceed two levels ([D397], [D430], [D435]).
     ///
     /// [D397]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D397-steep-blending-effects-draw-their-input-in-floats-at-fast-quality.md
     /// [D430]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D430-steep-colour-and-channel-effects-draw-their-input-in-floats.md
+    /// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
     pub fn steep(&self) -> bool {
         if self.mix <= 0.0 {
             return false;
@@ -7865,6 +7866,26 @@ impl Effect {
             "shift-channels" => channel::shift_channels_steep(&self.values),
             "channel-combiner" => channel::channel_combiner_steep(&self.values),
             "set-matte" => channel::set_matte_steep(&self.values),
+            "light-sweep" => light_sweep::light_sweep_steep(&self.values),
+            "spotlight" => stylize::spotlight_steep(&self.values),
+            "vignette" => stylize::vignette_steep(&self.values),
+            "emboss" => emboss::emboss_steep(&self.values),
+            "cartoon" => stylize::cartoon_steep(&self.values),
+            "blob" => true,
+            "find-edges" => blur::find_edges_steep(&self.values),
+            "matte-choker" => blur::matte_choker_steep(&self.values),
+            "roughen-edges" => roughen::roughen_edges_steep(&self.values),
+            "minimax" => blur::minimax_steep(&self.values),
+            "median" => blur::median_steep(&self.values),
+            "add-noise" => noise::add_noise_steep(&self.values),
+            "echo" => echo::echo_steep(&self.values),
+            "displacement-map" => distort::displacement_map_steep(&self.values),
+            "image-wipe" => blur::image_wipe_steep(&self.values),
+            "vector-blur" => vector::vector_blur_steep(&self.values),
+            "compound-blur" | "lens-blur" => {
+                let amount = num(0);
+                self.input.is_some() && amount.is_finite() && amount > 0.0
+            }
             _ => false,
         }
     }

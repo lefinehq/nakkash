@@ -294,6 +294,75 @@ impl EchoAccum {
     }
 }
 
+/// Returns whether `w0 + sum_{k=1..=count} min(intensity * decay^k, 1e6)` exceeds
+/// `limit` in O(1) time.
+fn weight_sum_exceeds(intensity: f32, decay: f32, count: usize, limit: f64) -> bool {
+    let w0 = f64::from(intensity.clamp(0.0, 1.0));
+    if w0 > limit {
+        return true;
+    }
+    if count == 0 || decay <= 0.0 {
+        return false;
+    }
+    let d = f64::from(decay);
+    let i0 = f64::from(intensity);
+    if (d - 1.0).abs() < 1e-9 {
+        return w0 + (count as f64) * i0.min(1e6) > limit;
+    }
+    if d > 1.0 {
+        let w_last = f64::from(weight(intensity, decay, count));
+        if w_last > limit {
+            return true;
+        }
+        if w_last <= 1.0 && limit >= (count + 1) as f64 {
+            return false;
+        }
+        let exp = i32::try_from(count).unwrap_or(i32::MAX);
+        let sum = w0 + i0 * d * (d.powi(exp) - 1.0) / (d - 1.0);
+        return sum > limit;
+    }
+    if i0 > 1e6 && f64::from(weight(intensity, decay, 1)) > limit {
+        return true;
+    }
+    let exp = i32::try_from(count).unwrap_or(i32::MAX);
+    let sum = w0 + i0 * d * (1.0 - d.powi(exp)) / (1.0 - d);
+    sum > limit
+}
+
+/// Whether `echo` combines or scales samples past unit gain so 8-bit input
+/// rounding can exceed `fast` quality's two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn echo_steep(values: &[ParamValue]) -> bool {
+    let [
+        ParamValue::Number(count),
+        _,
+        ParamValue::Number(intensity),
+        ParamValue::Number(decay),
+        ParamValue::Choice(op_choice),
+    ] = *values
+    else {
+        unreachable!("`Effect::new` checks the echo parameters");
+    };
+    let count = count.round().max(0.0) as usize;
+    let intensity = intensity.max(0.0);
+    let decay = decay.max(0.0);
+    if count == 0 || intensity <= 0.0 {
+        return false;
+    }
+    match EchoOperator::from_choice(op_choice) {
+        EchoOperator::Maximum | EchoOperator::Minimum => {
+            decay > 1.0 && weight(intensity, decay, count) > 1.0
+        }
+        EchoOperator::Blend => {
+            decay > 1.0 && weight_sum_exceeds(intensity, decay, count, (count + 1) as f64)
+        }
+        EchoOperator::Add | EchoOperator::Screen | EchoOperator::InBack | EchoOperator::InFront => {
+            weight_sum_exceeds(intensity, decay, count, 1.0)
+        }
+    }
+}
+
 /// Applies `echo` without a painter (used if [`Effect::apply`] is called directly):
 /// handles [`EchoSample::Current`] and treats [`EchoSample::Node`] or
 /// [`EchoSample::Empty`] as transparent.

@@ -385,6 +385,42 @@ pub(crate) fn channel_blur(pixels: &mut Pixels, values: &[ParamValue], space: &S
     }
 }
 
+/// Whether `matte-choker` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn matte_choker_steep(values: &[ParamValue]) -> bool {
+    let iters = number(values, 6).round().clamp(0.0, 5.0) as usize;
+    if iters == 0 {
+        return false;
+    }
+    let active = |s: usize, c: usize, g: usize| {
+        !(number(values, s).max(0.0) <= 0.0
+            && number(values, c).clamp(-127.0, 127.0) == 0.0
+            && number(values, g).clamp(0.0, 1.0) >= 1.0)
+    };
+    active(0, 1, 2) || active(3, 4, 5)
+}
+
+/// Whether `image-wipe` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn image_wipe_steep(values: &[ParamValue]) -> bool {
+    let completion = number(values, 0).clamp(0.0, 1.0);
+    if completion <= 0.0 || completion >= 1.0 {
+        return false;
+    }
+    let softness = number(values, 1).clamp(0.0, 1.0);
+    let auto_soft = choice(values, 3) == 1;
+    let eff_soft = if auto_soft {
+        softness.max(0.08) * (completion * (1.0 - completion) * 4.0).min(1.0)
+    } else {
+        softness
+    };
+    eff_soft < 1.0 || choice(values, 4) != 4
+}
+
 /// `matte-choker`: iteratively softens and thresholds/chokes the alpha matte
 /// in two passes (`softness-1`/`choke-1`/`gray-softness-1` then
 /// `softness-2`/`choke-2`/`gray-softness-2`), repeated `iterations` times.
@@ -1140,6 +1176,14 @@ pub(crate) fn find_edges_plan(values: &[ParamValue], _: &Space) -> FindEdges {
     }
 }
 
+/// Whether `find-edges` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn find_edges_steep(values: &[ParamValue]) -> bool {
+    number(values, 0).clamp(0.0, 1.0) < 1.0
+}
+
 /// `find-edges`, see [`FindEdges`].
 pub(crate) fn find_edges(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let FindEdges { blend, light } = find_edges_plan(values, space);
@@ -1575,6 +1619,18 @@ impl Extremum {
     }
 }
 
+/// Whether `minimax` raises faint alpha or re-premultiplies straight channels
+/// from an 8-bit input past `fast` quality's two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn minimax_steep(values: &[ParamValue]) -> bool {
+    let radius = number(values, 0);
+    radius.is_finite()
+        && radius > 0.0
+        && choice(values, 1) != 1
+        && matches!(choice(values, 2), 1 | 5)
+}
+
 /// `minimax`, see [`Minimax`]. Operates on straight channel values over a
 /// separable `(2r_x + 1) × (2r_y + 1)` box window and re-premultiplies by the
 /// resulting alpha. A pixel keeps its own straight value as it is; what a
@@ -1791,6 +1847,15 @@ fn median_plane(plane: &[u8], width: usize, height: usize, rx: usize, ry: usize)
         }
     }
     out
+}
+
+/// Whether `median` divides straight channels from an 8-bit input past `fast`
+/// quality's two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn median_steep(values: &[ParamValue]) -> bool {
+    let radius = number(values, 0);
+    radius.is_finite() && radius > 0.0
 }
 
 /// `median`: replaces each pixel's straight channels with the median over a

@@ -536,6 +536,41 @@ pub(crate) fn timecode(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     }
 }
 
+/// Whether `spotlight` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn spotlight_steep(values: &[ParamValue]) -> bool {
+    let cone_deg = number(values, 3).clamp(0.0, 360.0);
+    let light_rgb = rgb(values, 5);
+    let intensity = number(values, 6).max(0.0);
+    let render = choice(values, 7);
+    let max_rgb = light_rgb[0].max(light_rgb[1]).max(light_rgb[2]);
+    matches!(render, 0 | 2) && cone_deg.to_radians() > 1e-5 && intensity > 0.0 && max_rgb > 0.0
+}
+
+/// Whether `vignette` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn vignette_steep(values: &[ParamValue]) -> bool {
+    let amount = number(values, 0);
+    let fov_deg = number(values, 1).clamp(0.0, 120.0);
+    let frame = choice(values, 7) == 1;
+    amount < -1e-6 && (frame || fov_deg > 1e-4)
+}
+
+/// Whether `cartoon` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn cartoon_steep(values: &[ParamValue]) -> bool {
+    let edge_opacity = number(values, 7).clamp(0.0, 1.0);
+    let edge_enhancement = number(values, 8).clamp(-100.0, 100.0);
+    let render = choice(values, 11);
+    render != 2 || (edge_opacity > 0.0 && edge_enhancement > -100.0)
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/stylize.rs"]
 mod tests;

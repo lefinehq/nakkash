@@ -1644,3 +1644,612 @@ fn steep_colour_channel_and_keying_effects_stay_within_one_level_at_fast_quality
     let (diff, x, y) = max_channel_diff(&fast, &precise);
     assert!(diff <= 1, "adjust bc -0.32: max diff {diff} at ({x}, {y})");
 }
+
+#[test]
+fn effect_steep_matches_lighting_stylize_matte_and_map_slopes() {
+    use crate::{Effect, ParamValue};
+    use std::sync::Arc;
+    use vello_cpu::kurbo::{Rect, Shape};
+
+    let fx = |name: &str, params: &[(&str, ParamValue)]| {
+        Effect::new(name, params).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let c = ParamValue::Choice;
+    let n = ParamValue::Number;
+    let col = |r, g, b| ParamValue::Color(crate::Color::rgba(r, g, b, 1.0));
+    let dummy = Arc::new(crate::Node::Layer(crate::Layer::new(vec![
+        crate::Node::Path(crate::PathDraw {
+            path: Rect::new(0.0, 0.0, 8.0, 8.0).to_path(0.1),
+            paint: crate::Paint::Solid(crate::Color::WHITE),
+            style: crate::DrawStyle::Fill(crate::FillRule::NonZero),
+        }),
+    ])));
+
+    // light-sweep
+    assert!(fx("light-sweep", &[]).steep());
+    assert!(
+        fx(
+            "light-sweep",
+            &[("intensity", n(0.0)), ("edge-intensity", n(5.0))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "light-sweep",
+            &[("intensity", n(0.0)), ("edge-intensity", n(0.5))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "light-sweep",
+            &[("intensity", n(5.0)), ("edge-intensity", n(0.0))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "light-sweep",
+            &[
+                ("intensity", n(0.0)),
+                ("edge-intensity", n(5.0)),
+                ("edge-thickness", n(0.0))
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "light-sweep",
+            &[
+                ("intensity", n(0.0)),
+                ("edge-intensity", n(5.0)),
+                ("width", n(0.0))
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "light-sweep",
+            &[
+                ("intensity", n(2.0)),
+                ("edge-intensity", n(0.0)),
+                ("reception", c(2))
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "light-sweep",
+            &[
+                ("intensity", n(1.0)),
+                ("edge-intensity", n(0.0)),
+                ("reception", c(2))
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "light-sweep",
+            &[
+                ("intensity", n(0.0)),
+                ("edge-intensity", n(0.5)),
+                ("reception", c(2))
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "light-sweep",
+            &[("intensity", n(0.0)), ("edge-intensity", n(5.0))]
+        )
+        .with_mix(0.0)
+        .expect("mix")
+        .steep()
+    );
+
+    // spotlight
+    assert!(fx("spotlight", &[]).steep());
+    assert!(fx("spotlight", &[("render", c(2)), ("intensity", n(1.0))]).steep());
+    assert!(!fx("spotlight", &[("render", c(1)), ("intensity", n(2.0))]).steep());
+    assert!(!fx("spotlight", &[("render", c(3)), ("intensity", n(2.0))]).steep());
+    assert!(!fx("spotlight", &[("intensity", n(0.0))]).steep());
+    assert!(!fx("spotlight", &[("cone-angle", n(0.0))]).steep());
+    assert!(!fx("spotlight", &[("color", col(0.0, 0.0, 0.0))]).steep());
+
+    // vignette
+    assert!(!fx("vignette", &[]).steep());
+    assert!(fx("vignette", &[("amount", n(-2.0))]).steep());
+    assert!(fx("vignette", &[("amount", n(-2.0)), ("falloff", c(1))]).steep());
+    assert!(
+        !fx(
+            "vignette",
+            &[("amount", n(-2.0)), ("angle-of-view", n(0.0))]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "vignette",
+            &[
+                ("amount", n(-2.0)),
+                ("angle-of-view", n(0.0)),
+                ("falloff", c(1))
+            ]
+        )
+        .steep()
+    );
+
+    // emboss
+    assert!(fx("emboss", &[]).steep());
+    assert!(fx("emboss", &[("contrast", n(5.0))]).steep());
+    assert!(!fx("emboss", &[("contrast", n(0.5))]).steep());
+    assert!(!fx("emboss", &[("relief", n(0.0))]).steep());
+    assert!(!fx("emboss", &[("blend", n(1.0))]).steep());
+
+    // cartoon
+    assert!(fx("cartoon", &[]).steep());
+    assert!(fx("cartoon", &[("render", c(1))]).steep());
+    assert!(fx("cartoon", &[("render", c(2))]).steep());
+    assert!(!fx("cartoon", &[("render", c(2)), ("edge-opacity", n(0.0))]).steep());
+    assert!(
+        !fx(
+            "cartoon",
+            &[("render", c(2)), ("edge-enhancement", n(-100.0))]
+        )
+        .steep()
+    );
+
+    // blob
+    assert!(fx("blob", &[]).steep());
+    assert!(!fx("blob", &[]).with_mix(0.0).expect("mix").steep());
+
+    // find-edges
+    assert!(fx("find-edges", &[]).steep());
+    assert!(!fx("find-edges", &[("blend", n(1.0))]).steep());
+
+    // matte-choker
+    assert!(fx("matte-choker", &[]).steep());
+    assert!(!fx("matte-choker", &[("iterations", n(0.0))]).steep());
+    assert!(
+        !fx(
+            "matte-choker",
+            &[
+                ("softness-1", n(0.0)),
+                ("choke-1", n(0.0)),
+                ("gray-softness-1", n(1.0)),
+                ("softness-2", n(0.0)),
+                ("choke-2", n(0.0)),
+                ("gray-softness-2", n(1.0)),
+            ]
+        )
+        .steep()
+    );
+
+    // roughen-edges
+    assert!(fx("roughen-edges", &[]).steep());
+    assert!(!fx("roughen-edges", &[("border", n(0.0))]).steep());
+
+    // minimax
+    assert!(!fx("minimax", &[]).steep());
+    assert!(!fx("minimax", &[("radius", n(4.0)), ("channel", c(0))]).steep());
+    assert!(fx("minimax", &[("radius", n(4.0)), ("channel", c(1))]).steep());
+    assert!(fx("minimax", &[("radius", n(4.0)), ("channel", c(5))]).steep());
+    assert!(
+        !fx(
+            "minimax",
+            &[("radius", n(4.0)), ("channel", c(5)), ("operation", c(1))]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "minimax",
+            &[("radius", n(4.0)), ("channel", c(5)), ("operation", c(2))]
+        )
+        .steep()
+    );
+
+    // median
+    assert!(!fx("median", &[]).steep());
+    assert!(fx("median", &[("radius", n(2.0))]).steep());
+
+    // add-noise
+    assert!(!fx("add-noise", &[]).steep());
+    assert!(!fx("add-noise", &[("amount", n(0.5)), ("clipping", c(0))]).steep());
+    assert!(fx("add-noise", &[("amount", n(0.5)), ("clipping", c(1))]).steep());
+
+    // echo (including O(1) behaviour at count = 30_000)
+    assert!(!fx("echo", &[("count", n(0.0))]).steep());
+    assert!(!fx("echo", &[("intensity", n(0.0))]).steep());
+    assert!(fx("echo", &[("count", n(1.0)), ("operator", c(0))]).steep());
+    assert!(
+        !fx(
+            "echo",
+            &[
+                ("count", n(1.0)),
+                ("intensity", n(0.4)),
+                ("decay", n(1.0)),
+                ("operator", c(0))
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "echo",
+            &[
+                ("count", n(1.0)),
+                ("intensity", n(0.6)),
+                ("decay", n(1.0)),
+                ("operator", c(0))
+            ]
+        )
+        .steep()
+    );
+    assert!(!fx("echo", &[("count", n(10.0)), ("operator", c(1))]).steep());
+    assert!(
+        fx(
+            "echo",
+            &[("count", n(2.0)), ("decay", n(5.0)), ("operator", c(1))]
+        )
+        .steep()
+    );
+    assert!(!fx("echo", &[("count", n(10.0)), ("operator", c(6))]).steep());
+    assert!(
+        fx(
+            "echo",
+            &[("count", n(2.0)), ("decay", n(5.0)), ("operator", c(6))]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "echo",
+            &[
+                ("count", n(30_000.0)),
+                ("intensity", n(0.11)),
+                ("decay", n(0.9)),
+                ("operator", c(0))
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "echo",
+            &[
+                ("count", n(30_000.0)),
+                ("intensity", n(0.01)),
+                ("decay", n(0.5)),
+                ("operator", c(0))
+            ]
+        )
+        .steep()
+    );
+
+    // displacement-map
+    assert!(fx("displacement-map", &[]).steep());
+    assert!(
+        !fx(
+            "displacement-map",
+            &[("horizontal", n(0.0)), ("vertical", n(0.0))]
+        )
+        .steep()
+    );
+    assert!(
+        !fx(
+            "displacement-map",
+            &[("horizontal-from", c(8)), ("vertical-from", c(10))]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "displacement-map",
+            &[
+                ("horizontal", n(10.0)),
+                ("horizontal-from", c(5)),
+                ("vertical-from", c(10))
+            ]
+        )
+        .steep()
+    );
+
+    // image-wipe
+    assert!(!fx("image-wipe", &[]).steep());
+    assert!(!fx("image-wipe", &[("completion", n(1.0))]).steep());
+    assert!(fx("image-wipe", &[("completion", n(0.4))]).steep());
+    assert!(
+        !fx(
+            "image-wipe",
+            &[
+                ("completion", n(0.4)),
+                ("softness", n(1.0)),
+                ("property", c(4))
+            ]
+        )
+        .steep()
+    );
+    assert!(
+        fx(
+            "image-wipe",
+            &[
+                ("completion", n(0.4)),
+                ("softness", n(1.0)),
+                ("property", c(6))
+            ]
+        )
+        .steep()
+    );
+
+    // vector-blur
+    assert!(!fx("vector-blur", &[]).steep());
+    assert!(fx("vector-blur", &[("amount", n(10.0))]).steep());
+
+    // compound-blur & lens-blur
+    assert!(!fx("compound-blur", &[("blurriness", n(10.0))]).steep());
+    assert!(
+        fx("compound-blur", &[("blurriness", n(10.0))])
+            .with_input(Arc::clone(&dummy))
+            .steep()
+    );
+    assert!(
+        !fx("compound-blur", &[("blurriness", n(0.0))])
+            .with_input(Arc::clone(&dummy))
+            .steep()
+    );
+    assert!(!fx("lens-blur", &[("radius", n(10.0))]).steep());
+    assert!(
+        fx("lens-blur", &[("radius", n(10.0))])
+            .with_input(Arc::clone(&dummy))
+            .steep()
+    );
+    assert!(
+        !fx("lens-blur", &[("radius", n(0.0))])
+            .with_input(Arc::clone(&dummy))
+            .steep()
+    );
+}
+
+#[test]
+fn steep_lighting_stylize_matte_and_map_effects_stay_within_one_level_at_fast_quality() {
+    use crate::echo::EchoSample;
+    use crate::{Effect, ParamValue};
+    use std::sync::Arc;
+    use vello_cpu::kurbo::{Rect, Shape};
+
+    let fx = |name: &str, params: &[(&str, ParamValue)]| {
+        Effect::new(name, params).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let c = ParamValue::Choice;
+    let n = ParamValue::Number;
+
+    let children = || {
+        let mut nodes = faint_sweep(crate::Color::rgba(0.992, 0.985, 0.99, 0.63));
+        nodes.push(crate::Node::Path(crate::PathDraw {
+            path: Rect::new(4.0, 2.0, 60.0, 14.0).to_path(0.1),
+            paint: crate::Paint::Solid(crate::Color::rgba(0.25, 0.5, 0.38, 0.85)),
+            style: crate::DrawStyle::Fill(crate::FillRule::NonZero),
+        }));
+        nodes.push(crate::Node::Path(crate::PathDraw {
+            path: Rect::new(6.0, 3.0, 58.0, 13.0).to_path(0.1),
+            paint: crate::Paint::Solid(crate::Color::rgba(0.12, 0.25, 0.5, 0.72)),
+            style: crate::DrawStyle::Stroke(crate::StrokeStyle::new(2.0)),
+        }));
+        nodes
+    };
+
+    let map_input = Arc::new(crate::Node::Layer(crate::Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 16.0)),
+        ..crate::Layer::new(children())
+    }));
+    let echo_node = Arc::new(crate::Node::Layer(crate::Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 16.0)),
+        transform: vello_cpu::kurbo::Affine::translate((3.0, 1.0)),
+        ..crate::Layer::new(children())
+    }));
+
+    let cases: Vec<(&str, Effect)> = vec![
+        (
+            "light-sweep add edge=5",
+            fx(
+                "light-sweep",
+                &[("intensity", n(0.0)), ("edge-intensity", n(5.0))],
+            ),
+        ),
+        (
+            "light-sweep composite edge=5",
+            fx(
+                "light-sweep",
+                &[
+                    ("intensity", n(0.0)),
+                    ("edge-intensity", n(5.0)),
+                    ("reception", c(1)),
+                ],
+            ),
+        ),
+        (
+            "light-sweep cutout edge=5",
+            fx(
+                "light-sweep",
+                &[
+                    ("intensity", n(0.0)),
+                    ("edge-intensity", n(5.0)),
+                    ("reception", c(2)),
+                ],
+            ),
+        ),
+        (
+            "spotlight light-shadow",
+            fx("spotlight", &[("intensity", n(2.0)), ("render", c(0))]),
+        ),
+        (
+            "spotlight light-add",
+            fx("spotlight", &[("intensity", n(2.0)), ("render", c(2))]),
+        ),
+        (
+            "vignette -5 frame",
+            fx(
+                "vignette",
+                &[
+                    ("amount", n(-5.0)),
+                    ("falloff", c(1)),
+                    ("midpoint", n(0.0)),
+                    ("feather", n(0.0)),
+                ],
+            ),
+        ),
+        (
+            "emboss contrast=5",
+            fx("emboss", &[("relief", n(3.0)), ("contrast", n(5.0))]),
+        ),
+        ("cartoon default", fx("cartoon", &[])),
+        (
+            "blob self",
+            fx("blob", &[("softness", n(20.0)), ("cut-away", n(50.0))]),
+        ),
+        (
+            "blob external map",
+            fx("blob", &[("softness", n(20.0)), ("cut-away", n(50.0))])
+                .with_input(Arc::clone(&map_input)),
+        ),
+        ("find-edges default", fx("find-edges", &[])),
+        ("matte-choker default", fx("matte-choker", &[])),
+        (
+            "roughen-edges sharp=10",
+            fx(
+                "roughen-edges",
+                &[("border", n(8.0)), ("sharpness", n(10.0))],
+            ),
+        ),
+        (
+            "minimax alpha",
+            fx("minimax", &[("radius", n(4.0)), ("channel", c(5))]),
+        ),
+        (
+            "minimax alpha-and-color",
+            fx("minimax", &[("radius", n(4.0)), ("channel", c(1))]),
+        ),
+        ("median 3", fx("median", &[("radius", n(3.0))])),
+        (
+            "add-noise wrap",
+            fx("add-noise", &[("amount", n(0.5)), ("clipping", c(1))]),
+        ),
+        (
+            "echo add with node",
+            fx("echo", &[("count", n(3.0)), ("operator", c(0))]).with_echoes([
+                EchoSample::Current,
+                EchoSample::Node(Arc::clone(&echo_node)),
+                EchoSample::Empty,
+            ]),
+        ),
+        (
+            "echo maximum decay=5",
+            fx(
+                "echo",
+                &[("count", n(2.0)), ("decay", n(5.0)), ("operator", c(1))],
+            )
+            .with_echoes([
+                EchoSample::Current,
+                EchoSample::Node(Arc::clone(&echo_node)),
+            ]),
+        ),
+        (
+            "echo blend decay=5",
+            fx(
+                "echo",
+                &[("count", n(2.0)), ("decay", n(5.0)), ("operator", c(6))],
+            )
+            .with_echoes([
+                EchoSample::Current,
+                EchoSample::Node(Arc::clone(&echo_node)),
+            ]),
+        ),
+        (
+            "displacement-map self",
+            fx("displacement-map", &[("horizontal", n(20.0))]),
+        ),
+        (
+            "displacement-map external",
+            fx("displacement-map", &[("horizontal", n(20.0))]).with_input(Arc::clone(&map_input)),
+        ),
+        (
+            "image-wipe hard",
+            fx(
+                "image-wipe",
+                &[("completion", n(0.4)), ("softness", n(0.0))],
+            ),
+        ),
+        (
+            "image-wipe hue",
+            fx(
+                "image-wipe",
+                &[
+                    ("completion", n(0.4)),
+                    ("softness", n(0.2)),
+                    ("property", c(6)),
+                ],
+            ),
+        ),
+        (
+            "vector-blur self hue",
+            fx("vector-blur", &[("amount", n(20.0)), ("map-level", c(6))]),
+        ),
+        (
+            "vector-blur external hue",
+            fx("vector-blur", &[("amount", n(20.0)), ("map-level", c(6))])
+                .with_input(Arc::clone(&map_input)),
+        ),
+        (
+            "compound-blur external",
+            fx("compound-blur", &[("blurriness", n(12.0))]).with_input(Arc::clone(&map_input)),
+        ),
+        (
+            "lens-blur external",
+            fx("lens-blur", &[("radius", n(12.0))]).with_input(Arc::clone(&map_input)),
+        ),
+    ];
+
+    for (label, effect) in cases {
+        let frame = crate::list::Frame {
+            background: Some(crate::Color::rgba(0.12, 0.45, 0.85, 1.0)),
+            nodes: vec![crate::Node::Layer(crate::Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 16.0)),
+                effects: vec![effect],
+                ..crate::Layer::new(children())
+            })],
+            ..crate::list::Frame::default()
+        };
+        let (fast, precise) = draw_pair(&frame, 64, 16);
+        let (diff, x, y) = max_channel_diff(&fast, &precise);
+        assert!(diff <= 1, "{label}: max diff {diff} at ({x}, {y})");
+    }
+
+    let adjust_frame = crate::list::Frame {
+        background: Some(crate::Color::rgba(0.12, 0.45, 0.85, 1.0)),
+        nodes: vec![
+            crate::Node::Layer(crate::Layer::new(children())),
+            crate::Node::Layer(crate::Layer {
+                adjust: true,
+                effects: vec![fx(
+                    "light-sweep",
+                    &[("intensity", n(0.0)), ("edge-intensity", n(5.0))],
+                )],
+                ..crate::Layer::new(Vec::new())
+            }),
+        ],
+        ..crate::list::Frame::default()
+    };
+    let (fast, precise) = draw_pair(&adjust_frame, 64, 16);
+    let (diff, x, y) = max_channel_diff(&fast, &precise);
+    assert!(
+        diff <= 1,
+        "adjust light-sweep: max diff {diff} at ({x}, {y})"
+    );
+}

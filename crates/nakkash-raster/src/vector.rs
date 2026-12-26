@@ -310,6 +310,15 @@ pub(crate) fn vector_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     );
 }
 
+/// Whether `vector-blur` reads a map gradient or hue/saturation level so 8-bit
+/// input rounding can exceed `fast` quality's two-level bound ([D435]).
+///
+/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn vector_blur_steep(values: &[ParamValue]) -> bool {
+    let amount = number(values, 0);
+    amount.is_finite() && amount != 0.0
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/vector.rs"]
 mod tests;
