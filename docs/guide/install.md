@@ -115,12 +115,10 @@ cargo build --release --locked -p nakkash-cli --features ml
 
 ## TypeScript SDK (`@nakkash/sdk`)
 
-To author parametric multi-beat scenes in TypeScript and drive `nakkash` from Bun or Node 22+ with zero runtime dependencies, install [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) ([docs](../../packages/sdk/README.md)):
+To write films in TypeScript, add [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) to a project ([Films in TypeScript](sdk.md)):
 
 ```sh
-bun add @nakkash/sdk
-# or
-npm install @nakkash/sdk
+npm install @nakkash/sdk   # or: bun add @nakkash/sdk
 ```
 
 ## Next

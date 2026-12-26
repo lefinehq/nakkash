@@ -33,7 +33,7 @@ For a team on more than one agent, install into each folder: run the command onc
 
 ## TypeScript SDK (`@nakkash/sdk`)
 
-For multi-beat or parametric scenes, agents and developers can author scenes in TypeScript with [`@nakkash/sdk`](../../packages/sdk/README.md) (zero runtime dependencies, Bun and Node 22+, [D365](../design/decisions/D365-typescript-sdk-for-parametric-scene-authoring.md), [D368](../design/decisions/D368-sdk-single-command-verify-and-native-contact-sheets.md)):
+For films with several beats, more than one size or data behind them, an agent can write the scene in TypeScript with `@nakkash/sdk` ([Films in TypeScript](sdk.md), [D365](../design/decisions/D365-typescript-sdk-for-parametric-scene-authoring.md), [D368](../design/decisions/D368-sdk-single-command-verify-and-native-contact-sheets.md)):
 
 ```sh
 bun add @nakkash/sdk   # or: npm install @nakkash/sdk
