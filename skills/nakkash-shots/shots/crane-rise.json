@@ -1,0 +1,115 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "180f",
+  "bg": "#E4502F",
+  "labels": {"rise": "34f", "land": "118f"},
+  "slots": {"title": {"text": "Thursday’s bake"}, "focus": {"text": "Sourdough"}, "total": {"text": "loaves before eight"}, "panel": "#FFE9CF", "hot": "#FFC24B"},
+  "comps": {
+    "row": {
+      "size": "1080x124",
+      "dur": "180f",
+      "slots": {"time": {"text": "05:10"}, "name": {"text": "Rye"}, "count": {"text": "36"}, "plate": {"color": "#FFF8EC"}},
+      "layers": [
+        {"id": "plate", "rect": "1080x124 r30", "at": "540 62", "fill": "$plate"},
+        {"id": "time", "text": "$time", "font": "Inter Variable 44 500", "fill": "#4A1510", "anchor": [0, 0], "position": [44, 79]},
+        {"id": "name", "text": "$name", "font": "Inter Variable 52 600", "fill": "#4A1510", "anchor": [0, 0], "position": [230, 81]},
+        {"id": "count", "text": "$count", "font": "Inter Variable 52 600", "fill": "#4A1510", "anchor": [0, 0], "position": [1030, 81], "style": {"align": "right"}}
+      ]
+    },
+    "board": {
+      "size": "1920x1080",
+      "dur": "180f",
+      "layers": [
+        {"id": "sheet", "rect": "1180x1000 r56", "at": "640 540", "fill": "$panel"},
+        {"id": "heading", "text": "$title", "font": "Inter Variable 76 600", "fill": "#4A1510", "anchor": [0, 0], "position": [110, 166]},
+        {
+          "id": "row-1",
+          "comp": "row",
+          "collapse": true,
+          "at": "640 294",
+          "overrides": {"$time": "05:10", "$name": "Rye, dark", "$count": "36"},
+          "anim": {"opacity": "0.4 -> 1 @40f-76f out-quad"}
+        },
+        {
+          "id": "row-2",
+          "comp": "row",
+          "collapse": true,
+          "at": "640 440",
+          "overrides": {"$time": "05:40", "$name": "Seeded tin", "$count": "48"},
+          "anim": {"opacity": "0.4 -> 1 @40f-76f out-quad"}
+        },
+        {"id": "row-3", "comp": "row", "collapse": true, "at": "640 586", "overrides": {"$time": "06:15", "$name": "$focus", "$count": "24", "$plate": "$hot"}},
+        {
+          "id": "row-4",
+          "comp": "row",
+          "collapse": true,
+          "at": "640 732",
+          "overrides": {"$time": "06:50", "$name": "Baguette", "$count": "90"},
+          "anim": {"opacity": "0.4 -> 1 @40f-76f out-quad"}
+        },
+        {
+          "id": "row-5",
+          "comp": "row",
+          "collapse": true,
+          "at": "640 878",
+          "overrides": {"$time": "07:20", "$name": "Cinnamon knot", "$count": "60"},
+          "anim": {"opacity": "0.4 -> 1 @40f-76f out-quad"}
+        },
+        {"id": "oven", "rect": "560x560 r56", "at": "1560 320", "fill": "#7C1D12"},
+        {
+          "id": "glow",
+          "at": "1560 330",
+          "shapes": [
+            {"ellipse": [430, 430]},
+            {
+              "gradient-fill": [{"stop": "#FFC24B"}, {"stop": "#F0682F", "offset": 0.55}, {"stop": "#7C1D12", "offset": 1}],
+              "type": "radial",
+              "start": [0, 60],
+              "end": [0, -215]
+            }
+          ]
+        },
+        {
+          "id": "loaf",
+          "at": "1560 450",
+          "shapes": [
+            {
+              "group": [
+                {"path": "M-110,-148 C-88,-120 -88,-80 -104,-50"},
+                {"path": "M-40,-148 C-18,-120 -18,-80 -34,-50"},
+                {"path": "M30,-148 C52,-120 52,-80 36,-50"},
+                {"path": "M100,-148 C122,-120 122,-80 106,-50"},
+                {"stroke": "#FFE3AE", "width": 14, "cap": "round", "join": "round"}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-190,-30 C-200,-150 -90,-190 0,-190 C90,-190 200,-150 190,-30 C188,-6 170,0 150,0 L-150,0 C-170,0 -188,-6 -190,-30 Z"},
+                {"gradient-fill": [{"stop": "#E99A3C"}, {"stop": "#B9551C", "offset": 1}], "start": [0, -190], "end": [0, 0]}
+              ]
+            }
+          ],
+          "mblur": true,
+          "anim": {"scale": [["66f", [1.08, 0.45], "out-cubic"], ["128f", [1, 1]]]}
+        },
+        {"id": "total", "rect": "560x400 r56", "at": "1560 840", "fill": "$hot"},
+        {"id": "total-count", "text": "258", "font": "Inter Variable 190 600", "fill": "#4A1510", "anchor": [0, 0], "position": [1330, 900], "style": {"tracking": -40}},
+        {"id": "total-label", "text": "$total", "font": "Inter Variable 44 500", "fill": "#4A1510", "anchor": [0, 0], "position": [1332, 970]}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "camera",
+      "comp": "board",
+      "collapse": true,
+      "mblur": true,
+      "anchor": [424, 586],
+      "position": [960, 540],
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"scale": [["0f", 3, "in-out-sine"], ["34f", 3.08, "cubic(.45,0,.1,1)"], ["118f", 1]], "position": [["34f", [960, 540], "cubic(.45,0,.1,1)"], ["118f", [424, 586]]]}
+    }
+  ]
+}

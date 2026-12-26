@@ -1,0 +1,193 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "180f",
+  "bg": "#FF8A5B",
+  "labels": {"lift": "16f", "upright": "62f"},
+  "slots": {"title": {"text": "Saturday"}, "page": "#3B0F3A", "sky": "#FFB9A0"},
+  "comps": {
+    "timetable": {
+      "size": "1920x1080",
+      "dur": "180f",
+      "layers": [
+        {"id": "page", "rect": "1920x1080", "at": "960 540", "fill": "$page"},
+        {"id": "title", "text": "$title", "font": "Inter Variable 136 600", "fill": "#FFE3D3", "anchor": [0, 0], "position": [80, 176], "style": {"tracking": -30}},
+        {"id": "hour-6", "text": "6", "font": "Inter Variable 52 500", "fill": "#E3A9BF", "anchor": [0, 0], "position": [336, 1010]},
+        {"id": "hour-7", "text": "7", "font": "Inter Variable 52 500", "fill": "#E3A9BF", "anchor": [0, 0], "position": [736, 1010]},
+        {"id": "hour-8", "text": "8", "font": "Inter Variable 52 500", "fill": "#E3A9BF", "anchor": [0, 0], "position": [1136, 1010]},
+        {"id": "hour-9", "text": "9", "font": "Inter Variable 52 500", "fill": "#E3A9BF", "anchor": [0, 0], "position": [1536, 1010]},
+        {"id": "stage-lake", "text": "Lake", "font": "Inter Variable 60 600", "fill": "#FFE3D3", "anchor": [0, 0], "position": [80, 368]},
+        {
+          "id": "set-lake-1",
+          "shapes": [{"rect": [360, 200], "position": [180, 0], "round": 44}, {"fill": "#FF7A59"}],
+          "position": [330, 350],
+          "anim": {"scale-x": "0.12 -> 1 @40f-70f out-expo"}
+        },
+        {
+          "id": "name-lake-1",
+          "text": "Noor",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [370, 368],
+          "span": "48f-180f",
+          "in": "fade 8f"
+        },
+        {
+          "id": "set-lake-2",
+          "shapes": [{"rect": [300, 200], "position": [150, 0], "round": 44}, {"fill": "#FFD9C2"}],
+          "position": [730, 350],
+          "anim": {"scale-x": "0.12 -> 1 @44f-74f out-expo"}
+        },
+        {
+          "id": "name-lake-2",
+          "text": "Tin Roof",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [770, 368],
+          "span": "52f-180f",
+          "in": "fade 8f"
+        },
+        {
+          "id": "set-lake-3",
+          "shapes": [{"rect": [480, 200], "position": [240, 0], "round": 44}, {"fill": "#FF3F7F"}],
+          "position": [1070, 350],
+          "anim": {"scale-x": "0.12 -> 1 @48f-78f out-expo"}
+        },
+        {
+          "id": "name-lake-3",
+          "text": "Slow Tide",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [1110, 368],
+          "span": "56f-180f",
+          "in": "fade 8f"
+        },
+        {"id": "stage-barn", "text": "Barn", "font": "Inter Variable 60 600", "fill": "#FFE3D3", "anchor": [0, 0], "position": [80, 608]},
+        {
+          "id": "set-barn-1",
+          "shapes": [{"rect": [420, 200], "position": [210, 0], "round": 44}, {"fill": "#FFB347"}],
+          "position": [450, 590],
+          "anim": {"scale-x": "0.12 -> 1 @52f-82f out-expo"}
+        },
+        {
+          "id": "name-barn-1",
+          "text": "Mara & Co",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [490, 608],
+          "span": "60f-180f",
+          "in": "fade 8f"
+        },
+        {
+          "id": "set-barn-2",
+          "shapes": [{"rect": [260, 200], "position": [130, 0], "round": 44}, {"fill": "#FF7A59"}],
+          "position": [910, 590],
+          "anim": {"scale-x": "0.12 -> 1 @56f-86f out-expo"}
+        },
+        {
+          "id": "name-barn-2",
+          "text": "Osk",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [950, 608],
+          "span": "64f-180f",
+          "in": "fade 8f"
+        },
+        {
+          "id": "set-barn-3",
+          "shapes": [{"rect": [340, 200], "position": [170, 0], "round": 44}, {"fill": "#FFD9C2"}],
+          "position": [1210, 590],
+          "anim": {"scale-x": "0.12 -> 1 @60f-90f out-expo"}
+        },
+        {
+          "id": "name-barn-3",
+          "text": "Pale Fire",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [1250, 608],
+          "span": "68f-180f",
+          "in": "fade 8f"
+        },
+        {"id": "stage-hill", "text": "Hill", "font": "Inter Variable 60 600", "fill": "#FFE3D3", "anchor": [0, 0], "position": [80, 848]},
+        {
+          "id": "set-hill-1",
+          "shapes": [{"rect": [260, 200], "position": [130, 0], "round": 44}, {"fill": "#FF3F7F"}],
+          "position": [330, 830],
+          "anim": {"scale-x": "0.12 -> 1 @64f-94f out-expo"}
+        },
+        {
+          "id": "name-hill-1",
+          "text": "Juni",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [370, 848],
+          "span": "72f-180f",
+          "in": "fade 8f"
+        },
+        {
+          "id": "set-hill-2",
+          "shapes": [{"rect": [520, 200], "position": [260, 0], "round": 44}, {"fill": "#FFD9C2"}],
+          "position": [630, 830],
+          "anim": {"scale-x": "0.12 -> 1 @68f-98f out-expo"}
+        },
+        {
+          "id": "name-hill-2",
+          "text": "The Long Way",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [670, 848],
+          "span": "76f-180f",
+          "in": "fade 8f"
+        },
+        {
+          "id": "set-hill-3",
+          "shapes": [{"rect": [560, 200], "position": [280, 0], "round": 44}, {"fill": "#FFB347"}],
+          "position": [1190, 830],
+          "anim": {"scale-x": "0.12 -> 1 @72f-102f out-expo"}
+        },
+        {
+          "id": "name-hill-3",
+          "text": "Night Swim",
+          "font": "Inter Variable 52 600",
+          "fill": "#3B0F3A",
+          "anchor": [0, 0],
+          "position": [1230, 848],
+          "span": "80f-180f",
+          "in": "fade 8f"
+        }
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "sky",
+      "rect": "1920x1080",
+      "at": "center center",
+      "fill": "#FF8A5B",
+      "fx": [{"ramp": 0, "start": [960, 0], "start-color": "$sky", "end": [960, 1080], "end-color": "#FF6F61"}]
+    },
+    {"id": "sun", "at": "960 560", "shapes": [{"ellipse": [620, 620]}, {"fill": "#FFE08A"}], "mblur": true, "anim": {"y": "560 -> 368 @14f-70f in-out-cubic"}},
+    {
+      "id": "timetable",
+      "comp": "timetable",
+      "3d": true,
+      "mblur": true,
+      "anchor": [960, 1080],
+      "position": [960, 1080],
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {
+        "rotate-x": [["0f", -83, "in-out-sine"], ["16f", -81, "cubic(.6,0,.15,1)"], ["62f", 2.2, "in-out-sine"], ["78f", 0]],
+        "z": [["16f", -260, "cubic(.6,0,.15,1)"], ["62f", 0]]
+      }
+    }
+  ]
+}

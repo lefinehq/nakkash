@@ -1,0 +1,193 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "260f",
+  "bg": "$ground",
+  "labels": {"first": "46f", "second": "100f", "third": "166f", "result": "220f"},
+  "slots": {
+    "title": {"text": "Kiln two"},
+    "before": {"text": "Cold and loaded"},
+    "after": {"text": "Firing"},
+    "first": {"text": "Slow cool"},
+    "second": {"text": "Hold"},
+    "third": {"text": "Light it"},
+    "heat": "#FF7A2F",
+    "ground": "#A9CDBB"
+  },
+  "comps": {
+    "panel": {
+      "size": "2400x1350",
+      "dur": "260f",
+      "layers": [
+        {"id": "kiln-tile", "rect": "1100x1230 r64", "at": "610 675", "fill": "#33201A"},
+        {
+          "id": "kiln",
+          "at": "610 1210",
+          "shapes": [
+            {
+              "group": [
+                {"path": "M-230,0 L-230,-330 C-230,-470 -130,-560 0,-560 C130,-560 230,-470 230,-330 L230,0 Z"},
+                {"fill": "#5A3A2C", "anim": {"color": [["172f", "#5A3A2C", "in-out-cubic"], ["224f", "$heat"]]}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-340,0 L-340,-340 C-340,-560 -190,-690 0,-690 C190,-690 340,-560 340,-340 L340,0 Z"},
+                {"rect": [150, 240], "position": [0, -760]},
+                {"fill": "#C9654A"}
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pots",
+          "at": "610 1210",
+          "shapes": [
+            {"group": [{"path": "M-70,0 C-120,-60 -110,-130 -46,-170 L-46,-210 L46,-210 L46,-170 C110,-130 120,-60 70,0 Z"}, {"fill": "#33201A"}]},
+            {"group": [{"path": "M-190,0 C-206,-50 -196,-96 -176,-120 L-104,-120 C-84,-96 -90,-40 -100,0 Z"}, {"fill": "#33201A"}]},
+            {"group": [{"path": "M104,0 L92,-150 L200,-150 L188,0 Z"}, {"fill": "#33201A"}]}
+          ]
+        },
+        {"id": "kiln-name", "text": "$title", "font": "Inter Variable 120 600", "fill": "#FFE9D6", "anchor": [0, 0], "position": [130, 210]},
+        {
+          "id": "kiln-state",
+          "text": "$before",
+          "font": "Inter Variable 60 500",
+          "fill": "#E2B49C",
+          "anchor": [0, 0],
+          "position": [134, 290],
+          "span": "0f-172f",
+          "check": {"text_hold": "intended"}
+        },
+        {
+          "id": "kiln-lit",
+          "text": "$after",
+          "font": "Inter Variable 60 500",
+          "fill": "#FFB45E",
+          "anchor": [0, 0],
+          "position": [134, 290],
+          "span": "172f-260f",
+          "in": "fade 8f"
+        },
+        {"id": "cool-tile", "rect": "1140x385 r64", "at": "1770 252", "fill": "#F3E3CF"},
+        {"id": "cool", "text": "$first", "font": "Inter Variable 92 600", "fill": "#33201A", "anchor": [0, 0], "position": [1290, 280]},
+        {"id": "switch", "at": "2110 252", "shapes": [{"rect": [280, 150], "round": 75}, {"fill": "#CDB9A3", "anim": {"color": "#CDB9A3 -> #2E6F62 @48f-58f out-cubic"}}]},
+        {
+          "id": "switch-knob",
+          "at": "2045 252",
+          "shapes": [{"ellipse": [118, 118]}, {"fill": "#FFFFFF"}],
+          "mblur": true,
+          "anim": {"x": "2045 -> 2175 @47f-58f out-back(1.2)"}
+        },
+        {"id": "hold-tile", "rect": "1140x385 r64", "at": "1770 677", "fill": "#F3E3CF"},
+        {"id": "hold", "text": "$second", "font": "Inter Variable 92 600", "fill": "#33201A", "anchor": [0, 0], "position": [1290, 650]},
+        {
+          "id": "minutes",
+          "text": "10 min",
+          "font": "Inter Variable 92 600",
+          "fill": "#33201A",
+          "anchor": [0, 0],
+          "position": [2250, 650],
+          "style": {"align": "right"},
+          "anim": {"text": [[0, "10 min"], ["104f", "15 min"], ["110f", "20 min"], ["116f", "25 min"], ["122f", "30 min"]]}
+        },
+        {"id": "rail", "rect": "960x30 r15", "at": "1770 765", "fill": "#CDB9A3"},
+        {
+          "id": "filled",
+          "at": "1290 765",
+          "shapes": [
+            {"rect": [240, 30], "position": [120, 0], "round": 15, "anim": {"width": "240 -> 720 @100f-126f in-out-cubic", "x": "120 -> 360 @100f-126f in-out-cubic"}},
+            {"fill": "$heat"}
+          ],
+          "mblur": true
+        },
+        {
+          "id": "slider-knob",
+          "at": "1530 765",
+          "shapes": [{"ellipse": [96, 96]}, {"fill": "#33201A"}],
+          "mblur": true,
+          "anim": {"x": "1530 -> 2010 @100f-126f in-out-cubic"}
+        },
+        {
+          "id": "button",
+          "at": "1770 1100",
+          "shapes": [{"rect": [1140, 380], "round": 64}, {"fill": "#2E6F62", "anim": {"color": [["168f", "#2E6F62", "out-cubic"], ["176f", "#C2441A"]]}}],
+          "anim": {"scale": [["164f", 1, "out-cubic"], ["168f", 0.96, "out-back(2)"], ["182f", 1]]}
+        },
+        {
+          "id": "light",
+          "text": "$third",
+          "font": "Inter Variable 120 600",
+          "fill": "#FFFFFF",
+          "anchor": [0, 0],
+          "position": [1770, 1140],
+          "style": {"align": "center", "tracking": -20}
+        },
+        {
+          "id": "cursor",
+          "shapes": [{"path": "M0,0 L0,58 L14,46 L24,69 L36,64 L26,42 L45,42 Z"}, {"fill": "#17120F"}, {"stroke": "#FFFFFF", "width": 9, "cap": "round", "join": "round"}],
+          "scale": 1,
+          "anchor": [0, 0],
+          "mblur": true,
+          "check": {"offscreen": "intended"},
+          "anim": {
+            "position": [
+              {"t": "8f", "v": [1040, 1000], "curve": "cubic(.55,0,.15,1)", "path": [[160, -420], [-300, 160]]},
+              {"t": "38f", "v": [2060, 262], "curve": "cubic(.55,0,.15,1)"},
+              {"t": "64f", "v": [2060, 262], "curve": "cubic(.55,0,.15,1)", "path": [[60, 260], [60, -200]]},
+              {"t": "94f", "v": [1534, 772], "curve": "cubic(.55,0,.15,1)"},
+              {"t": "100f", "v": [1534, 772], "curve": "in-out-cubic"},
+              {"t": "126f", "v": [2014, 772], "curve": "cubic(.55,0,.15,1)"},
+              {"t": "134f", "v": [2014, 772], "curve": "cubic(.55,0,.15,1)", "path": [[40, 160], [110, -140]]},
+              {"t": "158f", "v": [2090, 1150], "curve": "cubic(.55,0,.15,1)"},
+              {"t": "184f", "v": [2090, 1150], "curve": "cubic(.55,0,.15,1)", "path": [[80, 40], [-100, -60]]},
+              {"t": "214f", "v": [2230, 1220], "curve": "cubic(.55,0,.15,1)"}
+            ],
+            "scale": [
+              ["42f", 1.7, "out-cubic"],
+              ["46f", 1.4, "out-cubic"],
+              ["54f", 1.7, "out-cubic"],
+              ["162f", 1.7, "out-cubic"],
+              ["166f", 1.4, "out-cubic"],
+              ["174f", 1.7, "out-cubic"]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "camera",
+      "comp": "panel",
+      "collapse": true,
+      "mblur": true,
+      "anchor": [1200, 675],
+      "position": [960, 540],
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {
+        "scale": [
+          ["12f", 0.8, "cubic(.55,0,.15,1)"],
+          ["42f", 1.58, "cubic(.55,0,.15,1)"],
+          ["68f", 1.58, "cubic(.55,0,.15,1)"],
+          ["98f", 1.58, "cubic(.55,0,.15,1)"],
+          ["134f", 1.58, "cubic(.55,0,.15,1)"],
+          ["162f", 1.58, "cubic(.55,0,.15,1)"],
+          ["178f", 1.58, "cubic(.55,0,.15,1)"],
+          ["220f", 0.8, "cubic(.55,0,.15,1)"]
+        ],
+        "anchor": [
+          ["12f", [1200, 675], "cubic(.55,0,.15,1)"],
+          ["42f", [1756, 330], "cubic(.55,0,.15,1)"],
+          ["68f", [1756, 330], "cubic(.55,0,.15,1)"],
+          ["98f", [1756, 680], "cubic(.55,0,.15,1)"],
+          ["134f", [1756, 680], "cubic(.55,0,.15,1)"],
+          ["162f", [1756, 980], "cubic(.55,0,.15,1)"],
+          ["178f", [1756, 980], "cubic(.55,0,.15,1)"],
+          ["220f", [1200, 675], "cubic(.55,0,.15,1)"]
+        ]
+      }
+    }
+  ]
+}

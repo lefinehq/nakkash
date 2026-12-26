@@ -48,7 +48,15 @@ fn install_writes_every_skill_into_the_folder() {
         text.lines().all(|line| line.starts_with("created ")),
         "{text}"
     );
-    for skill in ["nakkash", "nakkash-film", "nakkash-template"] {
+    for skill in [
+        "nakkash",
+        "nakkash-film",
+        "nakkash-launch",
+        "nakkash-shots",
+        "nakkash-data",
+        "nakkash-sound",
+        "nakkash-template",
+    ] {
         let line = format!("created {}\n", installed(&folder, skill).display());
         assert!(text.contains(&line), "{line}{text}");
         let text = fs::read_to_string(installed(&folder, skill)).expect("installed");

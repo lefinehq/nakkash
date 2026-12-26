@@ -2,7 +2,7 @@
 # Fixture projects and their snapshots hold the authors' own spelling;
 # third-party license notices reproduce upstream legal texts verbatim;
 # the German example instance holds German copy; flagship showcase scenes
-# include frame-by-frame typewriter prefixes.
+# and shots include frame-by-frame typewriter prefixes.
 extend-exclude = [
   "crates/nakkash-import/tests/fixtures/",
   "*.snap",
@@ -10,6 +10,7 @@ extend-exclude = [
   "THIRD_PARTY_LICENSES.txt",
   "examples/instance/promo-de.json",
   "examples/showcase/*.json",
+  "skills/nakkash-shots/shots/*.json",
 ]
 
 [default.extend-identifiers]

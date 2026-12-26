@@ -1,0 +1,117 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "190f",
+  "bg": "$ground",
+  "labels": {"second": "36f", "third": "78f", "last": "120f"},
+  "slots": {
+    "stem": {"text": "One tap pays"},
+    "lead": {"text": "your"},
+    "word-1": {"text": "rent"},
+    "word-2": {"text": "gas"},
+    "word-3": {"text": "insurance"},
+    "word-4": {"text": "gym"},
+    "ground": "#FBEFE0",
+    "ink": "#2B1712"
+  },
+  "layers": [
+    {"id": "stem", "text": "$stem", "font": "Inter Variable 215 600", "fill": "$ink", "anchor": [0, 0], "position": [130, 470], "style": {"tracking": -30}},
+    {"id": "lead", "text": "$lead", "font": "Inter Variable 215 600", "fill": "$ink", "anchor": [0, 0], "position": [130, 770], "style": {"tracking": -30}},
+    {
+      "id": "pill",
+      "at": "0 702",
+      "shapes": [
+        {
+          "rect": [549, 276],
+          "round": 138,
+          "position": [885.5, 0],
+          "anim": {
+            "width": [
+              ["36f", 549, "cubic(.3,0,.1,1)"],
+              ["48f", 517, "hold"],
+              ["78f", 517, "cubic(.3,0,.1,1)"],
+              ["90f", 1130, "hold"],
+              ["120f", 1130, "cubic(.3,0,.1,1)"],
+              ["132f", 595, "linear"]
+            ],
+            "x": [
+              ["36f", 885.5, "cubic(.3,0,.1,1)"],
+              ["48f", 869.5, "hold"],
+              ["78f", 869.5, "cubic(.3,0,.1,1)"],
+              ["90f", 1176, "hold"],
+              ["120f", 1176, "cubic(.3,0,.1,1)"],
+              ["132f", 908.5, "linear"]
+            ]
+          }
+        },
+        {
+          "fill": "#FF6A3D",
+          "anim": {
+            "color": [
+              ["36f", "#FF6A3D", "cubic(.3,0,.1,1)"],
+              ["46f", "#F2B705", "hold"],
+              ["78f", "#F2B705", "cubic(.3,0,.1,1)"],
+              ["88f", "#E98BB0", "hold"],
+              ["120f", "#E98BB0", "cubic(.3,0,.1,1)"],
+              ["130f", "#7CC6A4", "linear"]
+            ]
+          }
+        }
+      ],
+      "mblur": true
+    },
+    {
+      "id": "word-1",
+      "text": "$word-1",
+      "font": "Inter Variable 215 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [691, 770],
+      "style": {"tracking": -30},
+      "span": "0f-45f",
+      "mblur": true,
+      "matte": "pill",
+      "anim": {"y": [["36f", 770, "cubic(.5,0,.7,.4)"], ["44f", 500]]}
+    },
+    {
+      "id": "word-2",
+      "text": "$word-2",
+      "font": "Inter Variable 215 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [691, 770],
+      "style": {"tracking": -30},
+      "span": "36f-87f",
+      "mblur": true,
+      "matte": "pill",
+      "anim": {"y": [["36f", 1040, "cubic(.3,0,.1,1)"], ["48f", 770, "hold"], ["78f", 770, "cubic(.5,0,.7,.4)"], ["86f", 500]]}
+    },
+    {
+      "id": "word-3",
+      "text": "$word-3",
+      "font": "Inter Variable 215 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [691, 770],
+      "style": {"tracking": -30},
+      "span": "78f-129f",
+      "mblur": true,
+      "matte": "pill",
+      "anim": {"y": [["78f", 1040, "cubic(.3,0,.1,1)"], ["90f", 770, "hold"], ["120f", 770, "cubic(.5,0,.7,.4)"], ["128f", 500]]}
+    },
+    {
+      "id": "word-4",
+      "text": "$word-4",
+      "font": "Inter Variable 215 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [691, 770],
+      "style": {"tracking": -30},
+      "span": "120f-190f",
+      "mblur": true,
+      "matte": "pill",
+      "anim": {"y": [["120f", 1040, "cubic(.3,0,.1,1)"], ["132f", 770]]}
+    }
+  ]
+}

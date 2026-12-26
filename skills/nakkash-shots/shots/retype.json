@@ -1,0 +1,68 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "176f",
+  "bg": "#5B2B45",
+  "labels": {"doubt": "38f", "delete": "68f", "again": "85f", "done": "106f"},
+  "slots": {"lead": {"text": "Yours"}, "first": "#6B4A5E", "second": "#E8622C", "sun": "#FFCB5C", "roofs": "#3A1A2C"},
+  "layers": [
+    {"id": "sky", "at": "960 540", "shapes": [{"rect": [1920, 1080]}, {"fill": "$first", "anim": {"color": [["85f", "$first", "in-out-cubic"], ["119f", "$second"]]}}]},
+    {
+      "id": "sun",
+      "at": "1500 1120",
+      "shapes": [{"ellipse": [640, 640]}, {"fill": "$sun"}],
+      "mblur": true,
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"y": "1000 -> 470 @85f-129f cubic(.3,0,.1,1)", "x": "1660 -> 1520 @85f-129f cubic(.3,0,.1,1)"}
+    },
+    {
+      "id": "roofs",
+      "at": "0 0",
+      "shapes": [
+        {
+          "path": "M-20,1100 L-20,900 L120,900 L120,820 L300,740 L480,820 L480,930 L760,930 L760,850 L1010,850 L1010,960 L1230,960 L1230,800 L1400,720 L1570,800 L1570,900 L1940,900 L1940,1100 Z"
+        },
+        {"fill": "$roofs"}
+      ],
+      "check": {"offscreen": "intended", "unsafe": "intended"}
+    },
+    {"id": "lead", "text": "$lead", "font": "Inter Variable 250 600", "fill": "#FFF6E6", "anchor": [0, 0], "position": [150, 340], "style": {"tracking": -40}},
+    {
+      "id": "typed",
+      "text": "by noon",
+      "font": "Inter Variable 250 600",
+      "fill": "#FFF6E6",
+      "anchor": [0, 0],
+      "position": [150, 620],
+      "style": {"tracking": -40},
+      "anim": {
+        "text": [
+          [0, "|"],
+          ["14f", "s|"],
+          ["20f", "so|"],
+          ["26f", "soo|"],
+          ["32f", "soon|"],
+          ["42f", "soon"],
+          ["50f", "soon|"],
+          ["58f", "soon"],
+          ["66f", "soon|"],
+          ["68f", "soo|"],
+          ["71f", "so|"],
+          ["74f", "s|"],
+          ["77f", "|"],
+          ["85f", "b|"],
+          ["88f", "by|"],
+          ["91f", "by |"],
+          ["94f", "by n|"],
+          ["97f", "by no|"],
+          ["100f", "by noo|"],
+          ["103f", "by noon|"],
+          ["116f", "by noon"],
+          ["126f", "by noon|"],
+          ["136f", "by noon"]
+        ]
+      }
+    }
+  ]
+}

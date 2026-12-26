@@ -1,0 +1,75 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "170f",
+  "bg": "#FFF4E0",
+  "labels": {"switch": "20f", "sweep": "26f", "night": "104f"},
+  "slots": {"title": {"text": "Why the\ntide turns"}, "body": {"text": "The moon pulls, the sea\nfollows, twice a day."}},
+  "comps": {
+    "page": {
+      "size": "1920x1080",
+      "dur": "170f",
+      "slots": {
+        "paper": {"color": "#FFF4E0"},
+        "ink": {"color": "#17324A"},
+        "soft": {"color": "#5E7486"},
+        "sky": {"color": "#8FD0E8"},
+        "low": {"color": "#FFE3B0"},
+        "orb": {"color": "#FF8A3D"},
+        "far": {"color": "#3E9BB8"},
+        "near": {"color": "#17627F"}
+      },
+      "layers": [
+        {"id": "paper", "rect": "1920x1080", "at": "960 540", "fill": "$paper"},
+        {
+          "id": "sky",
+          "rect": "900x1080",
+          "at": "450 540",
+          "fill": "$sky",
+          "fx": [{"ramp": 0, "start": [450, 0], "start-color": "$sky", "end": [450, 700], "end-color": "$low"}]
+        },
+        {"id": "orb", "at": "540 400", "shapes": [{"ellipse": [330, 330]}, {"fill": "$orb"}]},
+        {
+          "id": "water",
+          "position": [0, 0],
+          "shapes": [
+            {"group": [{"path": "M-40,850 C120,820 240,820 400,850 C560,880 680,880 840,850 C920,835.0 960,835.0 1000,850 L1000,1120 L-40,1120 Z"}, {"fill": "$near"}]},
+            {"group": [{"path": "M-40,700 C120,676 240,676 400,700 C560,724 680,724 840,700 C920,688.0 960,688.0 1000,700 L1000,1120 L-40,1120 Z"}, {"fill": "$far"}]}
+          ],
+          "mask": [{"mask": "M0,0 L900,0 L900,1080 L0,1080 Z"}],
+          "check": {"offscreen": "intended", "unsafe": "intended"}
+        },
+        {
+          "id": "title",
+          "text": "$title",
+          "font": "Inter Variable 148 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [1000, 400],
+          "style": {"leading": 152, "tracking": -30}
+        },
+        {"id": "body", "text": "$body", "font": "Inter Variable 50 400", "fill": "$soft", "anchor": [0, 0], "position": [1006, 680], "style": {"leading": 74}}
+      ]
+    }
+  },
+  "layers": [
+    {"id": "day", "comp": "page", "at": "center center", "check": {"unsafe": "intended", "overlap": "intended"}},
+    {
+      "id": "night",
+      "comp": "page",
+      "at": "center center",
+      "overrides": {"$paper": "#2B1230", "$ink": "#FFE3C2", "$soft": "#C9A3BC", "$sky": "#1F0D2A", "$low": "#8C3B5E", "$orb": "#FFF1CF", "$far": "#5A2A5C", "$near": "#3A1A44"},
+      "check": {"unsafe": "intended", "overlap": "intended"},
+      "span": "26f-170f",
+      "mask": [
+        {
+          "mask": "M1920,-20 L2800,-20 L2500,1100 L1620,1100 Z",
+          "anim": {"path": [["26f", "M2160,-20 L3000,-20 L2700,1100 L1860,1100 Z", "cubic(.45,0,.2,1)"], ["104f", "M-20,-20 L3000,-20 L2700,1100 L-320,1100 Z"]]}
+        }
+      ]
+    },
+    {"id": "switch", "at": "1735 120", "shapes": [{"rect": [170, 92], "round": 46}, {"fill": "#17324A", "anim": {"color": "#17324A -> #FF8A3D @24f-34f out-cubic"}}]},
+    {"id": "switch-knob", "at": "1696 120", "shapes": [{"ellipse": [70, 70]}, {"fill": "#FFF4E0"}], "mblur": true, "anim": {"x": "1696 -> 1774 @20f-32f out-back(1.3)"}}
+  ]
+}

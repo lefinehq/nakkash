@@ -1,0 +1,77 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "204f",
+  "bg": "$ground",
+  "labels": {"breath": "86f", "dive": "96f", "inside": "133f"},
+  "slots": {"word": {"text": "TIDE"}, "ground": "#FFF3DF"},
+  "comps": {
+    "picture": {
+      "size": "1920x1080",
+      "dur": "204f",
+      "layers": [
+        {
+          "id": "sky",
+          "rect": "1920x1080",
+          "at": "960 540",
+          "fill": "#FFB36B",
+          "fx": [{"ramp": 0, "start": [960, 0], "start-color": "#F2674B", "end": [960, 620], "end-color": "#FFD98A"}]
+        },
+        {"id": "sun", "at": "1120 520", "shapes": [{"ellipse": [420, 420]}, {"fill": "#D93F2E"}], "mblur": true, "anim": {"y": "620 -> 400 @0-3.4s in-out-sine"}},
+        {
+          "id": "sea",
+          "at": "0 0",
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M-960,925 C-800,879 -640,879 -480,925 C-320,971 -160,971 0,925 C160,879 320,879 480,925 C640,971 800,971 960,925 C1120,879 1280,879 1440,925 C1600,971 1760,971 1920,925 C2080,879 2240,879 2400,925 C2560,971 2720,971 2880,925 L2880,1200 L-960,1200 Z"
+                },
+                {"fill": "#0F5E66"}
+              ],
+              "anim": {"x": "0 -> 760 @0-3.4s linear"}
+            },
+            {
+              "group": [
+                {
+                  "path": "M-960,720 C-800,682 -640,682 -480,720 C-320,758 -160,758 0,720 C160,682 320,682 480,720 C640,758 800,758 960,720 C1120,682 1280,682 1440,720 C1600,758 1760,758 1920,720 C2080,682 2240,682 2400,720 C2560,758 2720,758 2880,720 L2880,1200 L-960,1200 Z"
+                },
+                {"fill": "#1F8A8C"}
+              ],
+              "anim": {"x": "0 -> -520 @0-3.4s linear"}
+            },
+            {
+              "group": [
+                {
+                  "path": "M-960,590 C-800,564 -640,564 -480,590 C-320,616 -160,616 0,590 C160,564 320,564 480,590 C640,616 800,616 960,590 C1120,564 1280,564 1440,590 C1600,616 1760,616 1920,590 C2080,564 2240,564 2400,590 C2560,616 2720,616 2880,590 L2880,1200 L-960,1200 Z"
+                },
+                {"fill": "#63BDB0"}
+              ],
+              "anim": {"x": "0 -> 340 @0-3.4s linear"}
+            }
+          ],
+          "check": {"offscreen": "intended", "unsafe": "intended", "easing": "intended"}
+        }
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "window",
+      "text": "$word",
+      "font": "Inter Variable 800 900",
+      "fill": "#FFFFFF",
+      "style": {"tracking": -40},
+      "hidden": true,
+      "anchor": [601.625, -290],
+      "position": [700.43, 540],
+      "anim": {
+        "scale": [["0f", 0.94, "out-cubic"], ["30f", 1, "in-out-sine"], ["86f", 1, "in-out-sine"], ["96f", 0.97, "in(3.4)"], ["132f", 60]],
+        "x": [["96f", 700.43, "in-out-cubic"], ["132f", 960]]
+      }
+    },
+    {"id": "view", "comp": "picture", "at": "center center", "matte": "window", "span": "0f-133f", "check": {"offscreen": "intended", "unsafe": "intended"}},
+    {"id": "view-open", "comp": "picture", "at": "center center", "span": "133f-204f", "check": {"offscreen": "intended", "unsafe": "intended"}}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "nakkash-shots",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@nakkash/sdk": "^1.1.1"
+  }
+}

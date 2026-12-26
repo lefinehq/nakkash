@@ -1,0 +1,6 @@
+# title: The new roof cut heating by more than half
+# unit: kilowatt hours
+# source: Sample data, winter 2024 and 2025
+winter,kwh
+Old roof,14200
+New roof,5680
