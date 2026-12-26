@@ -1,6 +1,7 @@
 //! Unit tests for `src/video.rs`.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use mp4_atom::{Decode, Ftyp, Moov};
 use pretty_assertions::assert_eq;
@@ -210,7 +211,8 @@ fn av1_is_refused_in_quicktime() {
     .err()
     .unwrap();
     assert_eq!(err.message, "AV1 in a `.mov` file");
-    assert_eq!(err.expected.as_deref(), Some("a `.mp4` file for AV1"));
+    let expected = err.expected.expect("advice");
+    assert!(expected.starts_with("a `.mp4` file for AV1"), "{expected}");
 }
 
 #[cfg(target_os = "macos")]
@@ -374,7 +376,9 @@ fn an_mp4_file_without_an_aac_encoder_refuses_sound() {
 /// The most frames from one keyframe to the next, or to the end, in 5 s
 /// of a slow fade, which asks for no keyframe of its own.
 fn longest_gap(codec: Codec, fps: f64, settings: VideoSettings) -> u32 {
-    let name = format!("gap-{codec}-{fps}-{:?}", settings.quality);
+    // A file of its own for each call: `cargo test` runs them side by side.
+    static CALLS: AtomicU32 = AtomicU32::new(0);
+    let name = format!("gap-{codec}-{}", CALLS.fetch_add(1, Ordering::Relaxed));
     let path = scratch(&name).join("a.mp4");
     let spec = VideoSpec { fps, ..SPEC };
     let mut writer = VideoWriter::create(&path, spec, settings, &CodecLibraries::none()).unwrap();

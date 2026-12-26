@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::colour::{Ayuv16, Planes, to_ayuv16, to_planes};
+use crate::fit::check_fit;
 use crate::h264::CodecLibraries;
 use crate::rate::VideoSettings;
 use crate::sound::{EncodedSound, Soundtrack, encode_sound};
@@ -322,10 +323,6 @@ impl VideoWriter {
         path: &Path,
         spec: VideoSpec,
         settings: VideoSettings,
-        #[cfg_attr(
-            target_os = "macos",
-            allow(unused_variables, reason = "macOS encodes with the system's encoders")
-        )]
         libraries: &CodecLibraries,
     ) -> Result<VideoWriter> {
         let VideoSettings { codec, quality, .. } = settings;
@@ -345,25 +342,7 @@ impl VideoWriter {
             )
             .expected("a size above zero and a frame rate above zero"));
         }
-        if !container.holds(codec) {
-            let fits: Vec<String> = <Container as strum::VariantNames>::VARIANTS
-                .iter()
-                .filter(|name| {
-                    name.parse()
-                        .is_ok_and(|other: Container| other.holds(codec))
-                })
-                .map(|name| format!("`.{name}`"))
-                .collect();
-            return Err(Diagnostic::new(
-                Kind::Invalid,
-                format!("{} in a `.{container}` file", codec.label()),
-            )
-            .expected(format!(
-                "a {} file for {}",
-                fits.join(" or "),
-                codec.label()
-            )));
-        }
+        check_fit(container, codec, false, libraries)?;
         if !codec.qualities().contains(&quality) {
             return Err(Diagnostic::unknown(
                 format!("video quality for {}", codec.label()),

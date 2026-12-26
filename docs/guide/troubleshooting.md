@@ -54,7 +54,7 @@ Change the weight in `font` to one listed, or name a listed face by its PostScri
 
 ## Sound is refused in an MP4 file
 
-MP4 takes AAC sound from the system's encoder, which nakkash uses on macOS today. Where there is none, a scene with sound is refused in MP4: write a `.mov` file, or the sound alone as `.wav` ([Rendering](../design/rendering.md)).
+MP4 takes AAC sound from the system's encoder, which nakkash uses on macOS today. Where there is none, a scene with sound is refused in MP4. On Linux, run `nakkash codecs fetch` once, then write a `.mov` file; or write the sound alone as `.wav` ([Rendering](../design/rendering.md)).
 
 ## A render takes too much memory, or the machine is busy
 

@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use nakkash_encode::{
     Bitrate, Codec, CodecLibraries, Container, FileSize, Soundtrack, VideoQuality, VideoSettings,
-    VideoSpec, VideoWriter, encode_sound,
+    VideoSpec, VideoWriter, check_fit, encode_sound,
 };
 use nakkash_engine::sheet::{
     ContactSheet, DEFAULT_SAMPLE_COUNT, DEFAULT_TILE_WIDTH, Tile, beat_range, contact_sheet,
@@ -699,6 +699,9 @@ fn video_list(
     let codec = encoding
         .codec
         .unwrap_or_else(|| Codec::preferred(&libraries));
+    let container = Container::of(out).unwrap_or(Container::Mp4);
+    let audible = contiguous.is_some() && session.plays_sound()?;
+    check_fit(container, codec, audible, &libraries)?;
     if encoding.codec.is_none() && codec == Codec::Av1 {
         eprintln!(
             "note: encoding AV1 in software, which is slow; `{}` once makes H.264 the default",
@@ -707,7 +710,7 @@ fn video_list(
     }
     let quality = encoding.quality.unwrap_or(codec.default_quality());
     let count = frames.len() as u64;
-    let mut sound = match (contiguous, session.plays_sound()?) {
+    let mut sound = match (contiguous, audible) {
         (Some(span), true) => {
             let range = f64::from(span.start)..f64::from(span.end);
             let mix = session.mix(range)?;
@@ -715,7 +718,6 @@ fn video_list(
                 rate: mix.rate(),
                 channels: mix.channels().to_vec(),
             };
-            let container = Container::of(out).unwrap_or(Container::Mp4);
             Some(encode_sound(&track, container)?)
         }
         _ => None,

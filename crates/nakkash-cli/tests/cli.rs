@@ -758,19 +758,31 @@ fn a_video_of_a_scene_with_sound_holds_the_mix() {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-#[test]
-fn an_mp4_of_a_scene_with_sound_needs_an_aac_encoder() {
-    let (dir, scene) = ticking("render-no-aac");
-    let out = dir.join("tick.mp4");
-    let run = nakkash(&[
-        "render",
-        scene.to_str().expect("utf-8 path"),
-        "--out",
-        out.to_str().unwrap(),
-    ]);
-    assert_ne!(run.status.code(), Some(0));
-    assert!(stderr(&run).contains("no AAC encoder"), "{}", stderr(&run));
+/// With an empty cache there is no H.264 library: both containers lead to
+/// the command that fetches it, and neither names the other as the way out.
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::mp4("tick.mp4", "sound in an MP4 file")]
+#[case::mov("tick.mov", "AV1 in a `.mov` file")]
+fn a_scene_with_sound_on_linux_asks_for_the_h264_library(
+    #[case] name: &str,
+    #[case] refused: &str,
+) {
+    let (dir, scene) = ticking(&format!("render-no-library-{name}"));
+    let run = Command::new(env!("CARGO_BIN_EXE_nakkash"))
+        .env("NAKKASH_CACHE", dir.join("cache"))
+        .arg("render")
+        .arg(&scene)
+        .arg("--out")
+        .arg(dir.join(name))
+        .output()
+        .expect("run nakkash");
+    let said = stderr(&run);
+    assert_ne!(run.status.code(), Some(0), "{said}");
+    assert!(said.contains(refused), "{said}");
+    assert!(said.contains("`nakkash codecs fetch` once, then"), "{said}");
+    assert!(said.contains("a `.mov` file"), "{said}");
+    assert!(!said.contains("`.mp4`"), "{said}");
 }
 
 #[test]
