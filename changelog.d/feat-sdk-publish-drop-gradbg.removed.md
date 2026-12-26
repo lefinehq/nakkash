@@ -1,1 +1,0 @@
-- Removed the Python-based `nakkash-gradient-bg` built-in agent skill and its Python scripts (`skills/nakkash-gradient-bg/`), leaving `nakkash` and `nakkash-template` as the two built-in skills.
