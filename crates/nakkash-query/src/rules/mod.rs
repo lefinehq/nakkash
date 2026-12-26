@@ -247,17 +247,29 @@ pub(crate) fn visible(visit: &Visit<'_>) -> bool {
     visit.visible && visit.opacity > INVISIBLE && visit.drawn().is_some()
 }
 
-/// Whether a node draws anything of its own: a pivot, a camera or a sound
-/// draws nothing, so it may sit anywhere. A camera is the viewpoint its
-/// composition's 3D layers are seen from, not something seen: its box has
-/// no size, and its world transform holds its turn in 3D, which no edit of
-/// its placement moves the way a fix line computes (case
-/// `relation-fix-clears-camera-458`).
+/// Whether a node draws anything of its own: a pivot, a bone, a camera, a
+/// light, a filter or a sound draws nothing, so it may sit anywhere ([D436]).
+/// Cameras and lights carry 3D orientation in their world transforms, which
+/// no 2D edit of their placement moves the way a fix line computes (cases
+/// `relation-fix-clears-camera-458` and `relation-fix-clears-light-19`).
+///
+/// [D436]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D436-a-light-is-not-measured-by-the-layout-rules.md
 pub(crate) fn draws(visit: &Visit<'_>) -> bool {
-    !matches!(
-        visit.node.content,
-        ContentState::Pivot | ContentState::Bone | ContentState::Camera | ContentState::Audio
-    )
+    match visit.node.content {
+        ContentState::Text { .. }
+        | ContentState::Rect(_)
+        | ContentState::Shapes(_)
+        | ContentState::Comp(..)
+        | ContentState::Image(_)
+        | ContentState::Video { .. }
+        | ContentState::Sphere => true,
+        ContentState::Audio
+        | ContentState::Pivot
+        | ContentState::Bone
+        | ContentState::Camera
+        | ContentState::Light
+        | ContentState::Filter => false,
+    }
 }
 
 /// The part of a node's box that can show on the scene's canvas: cut to
