@@ -8,7 +8,7 @@ The project was named motion until 2026-11-17, when it became nakkash ([D73](doc
 
 ## [1.2.0] - 2026-12-26
 
-Every scene that 1.1.0 reads, 1.2.0 reads. Three things draw differently: a clip stored on its side is shown upright, so take out a rotation you added to correct one; HLG and PQ clips are shown in standard range; and `simple-choker` also chokes a translucent matte. A clip that nakkash finds no frame in is now an error, where it drew nothing. Video files have more keyframes. The entries under Changed and Fixed say how.
+Every scene that 1.1.0 reads, 1.2.0 reads. Three things draw differently: a clip stored on its side is shown upright, so take out a rotation you added to correct one; HLG and PQ clips are shown in standard range; and `simple-choker` also chokes a translucent matte. A clip that nakkash finds no frame in is now an error, where it drew nothing. Video files have more keyframes. For users of the crates, `CheckRule` has two more variants and `nakkash_video`'s `Track` one more field. The entries under Changed and Fixed say how.
 
 ### Added
 
