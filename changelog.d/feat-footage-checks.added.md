@@ -1,0 +1,2 @@
+- `nakkash check` reports a `video` layer that shows when its clip has no frame, and so draws nothing: `W no_frame shot 30-79f 1.7s >0` ([D428](docs/design/decisions/D428-a-video-layer-with-nothing-to-draw-is-reported.md)).
+- `nakkash check` reports a picture or a clip drawn at more than 2 times its own size, through its box, scale, pivots and compositions: `W upscale shot 12-40f 3x >2` ([D429](docs/design/decisions/D429-a-picture-drawn-far-above-its-own-size-is-reported.md)).

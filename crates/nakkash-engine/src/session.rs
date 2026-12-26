@@ -246,6 +246,51 @@ impl Session {
         }
     }
 
+    /// The size in px of the picture `file`, as [`Session::picture_size`];
+    /// `None` for vector footage, which has none.
+    ///
+    /// # Errors
+    /// As reading the picture to draw it.
+    pub(crate) fn still_size(&self, file: &str) -> Result<Option<(f64, f64)>> {
+        Ok(match self.pictures.get(&self.base().join(file))? {
+            crate::pictures::Still::Picture(picture) => {
+                Some((f64::from(picture.width()), f64::from(picture.height())))
+            }
+            crate::pictures::Still::Drawing(_) => None,
+        })
+    }
+
+    /// The size in px of the frame `video`, whose file is `path`, shows
+    /// `seconds` into it, or `None` when it has none then. The frame of a
+    /// clip is not decoded.
+    ///
+    /// # Errors
+    /// As reading the frame to draw it, but for what only decoding finds.
+    pub(crate) fn footage_at(
+        &self,
+        path: &str,
+        video: &VideoContent,
+        seconds: f64,
+    ) -> Result<Option<(f64, f64)>> {
+        if let Some(sequence) = Sequence::parse(path) {
+            let Some(index) = sequence.shown_at(seconds, video.frame_rate) else {
+                return Ok(None);
+            };
+            let picture = self
+                .sequences
+                .get(&self.base().join(sequence.file(index)))?;
+            return Ok(Some((
+                f64::from(picture.width()),
+                f64::from(picture.height()),
+            )));
+        }
+        let clip = self.clips.get(&self.base().join(path))?;
+        let (width, height) = clip.size();
+        Ok(clip
+            .shown_at(seconds)
+            .map(|_| (f64::from(width), f64::from(height))))
+    }
+
     /// The folder the scene's `fonts` and pictures are relative to.
     fn base(&self) -> &Path {
         self.path

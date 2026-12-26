@@ -1,8 +1,10 @@
-//! The pixel gates of the craft lint ([D59]): `contrast` and `flash`.
-//! They measure what is drawn, so they draw the scene, at a quarter of its
+//! The pixel gates of the craft lint ([D59]), `contrast` and `flash`, and
+//! the gates that need the files a scene draws, `no_frame` and `upscale`
+//! ([`footage`]).
+//! The first two measure what is drawn, so they draw the scene, at a quarter of its
 //! size; `nakkash-query` reads the scene and draws nothing.
 //!
-//! Both are measured in one pass over the frames ([D90]). Each frame is
+//! All are measured in one pass over the frames ([D90]). Each frame is
 //! evaluated once, and every display list made of it shares that state
 //! and the moments its motion blur evaluates, which cost far more than
 //! the rest of a list. `flash` draws each frame whole, copied from a frame
@@ -15,6 +17,7 @@
 
 mod contrast;
 mod flash;
+mod footage;
 
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -33,17 +36,21 @@ use flash::CELLS;
 /// How much smaller than the canvas the gates draw it, on each side.
 const SHRINK: f64 = 0.25;
 
-/// Both gates over the whole scene: `flash`, then `contrast`.
+/// The gates over the whole scene: `flash`, `contrast`, then `no_frame`
+/// and `upscale` layer by layer.
 ///
 /// # Errors
 /// The failure to draw a frame whole, of the lowest frame that fails; else
-/// `contrast`'s first failure, in frame order and then paint order.
+/// `contrast`'s first failure, in frame order and then paint order; else
+/// the first file that does not read, in the same order.
 pub(crate) fn gates(session: &Session) -> Result<Report> {
     let Found {
         mut flash,
         contrast,
+        footage,
     } = pass(session)?;
     flash.join(contrast);
+    flash.join(footage);
     // What the scene says a layer does on purpose is not reported ([D132]).
     //
     // [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
@@ -60,9 +67,11 @@ struct Found {
     flash: Report,
     /// `contrast`'s report.
     contrast: Report,
+    /// The report of `no_frame` and `upscale`.
+    footage: Report,
 }
 
-/// Both gates measured in one pass over the frames of `session`'s scene,
+/// The gates measured in one pass over the frames of `session`'s scene,
 /// as [`gates`] fails.
 fn pass(session: &Session) -> Result<Found> {
     let graph = session.graph()?;
@@ -75,6 +84,7 @@ fn pass(session: &Session) -> Result<Found> {
     let held = held(session)?;
     let means = Mutex::new(vec![[0.0; CELLS]; frames.len()]);
     let samples: Mutex<Vec<Sampled>> = Mutex::new(Vec::new());
+    let files = Mutex::new(Vec::new());
     session.on_threads(frames, |frame| {
         let state = session.frame(f64::from(frame)).map_err(|d| (frame, d))?;
         // Every list of this frame shares the moments its motion blur
@@ -101,6 +111,11 @@ fn pass(session: &Session) -> Result<Found> {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push((frame, seen));
         }
+        let seen = footage::sample(session, graph, frame, &state);
+        files
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((frame, seen));
         Ok(())
     })?;
     let flash = match flashes {
@@ -115,7 +130,13 @@ fn pass(session: &Session) -> Result<Found> {
     };
     let samples = samples.into_inner().unwrap_or_else(PoisonError::into_inner);
     let contrast = contrast.report(samples)?;
-    Ok(Found { flash, contrast })
+    let files = files.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let footage = footage::report(session.scene(), graph, files)?;
+    Ok(Found {
+        flash,
+        contrast,
+        footage,
+    })
 }
 
 /// The frames drawn whole by the gates, by identity: room for two a
