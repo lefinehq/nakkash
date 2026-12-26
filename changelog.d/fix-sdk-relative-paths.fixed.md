@@ -1,0 +1,1 @@
+- `@nakkash/sdk` finds the pictures, clips, sounds and fonts a scene names by a relative path: they are read from the folder the program runs in, or from `cwd`. They were looked for in a temporary folder, and not found unless the scene was kept with `--write` (`packages/sdk`, `1.1.1`).

@@ -181,11 +181,9 @@ scene.audio({ id: "music", audio: "sound/music.wav" });
 scene.fontPaths("fonts");
 ```
 
-These paths are read from the folder the scene file is in. Without `--write` that is a temporary folder, and the file is not found. Write the scene next to your files:
+These paths are read from the folder you run `node film.ts` in, and with `--write` from the folder the scene is written to. Your own program can name another folder with `cwd`: `renderScene(film, { out, cwd: "films" })`.
 
-```sh
-node film.ts --write scene.json --out film.mp4
-```
+`@nakkash/sdk` 1.1.0 finds them only with `--write scene.json`; update to 1.1.1 or newer.
 
 ## Many films from data
 
