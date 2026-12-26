@@ -11,8 +11,9 @@ Judge the film from what was rendered, never from the scene file.
    ```
 
 2. Mark each run of three tiles or more that look alike. That is 1.5 s in which nothing new was said.
-3. For each run, decide: the viewer is still reading (keep it), a chosen rest (keep it), or a wait. End a wait with a cut, start the next event under the line, or show a second consequence.
-4. Render the weakest and the strongest passage and watch them one after the other: `nakkash render film.json --frames 480-720 --scale 0.5 --out weak.mp4`.
+3. Mark each stretch of more than 5 s on one layout, even when its parts move. Go closer, go to the whole, or show the case in another form.
+4. For each run, decide: the viewer is still reading (keep it), a chosen rest (keep it), or a wait. End a wait with a cut, start the next event under the line, or show a second consequence.
+5. Render the weakest and the strongest passage and watch them one after the other: `nakkash render film.json --frames 480-720 --scale 0.5 --out weak.mp4`.
 
 A drift, grain or a pulsing background makes frames differ and says nothing.
 
@@ -22,14 +23,15 @@ A drift, grain or a pulsing background makes frames differ and says nothing.
 nakkash render film.json --frames 300-323 --sheet cut.png --columns 6
 ```
 
-Look for the last clear frame of the old picture, the most hidden frame, and the first frame in which the new one can be read. Check that the detail the eye follows does not jump, that no piece of the old picture stays behind, and that nothing crosses the words.
+Look for the last clear frame of the old picture, the most hidden frame, and the first frame in which the new one can be read. Check that the detail the eye follows does not jump, that no piece of the old picture stays behind, that no frame is left empty, and that nothing touches or crosses the words, not even for three frames.
 
-## Four questions
+## Five questions
 
 - **Muted, at phone width:** what is it for, and what changed? Ask someone, or an agent given only the sheet, who has not read the brief.
 - **Headline hidden:** can the change still be named?
 - **Name swapped:** would the film still work for another product? Then the sentence or the central move is not specific.
-- **Last two seconds:** is the mark whole, still and centred, and does the sound end by itself?
+- **First two seconds:** would this audience recognise its own trouble?
+- **Last two seconds:** does it answer the opening, is the mark whole, still and centred, and does the sound end by itself?
 
 ## When something is weak
 
