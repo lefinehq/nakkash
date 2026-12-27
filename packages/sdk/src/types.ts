@@ -292,6 +292,10 @@ export interface ShapeItem {
   "gradient-fill"?: GradientStop[];
   "gradient-stroke"?: GradientStop[];
   type?: "linear" | "radial";
+  /** How colour and opacity mix between gradient stops that are not equally opaque. */
+  mix?: "premultiplied" | "straight";
+  /** Which way round a `rect`, `ellipse` or `star` runs. */
+  direction?: "clockwise" | "counterclockwise";
   start?: Point2D;
   end?: Point2D;
   trim?: [number, number] | number;
@@ -309,6 +313,8 @@ export interface EffectItem {
   hidden?: boolean;
   anim?: AnimMap;
   "gaussian-blur"?: number;
+  /** What a `gaussian-blur` averages: the values as they are, or light. */
+  space?: "gamma" | "linear";
   "box-blur"?: number;
   "directional-blur"?: number;
   "radial-blur"?: number;

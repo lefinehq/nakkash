@@ -17,6 +17,7 @@ use crate::blend::BlendMode;
 use crate::crossing;
 use crate::echo::{EchoOperator, EchoSample};
 use crate::effect::{Drawing, Effect, EffectContext, Input, Move, ParamValue, Reach, Space};
+use crate::fine;
 use crate::glyph;
 use crate::homography::Homography;
 use crate::image::Image;
@@ -896,12 +897,10 @@ impl<'a> Painter<'a> {
             Arc::clone(&self.reads),
             self.accel,
         );
-        painter
-            .ctx
-            .set_transform(Affine::translate((-f64::from(left), -f64::from(top))) * transform);
         painter.ctx.set_paint(Color::WHITE.to_vello());
         painter.ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
-        painter.ctx.fill_path(&mask.path);
+        let window = Affine::translate((-f64::from(left), -f64::from(top))) * transform;
+        fine::fill(&mut painter.ctx, &mask.path, window);
         painter.rendered()
     }
 
@@ -910,10 +909,9 @@ impl<'a> Painter<'a> {
     fn coverage(&self, clip: &Clip, transform: Affine) -> Vec<f32> {
         let (path, rule) = clip.outline();
         let mut painter = self.alone();
-        painter.ctx.set_transform(transform);
         painter.ctx.set_paint(Color::WHITE.to_vello());
         painter.ctx.set_fill_rule(rule.to_vello());
-        painter.ctx.fill_path(&path);
+        fine::fill(&mut painter.ctx, &path, transform);
         par::map(painter.rendered().data(), |_, p| f32::from(p.a) / 255.0)
     }
 
@@ -1686,14 +1684,15 @@ impl<'a> Painter<'a> {
             .transpose()?;
         self.ctx.set_transform(transform);
         let clip = layer.shown_clip().as_ref().map(Clip::outline);
-        if let Some((_, rule)) = &clip {
+        let clip = clip.as_ref().map(|(path, rule)| {
             self.ctx.set_fill_rule(rule.to_vello());
-        }
+            fine::lines(path, transform)
+        });
         if blend.steep() || blend.steep_below() {
             self.precise_ctx = true;
         }
         self.ctx.push_layer(
-            clip.as_ref().map(|(path, _)| path),
+            clip.as_deref(),
             Some(blend.to_vello()),
             Some(opacity),
             mask,
@@ -2470,6 +2469,7 @@ impl<'a> Painter<'a> {
         self.pending = true;
         self.ctx.set_transform(local);
         self.ctx.set_fill_rule(rule.to_vello());
+        let path = fine::lines(&path, local);
         self.ctx.push_layer(Some(&path), None, None, None, None);
         self.open += 1;
         let drawn = self.content(layer, steps, local, parent);
@@ -2961,15 +2961,12 @@ impl<'a> Painter<'a> {
         match &draw.style {
             DrawStyle::Fill(rule) => {
                 self.ctx.set_fill_rule(rule.to_vello());
-                self.ctx.fill_path(&draw.path);
+                fine::fill(&mut self.ctx, &draw.path, transform);
             }
             DrawStyle::Stroke(stroke) => match &stroke.taper {
-                None => {
-                    self.ctx.set_stroke(stroke.to_vello());
-                    self.ctx.stroke_path(&draw.path);
-                }
+                None => fine::stroke(&mut self.ctx, &draw.path, &stroke.to_vello(), transform),
                 // A tapered stroke is the fill of its outline (D124),
-                // sampled to the tolerance the rasteriser strokes to here.
+                // sampled to the tolerance strokes are flattened to here.
                 Some(taper) => {
                     let tolerance = crate::taper::tolerance(transform);
                     let outline = crate::taper::outline_in(
@@ -3003,10 +3000,8 @@ impl<'a> Painter<'a> {
                 transform,
                 leaf,
             } => {
-                self.ctx.set_transform(transform);
                 self.set_paint_at(&draw.paint, leaf);
-                self.ctx.set_stroke(stroke.to_vello());
-                self.ctx.stroke_path(&path);
+                fine::stroke(&mut self.ctx, &path, &stroke.to_vello(), transform);
             }
             Laid::Fill {
                 outline,
@@ -3083,21 +3078,28 @@ impl<'a> Painter<'a> {
     fn glyphs(&mut self, draw: &GlyphDraw, transform: Affine) -> Result<()> {
         self.ctx.set_transform(transform);
         self.set_paint(&draw.paint);
-        match &draw.style {
-            DrawStyle::Fill(rule) => self.ctx.set_fill_rule(rule.to_vello()),
-            DrawStyle::Stroke(stroke) => {
-                self.ctx.set_stroke(stroke.to_vello());
-                // Stroked as it is shaped, not shaped as it is stroked (D326).
-                if draw.glyph_transform.is_some()
-                    && let Some(outlines) = glyph::outlines(draw)
-                {
-                    for outline in &outlines {
-                        self.ctx.stroke_path(outline);
+        if let Some(outlines) = glyph::outlines(draw) {
+            for outline in &outlines {
+                match &draw.style {
+                    DrawStyle::Fill(rule) => {
+                        self.ctx.set_fill_rule(rule.to_vello());
+                        fine::fill(&mut self.ctx, outline, transform);
                     }
-                    self.ctx.reset_paint_transform();
-                    return Ok(());
+                    // Stroked as it is shaped, not shaped as it is stroked
+                    // (D326).
+                    DrawStyle::Stroke(stroke) => {
+                        fine::stroke(&mut self.ctx, outline, &stroke.to_vello(), transform);
+                    }
                 }
             }
+            self.ctx.reset_paint_transform();
+            return Ok(());
+        }
+        // Pictures and layers of colour, which only the rasteriser's own
+        // runs draw.
+        match &draw.style {
+            DrawStyle::Fill(rule) => self.ctx.set_fill_rule(rule.to_vello()),
+            DrawStyle::Stroke(stroke) => self.ctx.set_stroke(stroke.to_vello()),
         }
         let mut run = self
             .ctx

@@ -518,6 +518,23 @@ fn path_stroke_all_masks_combines_every_layer_mask_outline() {
 }
 
 #[test]
+fn a_stroke_along_a_mask_needs_no_content_to_paint() {
+    let drawn = |fx: &str| {
+        let scene = format!(
+            r##"{{"nakkash":1,"size":"40x40","fps":10,"dur":"1s","bg":"#000000","layers":[
+              {{"id":"empty","at":"0 0","shapes":[],"mask":[{{"mask":"M4,10 L36,10","id":"top","mode":"none"}}],
+                "fx":[{fx}]}}]}}"##
+        );
+        let image = session(&scene).render(0.0).unwrap();
+        image.pixel(20, 10)
+    };
+    let stroke = r##"{"path-stroke":2,"along":"top","hardness":1,"color":"#FFFFFF"}"##;
+    assert_eq!(drawn(stroke), Some([255, 255, 255, 255]));
+    // What only changes what is drawn has nothing to change.
+    assert_eq!(drawn(r##"{"fill":"#FFFFFF"}"##), Some([0, 0, 0, 255]));
+}
+
+#[test]
 fn a_map_lies_on_the_canvas_under_an_adjusting_layer_that_was_moved() {
     // A white map 20 px wide, the most displacement, and a line at x 27.
     // The adjusting layer covers x 20 on; its own middle is at x 40.

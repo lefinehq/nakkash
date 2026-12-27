@@ -1535,7 +1535,11 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                 true => None,
                 false => Some(Box::new(instance(canvas, overrides, context.shared)?)),
             };
-            Ok(Content::Comp(CompContent { id, instance }))
+            Ok(Content::Comp(CompContent {
+                id,
+                instance,
+                continuous: doc.continuous.unwrap_or(false),
+            }))
         }
         IMAGE => image(doc, doc.image.as_ref().expect("written").as_deref()),
         VIDEO => video(doc, doc.video.as_ref().expect("written").as_deref()),
@@ -1850,7 +1854,7 @@ pub const ONLY_ON: [OnlyOn; 17] = {
             d.collapse.is_some()
         }),
         row(CROP, &[IMAGE], true, |d| d.crop.is_some()),
-        row(CONTINUOUS, &[IMAGE], true, |d| d.continuous.is_some()),
+        row(CONTINUOUS, &[COMP, IMAGE], true, |d| d.continuous.is_some()),
         row(FIT, &[TEXT, IMAGE, VIDEO], true, |d| d.fit.is_some()),
         row(BOX, &[TEXT, IMAGE, VIDEO], true, |d| d.frame.is_some()),
         row(FRAME_RATE, &[VIDEO], true, |d| d.frame_rate.is_some()),

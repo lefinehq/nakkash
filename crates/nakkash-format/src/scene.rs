@@ -503,6 +503,12 @@ pub struct CompContent {
     /// over its layers, validated as any composition is. `None` when it
     /// writes none, and draws the composition every such layer shares.
     pub instance: Option<Box<Comp>>,
+    /// It is drawn where it lands, however large that is, rather than on its
+    /// own px and resampled ([D445]). Unlike a collapsed one it stays cut to
+    /// its canvas and by itself.
+    ///
+    /// [D445]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D445-a-composition-may-be-drawn-where-it-lands-and-stay-whole.md
+    pub continuous: bool,
 }
 
 /// An image layer's picture and where it goes.

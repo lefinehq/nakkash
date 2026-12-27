@@ -396,7 +396,8 @@ pub(crate) fn group_transform(group: &ItemState) -> (Affine, f64) {
     (transform, opacity)
 }
 
-/// A rectangle about its centre, clockwise from the top of its right edge,
+/// A rectangle about its centre, from the top of its right edge clockwise,
+/// or the other way round for `counterclockwise`,
 /// with corners rounded by `round`, capped at half the shorter side.
 fn rect(item: &ItemState) -> BezPath {
     let [w, h] = item.point(props::RECT_SIZE);
@@ -423,10 +424,20 @@ fn rect(item: &ItemState) -> BezPath {
         }
     }
     path.close_path();
-    path
+    run(item, path)
 }
 
-/// An ellipse about its centre: four quarter arcs clockwise from the top.
+/// `clockwise`, or the same outline from the same point the other way round
+/// where `item` asks for it.
+fn run(item: &ItemState, clockwise: BezPath) -> BezPath {
+    match item.setting("direction") {
+        "counterclockwise" => clockwise.reverse_subpaths(),
+        _ => clockwise,
+    }
+}
+
+/// An ellipse about its centre: four quarter arcs from the top, clockwise or
+/// the other way round for `counterclockwise`.
 fn ellipse(item: &ItemState) -> BezPath {
     let [w, h] = item.point(props::ELLIPSE_SIZE);
     let [cx, cy] = item.point(props::ELLIPSE_POSITION);
@@ -447,7 +458,7 @@ fn ellipse(item: &ItemState) -> BezPath {
         path.curve_to(c + from + from_dir * KAPPA, c + to - to_dir * KAPPA, c + to);
     }
     path.close_path();
-    path
+    run(item, path)
 }
 
 /// A star or a regular polygon about its centre: its corners on two circles,

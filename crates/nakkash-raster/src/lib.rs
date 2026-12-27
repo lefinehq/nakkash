@@ -34,6 +34,7 @@ mod effect;
 mod emboss;
 mod extract;
 mod extrude;
+mod fine;
 mod finish;
 mod generate;
 mod glyph;

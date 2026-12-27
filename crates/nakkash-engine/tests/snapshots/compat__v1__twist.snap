@@ -2,11 +2,11 @@
 source: crates/nakkash-engine/tests/compat.rs
 expression: meaning
 ---
-frame 0: afa6642d6e615e85
+frame 0: 00b0d0b9445d2fad
   a [1 0 0 1 100 100] 100,100 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 14: afa6642d6e615e85
+frame 14: 00b0d0b9445d2fad
   a [1 0 0 1 100 100] 100,100 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 29: afa6642d6e615e85
+frame 29: 00b0d0b9445d2fad
   a [1 0 0 1 100 100] 100,100 | 0,0 | 1,1 | 0 | 1 | 1

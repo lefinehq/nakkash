@@ -67,6 +67,7 @@ fn a_blur_along_rows_leaves_columns_alone() {
         ParamValue::Number(10.0),
         ParamValue::Choice(1),
         ParamValue::Choice(0),
+        ParamValue::Choice(0),
     ];
     gaussian_blur(&mut pixels, &values, &ONE);
     assert!(pixels.get(10, 9)[3] == 0.0 && pixels.get(10, 11)[3] == 0.0);
@@ -77,6 +78,7 @@ fn a_blur_along_rows_leaves_columns_alone() {
 fn a_blur_scales_with_the_layer() {
     let values = [
         ParamValue::Number(10.0),
+        ParamValue::Choice(0),
         ParamValue::Choice(0),
         ParamValue::Choice(0),
     ];

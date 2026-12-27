@@ -637,6 +637,7 @@ fn node(
         hidden: layer.hidden,
         adjust: layer.adjust,
         collapse: layer.collapse,
+        continuous: matches!(&layer.content, Content::Comp(comp) if comp.continuous),
         matte: None,
         blend: layer.blend,
         mblur: layer.mblur,

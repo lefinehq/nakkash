@@ -99,6 +99,25 @@ fn a_cut_star_follows_its_corners_in_its_direction() {
 }
 
 #[test]
+fn a_cut_rectangle_and_ellipse_start_the_other_way_round() {
+    for (shape, ahead, back) in [
+        (r#"{"rect":[100,100]"#, (50.0, 50.0), (-50.0, -50.0)),
+        (r#"{"rect":[100,100],"round":50"#, (0.0, 50.0), (0.0, -50.0)),
+        (r#"{"ellipse":[100,100]"#, (50.0, 0.0), (-50.0, 0.0)),
+    ] {
+        let end = |rest: &str| {
+            let path = one(&format!(r#"{shape}{rest}}},{{"trim":0.25}},{STROKE}"#));
+            path.segments().last().unwrap().end()
+        };
+        near(end("").x, ahead.0);
+        near(end("").y, ahead.1);
+        let counter = end(r#","direction":"counterclockwise""#);
+        near(counter.x, back.0);
+        near(counter.y, back.1);
+    }
+}
+
+#[test]
 fn start_after_end_swaps() {
     let a = one(&format!(r#"{LINE},{{"trim":0.25,"start":0.75}},{STROKE}"#));
     let b = one(&format!(r#"{LINE},{{"trim":0.75,"start":0.25}},{STROKE}"#));

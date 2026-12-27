@@ -345,6 +345,8 @@ pub struct Node {
     /// its effects run after its transform, their points in that canvas's px
     /// ([`pin::collapses`](crate::pin::collapses)).
     pub collapse: bool,
+    /// A composition drawn where it lands and not on its own px.
+    pub continuous: bool,
     /// The node of its own list whose drawing decides where it shows, and how.
     pub matte: Option<(usize, MatteMode)>,
     /// How it blends with what is below it, one of

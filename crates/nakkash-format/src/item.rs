@@ -409,6 +409,14 @@ const fn centre(doc: &'static str) -> PropertySpec {
 
 const WHITE: [f64; 4] = [1.0, 1.0, 1.0, 1.0];
 
+/// Which way the outline of a rectangle, an ellipse or a star runs.
+const DIRECTION: SettingSpec = SettingSpec {
+    name: "direction",
+    choices: &["clockwise", "counterclockwise"],
+    default: "clockwise",
+    doc: "which way the outline runs from its first point, which a trim follows",
+};
+
 /// The properties of a rectangle.
 pub static RECT: Registry = Registry {
     kind: "rect",
@@ -773,6 +781,16 @@ const PAINT_COMPOSITE: SettingSpec = SettingSpec {
     choices: &["below", "above"],
     default: "below",
     doc: "`below` paints under earlier paints in its group; `above` paints over them",
+};
+
+/// How a gradient mixes two stops that are not equally opaque.
+const STOP_MIX: SettingSpec = SettingSpec {
+    name: "mix",
+    choices: &["premultiplied", "straight"],
+    default: "premultiplied",
+    doc: "what mixes between stops that are not equally opaque: `premultiplied`, each colour \
+          weighs as much as it is opaque; `straight`, colour and opacity mix apart, so the colour \
+          of a clear stop shows near it",
 };
 
 /// What a stroke's wavelength counts.
@@ -5254,7 +5272,7 @@ pub static SHAPES: [ItemKind; 18] = [
         role: Role::Geometry,
         registry: &RECT,
         primary: Primary::Property("size"),
-        settings: &[],
+        settings: &[DIRECTION],
         input: None,
         outline: None,
         pivots: None,
@@ -5266,7 +5284,7 @@ pub static SHAPES: [ItemKind; 18] = [
         role: Role::Geometry,
         registry: &ELLIPSE,
         primary: Primary::Property("size"),
-        settings: &[],
+        settings: &[DIRECTION],
         input: None,
         outline: None,
         pivots: None,
@@ -5286,12 +5304,7 @@ pub static SHAPES: [ItemKind; 18] = [
                 doc: "`star` alternates points and inner corners; `polygon` has only corners, \
                       and leaves `inner-radius` and `inner-roundness` unused",
             },
-            SettingSpec {
-                name: "direction",
-                choices: &["clockwise", "counterclockwise"],
-                default: "clockwise",
-                doc: "which way the outline runs from its first point, which a trim follows",
-            },
+            DIRECTION,
         ],
         input: None,
         outline: None,
@@ -5379,6 +5392,7 @@ pub static SHAPES: [ItemKind; 18] = [
                 default: "nonzero",
                 doc: "which areas count as inside where outlines cross",
             },
+            STOP_MIX,
             PAINT_COMPOSITE,
         ],
         input: None,
@@ -5415,6 +5429,7 @@ pub static SHAPES: [ItemKind; 18] = [
             TAPER_UNITS,
             WAVE_UNITS,
             WIDTH_SPACE,
+            STOP_MIX,
             PAINT_COMPOSITE,
         ],
         input: None,
@@ -7658,6 +7673,13 @@ pub static EFFECTS: [ItemKind; 111] = [
                 choices: &["transparent", "repeat"],
                 default: "transparent",
                 doc: "what lies beyond the frame's edges while blurring: nothing, or the edge pixels repeated",
+            },
+            SettingSpec {
+                name: "space",
+                choices: &["gamma", "linear"],
+                default: "gamma",
+                doc: "what is averaged: `gamma` the values as they are, `linear` light, decoding sRGB \
+                      first and encoding it again after",
             },
         ],
         input: None,

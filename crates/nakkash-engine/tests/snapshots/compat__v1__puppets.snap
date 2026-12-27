@@ -2,14 +2,14 @@
 source: crates/nakkash-engine/tests/compat.rs
 expression: meaning
 ---
-frame 0: 647586f4fb898781
+frame 0: cc30f30aa7b0e847
   arm [1 0 0 1 60 150] 60,150 | 0,0 | 1,1 | 0 | 1 | 1
   blob [1 0 0 1 300 230] 300,230 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 4: 9f8c52b7482e1cc3
+frame 4: 991f785c9dbb539c
   arm [1 0 0 1 60 150] 60,150 | 0,0 | 1,1 | 0 | 1 | 1
   blob [1 0 0 1 300 230] 300,230 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 9: 2fcc916129dcceab
+frame 9: 936b00ad5a626802
   arm [1 0 0 1 60 150] 60,150 | 0,0 | 1,1 | 0 | 1 | 1
   blob [1 0 0 1 300 230] 300,230 | 0,0 | 1,1 | 0 | 1 | 1

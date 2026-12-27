@@ -5503,6 +5503,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["transparent", "repeat"],
                 doc: "what lies beyond the edges",
             },
+            ParamSpec {
+                name: "space",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["gamma", "linear"],
+                doc: "what is averaged: the values as they are, or light",
+            },
         ],
         doc: "blurs with a Gaussian",
         reach: gaussian_reach,
@@ -8060,9 +8067,8 @@ fn fill_pixels(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     {
         let mut ctx = vello_cpu::RenderContext::new(pixels.width(), pixels.height());
         let mut resources = vello_cpu::Resources::new();
-        ctx.set_transform(space.transform);
         ctx.set_paint(Color::WHITE.to_vello());
-        ctx.fill_path(outline);
+        crate::fine::fill(&mut ctx, outline, space.transform);
         ctx.flush();
         let mut pixmap = vello_cpu::Pixmap::new(pixels.width(), pixels.height());
         ctx.render_with(

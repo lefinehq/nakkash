@@ -282,6 +282,7 @@ impl Run {
             shape,
             stops,
             transform: nakkash_raster::kurbo::Affine::IDENTITY,
+            straight: paint.setting("mix") == "straight",
         })))
     }
 }

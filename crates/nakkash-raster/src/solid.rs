@@ -196,7 +196,7 @@ pub(crate) fn outline(nodes: &[Node], transform: Affine, tolerance: f64) -> Vec<
                     DrawStyle::Stroke(stroke) => (
                         kurbo::stroke(
                             draw.path.iter(),
-                            &match stroke.seen_solid(crate::taper::DEVICE_TOLERANCE / tolerance) {
+                            &match stroke.seen_solid(2.0 * CHORD / tolerance) {
                                 Some((_, cover)) if cover <= 0.0 => continue,
                                 Some((solid, _)) => solid.to_vello(),
                                 None => stroke.to_vello(),

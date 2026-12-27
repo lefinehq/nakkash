@@ -76,6 +76,35 @@ fn spreading_effects_spill_past_the_box_by_their_reach() {
 }
 
 #[test]
+fn a_blur_in_linear_space_averages_light() {
+    // Black meets white in the middle of 40 opaque pixels.
+    let drawn = |space| {
+        let data = (0..40)
+            .map(|x| match x < 20 {
+                true => [0.0, 0.0, 0.0, 1.0],
+                false => [1.0; 4],
+            })
+            .collect();
+        let mut pixels = Pixels::from_data(40, 1, data);
+        let blur = Effect::new(
+            "gaussian-blur",
+            &[
+                ("blurriness", ParamValue::Number(10.0)),
+                ("dimensions", ParamValue::Choice(1)),
+                ("edges", ParamValue::Choice(1)),
+                ("space", ParamValue::Choice(space)),
+            ],
+        )
+        .unwrap();
+        blur.apply(&mut pixels, &Space::default());
+        (pixels.data()[19][0] + pixels.data()[20][0]) / 2.0
+    };
+    assert!((drawn(0) - 0.5).abs() < 0.01, "{}", drawn(0));
+    // Half the light is the value 0.735.
+    assert!((drawn(1) - 0.735).abs() < 0.01, "{}", drawn(1));
+}
+
+#[test]
 fn every_effect_says_how_far_it_reaches() {
     for spec in EFFECTS {
         let effect = Effect::new(spec.name, &[]).unwrap();

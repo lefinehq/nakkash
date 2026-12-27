@@ -204,12 +204,13 @@ impl Hasher {
                 self.color(*color);
             }
             Paint::Gradient(gradient) => {
-                self.u8(1);
                 let Gradient {
                     shape,
                     stops,
                     transform,
+                    straight,
                 } = &**gradient;
+                self.u8(if *straight { 2 } else { 1 });
                 match *shape {
                     GradientShape::Linear { start, end } => {
                         self.u8(0);

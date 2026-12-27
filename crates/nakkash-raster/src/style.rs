@@ -75,6 +75,12 @@ pub struct Gradient {
     /// From the gradient's own coordinates, those of `shape`, to those of
     /// the leaf it paints.
     pub transform: kurbo::Affine,
+    /// Colour and opacity mix apart between stops, so the colour of a clear
+    /// stop shows near it ([D447]). Otherwise a colour weighs as much as it
+    /// is opaque.
+    ///
+    /// [D447]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D447-a-gradient-may-mix-colour-and-opacity-apart.md
+    pub straight: bool,
 }
 
 /// Where a gradient's colours run.
@@ -158,6 +164,10 @@ impl Gradient {
         gradient
             .with_extend(peniko::Extend::Pad)
             .with_stops(stops.as_slice())
+            .with_interpolation_alpha_space(match self.straight {
+                true => peniko::InterpolationAlphaSpace::Unpremultiplied,
+                false => peniko::InterpolationAlphaSpace::Premultiplied,
+            })
     }
 }
 

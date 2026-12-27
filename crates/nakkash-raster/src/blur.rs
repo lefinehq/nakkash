@@ -11,7 +11,7 @@
 
 use vello_cpu::kurbo::{Affine, Vec2};
 
-use crate::colour::{choice, number, rgb};
+use crate::colour::{self, choice, number, rgb};
 
 use crate::composite::Operation;
 use crate::effect::{ParamValue, Space};
@@ -288,7 +288,25 @@ pub(crate) fn gaussian_blur_plan(values: &[ParamValue], space: &Space) -> Blur {
 
 /// `gaussian-blur`, see [`gaussian_blur_plan`].
 pub(crate) fn gaussian_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
-    blur(pixels, &gaussian_blur_plan(values, space));
+    let plan = gaussian_blur_plan(values, space);
+    match averages_light(values) {
+        true => {
+            colour::each(pixels, |[r, g, b, a]| {
+                [colour::decode(r), colour::decode(g), colour::decode(b), a]
+            });
+            blur(pixels, &plan);
+            colour::each(pixels, |[r, g, b, a]| {
+                [colour::encode(r), colour::encode(g), colour::encode(b), a]
+            });
+        }
+        false => blur(pixels, &plan),
+    }
+}
+
+/// Whether `gaussian-blur`'s `space` has it average light rather than the
+/// values as they are.
+pub(crate) fn averages_light(values: &[ParamValue]) -> bool {
+    choice(values, 3) == 1
 }
 
 /// `cross-blur`: blurs independently horizontally (`radius-x`) and vertically

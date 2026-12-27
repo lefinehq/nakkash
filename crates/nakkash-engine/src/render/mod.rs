@@ -1875,9 +1875,10 @@ fn drawing_up_to(
                 Ok(children)
             })?;
             shared = Some(instance);
-            // An uncollapsed composition is drawn as pixels on
-            // its own grid, then resamples them where it lands ([D122]).
-            rasterized = true;
+            // An uncollapsed composition is drawn as pixels on its own grid,
+            // then resamples them where it lands ([D122]), unless it asks
+            // to be drawn there.
+            rasterized = !compiled.continuous;
             children
         }
         ContentState::Comp(_, None)
@@ -1935,9 +1936,10 @@ fn drawing_up_to(
             ));
         }
     };
-    if children.is_empty() {
+    if children.is_empty() && !fx_slice.iter().any(|item| item.kind.outline.is_some()) {
         // Effects change what the layer drew, so without content there is
-        // nothing for them to change.
+        // nothing for them to change, but for those that paint along an
+        // outline: what they paint is their own.
         return Ok((None, EchoSpace::Local));
     }
     // A collapsed shape or text layer's effects run in its effect space,

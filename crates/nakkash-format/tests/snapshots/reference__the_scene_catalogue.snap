@@ -801,7 +801,17 @@ expression: text
           "doc": "corner radius in px; at most half the shorter side takes effect"
         }
       ],
-      "settings": [],
+      "settings": [
+        {
+          "name": "direction",
+          "choices": [
+            "clockwise",
+            "counterclockwise"
+          ],
+          "default": "clockwise",
+          "doc": "which way the outline runs from its first point, which a trim follows"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,
@@ -849,7 +859,17 @@ expression: text
           "doc": "the ellipse's centre, in px of its group"
         }
       ],
-      "settings": [],
+      "settings": [
+        {
+          "name": "direction",
+          "choices": [
+            "clockwise",
+            "counterclockwise"
+          ],
+          "default": "clockwise",
+          "doc": "which way the outline runs from its first point, which a trim follows"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,
@@ -1539,6 +1559,15 @@ expression: text
           "doc": "which areas count as inside where outlines cross"
         },
         {
+          "name": "mix",
+          "choices": [
+            "premultiplied",
+            "straight"
+          ],
+          "default": "premultiplied",
+          "doc": "what mixes between stops that are not equally opaque: `premultiplied`, each colour weighs as much as it is opaque; `straight`, colour and opacity mix apart, so the colour of a clear stop shows near it"
+        },
+        {
           "name": "composite",
           "choices": [
             "below",
@@ -1950,6 +1979,15 @@ expression: text
           ],
           "default": "layer",
           "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
+        },
+        {
+          "name": "mix",
+          "choices": [
+            "premultiplied",
+            "straight"
+          ],
+          "default": "premultiplied",
+          "doc": "what mixes between stops that are not equally opaque: `premultiplied`, each colour weighs as much as it is opaque; `straight`, colour and opacity mix apart, so the colour of a clear stop shows near it"
         },
         {
           "name": "composite",
@@ -11460,6 +11498,15 @@ expression: text
           ],
           "default": "transparent",
           "doc": "what lies beyond the frame's edges while blurring: nothing, or the edge pixels repeated"
+        },
+        {
+          "name": "space",
+          "choices": [
+            "gamma",
+            "linear"
+          ],
+          "default": "gamma",
+          "doc": "what is averaged: `gamma` the values as they are, `linear` light, decoding sRGB first and encoding it again after"
         }
       ],
       "input": null,

@@ -43,6 +43,8 @@ use crate::vector::{self, VectorBlur};
 pub enum Plan {
     /// A blur: box passes along rows, then along columns.
     Blur(Blur),
+    /// A blur of light: sRGB decoded first and encoded again after.
+    LightBlur(Blur),
     /// The bright parts blurred and combined with the layer.
     Glow(Glow),
     /// The layer's alpha, coloured, moved and blurred, behind the layer.
@@ -357,7 +359,13 @@ pub struct PlanSpec {
 pub const PLANS: &[PlanSpec] = &[
     PlanSpec {
         name: "gaussian-blur",
-        plan: |values, space| Plan::Blur(blur::gaussian_blur_plan(values, space)),
+        plan: |values, space| {
+            let plan = blur::gaussian_blur_plan(values, space);
+            match blur::averages_light(values) {
+                true => Plan::LightBlur(plan),
+                false => Plan::Blur(plan),
+            }
+        },
     },
     PlanSpec {
         name: "box-blur",

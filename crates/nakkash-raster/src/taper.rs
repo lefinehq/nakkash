@@ -125,9 +125,9 @@ pub struct Taper {
     pub wave: Wave,
 }
 
-/// The tolerance, in device px, that the rasteriser flattens strokes to
-/// (`vello_common`'s `TOL`); a tapered outline is sampled to the same.
-pub const DEVICE_TOLERANCE: f64 = 0.25;
+/// The tolerance, in device px, that outlines are flattened to; a tapered
+/// one is sampled to the same.
+pub const DEVICE_TOLERANCE: f64 = crate::fine::CLOSE;
 
 /// The most samples one stretch between two flattened points is split into
 /// by halving, as a depth: 2^16 samples, far past any width a frame shows.
@@ -137,9 +137,8 @@ const MOST_HALVINGS: u32 = 16;
 const MOST_ARC_POINTS: usize = 1024;
 
 /// The tolerance in an outline's own units that comes to
-/// [`DEVICE_TOLERANCE`] on the device under `transform`, as the rasteriser
-/// works its stroke tolerance out: never coarser than the device tolerance
-/// in the outline's units.
+/// [`DEVICE_TOLERANCE`] on the device under `transform`: never coarser than
+/// the device tolerance in the outline's units.
 pub fn tolerance(transform: Affine) -> f64 {
     DEVICE_TOLERANCE / stretch(transform).max(1.0)
 }

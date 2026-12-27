@@ -373,7 +373,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"puppet":[{"stop":"#fff"}]}` → a.shapes[0].puppet[0]: needs the key of its kind; expected one kind key: `pin`, `starch`
 `{"puppet":[{"starch":[0,0],"amount":2}]}` → a.shapes[0].puppet[0].amount: value 2 is outside 0..=1; expected a number from 0 to 1
 `{"puppet":[],"spacing":0}` → a.shapes[0].spacing: value 0 is outside 1..; expected a number of at least 1
-`{"rect":[1,1],"colour":1}` → a.shapes[0].colour: unknown rect key `colour`; expected one of rect, id, hidden, anim, position, round
+`{"rect":[1,1],"colour":1}` → a.shapes[0].colour: unknown rect key `colour`; expected one of rect, id, hidden, anim, direction, position, round
 `{"rect":[-1,1]}` → a.shapes[0].rect: value -1 is outside 0..; expected a number of at least 0
 `{"rect":"wide"}` → a.shapes[0].rect: `wide` is not a point; expected a point, `[x, y]` in JSON or `x,y` in a string, e.g. `[540, 960]`
 `{"rect":[1,1],"round":-2}` → a.shapes[0].round: value -2 is outside 0..; expected a number of at least 0
@@ -385,7 +385,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"star":5,"direction":"left"}` → a.shapes[0].direction: unknown star direction `left`; expected one of clockwise, counterclockwise
 `{"star":5,"size":[1,1]}` → a.shapes[0].size: unknown star key `size`; expected one of star, id, hidden, anim, type, direction, position, rotate, outer-radius, inner-radius, outer-roundness, inner-roundness
 `{"group":{}}` → a.shapes[0].group: invalid type: map; expected a list of item objects, e.g. [{"rect":[300,100]},{"fill":"#FFE000"}]
-`{"group":[{"rect":[1,1],"cap":"round"}]}` → a.shapes[0].group[0].cap: unknown rect key `cap`; expected one of rect, id, hidden, anim, position, round
+`{"group":[{"rect":[1,1],"cap":"round"}]}` → a.shapes[0].group[0].cap: unknown rect key `cap`; expected one of rect, id, hidden, anim, direction, position, round
 `{"stroke":"#000","cap":"pointy"}` → a.shapes[0].cap: unknown stroke cap `pointy`; expected one of butt, round, square
 `{"stroke":"#000","cap":1}` → a.shapes[0].cap: invalid type: integer `1`; expected a string
 `{"stroke":"#000","miter":0.5}` → a.shapes[0].miter: value 0.5 is outside 1..; expected a number of at least 1
