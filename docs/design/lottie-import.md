@@ -82,7 +82,7 @@ These are faults of the player that show in few files. The import draws what the
 
 Of the 184 files that do not pass, 91 have a middle frame that lies, but for 1 % of it, between the reference and what the player draws at its own size. What is left there are fine edges and edges that lie on each other, which the eye does not see. The others are led by the parts left out above, by the faults of the player the import does not repeat, by zigzags, offset paths and turned pictures that come close without passing, and by more of those edges.
 
-The reference is the player itself, in a browser, held at one frame at a time. Eight frames of each file are compared, spread over its length, once over white and once over black, with the rule of [Quality](../quality.md): a frame passes when at most 1 % of what it draws is more than 4 of 255 levels off. A file passes when all sixteen do. Five things about the reference matter:
+The reference is the player itself, in a browser, held at one frame at a time. Eight frames of each file are compared, spread over its length, once over white and once over black, with the rule of [Quality](quality.md): a frame passes when at most 1 % of what it draws is more than 4 of 255 levels off. A file passes when all sixteen do. Five things about the reference matter:
 
 - **It is drawn up to 16 times larger and averaged down.** At its own size a browser is off by more than the rule allows on small round shapes.
 - **Edges that lie on each other** then cover exactly what they cover. At its own size the player lets the shape below shine through such an edge, and so does nakkash. This counts against us.
