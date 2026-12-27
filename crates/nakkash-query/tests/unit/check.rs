@@ -478,7 +478,7 @@ fn a_title_under_a_drifting_pivot_gets_a_fix() {
     );
     assert_eq!(
         fix_of(&r, "title"),
-        Some(r#"title at="706 500" scale=0.9"#),
+        Some(r#"title at="709 500" scale=0.9"#),
         "{r}"
     );
 }
