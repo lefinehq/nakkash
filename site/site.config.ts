@@ -119,6 +119,7 @@ export const sidebar: Group[] = [
       "docs/design/motn-import.md",
       "docs/design/comp-import.md",
       "docs/design/drp-import.md",
+      "docs/design/lottie-import.md",
     ],
   },
   {
