@@ -21,7 +21,7 @@ use kurbo::{Point, Vec2};
 use nakkash_format::Curve;
 use nakkash_scene::PathSpan;
 
-use crate::model::{Color, Ease, Interpolation, Keyframe, Stream, Value};
+use crate::model::{Color, Ease, Interpolation, Keyframe, Path, Stream, Value, Vertex};
 
 impl Stream {
     /// The value at `time`, in composition seconds.
@@ -109,8 +109,16 @@ fn keyed(keys: &[Keyframe], time: f64) -> Value {
     // time; the eases' speeds are per second whichever way it runs.
     let seconds = (next.time - key.time).abs();
     let p = (along(time) - along(key.time)) / seconds;
+    let eased = |dim: usize, a: f64, b: f64| {
+        nakkash_scene::Ease::from_curve(curve(key, next, dim), b - a, seconds).sample(a, b, p)
+    };
+    if let (Value::Path(from), Value::Path(to)) = (&key.value, &next.value)
+        && let Some(path) = between(from, to, eased)
+    {
+        return Value::Path(path);
+    }
     let (Some(from), Some(to)) = (key.value.numbers(), next.value.numbers()) else {
-        // Paths and text step at each key.
+        // Text steps at each key.
         return key.value.clone();
     };
     if key.spatial.is_some() && from.len() >= 2 {
@@ -124,11 +132,30 @@ fn keyed(keys: &[Keyframe], time: f64) -> Value {
         .iter()
         .zip(&to)
         .enumerate()
-        .map(|(dim, (&a, &b))| {
-            nakkash_scene::Ease::from_curve(curve(key, next, dim), b - a, seconds).sample(a, b, p)
-        })
+        .map(|(dim, (&a, &b))| eased(dim, a, b))
         .collect();
     key.value.with_numbers(&numbers)
+}
+
+/// The path between `from` and `to`, each number `eased` on its own, as the
+/// scene's path keys are. None where one has more vertices than the other
+/// or only one is closed: such a path steps.
+fn between(from: &Path, to: &Path, eased: impl Fn(usize, f64, f64) -> f64) -> Option<Path> {
+    if from.closed != to.closed || from.vertices.len() != to.vertices.len() {
+        return None;
+    }
+    let pair = |a: [f64; 2], b: [f64; 2]| [eased(0, a[0], b[0]), eased(0, a[1], b[1])];
+    let vertices = from.vertices.iter().zip(&to.vertices);
+    Some(Path {
+        closed: from.closed,
+        vertices: vertices
+            .map(|(a, b)| Vertex {
+                point: pair(a.point, b.point),
+                in_tangent: pair(a.in_tangent, b.in_tangent),
+                out_tangent: pair(a.out_tangent, b.out_tangent),
+            })
+            .collect(),
+    })
 }
 
 /// The point at progress `p` along the flat motion path from `key` to

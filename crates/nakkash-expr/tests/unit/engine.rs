@@ -186,7 +186,7 @@ fn rig(h: &mut TestHost, main: NodeId) {
     );
     let line = layer(h, "Line", Some(rig), &[]);
     let contents = h.add(Some(line), NodeKind::Group, "ADBE Root Vectors Group");
-    h.property(contents, "ADBE Vector Shape", Val::Number(0.0));
+    h.property(contents, "ADBE Vector Shape", Val::Path(Box::new(wedge())));
     layer(
         h,
         "Deep",
@@ -586,6 +586,16 @@ fn line_path() -> NodeId {
         .unwrap()
 }
 
+/// The path on the rig's "Line": three points, its first with tangents.
+fn wedge() -> Shape {
+    Shape {
+        points: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 40.0]],
+        in_tangents: vec![[-5.0, 2.0], [0.0, 0.0], [0.0, 0.0]],
+        out_tangents: vec![[5.0, -2.0], [0.0, 0.0], [0.0, 0.0]],
+        closed: true,
+    }
+}
+
 /// `value`'s numbers, rounded to a millionth, so a turn's rounding goes.
 fn rounded(value: Val) -> Vec<f64> {
     let Val::Vector(v) = value else {
@@ -644,6 +654,49 @@ fn create_path_gives_a_path() {
     };
     assert_eq!(square.points.len(), 4);
     assert!(square.closed);
+}
+
+/// A path is read whole, made anew from its parts, and at a time.
+#[rstest::rstest]
+#[case::whole("value")]
+#[case::the_property("thisProperty")]
+#[case::at_a_time("thisProperty.valueAtTime(0)")]
+#[case::from_its_parts(
+    "createPath(thisProperty.points(), value.inTangents(), thisProperty.outTangents(0), value.isClosed())"
+)]
+#[case::one_made(
+    "var made = createPath(value.points(), value.inTangents(), value.outTangents()); createPath(made.points(), made.inTangents(), made.outTangents())"
+)]
+fn a_path_is_read(#[case] source: &str) {
+    assert_eq!(
+        value(eval(source, line_path(), 0.0)),
+        Val::Path(Box::new(wedge()))
+    );
+}
+
+/// Along a square of 100 px: by its length, turning at each corner, and
+/// held at the ends of what is open.
+#[rstest::rstest]
+#[case::a_side("createPath().pointOnPath(0.125)", &[50.0, 0.0])]
+#[case::a_corner_on("createPath().pointOnPath(0.375)", &[100.0, 50.0])]
+#[case::half("createPath().pointOnPath()", &[100.0, 100.0])]
+#[case::closed("createPath().pointOnPath(1)", &[0.0, 0.0])]
+#[case::way("createPath().tangentOnPath(0.375)", &[0.0, 1.0])]
+#[case::across("createPath().normalOnPath(0.375)", &[-1.0, 0.0])]
+#[case::open("createPath([[0, 0], [30, 40]], [], [], false).pointOnPath(2)", &[30.0, 40.0])]
+#[case::no_length("createPath([[7, 8]], [], [], false).pointOnPath(0.3)", &[7.0, 8.0])]
+#[case::a_property("thisProperty.pointOnPath(1, 0)", &[0.0, 0.0])]
+fn a_path_is_followed_by_its_length(#[case] source: &str, #[case] expected: &[f64]) {
+    assert_eq!(rounded(value(eval(source, line_path(), 0.0))), expected);
+}
+
+#[test]
+fn a_point_of_a_path_places_a_layer() {
+    let source = "thisProperty.points()[2]";
+    assert_eq!(
+        value(eval(source, line_path(), 0.0)),
+        Val::Vector(vec![30.0, 40.0])
+    );
 }
 
 #[test]

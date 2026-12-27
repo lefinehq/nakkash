@@ -226,8 +226,9 @@ fn to_js(value: Val, ctx: &mut Context) -> JsValue {
     }
 }
 
-/// A path as the object `createPath` gives: its points and tangents as
-/// arrays of pairs, and whether it is closed.
+/// A path as the object `createPath` gives: under `$path`, its points and
+/// tangents as arrays of pairs and whether it is closed, with the calls of
+/// the script's `$Path` that read them.
 fn path_js(shape: &Shape, ctx: &mut Context) -> JsValue {
     let pairs = |pairs: &[[f64; 2]], ctx: &mut Context| -> JsValue {
         let items: Vec<JsValue> = pairs
@@ -240,29 +241,38 @@ fn path_js(shape: &Shape, ctx: &mut Context) -> JsValue {
         ("points", pairs(&shape.points, ctx)),
         ("inTangents", pairs(&shape.in_tangents, ctx)),
         ("outTangents", pairs(&shape.out_tangents, ctx)),
-        ("closed", shape.closed.into()),
-        ("$path", true.into()),
+        ("isClosed", shape.closed.into()),
     ];
-    let object = JsObject::with_object_proto(ctx.intrinsics());
+    let parts = JsObject::with_object_proto(ctx.intrinsics());
     for (name, value) in fields {
-        object
+        parts
             .set(JsString::from(name), value, false, ctx)
             .expect("a plain object takes any key");
     }
+    let calls = ctx.global_object().get(JsString::from("$Path"), ctx);
+    let calls = calls.ok().and_then(|calls| calls.as_object());
+    let object = JsObject::with_object_proto(ctx.intrinsics());
+    object.set_prototype(calls);
+    object
+        .set(JsString::from("$path"), parts, false, ctx)
+        .expect("a plain object takes any key");
     object.into()
 }
 
-/// The path `object` holds, when it is one `createPath` gave: `None` for
+/// The path `object` holds, when it is one, made or read: `None` for
 /// any other object.
 fn path_from_js(object: &JsObject, ctx: &mut Context) -> std::result::Result<Option<Val>, String> {
+    let held = object
+        .get(JsString::from("$path"), ctx)
+        .map_err(|e| e.to_string())?;
+    let Some(parts) = held.as_object() else {
+        return Ok(None);
+    };
     let get = |name: &str, ctx: &mut Context| {
-        object
+        parts
             .get(JsString::from(name), ctx)
             .map_err(|e| e.to_string())
     };
-    if !get("$path", ctx)?.to_boolean() {
-        return Ok(None);
-    }
     let mut pairs = |name: &str| -> std::result::Result<Vec<[f64; 2]>, String> {
         let list = get(name, ctx)?;
         let Some(list) = list
@@ -286,7 +296,7 @@ fn path_from_js(object: &JsObject, ctx: &mut Context) -> std::result::Result<Opt
         points: pairs("points")?,
         in_tangents: pairs("inTangents")?,
         out_tangents: pairs("outTangents")?,
-        closed: get("closed", ctx)?.to_boolean(),
+        closed: get("isClosed", ctx)?.to_boolean(),
     };
     Ok(Some(Val::Path(Box::new(shape))))
 }

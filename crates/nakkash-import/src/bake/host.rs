@@ -24,12 +24,12 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use nakkash_expr::{Host, Missing, NodeId, NodeKind, Select, Val};
+use nakkash_expr::{Host, Missing, NodeId, NodeKind, Select, Shape, Val};
 
 use super::{Ask, AskKey, Layouts};
 use crate::model::{
-    Child, Color, Composition, Control, Group, Item, ItemKind, Layer, LayerKind, Parameter,
-    Project, Property, Stream, Value,
+    Child, Color, Composition, Control, Group, Item, ItemKind, Layer, LayerKind, Parameter, Path,
+    Project, Property, Stream, Value, Vertex,
 };
 
 /// A node of the project, with what an expression may read of it. Nodes own
@@ -139,6 +139,20 @@ enum Origin {
 /// component; components past the last take 1.
 pub(super) type Unit = [f64; 3];
 
+/// A property and the bits of the time it is read at.
+pub(super) type ReadAt = (NodeId, u64);
+
+/// A value that holds only while a cycle of expressions is evaluated: that
+/// of a property under evaluation, beneath its expression, or one computed
+/// from such a value.
+#[derive(Debug, Clone)]
+pub(super) struct Lent {
+    /// The value.
+    pub value: Val,
+    /// The evaluations under way it rests on.
+    pub rests: HashSet<ReadAt>,
+}
+
 /// What a property with an expression reads as, so far.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Baked {
@@ -200,6 +214,12 @@ pub(super) struct ProjectHost {
     seeds: u32,
     /// The values of the properties with expressions, as baked so far.
     pub(super) baked: RefCell<HashMap<NodeId, Baked>>,
+    /// The values lent while a cycle of expressions is evaluated, by
+    /// property and time ([`Lent`]).
+    pub(super) lent: RefCell<HashMap<ReadAt, Lent>>,
+    /// The evaluations under way that what the running expression read
+    /// rests on.
+    pub(super) rests: RefCell<HashSet<ReadAt>>,
     /// The last value asked for that is not baked yet, and when.
     pub(super) demand: Cell<Option<(NodeId, f64)>>,
     /// The property whose expression is running, innermost first.
@@ -250,6 +270,8 @@ impl ProjectHost {
                 layers: HashMap::new(),
                 sources: HashMap::new(),
                 baked: RefCell::new(HashMap::new()),
+                lent: RefCell::new(HashMap::new()),
+                rests: RefCell::new(HashSet::new()),
                 demand: Cell::new(None),
                 running: Cell::new(None),
                 own_reads: RefCell::new(HashSet::new()),
@@ -360,6 +382,9 @@ impl ProjectHost {
         origin: Origin,
     ) -> NodeId {
         let id = NodeId::try_from(self.entries.len()).expect("fewer than 2^32 nodes");
+        let numbered = numbered(&self.entries[up as usize].match_name);
+        let own = numbered.iter().position(|&other| other == match_name);
+        let index = own.map_or(index, |place| place + 1);
         let seed = (origin == Origin::Counted).then(|| {
             self.seeds += 1;
             self.seeds - 1
@@ -862,7 +887,7 @@ fn to_val(value: &Value, unit: Unit) -> Result<Val, Missing> {
     match value {
         Value::Number(n) => Ok(Val::Number(n * unit[0])),
         Value::Text(document) => Ok(Val::Text(document.text.clone())),
-        Value::Path(_) => Err(Missing::Unknown("a path's shape".into())),
+        Value::Path(path) => Ok(Val::Path(Box::new(shape_of(path)))),
         Value::Marker(marker) => Ok(Val::Marker(Box::new(nakkash_expr::Marker {
             comment: marker.comment.clone(),
             duration: marker.duration,
@@ -886,6 +911,18 @@ fn to_val(value: &Value, unit: Unit) -> Result<Val, Missing> {
                 .map(|(i, n)| n * unit.get(i).copied().unwrap_or(1.0))
                 .collect(),
         )),
+    }
+}
+
+/// A path of the project as an expression reads it: both keep a tangent as
+/// an offset from its vertex.
+fn shape_of(path: &Path) -> Shape {
+    let each = |of: fn(&Vertex) -> [f64; 2]| path.vertices.iter().map(of).collect();
+    Shape {
+        points: each(|vertex| vertex.point),
+        in_tangents: each(|vertex| vertex.in_tangent),
+        out_tangents: each(|vertex| vertex.out_tangent),
+        closed: path.closed,
     }
 }
 
@@ -1086,6 +1123,114 @@ fn attribute_match_names(name: &str) -> Option<&'static [&'static str]> {
         "maskExpansion" => &["ADBE Mask Offset"],
         _ => return None,
     })
+}
+
+/// The properties of a shape group in the order of their numbers, from 1,
+/// or none where a group's children are numbered as they come. A property
+/// keeps its number whether or not the project stores the ones before it
+/// ([D450]).
+///
+/// [D450]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D450-a-shape-property-keeps-its-number.md
+fn numbered(group: &str) -> &'static [&'static str] {
+    match group {
+        "ADBE Vector Shape - Group" => &["ADBE Vector Shape Direction", "ADBE Vector Shape"],
+        "ADBE Vector Shape - Rect" => &[
+            "ADBE Vector Shape Direction",
+            "ADBE Vector Rect Size",
+            "ADBE Vector Rect Position",
+            "ADBE Vector Rect Roundness",
+        ],
+        "ADBE Vector Shape - Ellipse" => &[
+            "ADBE Vector Shape Direction",
+            "ADBE Vector Ellipse Size",
+            "ADBE Vector Ellipse Position",
+        ],
+        "ADBE Vector Shape - Star" => &[
+            "ADBE Vector Shape Direction",
+            "ADBE Vector Star Type",
+            "ADBE Vector Star Points",
+            "ADBE Vector Star Position",
+            "ADBE Vector Star Rotation",
+            "ADBE Vector Star Inner Radius",
+            "ADBE Vector Star Outer Radius",
+            "ADBE Vector Star Inner Roundess",
+            "ADBE Vector Star Outer Roundess",
+        ],
+        "ADBE Vector Graphic - Fill" => &[
+            "ADBE Vector Blend Mode",
+            "ADBE Vector Composite Order",
+            "ADBE Vector Fill Rule",
+            "ADBE Vector Fill Color",
+            "ADBE Vector Fill Opacity",
+        ],
+        "ADBE Vector Graphic - Stroke" => &[
+            "ADBE Vector Blend Mode",
+            "ADBE Vector Composite Order",
+            "ADBE Vector Stroke Color",
+            "ADBE Vector Stroke Opacity",
+            "ADBE Vector Stroke Width",
+            "ADBE Vector Stroke Line Cap",
+            "ADBE Vector Stroke Line Join",
+            "ADBE Vector Stroke Miter Limit",
+            "ADBE Vector Stroke Dashes",
+            "ADBE Vector Stroke Taper",
+            "ADBE Vector Stroke Wave",
+        ],
+        "ADBE Vector Graphic - G-Fill" => &[
+            "ADBE Vector Blend Mode",
+            "ADBE Vector Composite Order",
+            "ADBE Vector Fill Rule",
+            "ADBE Vector Grad Type",
+            "ADBE Vector Grad Start Pt",
+            "ADBE Vector Grad End Pt",
+            "ADBE Vector Grad HiLite Length",
+            "ADBE Vector Grad HiLite Angle",
+            "ADBE Vector Grad Colors",
+            "ADBE Vector Fill Opacity",
+        ],
+        "ADBE Vector Graphic - G-Stroke" => &[
+            "ADBE Vector Blend Mode",
+            "ADBE Vector Composite Order",
+            "ADBE Vector Grad Type",
+            "ADBE Vector Grad Start Pt",
+            "ADBE Vector Grad End Pt",
+            "ADBE Vector Grad HiLite Length",
+            "ADBE Vector Grad HiLite Angle",
+            "ADBE Vector Grad Colors",
+            "ADBE Vector Stroke Opacity",
+            "ADBE Vector Stroke Width",
+            "ADBE Vector Stroke Line Cap",
+            "ADBE Vector Stroke Line Join",
+            "ADBE Vector Stroke Miter Limit",
+            "ADBE Vector Stroke Dashes",
+            "ADBE Vector Stroke Taper",
+            "ADBE Vector Stroke Wave",
+        ],
+        "ADBE Vector Filter - Trim" => &[
+            "ADBE Vector Trim Start",
+            "ADBE Vector Trim End",
+            "ADBE Vector Trim Offset",
+            "ADBE Vector Trim Type",
+        ],
+        "ADBE Vector Transform Group" => &[
+            "ADBE Vector Anchor",
+            "ADBE Vector Position",
+            "ADBE Vector Scale",
+            "ADBE Vector Skew",
+            "ADBE Vector Skew Axis",
+            "ADBE Vector Rotation",
+            "ADBE Vector Group Opacity",
+        ],
+        "ADBE Vector Repeater Transform" => &[
+            "ADBE Vector Repeater Anchor",
+            "ADBE Vector Repeater Position",
+            "ADBE Vector Repeater Scale",
+            "ADBE Vector Repeater Rotation",
+            "ADBE Vector Repeater Opacity 1",
+            "ADBE Vector Repeater Opacity 2",
+        ],
+        _ => &[],
+    }
 }
 
 /// Default rest values (in expression units) for omitted properties of vector
@@ -1331,6 +1476,10 @@ impl Host for ProjectHost {
                         Some(Baked::Empty) => return self.own_value(node, property, time),
                         // The bake says why it failed.
                         Some(Baked::Failed(_)) | None => {}
+                    }
+                    if let Some(lent) = self.lent.borrow().get(&(node, time.to_bits())) {
+                        self.rests.borrow_mut().extend(&lent.rests);
+                        return Ok(lent.value.clone());
                     }
                     self.demand.set(Some((node, time)));
                     return Err(Missing::Pending(node));

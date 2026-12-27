@@ -4,8 +4,9 @@
 //!
 //! - **Order.** An expression may read another property with an expression.
 //!   The read waits ([`nakkash_expr::Missing::Pending`]); the bake evaluates
-//!   that one at the time asked, remembers it, and runs the first again. A
-//!   cycle, or a chain deeper than [`MAX_DEPTH`], is reported.
+//!   that one at the time asked, remembers it, and runs the first again. In
+//!   a cycle, a property read while it is evaluated gives its value beneath
+//!   the expression ([D449]). A chain deeper than [`MAX_DEPTH`] is reported.
 //! - **Failure.** An expression that throws, reads what the import cannot
 //!   know, or reads one that failed, is not baked, with why; the map keeps
 //!   the keys under it. The original likewise stops using an expression
@@ -34,6 +35,7 @@
 //!   `textTotal` set ([`Bakes::parts`], [D64]).
 //!
 //! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D038-expressions-are-baked-at-import.md
+//! [D449]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D449-a-cycle-of-expressions-reads-the-value-beneath.md
 //! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D064-a-selector-may-choose-each-part-by-its-own-amount.md
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

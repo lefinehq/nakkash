@@ -8,7 +8,7 @@ use nakkash_expr::{
     Dialect, Engine, Failure, Host, Limits, Missing, NodeId, Program, STACK_SIZE, Shape, Val,
 };
 
-use super::host::{Baked, ProjectHost, Target};
+use super::host::{Baked, Lent, ProjectHost, ReadAt, Target};
 use super::{Bake, Bakes, Layouts, MAX_DEPTH, Sampled, Samples, UNMEASURED, address, dialect};
 use crate::model::{Composition, ItemKind, Path, Project, Property, Stream, Value, Vertex, along};
 use crate::parts;
@@ -132,6 +132,16 @@ fn bake_here(project: &Project, root: Option<u32>, layouts: &Layouts) -> Bakes {
     }
 }
 
+/// What one run of an expression gave.
+struct Ran {
+    /// Its value.
+    value: Val,
+    /// Whether it gives that value at every time.
+    constant: bool,
+    /// The evaluations under way it rests on.
+    rests: HashSet<ReadAt>,
+}
+
 /// The bake's state over one project.
 struct Baker {
     host: Rc<ProjectHost>,
@@ -145,7 +155,7 @@ struct Baker {
     /// The legacy forms repaired in each, by node.
     repairs: HashMap<NodeId, Vec<String>>,
     /// The evaluations under way, by node and time, to find cycles.
-    active: HashSet<(NodeId, u64)>,
+    active: HashSet<ReadAt>,
     /// The expressions that used noise or randomness.
     approximate: HashSet<NodeId>,
     /// The span of each comp the scene shows, by item id.
@@ -211,14 +221,14 @@ impl Baker {
         let mut values = Vec::with_capacity(times.len());
         let mut constant = false;
         for &time in &times {
-            let (value, still) = self.run(target.node, time, 0).map_err(Stop::why)?;
+            let ran = self.run(target.node, time, 0).map_err(Stop::why)?;
             // One number chooses the part along every axis.
-            let value = match value {
+            let value = match ran.value {
                 Val::Number(n) => Val::Vector(vec![n; 3]),
                 other => other,
             };
             values.push(value);
-            if still {
+            if ran.constant {
                 values.resize(times.len(), values[0].clone());
                 constant = true;
                 break;
@@ -289,6 +299,12 @@ impl Baker {
     /// An expression that waits for a rectangle is not remembered as
     /// failed: each read of it runs it again, and asks for the rectangle at
     /// the time it is read.
+    ///
+    /// One that is read again while it is evaluated gives its value beneath
+    /// the expression ([D449]). What rests on such a value is lent until the
+    /// outermost evaluation ends, so each property is baked from its own.
+    ///
+    /// [D449]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D449-a-cycle-of-expressions-reads-the-value-beneath.md
     fn evaluate(&mut self, node: NodeId, time: f64, depth: usize) -> Result<Val, Stop> {
         let bits = time.to_bits();
         match self.host.baked.borrow().get(&node) {
@@ -306,25 +322,41 @@ impl Baker {
             self.host.baked.borrow_mut().insert(node, Baked::Empty);
             return self.own_value(node, time);
         }
+        let read = (node, bits);
+        if self.active.contains(&read) {
+            let value = self.own_value(node, time)?;
+            self.lend(read, value.clone(), HashSet::from([read]));
+            return Ok(value);
+        }
         if depth > MAX_DEPTH {
             return Err(Stop::Failed(format!(
                 "expressions wait on one another more than {MAX_DEPTH} deep"
             )));
         }
-        if !self.active.insert((node, bits)) {
-            return Err(Stop::Failed(
-                "it is part of a cycle of expressions that read one another".into(),
-            ));
-        }
+        self.active.insert(read);
         let result = self.run(node, time, depth);
-        self.active.remove(&(node, bits));
+        self.active.remove(&read);
+        if self.active.is_empty() {
+            self.host.lent.borrow_mut().clear();
+        }
         let mut baked = self.host.baked.borrow_mut();
         match result {
-            Ok((value, true)) => {
+            Ok(Ran {
+                value, mut rests, ..
+            }) if rests.iter().any(|on| self.active.contains(on)) => {
+                rests.retain(|on| self.active.contains(on));
+                self.lend(read, value.clone(), rests);
+                Ok(value)
+            }
+            Ok(Ran {
+                value,
+                constant: true,
+                ..
+            }) => {
                 baked.insert(node, Baked::Constant(value.clone()));
                 Ok(value)
             }
-            Ok((value, false)) => {
+            Ok(Ran { value, .. }) => {
                 if let Baked::Values(values) = baked
                     .entry(node)
                     .or_insert_with(|| Baked::Values(HashMap::new()))
@@ -341,7 +373,13 @@ impl Baker {
         }
     }
 
-    /// `node`'s own value at `time`, bypassing its empty expression.
+    /// Lends `value` as what `read` gives, resting on `rests`.
+    fn lend(&self, read: ReadAt, value: Val, rests: HashSet<ReadAt>) {
+        let lent = Lent { value, rests };
+        self.host.lent.borrow_mut().insert(read, lent);
+    }
+
+    /// `node`'s own value at `time`, bypassing its expression.
     fn own_value(&self, node: NodeId, time: f64) -> Result<Val, Stop> {
         self.host
             .value_at(node, time, true)
@@ -357,11 +395,12 @@ impl Baker {
     }
 
     /// Runs `node`'s expression at `time` until nothing it reads waits:
-    /// its value, and whether it gives that value at every time.
-    fn run(&mut self, node: NodeId, time: f64, depth: usize) -> Result<(Val, bool), Stop> {
+    /// what it gave.
+    fn run(&mut self, node: NodeId, time: f64, depth: usize) -> Result<Ran, Stop> {
         let (program, _) = self.program(node).map_err(Stop::Failed)?;
         for _ in 0..MAX_WAITS {
             self.host.demand.set(None);
+            self.host.rests.borrow_mut().clear();
             let outer = self.host.running.replace(Some(node));
             let ran = self.engine.run(program, node, time);
             self.host.running.set(outer);
@@ -370,7 +409,11 @@ impl Baker {
                     if run.approximate {
                         self.approximate.insert(node);
                     }
-                    return Ok((run.value, run.constant));
+                    return Ok(Ran {
+                        value: run.value,
+                        constant: run.constant,
+                        rests: self.host.rests.take(),
+                    });
                 }
                 Err(Failure::Pending(_)) => {
                     let Some((other, at)) = self.host.demand.take() else {
