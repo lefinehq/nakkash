@@ -413,6 +413,9 @@ impl Typesetter {
             if index + 1 == count && !is_rtl {
                 placed.width += closing;
                 placed.advance += closing;
+                if let Some(last) = placed.advances.last_mut() {
+                    *last += closing;
+                }
             }
             let (line_start, shift) = match text.frame {
                 // A point line aligns on all it advances, trailing white
