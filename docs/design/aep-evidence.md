@@ -447,6 +447,14 @@ Other things we take without evidence:
 - **The colour's alpha** changes nothing ([C1](#colours)); the opacity is the solid's.
 - **m591** puts a black solid composite on the adjustment layers of six transitions whose photo placeholders the reference fills with photos the project does not have. With nothing in the placeholders, the black now covers what showed through them: 0.1071 → 0.1662 over all frames, on a sample excluded from the score for those photos.
 
+## Grid lines
+
+Grid (`ADBE Grid`) draws lines around the cells its Anchor and Corner span. The import writes them as the original draws them, so `border` in a scene is the lines' width. Measured by hand against the references; the sweep does not check it.
+
+| Belief | Evidence | Held, 2026-12-27 |
+|---|---|---|
+| GR1. A line is 1 px thinner than Border says, about the middle of the px its point names: a line at `c` with a border of `b` covers the px whose index is less than `b / 2` from `c`, the outermost by the part that is left. | m788, border 12, lines at rows 192, 384 and 576: over four frames each covers 11 rows, 187 to 197, 379 to 389 and 571 to 581, and sums to 10.8 rows of full strength. m750 and m751, border 2 every 2 px, read as a displacement map: every other row moves one way and the rest the other, all the way, where lines of 2 px would cover every row and lines of 1 px about the edge between two rows would half cover both. | 3 samples |
+
 ## Generator blending modes
 
 4-Color Gradient (`-0014`), Grid (`-0014`) and Fractal Noise (`-0030`) each have a Blending Mode menu that lays what they draw over their layer. The import reads it by the generator's own menu.

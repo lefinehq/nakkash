@@ -1463,6 +1463,58 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    /// A grid's lines are 1 px thinner than its border says, about the
+    /// middle of the px its points name; its cells keep their size.
+    #[test]
+    fn a_grid_takes_its_lines_as_they_are_drawn() {
+        let point = |x: f64, y: f64| Control::Point {
+            default: vec![x, y],
+        };
+        let definition = EffectDefinition {
+            name: "Grid".into(),
+            parameters: vec![
+                parameter("ADBE Grid-0000", Control::Layer),
+                parameter("ADBE Grid-0001", point(0.5, 0.5)),
+                parameter("ADBE Grid-0003", point(0.6, 0.6)),
+                parameter("ADBE Grid-0006", slider(5.0, 0.0, 4000.0)),
+            ],
+        };
+        let at = |x: f64, y: f64| Stream::Static(Value::Vector2([x, y]));
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Grid",
+                    vec![
+                        Child::Property(property("ADBE Grid-0001", at(0.0, 0.0))),
+                        Child::Property(property("ADBE Grid-0003", at(0.5, 0.5))),
+                        Child::Property(number("ADBE Grid-0006", 2.0)),
+                    ],
+                ),
+                group("ADBE Grid", vec![]),
+            ],
+            vec![("ADBE Grid", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["grid"], 1, "{fx}");
+        assert_eq!(fx[1]["grid"], 4, "the definition's own border: {fx}");
+        let number = |i: usize, key: &str, dim: usize| {
+            let n = fx[i][key][dim].as_f64();
+            n.unwrap_or_else(|| panic!("{key} {dim} of {fx}"))
+        };
+        for dim in 0..2 {
+            // From 0 to half the layer, and from its middle a tenth on.
+            let half = number(0, "corner", dim) - number(0, "anchor", dim);
+            let tenth = number(1, "corner", dim) - number(1, "anchor", dim);
+            assert!((tenth * 5.0 - half).abs() < 1e-3, "{fx}");
+            let middle = number(1, "anchor", dim) - number(0, "anchor", dim);
+            assert!((middle - half).abs() < 1e-3, "{fx}");
+            // Points of whole px lie half a px in.
+            assert_eq!(number(0, "anchor", dim).rem_euclid(1.0), 0.5, "{fx}");
+        }
+        assert!(import.mapping.by_what().is_empty());
+    }
+
     /// A block dissolve takes its completion as a share and its blocks in
     /// px; a feather, which it does not draw, is reported.
     #[test]

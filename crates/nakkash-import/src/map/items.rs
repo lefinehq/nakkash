@@ -1566,7 +1566,8 @@ fn rest_json(target: Target) -> Option<Json> {
 /// How `row`'s values become the scene's at `place`: an effect's point
 /// parameter is stored in fractions of the layer's effect space, so it
 /// becomes pixels of that space, measured from the layer's origin, or from
-/// where the parameter rests for a row that converts [`Convert::FromRest`]; a value
+/// where the parameter rests for a row that converts [`Convert::FromRest`],
+/// to the middle of the px it names for [`Convert::PixelMiddle`]; a value
 /// the row keeps in fractions of the layer's source (a mask's path, a
 /// layer's anchor point) becomes pixels of the source.
 fn convert(row: &Row, place: &Place<'_>) -> Convert {
@@ -1582,6 +1583,10 @@ fn convert(row: &Row, place: &Place<'_>) -> Convert {
         (Some(default), Convert::FromRest) => Convert::Sized {
             size: place.size,
             origin: [0, 1].map(|i| default.get(i).copied().unwrap_or(0.5) * place.size[i]),
+        },
+        (Some(_), Convert::PixelMiddle) => Convert::Sized {
+            size: place.size,
+            origin: place.origin.map(|o| o - 0.5),
         },
         (Some(_), _) => Convert::Sized {
             size: place.size,

@@ -1527,8 +1527,8 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
 ];
 
 use Convert::{
-    Angles, Color, FromRest, Level, LightAngle, Number, OfWidth, Path, Percent, Point,
-    PointPercent, Times,
+    Angles, Color, FromRest, Less, Level, LightAngle, Number, OfWidth, Path, Percent, PixelMiddle,
+    Point, PointPercent, Times,
 };
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
@@ -8012,17 +8012,17 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
-            row("ADBE Grid-0001", To::Prop("anchor"), Point, Parameter),
+            row("ADBE Grid-0001", To::Prop("anchor"), PixelMiddle, Parameter),
             row(
                 "ADBE Grid-0002",
                 To::Setting("size", GRID_SIZES),
                 Number,
                 Absent,
             ),
-            row("ADBE Grid-0003", To::Prop("corner"), Point, Parameter),
+            row("ADBE Grid-0003", To::Prop("corner"), PixelMiddle, Parameter),
             row("ADBE Grid-0004", To::Prop("width"), Number, Parameter),
             row("ADBE Grid-0005", To::Prop("height"), Number, Parameter),
-            row("ADBE Grid-0006", To::Prop("border"), Number, Parameter),
+            row("ADBE Grid-0006", To::Prop("border"), Less(1.0), Parameter),
             row(
                 "ADBE Grid-0007",
                 To::Ignore("a group of parameters"),
