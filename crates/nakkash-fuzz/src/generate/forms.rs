@@ -54,6 +54,8 @@ pub enum Form {
     Flag,
     /// `true`, `false` or an angle in degrees.
     Slant,
+    /// Kerns by pair of characters, `{"AT": -80}`.
+    PairKerns,
     /// A font, `<family> <size> [<weight>]`.
     Font,
     /// An object of text style keys, each from the style table.
@@ -359,7 +361,7 @@ pub fn matte_modes() -> Vec<&'static str> {
 const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
 
 /// The text style keys, in `STYLE_KEYS` order.
-pub const STYLE: [Row; 34] = [
+pub const STYLE: [Row; 35] = [
     draw("font", Form::Font, 0.3),
     draw("italic", Form::Flag, 0.2),
     draw("fill", Form::Colour, 0.4),
@@ -368,6 +370,7 @@ pub const STYLE: [Row; 34] = [
     draw("paint", Form::Choice(|| names(&PAINT_ORDERS)), 0.1),
     draw("tracking", Form::Number(-200.0, 800.0), 0.3),
     draw("kerning", Form::Choice(|| names(&KERNINGS)), 0.1),
+    draw("optical-pairs", Form::PairKerns, 0.1),
     draw("horizontal-scale", Form::Number(0.25, 3.0), 0.15),
     draw("vertical-scale", Form::Number(0.25, 3.0), 0.15),
     draw("leading", Form::Leading, 0.2),

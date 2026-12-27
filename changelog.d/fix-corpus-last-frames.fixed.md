@@ -1,0 +1,1 @@
+- Optically kerned text of an imported After Effects project has the spacing of the original: the project stores the space between each two letters, and the import now keeps it, in the new style key `optical-pairs`, instead of estimating it ([D433](docs/design/decisions/D433-an-import-keeps-the-optical-kerns-its-project-stores.md)).

@@ -587,9 +587,12 @@ impl Typesetter {
             {
                 continue;
             }
-            let kern = self
-                .profiles
-                .kern(face, &self.fonts.faces()[face], *first, *second);
+            let kern = match style.optical_pairs.get(&(*first, *second)) {
+                Some(kern) => kern / 1000.0,
+                None => self
+                    .profiles
+                    .kern(face, &self.fonts.faces()[face], *first, *second),
+            };
             if kern != 0.0 {
                 let scale = style.horizontal_scale * style.script.scale();
                 let size = match small {

@@ -156,6 +156,10 @@ pub struct ComposedSegment {
     pub width: f64,
     /// The glyph ids of its glyph runs, in order (inferred).
     pub glyphs: Vec<u32>,
+    /// The space after each of those glyphs beyond its own advance, in
+    /// pixels, where the project stores it: tracking, and the kern of
+    /// optically kerned characters (inferred).
+    pub spaces: Vec<f64>,
 }
 
 coded! {

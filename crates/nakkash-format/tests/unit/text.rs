@@ -72,6 +72,8 @@ fn key_names_are_unique_and_documented() {
 #[case::fills_over("paint-across", json!("fills-over"), false)]
 #[case::font_kerning("kerning", json!("font"), true)]
 #[case::no_kerning("kerning", json!("none"), false)]
+#[case::no_pairs("optical-pairs", json!({}), true)]
+#[case::a_pair("optical-pairs", json!({"AT": -80}), false)]
 #[case::normal_script("script", json!("normal"), true)]
 #[case::superscript("script", json!("superscript"), false)]
 #[case::subscript("script", json!("subscript"), false)]

@@ -255,6 +255,7 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
         Kerning::None => nakkash_text::Kerning::None,
         Kerning::Optical => nakkash_text::Kerning::Optical,
     };
+    out.optical_pairs = Arc::clone(&style.optical_pairs);
     out.leading = match style.leading {
         Leading::Auto => nakkash_text::Leading::Auto,
         Leading::Px(px) => nakkash_text::Leading::Px(px),

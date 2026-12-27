@@ -45,6 +45,7 @@ fn stored(session: &Session, comp: Option<&str>, layer: &str) -> StoredText {
                     advances: line.advances.clone(),
                     width: line.advances.last().copied().unwrap_or(0.0),
                     glyphs: Vec::new(),
+                    spaces: Vec::new(),
                 }],
             }
         })
@@ -189,6 +190,7 @@ fn an_empty_text_matches_a_single_empty_stored_line() {
             width,
             characters,
             glyphs: vec![3],
+            spaces: vec![],
             advances: Vec::new(),
         }],
     };

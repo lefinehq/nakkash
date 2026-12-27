@@ -46,6 +46,23 @@ fn the_base_style_comes_from_font_fill_and_style() {
 }
 
 #[test]
+fn optical_pairs_are_two_characters_and_a_number() {
+    let t =
+        text(r#""text":"Hi","style":{"kerning":"optical","optical-pairs":{"AT":-80,"T ":2.5}}"#);
+    let pairs = &t.first_style().optical_pairs;
+    assert_eq!(
+        pairs.iter().collect::<Vec<_>>(),
+        [(&('A', 'T'), &-80.0), (&('T', ' '), &2.5)]
+    );
+    for wrong in [r#"{"A":1}"#, r#"{"ATo":1}"#, r#"{"AT":"close"}"#, "[1]"] {
+        let scene = format!(
+            r#"{{"nakkash":1,"size":"100x100","fps":25,"dur":"1s","layers":[{{"id":"t","text":"Hi","font":"Inter Variable 20","style":{{"optical-pairs":{wrong}}}}}]}}"#
+        );
+        assert!(parse_document(&scene).is_err(), "{wrong}");
+    }
+}
+
+#[test]
 fn a_faux_italic_is_a_flag_or_an_angle() {
     let leans = |written: &str| {
         text(&format!(

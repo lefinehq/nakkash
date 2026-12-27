@@ -440,10 +440,43 @@ enum Composed {
         /// `/5`: its glyph ids (inferred).
         #[serde(rename = "5", default)]
         glyphs: Vec<u32>,
+        /// `/6`: how its glyphs are set, in runs of equal ones (inferred).
+        #[serde(rename = "6")]
+        set: Option<GlyphRuns>,
     },
     /// A node type this reader does not use.
     #[serde(other)]
     Other,
+}
+
+/// `/G /6`: what a glyph run sets on its glyphs, `<< /0 [ values ] /1
+/// [ counts ] >>`: each value holds for as many glyphs as its count.
+#[derive(Debug, Deserialize)]
+struct GlyphRuns {
+    #[serde(rename = "0", default)]
+    values: Vec<GlyphSetting>,
+    #[serde(rename = "1", default)]
+    counts: Vec<usize>,
+}
+
+/// `/G /6/0/i`: one value of [`GlyphRuns`].
+#[derive(Debug, Clone, Copy, Deserialize)]
+struct GlyphSetting {
+    /// `/3`: the space after each glyph beyond its own advance, in pixels:
+    /// its tracking, and its kern where the kerning is optical (`OK2` in
+    /// `docs/design/aep-evidence.md`).
+    #[serde(rename = "3", default)]
+    space: f64,
+}
+
+impl GlyphRuns {
+    /// The space after each glyph, in order.
+    fn spaces(&self) -> impl Iterator<Item = f64> {
+        self.values
+            .iter()
+            .zip(&self.counts)
+            .flat_map(|(value, &count)| std::iter::repeat_n(value.space, count))
+    }
 }
 
 /// `/S /15`: a segment's counts.
@@ -664,11 +697,15 @@ fn segments(nodes: &[Composed]) -> Vec<ComposedSegment> {
                     .map(|advances| advances.cumulative.clone())
                     .unwrap_or_default(),
                 width: glyph_runs(children)
-                    .filter_map(|(extent, _)| extent.map(|[left, _, right, _]| right - left))
+                    .filter_map(|(extent, ..)| extent.map(|[left, _, right, _]| right - left))
                     .sum(),
                 glyphs: glyph_runs(children)
-                    .flat_map(|(_, glyphs)| glyphs)
+                    .flat_map(|(_, glyphs, _)| glyphs)
                     .copied()
+                    .collect(),
+                spaces: glyph_runs(children)
+                    .filter_map(|(.., set)| set)
+                    .flat_map(GlyphRuns::spaces)
                     .collect(),
             }),
             _ => None,
@@ -676,10 +713,17 @@ fn segments(nodes: &[Composed]) -> Vec<ComposedSegment> {
         .collect()
 }
 
-/// The extent and glyph ids of each glyph run among `nodes`, in order.
-fn glyph_runs(nodes: &[Composed]) -> impl Iterator<Item = (Option<[f64; 4]>, &[u32])> {
+/// The extent, glyph ids and settings of each glyph run among `nodes`, in
+/// order.
+fn glyph_runs(
+    nodes: &[Composed],
+) -> impl Iterator<Item = (Option<[f64; 4]>, &[u32], Option<&GlyphRuns>)> {
     nodes.iter().filter_map(|node| match node {
-        Composed::Glyphs { extent, glyphs } => Some((*extent, glyphs.as_slice())),
+        Composed::Glyphs {
+            extent,
+            glyphs,
+            set,
+        } => Some((*extent, glyphs.as_slice(), set.as_ref())),
         _ => None,
     })
 }

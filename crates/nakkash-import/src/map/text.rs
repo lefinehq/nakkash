@@ -3,6 +3,8 @@
 //! first character run sets the base style; later runs write only what
 //! differs from it.
 
+use std::collections::BTreeMap;
+
 use nakkash_format::text::style_key;
 use serde_json::{Map, Value as Json, json};
 
@@ -384,13 +386,14 @@ impl Walk<'_> {
         self.uses_font(&base.font, &place.at);
         out.keys.insert("fill".into(), fill(base));
         let platform = self.project.platform;
-        let base_keys = character(base, platform);
+        let kerns = stored_kerns(document);
+        let base_keys = character(base, &kerns, platform);
         let mut style: Map<String, Json> = base_keys
             .iter()
             .filter(|(name, value)| !is_default(name, value))
             .map(|(name, value)| ((*name).to_owned(), value.clone()))
             .collect();
-        let (runs, uses) = runs(document, base, &base_keys, platform);
+        let (runs, uses) = runs(document, base, &base_keys, &kerns, platform);
         uses.into_iter()
             .for_each(|font| self.uses_font(font, &place.at));
         if !runs.is_empty() {
@@ -485,6 +488,7 @@ fn runs<'d>(
     document: &'d TextDocument,
     base: &CharacterStyle,
     base_keys: &[(&'static str, Json)],
+    kerns: &StoredKerns<'_>,
     platform: Platform,
 ) -> (Vec<Json>, Vec<&'d String>) {
     let mut uses = Vec::new();
@@ -495,7 +499,7 @@ fn runs<'d>(
         .skip(1)
         .filter(|run| !run.range.is_empty())
         .filter_map(|run| {
-            let mut differs: Map<String, Json> = character(&run.style, platform)
+            let mut differs: Map<String, Json> = character(&run.style, kerns, platform)
                 .into_iter()
                 .filter(|(name, value)| base_keys.iter().all(|(n, v)| n != name || v != value))
                 .map(|(name, value)| (name.to_owned(), value))
@@ -518,6 +522,88 @@ fn runs<'d>(
         })
         .collect();
     (runs, uses)
+}
+
+/// The kerns a project stores for optically kerned text, by font and by the
+/// two characters as they are drawn, in thousandths of an em.
+type StoredKerns<'d> = BTreeMap<&'d str, BTreeMap<String, Json>>;
+
+/// The kern of each pair of optically kerned characters in `document`'s
+/// stored lines: the space after the first one's glyph less its tracking
+/// (`OK2` in `docs/design/aep-evidence.md`).
+///
+/// A segment is read when it holds one glyph and one space for each of its
+/// characters, so the two match up. Small capitals and scripts are set at a
+/// size of their own and are left to the layout, as is a character whose
+/// capital is more than one.
+fn stored_kerns(document: &TextDocument) -> StoredKerns<'_> {
+    // One entry per UTF-16 code unit, the project's count of characters;
+    // `None` for half a character.
+    let units: Vec<Option<(usize, char)>> = document
+        .text
+        .char_indices()
+        .flat_map(|(byte, c)| {
+            let whole = (c.len_utf16() == 1).then_some((byte, c));
+            std::iter::repeat_n(whole, c.len_utf16())
+        })
+        .collect();
+    let set_in = |byte: usize| {
+        let run = document.characters.iter().find(|r| r.range.contains(&byte));
+        run.map(|run| &run.style).filter(|style| {
+            style.kerning == Kerning::Optical
+                && style.baseline_option == BaselineOption::Normal
+                && matches!(style.caps, Caps::Normal | Caps::All)
+        })
+    };
+    let mut kerns = StoredKerns::new();
+    let mut start = 0;
+    for segment in document.lines.iter().flat_map(|line| &line.segments) {
+        let characters = start..start + segment.characters;
+        start = characters.end;
+        let matched = segment.glyphs.len() == segment.characters
+            && segment.spaces.len() == segment.characters;
+        let Some(units) = units.get(characters.start..characters.end.min(units.len())) else {
+            continue;
+        };
+        if !matched {
+            continue;
+        }
+        for (pair, space) in units.windows(2).zip(&segment.spaces) {
+            let &[Some((at, first)), Some((next, second))] = pair else {
+                continue;
+            };
+            let (Some(style), Some(other)) = (set_in(at), set_in(next)) else {
+                continue;
+            };
+            let em = style.size * style.horizontal_scale;
+            let drawn = drawn(first, style).zip(drawn(second, other));
+            let Some((first, second)) = drawn.filter(|_| style.font == other.font && em > 0.0)
+            else {
+                continue;
+            };
+            let kern = space / em * 1000.0 - style.tracking;
+            // To a hundredth: the project stores the space to five decimals.
+            kerns
+                .entry(style.font.as_str())
+                .or_default()
+                .entry(String::from_iter([first, second]))
+                .or_insert_with(|| num((kern * 100.0).round() / 100.0));
+        }
+    }
+    kerns
+}
+
+/// The one character `c` is drawn as in `style`: `None` for a break between
+/// lines and for a character whose capital is more than one.
+fn drawn(c: char, style: &CharacterStyle) -> Option<char> {
+    if c.is_control() {
+        return None;
+    }
+    if style.caps != Caps::All {
+        return Some(c);
+    }
+    let mut capital = c.to_uppercase();
+    capital.next().filter(|_| capital.next().is_none())
 }
 
 /// Adds `keys` to the layer's `style`, which is written only when it holds a key.
@@ -578,8 +664,12 @@ fn faux_italic_degrees(platform: Platform, outlines: Option<Outlines>) -> Option
 }
 
 /// Every character key of `style` but its font and fill, with its value, for
-/// a project saved on `platform`.
-fn character(style: &CharacterStyle, platform: Platform) -> Vec<(&'static str, Json)> {
+/// a project saved on `platform` whose optical kerns are `kerns`.
+fn character(
+    style: &CharacterStyle,
+    kerns: &StoredKerns<'_>,
+    platform: Platform,
+) -> Vec<(&'static str, Json)> {
     let mut keys = Vec::new();
     // No stroke is a clear one, which draws nothing whatever its width.
     match &style.stroke {
@@ -604,6 +694,10 @@ fn character(style: &CharacterStyle, platform: Platform) -> Vec<(&'static str, J
         Kerning::Metrics | Kerning::Other(_) => "font",
     };
     keys.push(("kerning", json!(kerning)));
+    if style.kerning == Kerning::Optical {
+        let pairs = kerns.get(style.font.as_str());
+        keys.push(("optical-pairs", json!(pairs.cloned().unwrap_or_default())));
+    }
     let leading = if style.auto_leading {
         json!("auto")
     } else {

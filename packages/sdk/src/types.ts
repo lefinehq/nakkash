@@ -183,6 +183,8 @@ export interface TextStyle {
   paint?: "fill-over-stroke" | "stroke-over-fill";
   tracking?: number;
   kerning?: boolean | "metrics" | "optical" | "none";
+  /** Kerns by pair of characters for optical kerning, in thousandths of an em. */
+  "optical-pairs"?: Record<string, number>;
   "horizontal-scale"?: number;
   "vertical-scale"?: number;
   leading?: number | "auto";

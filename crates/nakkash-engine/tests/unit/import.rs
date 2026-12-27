@@ -451,6 +451,7 @@ fn a_box_widens_to_keep_the_lines_the_project_laid_out() {
                 advances: Vec::new(),
                 width: 205.0,
                 glyphs: Vec::new(),
+                spaces: Vec::new(),
             }],
         }],
     }];

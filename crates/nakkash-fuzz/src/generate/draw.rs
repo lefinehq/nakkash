@@ -97,6 +97,7 @@ pub fn form(rng: &mut Rng, form: Form, key: &str, place: &Place) -> Option<Value
             true => json!(rng.chance(0.8)),
             false => values::json(round(45.0 * rng.unit())),
         },
+        Form::PairKerns => pair_kerns(rng),
         Form::Font => font(rng),
         Form::Style => Value::Object(style(rng, place, |key| !key.on_layer)),
         Form::Runs => runs(rng, place)?,
@@ -168,6 +169,16 @@ fn font(rng: &mut Rng) -> Value {
         true => json!(format!("{FAMILY} {size} {}", 100 * rng.int(1, 9))),
         false => json!(format!("{FAMILY} {size}")),
     }
+}
+
+/// Kerns for up to three pairs of the characters generated words use.
+fn pair_kerns(rng: &mut Rng) -> Value {
+    const CHARACTERS: [char; 6] = ['A', 'T', 'o', 'e', 'r', ' '];
+    let pairs = (0..rng.int(0, 3)).filter_map(|_| {
+        let pair = String::from_iter([*rng.pick(&CHARACTERS)?, *rng.pick(&CHARACTERS)?]);
+        Some((pair, json!(rng.int(-200, 200))))
+    });
+    Value::Object(pairs.collect())
 }
 
 /// A shutter angle, now and then with a phase and a count of samples.

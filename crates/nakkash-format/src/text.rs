@@ -2,7 +2,9 @@
 //! `runs` and its `paragraphs` set, as one table ([`STYLE_KEYS`]) of names,
 //! levels, accepted values and typed setters.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
+use std::sync::Arc;
 
 use serde_json::Value as Json;
 
@@ -152,6 +154,9 @@ pub struct CharacterStyle {
     pub scale_y: f64,
     /// Whether the font's kerning pairs space the characters.
     pub kerning: Kerning,
+    /// The kerns [`Kerning::Optical`] gives pairs of characters whatever
+    /// their shapes, in thousandths of an em.
+    pub optical_pairs: PairKerns,
     /// The distance from the previous baseline.
     pub leading: Leading,
     /// How far the baseline is raised, in px.
@@ -188,6 +193,7 @@ impl CharacterStyle {
             scale_x: 1.0,
             scale_y: 1.0,
             kerning: Kerning::Font,
+            optical_pairs: PairKerns::default(),
             leading: Leading::Auto,
             baseline: 0.0,
             caps: Caps::Normal,
@@ -347,6 +353,10 @@ pub enum Kerning {
     /// By the characters' shapes, the font's kerning pairs left out.
     Optical,
 }
+
+/// Kerns by the two characters they stand between, as they are drawn, in
+/// thousandths of an em. Shared, since a style is copied for each run.
+pub type PairKerns = Arc<BTreeMap<(char, char), f64>>;
 
 /// Which paint is on top.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -632,6 +642,26 @@ fn choice<T: Copy>(written: &Json, what: &str, names: &'static [(&'static str, T
         .ok_or_else(|| Diagnostic::unknown(what, &name, table::names(names)))
 }
 
+/// Reads `written` as kerns by pair of characters.
+fn pair_kerns(written: &Json) -> Result<PairKerns> {
+    let pairs: BTreeMap<String, Json> = crate::de::from_value(written)?;
+    pairs
+        .iter()
+        .map(|(pair, kern)| {
+            let mut characters = pair.chars();
+            match (characters.next(), characters.next(), characters.next()) {
+                (Some(first), Some(second), None) => Ok(((first, second), finite(kern)?)),
+                _ => Err(Diagnostic::new(
+                    Kind::Invalid,
+                    format!("`{pair}` is not a pair of characters"),
+                )
+                .expected("two characters, e.g. `AT`")),
+            }
+        })
+        .collect::<Result<BTreeMap<_, _>>>()
+        .map(Arc::new)
+}
+
 /// Reads `written` as `true` or `false`.
 fn flag(written: &Json) -> Result<bool> {
     crate::de::from_value(written)
@@ -671,7 +701,7 @@ fn slant(written: &Json) -> Result<f64> {
 }
 
 /// Every style key: characters, then paragraphs, then the whole text.
-pub static STYLE_KEYS: [StyleKey; 34] = [
+pub static STYLE_KEYS: [StyleKey; 35] = [
     StyleKey {
         name: "font",
         form: "`<family or PostScript name> <size> [<weight>]`, e.g. `Lato-Black 55`",
@@ -749,6 +779,16 @@ pub static STYLE_KEYS: [StyleKey; 34] = [
         on_layer: false,
         set: Setter::Character(|s, j| {
             s.kerning = choice(j, "kerning", &KERNINGS)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "optical-pairs",
+        form: "pairs of characters and their kerns, in thousandths of an em, e.g. `{\"AT\": -80}`",
+        doc: "the kerns optical kerning gives these pairs instead of the ones it measures, by the two characters as drawn (capitals under `caps: all`)",
+        on_layer: false,
+        set: Setter::Character(|s, j| {
+            s.optical_pairs = pair_kerns(j)?;
             Ok(())
         }),
     },

@@ -16827,6 +16827,12 @@ expression: text
       "on_layer": false
     },
     {
+      "name": "optical-pairs",
+      "form": "pairs of characters and their kerns, in thousandths of an em, e.g. `{\"AT\": -80}`",
+      "doc": "the kerns optical kerning gives these pairs instead of the ones it measures, by the two characters as drawn (capitals under `caps: all`)",
+      "on_layer": false
+    },
+    {
       "name": "horizontal-scale",
       "form": "a number above 0, e.g. `0.93`",
       "doc": "how much wider than the font draws them the characters are set: advances, tracking and glyphs; 1 by default",

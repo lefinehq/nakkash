@@ -1,5 +1,8 @@
 //! Unit tests for `src/typeset.rs`.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use kurbo::Size;
 use nakkash_format::Kind;
 use proptest::prelude::*;
@@ -1095,6 +1098,24 @@ fn without_kerning_each_character_advances_by_its_own_width() {
         assert!(close(glyph.advance, own), "{} vs {own}", glyph.advance);
     }
     assert!(kerned.lines[0].width < apart.lines[0].width - 1.0);
+}
+
+#[test]
+fn a_pair_given_its_kern_is_not_measured() {
+    let mut styled = StyledText::plain("ATo", style(REGULAR, 100.0));
+    styled.runs[0].style.kerning = Kerning::Optical;
+    let measured = lay(&styled);
+    styled.runs[0].style.optical_pairs = Arc::new(BTreeMap::from([(('A', 'T'), -200.0)]));
+    let given = lay(&styled);
+    styled.runs[0].style.kerning = Kerning::None;
+    let apart = lay(&styled);
+    let advances = |layout: &TextLayout| -> Vec<f64> {
+        layout.runs[0].glyphs.iter().map(|g| g.advance).collect()
+    };
+    let (measured, given, apart) = (advances(&measured), advances(&given), advances(&apart));
+    // 200 thousandths of 100 px; the pair it does not name is as before.
+    assert!(close(given[0], apart[0] - 20.0), "{given:?} {apart:?}");
+    assert!(close(given[1], measured[1]), "{given:?} {measured:?}");
 }
 
 #[test]
