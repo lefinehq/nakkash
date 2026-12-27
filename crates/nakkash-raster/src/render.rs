@@ -2965,6 +2965,33 @@ impl<'a> Painter<'a> {
         }
     }
 
+    /// Strokes `path` with `stroke`, culling parts outside `view` ([D437]).
+    ///
+    /// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+    fn stroke_path_in(
+        &mut self,
+        path: &kurbo::BezPath,
+        stroke: &StrokeStyle,
+        view: crate::taper::View,
+    ) {
+        match crate::taper::cull_stroke(path, stroke, view) {
+            crate::taper::SeenStroke::Empty => {}
+            crate::taper::SeenStroke::Original => {
+                self.ctx.set_stroke(stroke.to_vello());
+                self.ctx.stroke_path(path);
+            }
+            crate::taper::SeenStroke::Culled { path, dashed } => {
+                let style = if dashed {
+                    stroke.to_vello_undashed()
+                } else {
+                    stroke.to_vello()
+                };
+                self.ctx.set_stroke(style);
+                self.ctx.stroke_path(&path);
+            }
+        }
+    }
+
     fn path(&mut self, draw: &PathDraw, transform: Affine) {
         // A dash pattern finer than a px is seen as the share of the solid
         // stroke it covers (D188).
@@ -2998,8 +3025,7 @@ impl<'a> Painter<'a> {
             }
             DrawStyle::Stroke(stroke) => match &stroke.taper {
                 None => {
-                    self.ctx.set_stroke(stroke.to_vello());
-                    self.ctx.stroke_path(&draw.path);
+                    self.stroke_path_in(&draw.path, stroke, self.view(transform));
                 }
                 // A tapered stroke is the fill of its outline (D124),
                 // sampled to the tolerance the rasteriser strokes to here.
@@ -3038,8 +3064,14 @@ impl<'a> Painter<'a> {
             } => {
                 self.ctx.set_transform(transform);
                 self.set_paint_at(&draw.paint, leaf);
-                self.ctx.set_stroke(stroke.to_vello());
-                self.ctx.stroke_path(&path);
+                self.stroke_path_in(
+                    &path,
+                    stroke,
+                    crate::taper::View {
+                        transform,
+                        window: self.window(),
+                    },
+                );
             }
             Laid::Fill {
                 outline,
@@ -3124,8 +3156,9 @@ impl<'a> Painter<'a> {
                 if draw.glyph_transform.is_some()
                     && let Some(outlines) = glyph::outlines(draw)
                 {
+                    let view = self.view(transform);
                     for outline in &outlines {
-                        self.ctx.stroke_path(outline);
+                        self.stroke_path_in(outline, stroke, view);
                     }
                     self.ctx.reset_paint_transform();
                     return Ok(());

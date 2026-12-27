@@ -366,11 +366,15 @@ impl StrokeStyle {
         }
     }
 
-    pub(crate) fn to_vello(&self) -> kurbo::Stroke {
-        let stroke = kurbo::Stroke::new(self.width)
+    pub(crate) fn to_vello_undashed(&self) -> kurbo::Stroke {
+        kurbo::Stroke::new(self.width)
             .with_caps(self.cap.to_vello())
             .with_join(self.join.to_vello())
-            .with_miter_limit(self.miter_limit);
+            .with_miter_limit(self.miter_limit)
+    }
+
+    pub(crate) fn to_vello(&self) -> kurbo::Stroke {
+        let stroke = self.to_vello_undashed();
         match &self.dashes {
             None => stroke,
             Some(dashes) => stroke.with_dashes(dashes.offset, dashes.pattern.iter().copied()),
@@ -499,7 +503,7 @@ impl Dashes {
     /// One whole repeat of the pattern as dash and gap pairs, none below 0:
     /// an odd count of lengths repeats twice, the second time with dashes
     /// and gaps swapped, as the rasteriser dashes it.
-    fn lengths(&self) -> Vec<f64> {
+    pub(crate) fn lengths(&self) -> Vec<f64> {
         let mut lengths: Vec<f64> = self.pattern.iter().map(|l| l.max(0.0)).collect();
         if lengths.len() % 2 == 1 {
             lengths.extend_from_within(..);

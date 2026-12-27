@@ -376,7 +376,7 @@ pub fn outline_in(
     let dashed: BezPath;
     let source = match &style.dashes {
         Some(dashes) => {
-            dashed = kurbo::dash(path.iter(), dashes.offset, &dashes.pattern).collect();
+            dashed = dash_in(path, style, dashes, view);
             &dashed
         }
         None => path,
@@ -403,6 +403,746 @@ pub fn outline_in(
         pen.line(line, total_visible, &mut out);
     }
     out
+}
+
+/// The most times the curves of one untapered or dashed stroke are halved, all
+/// together, to find what of them a view shows ([D437]).
+///
+/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+const MOST_STROKE_SPLITS: usize = 65_536;
+
+/// What of a stroked path a [`View`] needs the rasteriser to draw ([D437]).
+///
+/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum SeenStroke {
+    /// Nothing of the stroke reaches the view's window.
+    Empty,
+    /// The input path and style can be stroked unchanged.
+    Original,
+    /// A view-culled path to stroke; when `dashed` is true, visible runs have
+    /// already been cut into dashes at their exact phases, so the caller must
+    /// stroke with [`StrokeStyle::to_vello_undashed`].
+    Culled { path: BezPath, dashed: bool },
+}
+
+/// Even dash pattern and period prepared for view-culled dashing.
+struct DashSpec {
+    offset: f64,
+    lengths: Vec<f64>,
+    period: f64,
+}
+
+/// One contiguous visible slice of a subpath.
+struct StrokeRun {
+    start_phase: f64,
+    segs: Vec<PathSeg>,
+    closed: bool,
+}
+
+/// Whether `view` has a finite transform and a non-empty, non-`NaN` window.
+fn valid_view(view: View) -> bool {
+    view.transform.as_coeffs().iter().all(|c| c.is_finite())
+        && !view.window.x0.is_nan()
+        && !view.window.y0.is_nan()
+        && !view.window.x1.is_nan()
+        && !view.window.y1.is_nan()
+        && view.window.width() > 0.0
+        && view.window.height() > 0.0
+}
+
+/// How far a stroke outline reaches from its centreline, in the path's units.
+fn reach_in_units(style: &StrokeStyle) -> f64 {
+    let miter = if style.miter_limit.is_finite() {
+        style.miter_limit.max(1.0)
+    } else {
+        1.0
+    };
+    (style.width / 2.0) * miter.max(std::f64::consts::SQRT_2)
+}
+
+/// Inflates finite edges of `r` by `by` while keeping infinite edges intact.
+fn inflate_rect(r: Rect, by: f64) -> Rect {
+    let sub = |v: f64| if v.is_finite() { v - by } else { v };
+    let add = |v: f64| if v.is_finite() { v + by } else { v };
+    Rect::new(sub(r.x0), sub(r.y0), add(r.x1), add(r.y1))
+}
+
+/// Whether two rectangles do not intersect (touching edges count as meeting).
+fn disjoint(a: Rect, b: Rect) -> bool {
+    a.x1 < b.x0 || a.y1 < b.y0 || a.x0 > b.x1 || a.y0 > b.y1
+}
+
+/// Whether `outer` contains every edge of `inner`.
+fn contains_rect(outer: Rect, inner: Rect) -> bool {
+    inner.x0 >= outer.x0 && inner.y0 >= outer.y0 && inner.x1 <= outer.x1 && inner.y1 <= outer.y1
+}
+
+/// Overflow-safe Euclidean distance between `a` and `b`.
+fn dist_safe(a: Point, b: Point) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    if dx.is_finite() && dy.is_finite() {
+        dx.hypot(dy)
+    } else {
+        (0.5 * b.x - 0.5 * a.x).hypot(0.5 * b.y - 0.5 * a.y) * 2.0
+    }
+}
+
+/// Overflow-safe linear interpolation between `a` and `b`.
+fn lerp_safe(a: Point, b: Point, t: f64) -> Point {
+    Point::new((1.0 - t) * a.x + t * b.x, (1.0 - t) * a.y + t * b.y)
+}
+
+/// Exact Liang-Barsky clip of finite segment `(a, b)` against finite `bounds`.
+fn clip_line_to_rect(a: Point, b: Point, bounds: Rect) -> Option<(f64, f64)> {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let mut t0 = 0.0_f64;
+    let mut t1 = 1.0_f64;
+    let checks = [
+        (-dx, a.x - bounds.x0),
+        (dx, bounds.x1 - a.x),
+        (-dy, a.y - bounds.y0),
+        (dy, bounds.y1 - a.y),
+    ];
+    for (p, q) in checks {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 {
+                if r > t1 {
+                    return None;
+                }
+                if r > t0 {
+                    t0 = r;
+                }
+            } else {
+                if r < t0 {
+                    return None;
+                }
+                if r < t1 {
+                    t1 = r;
+                }
+            }
+        }
+    }
+    Some((t0, t1))
+}
+
+/// Control points of `seg` mapped by `transform`, returning their bounding box
+/// and whether every transformed coordinate is finite.
+fn seg_dev_bounds(seg: PathSeg, transform: Affine) -> Option<(Rect, bool)> {
+    let pts: &[Point] = match &seg {
+        PathSeg::Line(l) => &[l.p0, l.p1],
+        PathSeg::Quad(q) => &[q.p0, q.p1, q.p2],
+        PathSeg::Cubic(c) => &[c.p0, c.p1, c.p2, c.p3],
+    };
+    let mut all_finite = true;
+    let first = transform * pts[0];
+    if !(pts[0].x.is_finite() && pts[0].y.is_finite() && first.x.is_finite() && first.y.is_finite())
+    {
+        all_finite = false;
+    }
+    if first.x.is_nan() || first.y.is_nan() {
+        return None;
+    }
+    let mut rect = Rect::from_points(first, first);
+    for &p in &pts[1..] {
+        let tp = transform * p;
+        if !(p.x.is_finite() && p.y.is_finite() && tp.x.is_finite() && tp.y.is_finite()) {
+            all_finite = false;
+        }
+        if tp.x.is_nan() || tp.y.is_nan() {
+            return None;
+        }
+        rect = rect.union_pt(tp);
+    }
+    Some((rect, all_finite))
+}
+
+/// Overflow-safe control polygon length of `seg`.
+fn seg_poly_len(seg: PathSeg) -> f64 {
+    let pts: &[Point] = match &seg {
+        PathSeg::Line(l) => &[l.p0, l.p1],
+        PathSeg::Quad(q) => &[q.p0, q.p1, q.p2],
+        PathSeg::Cubic(c) => &[c.p0, c.p1, c.p2, c.p3],
+    };
+    pts.windows(2).map(|p| dist_safe(p[0], p[1])).sum()
+}
+
+/// Overflow-safe arc length of `seg` accurate to `arclen_tol`.
+fn seg_arclen(seg: PathSeg, arclen_tol: f64) -> f64 {
+    match seg {
+        PathSeg::Line(l) => dist_safe(l.p0, l.p1),
+        other => {
+            let size = seg_poly_len(other);
+            if size == 0.0 {
+                0.0
+            } else if !size.is_finite() {
+                f64::INFINITY
+            } else {
+                other.arclen(arclen_tol.max(size * 1e-12))
+            }
+        }
+    }
+}
+
+/// Single-pass transformed control-point bounding box of `path` and whether
+/// every raw and transformed coordinate is finite.
+fn path_dev_bounds(path: &BezPath, transform: Affine) -> Option<(Rect, bool)> {
+    let mut rect: Option<Rect> = None;
+    let mut all_finite = true;
+    let mut visit = |p: Point| {
+        let tp = transform * p;
+        if !(p.x.is_finite() && p.y.is_finite() && tp.x.is_finite() && tp.y.is_finite()) {
+            all_finite = false;
+            return;
+        }
+        rect = Some(match rect {
+            Some(r) => r.union_pt(tp),
+            None => Rect::from_points(tp, tp),
+        });
+    };
+    for el in path.iter() {
+        match el {
+            PathEl::MoveTo(p) | PathEl::LineTo(p) => visit(p),
+            PathEl::QuadTo(p1, p2) => {
+                visit(p1);
+                visit(p2);
+            }
+            PathEl::CurveTo(p1, p2, p3) => {
+                visit(p1);
+                visit(p2);
+                visit(p3);
+            }
+            PathEl::ClosePath => {}
+        }
+    }
+    rect.map(|r| (r, all_finite))
+}
+
+/// Bounding box of a subpath's starting point and segments in device space.
+fn subpath_dev_bounds(start: Point, segs: &[PathSeg], transform: Affine) -> (Rect, bool) {
+    let ts = transform * start;
+    let mut all_finite =
+        start.x.is_finite() && start.y.is_finite() && ts.x.is_finite() && ts.y.is_finite();
+    let mut rect = if ts.x.is_nan() || ts.y.is_nan() {
+        Rect::ZERO
+    } else {
+        Rect::from_points(ts, ts)
+    };
+    let mut has_point = !(ts.x.is_nan() || ts.y.is_nan());
+    for &seg in segs {
+        match seg_dev_bounds(seg, transform) {
+            Some((r, finite)) => {
+                all_finite &= finite;
+                rect = if has_point { rect.union(r) } else { r };
+                has_point = true;
+            }
+            None => all_finite = false,
+        }
+    }
+    (rect, all_finite)
+}
+
+/// Splits `path` into subpaths with explicit closing lines for SVG semantics.
+fn split_subpaths(path: &BezPath) -> Vec<(Point, Vec<PathSeg>, bool)> {
+    let mut out = Vec::new();
+    let mut current: Option<(Point, Vec<PathSeg>)> = None;
+    let mut start = Point::ZERO;
+    let mut last = Point::ZERO;
+    for el in path.iter() {
+        match el {
+            PathEl::MoveTo(p) => {
+                if let Some((s, segs)) = current.take() {
+                    out.push((s, segs, false));
+                }
+                start = p;
+                last = p;
+                current = Some((p, Vec::new()));
+            }
+            PathEl::LineTo(p) => {
+                let (_, segs) = current.get_or_insert_with(|| (start, Vec::new()));
+                segs.push(PathSeg::Line(kurbo::Line::new(last, p)));
+                last = p;
+            }
+            PathEl::QuadTo(p1, p2) => {
+                let (_, segs) = current.get_or_insert_with(|| (start, Vec::new()));
+                segs.push(PathSeg::Quad(QuadBez::new(last, p1, p2)));
+                last = p2;
+            }
+            PathEl::CurveTo(p1, p2, p3) => {
+                let (_, segs) = current.get_or_insert_with(|| (start, Vec::new()));
+                segs.push(PathSeg::Cubic(CubicBez::new(last, p1, p2, p3)));
+                last = p3;
+            }
+            PathEl::ClosePath => {
+                if let Some((s, mut segs)) = current.take() {
+                    if last != s {
+                        segs.push(PathSeg::Line(kurbo::Line::new(last, s)));
+                    }
+                    out.push((s, segs, true));
+                }
+                last = start;
+            }
+        }
+    }
+    if let Some((s, segs)) = current.take() {
+        out.push((s, segs, false));
+    }
+    out
+}
+
+/// Appends `segs` to `out`, omitting a redundant closing `LineTo(start)` when
+/// `closed` is true.
+fn push_run_path(out: &mut BezPath, segs: &[PathSeg], closed: bool) {
+    let Some(first) = segs.first() else {
+        return;
+    };
+    let start = first.start();
+    out.move_to(start);
+    let end = if closed
+        && let Some(PathSeg::Line(l)) = segs.last()
+        && l.p1 == start
+    {
+        segs.len() - 1
+    } else {
+        segs.len()
+    };
+    let mut cursor = start;
+    for &seg in &segs[..end] {
+        if seg.start() != cursor {
+            out.move_to(seg.start());
+        }
+        match seg {
+            PathSeg::Line(l) => out.line_to(l.p1),
+            PathSeg::Quad(q) => out.quad_to(q.p1, q.p2),
+            PathSeg::Cubic(c) => out.curve_to(c.p1, c.p2, c.p3),
+        }
+        cursor = seg.end();
+    }
+    if closed {
+        out.close_path();
+    }
+}
+
+/// Whether `seg` has all finite control points.
+fn seg_is_finite(seg: PathSeg) -> bool {
+    let ok = |p: Point| p.x.is_finite() && p.y.is_finite();
+    match seg {
+        PathSeg::Line(l) => ok(l.p0) && ok(l.p1),
+        PathSeg::Quad(q) => ok(q.p0) && ok(q.p1) && ok(q.p2),
+        PathSeg::Cubic(c) => ok(c.p0) && ok(c.p1) && ok(c.p2) && ok(c.p3),
+    }
+}
+
+/// Culls `path` under `style` to what `view` can show ([D437]), preserving
+/// exact dash phases and closed-subpath seams.
+///
+/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+pub(crate) fn cull_stroke(path: &BezPath, style: &StrokeStyle, view: View) -> SeenStroke {
+    cull_stroke_with(path, style, view, 0.0)
+}
+
+/// Culls a dashed stroke for [`outline_in`] while keeping visible dashes up to
+/// the viewport's longer side whole so their taper ramps and cycle waves stay
+/// intact ([D437]).
+///
+/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+fn dash_in(
+    path: &BezPath,
+    style: &StrokeStyle,
+    dashes: &crate::style::Dashes,
+    view: View,
+) -> BezPath {
+    let max_dash = dashes
+        .lengths()
+        .into_iter()
+        .step_by(2)
+        .fold(0.0_f64, f64::max);
+    let side = view.window.width().max(view.window.height()).max(1.0);
+    let scaled = max_dash * stretch(view.transform);
+    let extra = if scaled.is_finite() {
+        scaled.min(side)
+    } else {
+        0.0
+    };
+    match cull_stroke_with(path, style, view, extra) {
+        SeenStroke::Empty => BezPath::new(),
+        SeenStroke::Original => kurbo::dash(path.iter(), dashes.offset, &dashes.pattern).collect(),
+        SeenStroke::Culled { path, .. } => path,
+    }
+}
+
+/// Shared view culling core for untapered strokes, dashed strokes, and
+/// pre-dashing inside [`outline_in`] ([D437]).
+///
+/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+fn cull_stroke_with(
+    path: &BezPath,
+    style: &StrokeStyle,
+    view: View,
+    extra_reach_px: f64,
+) -> SeenStroke {
+    let half = style.width / 2.0;
+    if !(half > 0.0 && half.is_finite() && valid_view(view)) {
+        return SeenStroke::Empty;
+    }
+    let dash_spec = match &style.dashes {
+        Some(dashes) if !dashes.pattern.is_empty() => {
+            let lengths = dashes.lengths();
+            let period: f64 = lengths.iter().sum();
+            if !(period > 0.0 && period.is_finite()) {
+                return SeenStroke::Empty;
+            }
+            let offset = if dashes.offset.is_finite() {
+                dashes.offset
+            } else {
+                0.0
+            };
+            Some(DashSpec {
+                offset,
+                lengths,
+                period,
+            })
+        }
+        _ => None,
+    };
+    let scale = stretch(view.transform);
+    let reach_px = reach_in_units(style) * scale + 1.0 + extra_reach_px.max(0.0);
+    let side = view.window.width().max(view.window.height()).max(1.0);
+    let inflated_window = inflate_rect(view.window, reach_px);
+    let raw_tol = tolerance(view.transform);
+    let tol = if raw_tol.is_finite() && raw_tol > 0.0 {
+        raw_tol
+    } else {
+        DEVICE_TOLERANCE
+    };
+    let dash_tol = dash_spec
+        .as_ref()
+        .map_or(tol, |d| tol.min(1e-6).min(d.period * 1e-4).max(1e-9));
+
+    let Some((raw_dev, all_finite)) = path_dev_bounds(path, view.transform) else {
+        return SeenStroke::Empty;
+    };
+    if all_finite {
+        if disjoint(raw_dev, inflated_window) {
+            return SeenStroke::Empty;
+        }
+        if contains_rect(view.window, raw_dev) {
+            return SeenStroke::Original;
+        }
+        if dash_spec.is_none() && raw_dev.width().max(raw_dev.height()) <= side {
+            return SeenStroke::Original;
+        }
+    }
+
+    let subpaths = split_subpaths(path);
+    let splits = Cell::new(MOST_STROKE_SPLITS);
+    let mut changed = false;
+    let mut kept_runs: Vec<StrokeRun> = Vec::new();
+    let mut kept_dots: Vec<(Point, f64)> = Vec::new();
+    let window_finite = view.window.x0.is_finite()
+        && view.window.y0.is_finite()
+        && view.window.x1.is_finite()
+        && view.window.y1.is_finite()
+        && inflated_window.x0.is_finite()
+        && inflated_window.y0.is_finite()
+        && inflated_window.x1.is_finite()
+        && inflated_window.y1.is_finite();
+
+    for (start, segs, closed) in subpaths {
+        let start_phase = dash_spec
+            .as_ref()
+            .map_or(0.0, |d| d.offset.rem_euclid(d.period));
+        if segs.is_empty() {
+            if closed && start.x.is_finite() && start.y.is_finite() {
+                let ts = view.transform * start;
+                if ts.x.is_finite()
+                    && ts.y.is_finite()
+                    && !disjoint(Rect::from_points(ts, ts), inflated_window)
+                {
+                    kept_dots.push((start, start_phase));
+                } else {
+                    changed = true;
+                }
+            }
+            continue;
+        }
+        let (sub_raw, sub_finite) = subpath_dev_bounds(start, &segs, view.transform);
+        if sub_finite && disjoint(sub_raw, inflated_window) {
+            changed = true;
+            continue;
+        }
+        if sub_finite
+            && (contains_rect(view.window, sub_raw)
+                || (dash_spec.is_none() && sub_raw.width().max(sub_raw.height()) <= side))
+        {
+            kept_runs.push(StrokeRun {
+                start_phase,
+                segs,
+                closed,
+            });
+            continue;
+        }
+
+        let mut runs: Vec<StrokeRun> = Vec::new();
+        let mut in_run = false;
+        let mut any_hidden = false;
+        let mut first_seen = false;
+        let mut first_kept = false;
+        let mut last_kept = false;
+        let mut phase = start_phase;
+        let mut waiting: Vec<PathSeg> = segs.into_iter().rev().collect();
+
+        let advance_phase = |phase: &mut f64, len: f64| {
+            if let Some(d) = &dash_spec
+                && len.is_finite()
+                && len > 0.0
+            {
+                *phase = (*phase + len.rem_euclid(d.period)).rem_euclid(d.period);
+            }
+        };
+
+        while let Some(seg) = waiting.pop() {
+            if !seg_is_finite(seg) {
+                changed = true;
+                any_hidden = true;
+                in_run = false;
+                if !first_seen {
+                    first_seen = true;
+                    first_kept = false;
+                }
+                last_kept = false;
+                continue;
+            }
+            if let PathSeg::Line(l) = seg {
+                let ta = view.transform * l.p0;
+                let tb = view.transform * l.p1;
+                if window_finite
+                    && ta.x.is_finite()
+                    && ta.y.is_finite()
+                    && tb.x.is_finite()
+                    && tb.y.is_finite()
+                    && (tb.x - ta.x).is_finite()
+                    && (tb.y - ta.y).is_finite()
+                {
+                    match clip_line_to_rect(ta, tb, inflated_window) {
+                        None => {
+                            changed = true;
+                            any_hidden = true;
+                            in_run = false;
+                            if !first_seen {
+                                first_seen = true;
+                                first_kept = false;
+                            }
+                            last_kept = false;
+                            advance_phase(&mut phase, dist_safe(l.p0, l.p1));
+                        }
+                        Some((0.0, 1.0)) => {
+                            if !in_run {
+                                runs.push(StrokeRun {
+                                    start_phase: phase,
+                                    segs: Vec::new(),
+                                    closed: false,
+                                });
+                                in_run = true;
+                            }
+                            runs.last_mut().unwrap().segs.push(seg);
+                            if !first_seen {
+                                first_seen = true;
+                                first_kept = true;
+                            }
+                            last_kept = true;
+                            advance_phase(&mut phase, dist_safe(l.p0, l.p1));
+                        }
+                        Some((t0, t1)) => {
+                            changed = true;
+                            let full = dist_safe(l.p0, l.p1);
+                            if t0 > 0.0 {
+                                any_hidden = true;
+                                in_run = false;
+                                if !first_seen {
+                                    first_seen = true;
+                                    first_kept = false;
+                                }
+                                advance_phase(&mut phase, full * t0);
+                            }
+                            let q0 = if t0 <= 0.0 {
+                                l.p0
+                            } else {
+                                lerp_safe(l.p0, l.p1, t0)
+                            };
+                            let q1 = if t1 >= 1.0 {
+                                l.p1
+                            } else {
+                                lerp_safe(l.p0, l.p1, t1)
+                            };
+                            if !in_run {
+                                runs.push(StrokeRun {
+                                    start_phase: phase,
+                                    segs: Vec::new(),
+                                    closed: false,
+                                });
+                                in_run = true;
+                            }
+                            runs.last_mut()
+                                .unwrap()
+                                .segs
+                                .push(PathSeg::Line(kurbo::Line::new(q0, q1)));
+                            if !first_seen {
+                                first_seen = true;
+                                first_kept = true;
+                            }
+                            last_kept = true;
+                            advance_phase(&mut phase, full * (t1 - t0));
+                            if t1 < 1.0 {
+                                any_hidden = true;
+                                in_run = false;
+                                last_kept = false;
+                                advance_phase(&mut phase, full * (1.0 - t1));
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            let Some((raw, _)) = seg_dev_bounds(seg, view.transform) else {
+                changed = true;
+                any_hidden = true;
+                in_run = false;
+                if !first_seen {
+                    first_seen = true;
+                    first_kept = false;
+                }
+                last_kept = false;
+                continue;
+            };
+            let bounds = inflate_rect(raw, reach_px);
+            if disjoint(bounds, view.window) {
+                changed = true;
+                any_hidden = true;
+                in_run = false;
+                if !first_seen {
+                    first_seen = true;
+                    first_kept = false;
+                }
+                last_kept = false;
+                advance_phase(&mut phase, seg_arclen(seg, dash_tol));
+            } else if contains_rect(inflated_window, raw) || raw.width().max(raw.height()) <= side {
+                if !in_run {
+                    runs.push(StrokeRun {
+                        start_phase: phase,
+                        segs: Vec::new(),
+                        closed: false,
+                    });
+                    in_run = true;
+                }
+                runs.last_mut().unwrap().segs.push(seg);
+                if !first_seen {
+                    first_seen = true;
+                    first_kept = true;
+                }
+                last_kept = true;
+                advance_phase(&mut phase, seg_arclen(seg, dash_tol));
+            } else {
+                changed = true;
+                let (first, second) = split_segment(seg);
+                if splits.get() > 0 && (first != seg || second != seg) {
+                    splits.set(splits.get() - 1);
+                    waiting.push(second);
+                    waiting.push(first);
+                } else {
+                    match seg {
+                        PathSeg::Line(_) => {
+                            any_hidden = true;
+                            in_run = false;
+                            if !first_seen {
+                                first_seen = true;
+                                first_kept = false;
+                            }
+                            last_kept = false;
+                        }
+                        curve => {
+                            let size = seg_poly_len(curve);
+                            let flat_tol = tol.max(size * FINEST_SHARE);
+                            let el = match curve {
+                                PathSeg::Quad(q) => PathEl::QuadTo(q.p1, q.p2),
+                                PathSeg::Cubic(c) => PathEl::CurveTo(c.p1, c.p2, c.p3),
+                                PathSeg::Line(_) => unreachable!(),
+                            };
+                            let mut prev = curve.start();
+                            let mut lines = Vec::new();
+                            kurbo::flatten([PathEl::MoveTo(prev), el], flat_tol, |el| {
+                                if let PathEl::LineTo(p) = el {
+                                    lines.push(PathSeg::Line(kurbo::Line::new(prev, p)));
+                                    prev = p;
+                                }
+                            });
+                            for l in lines.into_iter().rev() {
+                                waiting.push(l);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !any_hidden {
+            if let Some(run) = runs.first_mut() {
+                run.closed = closed;
+            }
+        } else if dash_spec.is_none() && closed && runs.len() > 1 && first_kept && last_kept {
+            let head = runs.remove(0);
+            runs.last_mut().unwrap().segs.extend(head.segs);
+        }
+        kept_runs.extend(runs);
+    }
+
+    if !changed {
+        return SeenStroke::Original;
+    }
+    if kept_runs.is_empty() && kept_dots.is_empty() {
+        return SeenStroke::Empty;
+    }
+    let mut out = BezPath::new();
+    match dash_spec {
+        None => {
+            for run in &kept_runs {
+                push_run_path(&mut out, &run.segs, run.closed);
+            }
+            for (dot, _) in kept_dots {
+                out.move_to(dot);
+                out.close_path();
+            }
+            SeenStroke::Culled {
+                path: out,
+                dashed: false,
+            }
+        }
+        Some(dash) => {
+            let mut run_path = BezPath::new();
+            for run in &kept_runs {
+                run_path.truncate(0);
+                push_run_path(&mut run_path, &run.segs, run.closed);
+                out.extend(kurbo::dash(run_path.iter(), run.start_phase, &dash.lengths));
+            }
+            for (dot, phase) in kept_dots {
+                run_path.truncate(0);
+                run_path.move_to(dot);
+                run_path.close_path();
+                out.extend(kurbo::dash(run_path.iter(), phase, &dash.lengths));
+            }
+            SeenStroke::Culled {
+                path: out,
+                dashed: true,
+            }
+        }
+    }
 }
 
 /// One line a stroke draws, flattened: its points, without repeats, each

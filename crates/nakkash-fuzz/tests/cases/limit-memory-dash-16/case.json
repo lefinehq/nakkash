@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "limit": {
       "limit": "memory",
@@ -32,5 +32,5 @@
     ],
     "seconds": 267.191406208
   },
-  "note": "found by the fuzz campaign (finding 16: 105 cases guided, 136 unguided, all near one scene), reduced with `limit memory --budget-mib 512` under `--probe-mib 1024`: a 100 x 1 ellipse under a repeater of 3 copies, each 99 times the one before across, expanded by 9 and stroked with a dash pattern that repeats every 0.6 units. The third copy's outline runs about two million units, so the stroke is cut into about three million dashes, nearly all far off the canvas; `check` holds 1.9 GB and draws for 3.6 s within a 512 MiB budget, which counts grids and blocks, not outlines. Without the dashes it holds 21 MB, with 2 copies 46 MB, with a 2-unit pattern 541 MB. Read, not replayed: a limit needs a probe in a child"
+  "note": "found by the fuzz campaign (finding 16: 105 cases guided, 136 unguided, all near one scene), reduced with `limit memory --budget-mib 512` under `--probe-mib 1024`: a 100 x 1 ellipse under a repeater of 3 copies, each 99 times the one before across, expanded by 9 and stroked with a dash pattern that repeats every 0.6 units. The third copy's outline runs about two million units, so the stroke is cut into about three million dashes, nearly all far off the canvas; `check` holds 1.9 GB and draws for 3.6 s within a 512 MiB budget, which counts grids and blocks, not outlines. Without the dashes it holds 21 MB, with 2 copies 46 MB, with a 2-unit pattern 541 MB. Fixed by D188 for patterns finer than 1 px (`check --mem-mib 512`: 0.00 s / 22.0 MiB, `render`: 2.68 ms / 32.7 MiB) and by D437 for patterns at or above 1 px and tapered dashed strokes via view-based culling before dashing: with `dash: 1.5` untapered `render` drops 1254.74 ms / 998.6 MiB -> 14.90 ms / 38.4 MiB (byte-identical: max diff 0 across 2,073,600 px), tapered (`taper-start-length: 0.5`) drops 993.81 ms / 614.4 MiB -> 11.61 ms / 41.4 MiB (8 px > 2 levels at the two curve split seams), and `repeater: 4` (~2e8 units) renders in 13.22 ms / 44.3 MiB. Read, not replayed: a limit needs a probe in a child"
 }

@@ -687,3 +687,466 @@ fn stretch_handles_extreme_and_non_finite_transforms_without_nan() {
             .is_empty()
     );
 }
+
+/// Renders `path` stroked with `style` under `transform` directly with
+/// `vello_cpu` onto a `width x height` RGBA8 buffer, without view culling.
+fn raster_raw(
+    path: &BezPath,
+    style: &StrokeStyle,
+    transform: Affine,
+    width: u16,
+    height: u16,
+) -> Vec<u8> {
+    let mut ctx = vello_cpu::RenderContext::new(width, height);
+    ctx.set_transform(transform);
+    ctx.set_paint(vello_cpu::color::AlphaColor::<vello_cpu::color::Srgb>::WHITE);
+    ctx.set_stroke(style.to_vello());
+    ctx.stroke_path(path);
+    ctx.flush();
+    let mut pixmap = vello_cpu::Pixmap::new(width, height);
+    let mut resources = vello_cpu::Resources::new();
+    ctx.render_with(
+        &mut pixmap,
+        &mut resources,
+        vello_cpu::RasterizerSettings::default(),
+    );
+    pixmap.data_as_u8_slice().to_vec()
+}
+
+/// Renders `cull_stroke(path, style, view)` with `vello_cpu` onto `width x height`.
+fn raster_culled(
+    path: &BezPath,
+    style: &StrokeStyle,
+    transform: Affine,
+    width: u16,
+    height: u16,
+) -> Vec<u8> {
+    let view = View {
+        transform,
+        window: Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
+    };
+    let mut ctx = vello_cpu::RenderContext::new(width, height);
+    ctx.set_transform(transform);
+    ctx.set_paint(vello_cpu::color::AlphaColor::<vello_cpu::color::Srgb>::WHITE);
+    match cull_stroke(path, style, view) {
+        SeenStroke::Empty => {}
+        SeenStroke::Original => {
+            ctx.set_stroke(style.to_vello());
+            ctx.stroke_path(path);
+        }
+        SeenStroke::Culled { path, dashed } => {
+            ctx.set_stroke(if dashed {
+                style.to_vello_undashed()
+            } else {
+                style.to_vello()
+            });
+            ctx.stroke_path(&path);
+        }
+    }
+    ctx.flush();
+    let mut pixmap = vello_cpu::Pixmap::new(width, height);
+    let mut resources = vello_cpu::Resources::new();
+    ctx.render_with(
+        &mut pixmap,
+        &mut resources,
+        vello_cpu::RasterizerSettings::default(),
+    );
+    pixmap.data_as_u8_slice().to_vec()
+}
+
+/// Renders `path` expanded with `kurbo::stroke` at fine `tolerance` and filled
+/// via `vello_cpu`, isolating geometric equivalence from coarse stroke tolerance.
+fn raster_exact(
+    path: &BezPath,
+    style: &StrokeStyle,
+    transform: Affine,
+    width: u16,
+    height: u16,
+    dashed: bool,
+) -> Vec<u8> {
+    let stroke = if dashed {
+        style.to_vello_undashed()
+    } else {
+        style.to_vello()
+    };
+    let expanded = kurbo::stroke(path.iter(), &stroke, &kurbo::StrokeOpts::default(), 0.01);
+    let mut flat = BezPath::new();
+    kurbo::flatten(expanded.iter(), 0.01, |el| flat.push(el));
+    let mut ctx = vello_cpu::RenderContext::new(width, height);
+    ctx.set_transform(transform);
+    ctx.set_paint(vello_cpu::color::AlphaColor::<vello_cpu::color::Srgb>::WHITE);
+    ctx.fill_path(&flat);
+    ctx.flush();
+    let mut pixmap = vello_cpu::Pixmap::new(width, height);
+    let mut resources = vello_cpu::Resources::new();
+    ctx.render_with(
+        &mut pixmap,
+        &mut resources,
+        vello_cpu::RasterizerSettings::default(),
+    );
+    pixmap.data_as_u8_slice().to_vec()
+}
+
+/// Largest per-channel byte difference between two equal-length RGBA8 buffers.
+fn max_byte_diff(a: &[u8], b: &[u8]) -> u8 {
+    a.iter()
+        .zip(b)
+        .map(|(&x, &y)| x.abs_diff(y))
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn cull_stroke_returns_original_for_in_view_and_empty_for_off_view_paths() {
+    let style = StrokeStyle::new(6.0);
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, 200.0, 100.0),
+    };
+    let inside_path = Rect::new(20.0, 20.0, 180.0, 80.0).to_path(0.1);
+    assert_eq!(
+        cull_stroke(&inside_path, &style, view),
+        SeenStroke::Original
+    );
+
+    let outside_path = Rect::new(500.0, 500.0, 700.0, 600.0).to_path(0.1);
+    assert_eq!(cull_stroke(&outside_path, &style, view), SeenStroke::Empty);
+
+    let zero_width = StrokeStyle::new(0.0);
+    assert_eq!(
+        cull_stroke(&inside_path, &zero_width, view),
+        SeenStroke::Empty
+    );
+}
+
+#[test]
+fn cull_stroke_clips_huge_solid_curves_and_lines_and_preserves_closed_seams() {
+    let (w, h) = (160_u16, 120_u16);
+    // Straight lines, quad, cubic, and a closed shape whose start seam lies
+    // inside the window while its far edge lies far off-window.
+    let mut seam_rect = BezPath::new();
+    seam_rect.move_to((60.0, 40.0));
+    seam_rect.line_to((60.0, 4000.0));
+    seam_rect.line_to((4000.0, 4000.0));
+    seam_rect.line_to((4000.0, 40.0));
+    seam_rect.close_path();
+
+    let mut quad_path = BezPath::new();
+    quad_path.move_to((-1500.0, 60.0));
+    quad_path.quad_to((80.0, -400.0), (1600.0, 180.0));
+
+    let mut cubic_path = BezPath::new();
+    cubic_path.move_to((-2000.0, -50.0));
+    cubic_path.curve_to((20.0, 300.0), (140.0, -180.0), (2200.0, 260.0));
+
+    let long_line = line((-5000.0, 60.0), (5000.0, 60.0));
+
+    let transforms = [
+        Affine::IDENTITY,
+        Affine::rotate_about(0.35, Point::new(80.0, 60.0)),
+        Affine::scale_non_uniform(1.4, 0.7).then_translate(Vec2::new(10.0, 20.0)),
+    ];
+    let caps = [Cap::Butt, Cap::Round, Cap::Square];
+    let joins = [Join::Miter, Join::Round, Join::Bevel];
+
+    for (name, path) in [
+        ("seam_rect", &seam_rect),
+        ("quad", &quad_path),
+        ("cubic", &cubic_path),
+        ("line", &long_line),
+    ] {
+        for &transform in &transforms {
+            for (&cap, &join) in caps.iter().zip(&joins) {
+                let style = StrokeStyle {
+                    width: 14.0,
+                    cap,
+                    join,
+                    miter_limit: 4.0,
+                    ..StrokeStyle::new(14.0)
+                };
+                let raw = raster_raw(path, &style, transform, w, h);
+                let culled = raster_culled(path, &style, transform, w, h);
+                let diff = max_byte_diff(&raw, &culled);
+                if matches!(name, "seam_rect" | "line") {
+                    assert!(
+                        diff <= 1,
+                        "{name} cap={cap:?} join={join:?} diff={diff} > 1"
+                    );
+                } else {
+                    // For long Bezier curves, splitting changes where kurbo's
+                    // 0.25 px stroke flattener places segments; compare exact
+                    // (0.01 px) stroke expansion to verify geometric equivalence.
+                    let view = View {
+                        transform,
+                        window: Rect::new(0.0, 0.0, f64::from(w), f64::from(h)),
+                    };
+                    let exact_raw = raster_exact(path, &style, transform, w, h, false);
+                    let exact_culled = match cull_stroke(path, &style, view) {
+                        SeenStroke::Empty => vec![0; exact_raw.len()],
+                        SeenStroke::Original => exact_raw.clone(),
+                        SeenStroke::Culled { path: cp, dashed } => {
+                            raster_exact(&cp, &style, transform, w, h, dashed)
+                        }
+                    };
+                    let exact_diff = max_byte_diff(&exact_raw, &exact_culled);
+                    assert!(
+                        exact_diff <= 2,
+                        "{name} cap={cap:?} join={join:?} exact_diff={exact_diff} (coarse={diff})"
+                    );
+                }
+            }
+        }
+    }
+
+    // Confirm a giant closed shape whose seam is inside produces no bogus chord.
+    let mut far_rect = BezPath::new();
+    far_rect.move_to((-5000.0, 40.0));
+    far_rect.line_to((5000.0, 40.0));
+    far_rect.line_to((5000.0, 5000.0));
+    far_rect.line_to((-5000.0, 5000.0));
+    far_rect.close_path();
+    let style = StrokeStyle::new(8.0);
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, 160.0, 120.0),
+    };
+    let culled = cull_stroke(&far_rect, &style, view);
+    let SeenStroke::Culled { path, dashed } = culled else {
+        panic!("expected Culled, got {culled:?}");
+    };
+    assert!(!dashed);
+    assert!(
+        !path.iter().any(|el| matches!(el, PathEl::ClosePath)),
+        "partially culled closed subpath must not emit ClosePath"
+    );
+    let raw = raster_raw(&far_rect, &style, Affine::IDENTITY, w, h);
+    let got = raster_culled(&far_rect, &style, Affine::IDENTITY, w, h);
+    assert_eq!(max_byte_diff(&raw, &got), 0);
+}
+
+#[test]
+fn cull_stroke_skips_off_view_dashes_with_exact_phase() {
+    let (w, h) = (180_u16, 120_u16);
+    let long_line = line((-1000.0, 60.0), (1200.0, 60.0));
+    let ellipse = kurbo::Ellipse::new((90.0, 60.0), (900.0, 55.0), 0.2).to_path(0.1);
+    let mut closed_poly = BezPath::new();
+    closed_poly.move_to((-500.0, 60.0));
+    closed_poly.line_to((700.0, 60.0));
+    closed_poly.line_to((700.0, 900.0));
+    closed_poly.line_to((-500.0, 900.0));
+    closed_poly.close_path();
+
+    let offsets = [0.0, 7.3, -7.3, 123.4, -123.4];
+    let patterns: &[(&[f64], Cap)] = &[
+        (&[10.0, 6.0], Cap::Butt),
+        (&[10.0], Cap::Butt),
+        (&[10.0, 4.0, 2.0], Cap::Square),
+        (&[0.01, 12.0], Cap::Round),
+    ];
+
+    for (name, path) in [
+        ("line", &long_line),
+        ("ellipse", &ellipse),
+        ("closed_poly", &closed_poly),
+    ] {
+        for &(pattern, cap) in patterns {
+            for &offset in &offsets {
+                let style = StrokeStyle {
+                    width: 8.0,
+                    cap,
+                    dashes: Some(Dashes {
+                        offset,
+                        pattern: pattern.to_vec(),
+                    }),
+                    ..StrokeStyle::new(8.0)
+                };
+                let raw = raster_raw(path, &style, Affine::IDENTITY, w, h);
+                let culled = raster_culled(path, &style, Affine::IDENTITY, w, h);
+                let diff = max_byte_diff(&raw, &culled);
+                assert!(
+                    diff <= 2,
+                    "{name} pattern={pattern:?} offset={offset} cap={cap:?} diff={diff}"
+                );
+            }
+        }
+    }
+
+    // Zero-length dot pattern: kurbo::stroke_undashed skips exact p1 == p0, so
+    // verify culled dash coordinates directly match the 12-unit period grid.
+    let dot_style = StrokeStyle {
+        width: 8.0,
+        cap: Cap::Round,
+        dashes: Some(Dashes {
+            offset: 0.0,
+            pattern: vec![0.0, 12.0],
+        }),
+        ..StrokeStyle::new(8.0)
+    };
+    let dot_view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, f64::from(w), f64::from(h)),
+    };
+    let SeenStroke::Culled {
+        path: dot_path,
+        dashed: true,
+    } = cull_stroke(&long_line, &dot_style, dot_view)
+    else {
+        panic!("expected Culled dashed dot path");
+    };
+    let dot_xs: Vec<f64> = dot_path
+        .iter()
+        .filter_map(|el| match el {
+            PathEl::MoveTo(p) => Some(p.x),
+            _ => None,
+        })
+        .filter(|&x| (0.0..=f64::from(w)).contains(&x))
+        .collect();
+    let expected_xs: Vec<f64> = (0..15).map(|i| 8.0 + 12.0 * f64::from(i)).collect();
+    assert_eq!(dot_xs.len(), expected_xs.len());
+    for (got, want) in dot_xs.iter().zip(&expected_xs) {
+        assert!((got - want).abs() < 1e-6, "got {got}, want {want}");
+    }
+
+    // A 2,000,000-unit wide ellipse with dash 1.5 stays bounded to the window.
+    let huge = kurbo::Ellipse::new((0.0, 0.0), (990_000.0, 2.0), 0.0).to_path(0.1);
+    let style = StrokeStyle {
+        width: 2.0,
+        dashes: Some(Dashes {
+            offset: 0.0,
+            pattern: vec![1.5],
+        }),
+        ..StrokeStyle::new(2.0)
+    };
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(-960.0, -540.0, 960.0, 540.0),
+    };
+    let SeenStroke::Culled { path, dashed } = cull_stroke(&huge, &style, view) else {
+        panic!("expected Culled");
+    };
+    assert!(dashed);
+    assert!(
+        path.elements().len() < 20_000,
+        "expected < 20_000 elements, got {}",
+        path.elements().len()
+    );
+}
+
+#[test]
+fn outline_in_culls_dashes_before_dashing_for_tapered_strokes() {
+    let long_line = line((-600.0, 50.0), (800.0, 50.0));
+    let style = StrokeStyle {
+        width: 14.0,
+        dashes: Some(Dashes {
+            offset: 5.0,
+            pattern: vec![40.0, 20.0],
+        }),
+        ..StrokeStyle::new(14.0)
+    };
+    let taper = start(0.5, 0.0, 0.0);
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, 200.0, 100.0),
+    };
+    let clipped = outline_in(&long_line, &style, &taper, 0.05, view);
+    let full = outline(&long_line, &style, &taper, 0.05);
+    assert!(
+        clipped.elements().len() < full.elements().len(),
+        "expected clipped ({}) < full ({})",
+        clipped.elements().len(),
+        full.elements().len()
+    );
+    let mut differ = 0;
+    for ix in 0..=39 {
+        let x = 2.5 + 5.0 * f64::from(ix);
+        for iy in 0..=19 {
+            let y = 2.5 + 5.0 * f64::from(iy);
+            if inside(&clipped, x, y) != inside(&full, x, y) {
+                differ += 1;
+            }
+        }
+    }
+    assert_eq!(differ, 0, "tapered dash ramp shifted across window edge");
+
+    let huge = kurbo::Ellipse::new((0.0, 0.0), (990_000.0, 2.0), 0.0).to_path(0.1);
+    let fine = StrokeStyle {
+        width: 2.0,
+        dashes: Some(Dashes {
+            offset: 0.0,
+            pattern: vec![1.5],
+        }),
+        ..StrokeStyle::new(2.0)
+    };
+    let huge_view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(-960.0, -540.0, 960.0, 540.0),
+    };
+    let built = outline_in(&huge, &fine, &taper, 0.25, huge_view);
+    assert!(
+        built.elements().len() < 50_000,
+        "expected < 50_000 elements, got {}",
+        built.elements().len()
+    );
+}
+
+#[test]
+fn cull_stroke_handles_non_finite_and_astronomical_paths_safely() {
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, 1920.0, 1080.0),
+    };
+    // 100-point star scaled 1e11 vertically across the viewport.
+    let mut star = BezPath::new();
+    for i in 0..200 {
+        let angle = std::f64::consts::TAU * f64::from(i) / 200.0;
+        let r = if i % 2 == 0 { 100.0 } else { 50.0 };
+        let p = Point::new(angle.cos() * r, angle.sin() * r * 1e11);
+        if i == 0 {
+            star.move_to(p);
+        } else {
+            star.line_to(p);
+        }
+    }
+    star.close_path();
+    let style = StrokeStyle::new(2.0);
+    let SeenStroke::Culled { path, dashed } = cull_stroke(&star, &style, view) else {
+        panic!("expected Culled star");
+    };
+    assert!(!dashed);
+    assert!(path.elements().len() <= 600, "{}", path.elements().len());
+
+    let extreme_line = line((-1e46, 540.0), (1e46, 540.0));
+    assert!(matches!(
+        cull_stroke(&extreme_line, &style, view),
+        SeenStroke::Culled { .. }
+    ));
+
+    let bad_path = line((0.0, 0.0), (f64::NAN, 10.0));
+    assert_eq!(cull_stroke(&bad_path, &style, view), SeenStroke::Empty);
+
+    let bad_view = View {
+        transform: Affine::scale(f64::INFINITY),
+        window: Rect::new(0.0, 0.0, 100.0, 100.0),
+    };
+    assert_eq!(cull_stroke(&star, &style, bad_view), SeenStroke::Empty);
+
+    let zero_period = StrokeStyle {
+        dashes: Some(Dashes {
+            offset: 0.0,
+            pattern: vec![0.0, 0.0],
+        }),
+        ..StrokeStyle::new(4.0)
+    };
+    assert_eq!(
+        cull_stroke(&extreme_line, &zero_period, view),
+        SeenStroke::Empty
+    );
+
+    // Exhausts MOST_STROKE_SPLITS on a huge curve with an oversized stroke width.
+    let huge_curve = kurbo::Ellipse::new((0.0, 0.0), (1e10, 1e10), 0.0).to_path(0.1);
+    let giant_width = StrokeStyle::new(1e308);
+    let bounded = cull_stroke(&huge_curve, &giant_width, view);
+    if let SeenStroke::Culled { path, .. } = bounded {
+        assert!(path.elements().len() < 100_000, "{}", path.elements().len());
+    }
+}

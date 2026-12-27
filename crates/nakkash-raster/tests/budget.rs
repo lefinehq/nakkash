@@ -371,3 +371,78 @@ fn projected_and_whole_scale_far_spilling_effects_stay_within_budget(
     let stats = memory::stats();
     assert!(stats.peak_working < 64 << 20, "{stats:?}");
 }
+
+/// Giant off-canvas untapered strokes, dashed strokes, and tapered dashed
+/// strokes cull to the painter's view ([D437]) so they stay bounded in both
+/// working memory and runtime. Covers the geometry of open fuzz cases
+/// `limit-time-stroke-17` (10^11-tall 100-point star) and `limit-memory-dash-16`
+/// (2e6-unit dashed ellipse just past D188's 1 px cutoff).
+#[test]
+fn giant_off_canvas_strokes_and_dashes_stay_within_budget() {
+    let _turn = turn();
+    memory::reset_peaks();
+
+    let mut star = nakkash_raster::kurbo::BezPath::new();
+    for i in 0..200 {
+        let angle = std::f64::consts::TAU * f64::from(i) / 200.0;
+        let r = if i % 2 == 0 { 100.0 } else { 50.0 };
+        let p = (angle.cos() * r, angle.sin() * r * 1e11);
+        if i == 0 {
+            star.move_to(p);
+        } else {
+            star.line_to(p);
+        }
+    }
+    star.close_path();
+
+    let ellipse =
+        nakkash_raster::kurbo::Ellipse::new((0.0, 0.0), (990_000.0, 2.0), 0.0).to_path(0.1);
+    let dashed = nakkash_raster::StrokeStyle {
+        dashes: Some(nakkash_raster::Dashes {
+            offset: 0.0,
+            pattern: vec![1.5],
+        }),
+        ..nakkash_raster::StrokeStyle::new(2.0)
+    };
+    let tapered_dashed = nakkash_raster::StrokeStyle {
+        taper: Some(nakkash_raster::taper::Taper {
+            start: nakkash_raster::taper::TaperEnd {
+                length: 0.5,
+                ..nakkash_raster::taper::TaperEnd::default()
+            },
+            ..nakkash_raster::taper::Taper::default()
+        }),
+        ..dashed.clone()
+    };
+
+    let white = Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0));
+    let frame = Frame {
+        nodes: vec![
+            Node::Path(PathDraw {
+                path: star,
+                paint: white.clone(),
+                style: DrawStyle::Stroke(nakkash_raster::StrokeStyle::new(2.0)),
+            }),
+            Node::Path(PathDraw {
+                path: ellipse.clone(),
+                paint: white.clone(),
+                style: DrawStyle::Stroke(dashed),
+            }),
+            Node::Path(PathDraw {
+                path: ellipse,
+                paint: white,
+                style: DrawStyle::Stroke(tapered_dashed),
+            }),
+        ],
+        ..Frame::default()
+    };
+    let start = std::time::Instant::now();
+    render_with(&frame, WIDTH, HEIGHT, RenderOptions::default()).expect("drawn");
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
+    let stats = memory::stats();
+    assert!(stats.peak_working < 64 << 20, "{stats:?}");
+}
