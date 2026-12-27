@@ -1,1 +1,2 @@
 - Optically kerned text of an imported After Effects project has the spacing of the original: the project stores the space between each two letters, and the import now keeps it, in the new style key `optical-pairs`, instead of estimating it ([D433](docs/design/decisions/D433-an-import-keeps-the-optical-kerns-its-project-stores.md)).
+- Motion blur (`mblur`) on a layer with effects now also blurs what moves inside the layer: a shape that grows, letters an animator moves, a mask that opens ([D434](docs/design/decisions/D434-what-moves-inside-a-layer-with-effects-blurs-too.md)).

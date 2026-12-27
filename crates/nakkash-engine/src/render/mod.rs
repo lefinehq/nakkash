@@ -1268,15 +1268,19 @@ const MOVED_GROWTH: u32 = 2;
 ///   `Projection::samples` for a 3D one): its picture is the same at every
 ///   moment, so this is the same drawing, held once.
 /// - A `comp` layer, or one with effects, is drawn once at the frame and
-///   moved the same way, up to [`MOVED_GROWTH`] times its samples. Its
-///   content is its composition's, which blurs by its own shutter, as a
-///   nested composition's does in the projects the import reads.
+///   moved the same way, up to [`MOVED_GROWTH`] times its samples. A
+///   composition's content blurs by its own shutter, as a nested
+///   composition's does in the projects the import reads. What else changes
+///   inside the layer over the shutter, its shapes, glyphs and masks, is
+///   averaged over the moments first, and the effects run once, over that
+///   ([`content_over_shutter`], [D434]).
 /// - A layer with an effect whose drawing runs on with time
 ///   (`ItemKind::timed`, such as particles) is drawn at each moment as a
 ///   shape is, effects and all, up to [`MOVED_GROWTH`] times its samples:
 ///   moved once, its particles would stand still over the shutter.
 ///
 /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
+/// [D434]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D434-what-moves-inside-a-layer-with-effects-blurs-too.md
 fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Result<Option<Node>> {
     let graph = sources.graph;
     let comp = at.graph(graph);
@@ -1358,12 +1362,26 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         let Some(Node::Layer(drawn)) = at_frame()? else {
             return Ok(None);
         };
+        let sampled: Vec<Rc<NodeMoment>> = shutter.moments(state.frame, n).map(moment).collect();
+        let collapse = nakkash_scene::pin::collapses(node, frame_node);
+        let changing = changes(frame_node, &sampled);
+        let drawn = match changing {
+            true => Layer {
+                children: vec![content_over_shutter(
+                    sources, node, frame_node, &drawn, collapse, &sampled,
+                )?],
+                masks: Vec::new(),
+                shared: None,
+                ..drawn
+            },
+            false => drawn,
+        };
         // A 3D node is laid through its plane at each moment, as a whole
         // map: its plane at the frame may be edge-on and have no inverse.
         if let Some(projection) = drawn.projection.clone() {
-            let samples: Vec<Homography> = shutter
-                .moments(state.frame, n)
-                .filter_map(|frame| moment(frame).node.plane.map(homography))
+            let samples: Vec<Homography> = sampled
+                .iter()
+                .filter_map(|m| m.node.plane.map(homography))
                 .collect();
             // A still 3D layer keeps its frame projection without redundant
             // samples ([D211], [D342]).
@@ -1381,10 +1399,14 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 ..drawn
             })));
         }
-        let sampled: Vec<Rc<NodeMoment>> = shutter.moments(state.frame, n).map(moment).collect();
-        let transforms_still = sampled
-            .iter()
-            .all(|m| m.node.transform == frame_node.transform);
+        // What a collapsed layer draws has landed, moves and all, before its
+        // effects run ([D434]).
+        //
+        // [D434]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D434-what-moves-inside-a-layer-with-effects-blurs-too.md
+        let transforms_still = (changing && collapse)
+            || sampled
+                .iter()
+                .all(|m| m.node.transform == frame_node.transform);
         // A corner pin is laid through its corners at each moment too,
         // paired with the layer's move then ([D89]).
         //
@@ -1509,6 +1531,85 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
             shutter: true,
             ..Layer::new(samples)
         })
+    }))
+}
+
+/// Whether what `node` draws, or a mask that cuts it, is another at any of
+/// `sampled`'s moments than at the frame. What a composition draws is not
+/// compared: its layers blur by its own shutter.
+fn changes(node: &NodeState, sampled: &[Rc<NodeMoment>]) -> bool {
+    let comp = matches!(node.content, ContentState::Comp(..));
+    sampled
+        .iter()
+        .filter(|m| m.node.shown)
+        .any(|m| m.node.mask != node.mask || (!comp && m.node.content != node.content))
+}
+
+/// The content of `drawn`, the layer of `node` at the frame, averaged over
+/// the moments `sampled`, for its effects to run over once ([D434]): each
+/// moment's content cut by its masks then, at `1/n`, added in a shutter
+/// ([`Layer::shutter`]).
+///
+/// The layer's own move is left to the caller, unless it is collapsed: its
+/// effects then run where it has landed, so each moment lands by its own.
+///
+/// [D434]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D434-what-moves-inside-a-layer-with-effects-blurs-too.md
+fn content_over_shutter(
+    sources: Sources<'_>,
+    compiled: &GraphNode,
+    node: &NodeState,
+    drawn: &Layer,
+    collapse: bool,
+    sampled: &[Rc<NodeMoment>],
+) -> Result<Node> {
+    let share = 1.0 / sampled.len() as f32;
+    let comp = matches!(node.content, ContentState::Comp(..));
+    let onto = drawn.transform.inverse();
+    let mut samples = Vec::with_capacity(sampled.len());
+    for m in sampled {
+        // Outside its span the layer moves with its drawing at the frame, as
+        // a layer drawn at each moment does.
+        let from = match m.node.shown {
+            true => &m.node,
+            false => node,
+        };
+        let alone = NodeState {
+            content: match comp {
+                true => node.content.clone(),
+                false => from.content.clone(),
+            },
+            mask: from.mask.clone(),
+            transform: match collapse {
+                true => m.node.transform,
+                false => node.transform,
+            },
+            fx: Vec::new(),
+            pins: Vec::new(),
+            ..node.clone()
+        };
+        let seen = Sight {
+            view: &m.view,
+            lights: &m.lights,
+        };
+        let (layer, _) =
+            drawing_up_to(sources, compiled, seen, &alone, collapse, None, true, false)?;
+        if let Some(Node::Layer(layer)) = layer {
+            samples.push(Node::Layer(Layer {
+                transform: match collapse {
+                    true => onto * layer.transform,
+                    false => Affine::IDENTITY,
+                },
+                projection: None,
+                opacity: share,
+                blend: BlendMode::Add,
+                rasterized: false,
+                ..layer
+            }));
+        }
+    }
+    Ok(Node::Layer(Layer {
+        shutter: true,
+        ..Layer::new(samples)
     }))
 }
 
