@@ -223,3 +223,83 @@ fn a_feathered_edge_fades_from_90_to_10_percent_over_its_feather() {
     let width = first_below(0.1) - first_below(0.9);
     assert!((36..=40).contains(&width), "fades over {width} px");
 }
+
+/// Where [`uniform`] finds a mask of `path` on a 40 × 30 grid the same
+/// everywhere, and what it covers.
+fn alike(path: vello_cpu::kurbo::BezPath, transform: Affine) -> Option<f32> {
+    let mask = LayerMask {
+        path,
+        ..mask(MaskMode::Add)
+    };
+    let (_, steps) = steps(std::slice::from_ref(&mask), transform).unwrap();
+    uniform(&mask, &steps[0].1, transform, 40, 30)
+}
+
+#[test]
+fn a_mask_whose_edge_misses_the_grid_covers_it_alike() {
+    use vello_cpu::kurbo::Circle;
+    let rect = |x0, y0, x1, y1| Rect::new(x0, y0, x1, y1).to_path(0.1);
+    let at = Affine::IDENTITY;
+    // On the grid's own border, past it, and wound the other way.
+    assert_eq!(alike(rect(0.0, 0.0, 40.0, 30.0), at), Some(1.0));
+    assert_eq!(alike(rect(-5.0, -5.0, 99.0, 99.0), at), Some(1.0));
+    let flipped = Affine::new([-1.0, 0.0, 0.0, 1.0, 40.0, 0.0]);
+    assert_eq!(alike(rect(0.0, 0.0, 40.0, 30.0), flipped), Some(1.0));
+    // A circle round the grid whose curves miss it.
+    let round = Circle::new((20.0, 15.0), 200.0).to_path(0.1);
+    assert_eq!(alike(round, at), Some(1.0));
+    // Beside the grid, and round it without holding it.
+    assert_eq!(alike(rect(40.0, 0.0, 60.0, 30.0), at), Some(0.0));
+    let mut ring = rect(-20.0, -20.0, 60.0, 50.0);
+    ring.extend(rect(-10.0, 40.0, 50.0, -10.0).reverse_subpaths());
+    assert!(matches!(alike(ring, at), Some(c) if c == 0.0 || c == 1.0));
+    // An edge a hair inside, and one through the middle.
+    assert_eq!(alike(rect(1e-9, 0.0, 40.0, 30.0), at), None);
+    assert_eq!(alike(rect(0.0, 0.0, 40.0, 15.0), at), None);
+}
+
+#[test]
+fn a_part_left_open_is_closed_as_a_fill_closes_it() {
+    let mut open = vello_cpu::kurbo::BezPath::new();
+    open.move_to((-1.0, -1.0));
+    open.line_to((90.0, -1.0));
+    open.line_to((90.0, 80.0));
+    // Closed by a line through the grid.
+    assert_eq!(alike(open.clone(), Affine::IDENTITY), None);
+    open.line_to((-1.0, 80.0));
+    assert_eq!(alike(open, Affine::IDENTITY), Some(1.0));
+}
+
+#[test]
+fn uniform_masks_combine_as_one_number() {
+    let whole = LayerMask {
+        path: Rect::new(0.0, 0.0, 40.0, 30.0).to_path(0.1),
+        ..mask(MaskMode::Add)
+    };
+    let faint = LayerMask {
+        opacity: 0.3,
+        inverted: true,
+        mode: MaskMode::Subtract,
+        path: Rect::new(50.0, 0.0, 60.0, 9.0).to_path(0.1),
+        ..whole.clone()
+    };
+    let half = LayerMask {
+        path: Rect::new(0.0, 0.0, 20.0, 30.0).to_path(0.1),
+        mode: MaskMode::Intersect,
+        ..whole.clone()
+    };
+    let soft = LayerMask {
+        feather: [2.0; 2],
+        ..whole.clone()
+    };
+    let past = |masks: &[LayerMask]| {
+        let (start, all) = steps(masks, Affine::IDENTITY).unwrap();
+        let (start, left) = past_uniform(start, all, Affine::IDENTITY, 40, 30);
+        (start, left.len())
+    };
+    assert_eq!(past(std::slice::from_ref(&whole)), (1.0, 0));
+    assert_eq!(past(&[whole.clone(), faint.clone()]), (1.0 - 0.3, 0));
+    assert_eq!(past(&[whole.clone(), half.clone(), faint]), (1.0, 2));
+    // A feather brings the edge in from outside the grid.
+    assert_eq!(past(&[soft]), (0.0, 1));
+}

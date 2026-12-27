@@ -30,6 +30,7 @@ use std::sync::Arc;
 use nakkash_format::Result;
 use vello_cpu::kurbo::{Affine, Rect};
 
+use crate::across::Cut;
 use crate::blend::BlendMode;
 use crate::effect::{Drawing, Effect, Input, Space};
 use crate::homography::Homography;
@@ -513,24 +514,33 @@ pub fn project_on_cpu(
 pub(crate) enum Surface {
     /// On the CPU.
     Cpu(Pixels),
+    /// A drawing kept from one frame to the next, on the CPU, cut to the
+    /// box it draws in; made whole once it is changed.
+    Kept(Arc<Cut>),
     /// In the accelerator.
     Held(Resident),
 }
 
 impl Surface {
-    /// The bytes its pixels take, on the CPU or in the accelerator.
-    pub(crate) fn bytes(&self) -> u64 {
-        let (width, height) = match self {
+    /// The size of the grid.
+    fn size(&self) -> (u16, u16) {
+        match self {
             Surface::Cpu(pixels) => (pixels.width(), pixels.height()),
             Surface::Held(held) => (held.width(), held.height()),
-        };
+            Surface::Kept(cut) => cut.size(),
+        }
+    }
+
+    /// The bytes its pixels take, on the CPU or in the accelerator.
+    pub(crate) fn bytes(&self) -> u64 {
+        let (width, height) = self.size();
         u64::from(width) * u64::from(height) * crate::memory::PIXEL_BYTES
     }
 
     /// Where its pixels are: in the process's memory or the accelerator's.
     pub(crate) fn at(&self) -> crate::memory::At {
         match self {
-            Surface::Cpu(_) => crate::memory::At::Host,
+            Surface::Cpu(_) | Surface::Kept(_) => crate::memory::At::Host,
             Surface::Held(_) => crate::memory::At::Accelerator,
         }
     }
@@ -545,29 +555,34 @@ impl Surface {
         match self {
             Surface::Cpu(pixels) => Ok(pixels),
             Surface::Held(held) => held_by(accel).download(&held),
+            Surface::Kept(cut) => Ok(cut.whole()),
         }
     }
 
     /// The pixels on the CPU, to read or change in place, brought back
     /// from `accel` first if they are there.
     pub(crate) fn pixels_mut(&mut self, accel: Option<&dyn Accelerator>) -> Result<&mut Pixels> {
-        if let Surface::Held(held) = self {
-            *self = Surface::Cpu(held_by(accel).download(held)?);
+        match self {
+            Surface::Cpu(_) => {}
+            Surface::Held(held) => *self = Surface::Cpu(held_by(accel).download(held)?),
+            Surface::Kept(cut) => *self = Surface::Cpu(cut.whole()),
         }
         match self {
             Surface::Cpu(pixels) => Ok(pixels),
-            Surface::Held(_) => unreachable!("brought back above"),
+            Surface::Held(_) | Surface::Kept(_) => unreachable!("brought back above"),
         }
     }
 
     /// The pixels in `accel`, copied there first if they are on the CPU.
     pub(crate) fn held_mut(&mut self, accel: &dyn Accelerator) -> Result<&mut Resident> {
-        if let Surface::Cpu(pixels) = self {
-            *self = Surface::Held(accel.upload(pixels)?);
+        match self {
+            Surface::Held(_) => {}
+            Surface::Cpu(pixels) => *self = Surface::Held(accel.upload(pixels)?),
+            Surface::Kept(cut) => *self = Surface::Held(accel.upload(&cut.whole())?),
         }
         match self {
             Surface::Held(held) => Ok(held),
-            Surface::Cpu(_) => unreachable!("copied above"),
+            Surface::Cpu(_) | Surface::Kept(_) => unreachable!("copied above"),
         }
     }
 
@@ -576,6 +591,7 @@ impl Surface {
         match self {
             Surface::Cpu(pixels) => Ok(Surface::Cpu(pixels.clone())),
             Surface::Held(held) => Ok(Surface::Held(held_by(accel).duplicate(held)?)),
+            Surface::Kept(cut) => Ok(Surface::Kept(Arc::clone(cut))),
         }
     }
 
@@ -602,6 +618,7 @@ impl Surface {
         match self.duplicate(accel)? {
             Surface::Cpu(pixels) => Ok(Drawing::Cpu(pixels)),
             Surface::Held(held) => Ok(Drawing::Held(Arc::new(held))),
+            Surface::Kept(cut) => Ok(Drawing::Cpu(cut.whole())),
         }
     }
 
@@ -627,15 +644,20 @@ impl Surface {
                         uploaded = accel.upload(pixels)?;
                         &uploaded
                     }
+                    Surface::Kept(cut) => {
+                        uploaded = accel.upload(&cut.whole())?;
+                        &uploaded
+                    }
                 };
                 accel.lay(self.held_mut(accel)?, source, mode, amount)
             }
             _ => {
-                let source = match source {
-                    Surface::Cpu(pixels) => pixels,
+                let below = self.pixels_mut(accel)?;
+                match source {
+                    Surface::Cpu(pixels) => below.lay(pixels, mode, |i| amount.at(i)),
+                    Surface::Kept(cut) => below.lay_cut(cut, mode, |i| amount.at(i)),
                     Surface::Held(_) => unreachable!("held pixels come with an accelerator"),
-                };
-                self.pixels_mut(accel)?.lay(source, mode, |i| amount.at(i));
+                }
                 Ok(())
             }
         }
@@ -657,12 +679,21 @@ impl Surface {
                         uploaded = accel.upload(pixels)?;
                         &uploaded
                     }
+                    Surface::Kept(cut) => {
+                        uploaded = accel.upload(&cut.whole())?;
+                        &uploaded
+                    }
                 };
                 accel.mix(self.held_mut(accel)?, other, amount)
             }
             _ => {
+                let whole;
                 let other = match other {
                     Surface::Cpu(pixels) => pixels,
+                    Surface::Kept(cut) => {
+                        whole = cut.whole();
+                        &whole
+                    }
                     Surface::Held(_) => unreachable!("held pixels come with an accelerator"),
                 };
                 self.pixels_mut(accel)?.mix(other, |i| amount.at(i));
@@ -676,7 +707,7 @@ impl Surface {
     pub(crate) fn cut_by(&mut self, kept: &Resident, accel: &dyn Accelerator) -> Result<()> {
         match self {
             Surface::Held(held) => accel.cut_by(held, kept),
-            Surface::Cpu(_) => {
+            Surface::Cpu(_) | Surface::Kept(_) => {
                 let kept: Vec<f32> = accel.download(kept)?.data().iter().map(|p| p[3]).collect();
                 self.cut(&kept, Some(accel))
             }
@@ -721,6 +752,10 @@ impl Surface {
                     .map(Surface::Held)
             }
             Surface::Cpu(pixels) => Ok(Surface::Cpu(projected::warp(pixels, maps, share))),
+            Surface::Kept(cut) => {
+                let whole = cut.whole();
+                Ok(Surface::Cpu(projected::warp(&whole, maps, share)))
+            }
         }
     }
 
@@ -735,10 +770,7 @@ impl Surface {
         accel: Option<&dyn Accelerator>,
     ) -> Result<()> {
         if effect.pins() {
-            let (width, height) = match self {
-                Surface::Held(held) => (held.width(), held.height()),
-                Surface::Cpu(pixels) => (pixels.width(), pixels.height()),
-            };
+            let (width, height) = self.size();
             let maps: Vec<Homography> = effect
                 .pin_on_grid(space, width, height)
                 .into_iter()

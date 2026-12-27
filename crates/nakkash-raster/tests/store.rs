@@ -112,12 +112,15 @@ fn blocks_the_store_keeps_are_held_and_leave_the_grids_their_room() {
 }
 
 /// Drawn again with room, a frame maps no block: every big block it asks
-/// for is of a class the first draw left in the store.
+/// for is of a class the draws before it left in the store.
 #[test]
 fn a_warm_frame_maps_nothing() {
     let _turn = turn();
     memory::set_budget(u64::MAX);
     let frame = frame();
+    draw(&frame);
+    // The second time a drawing comes it is kept for the frames after it
+    // (D453), in a block of its own.
     draw(&frame);
     let warm = blocks::stats();
     draw(&frame);

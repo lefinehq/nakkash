@@ -96,6 +96,30 @@ fn the_reading_after_letting_go_decides(
 }
 
 /// A frame's cost unknown, frames start one at a time.
+/// Drawings kept from one frame to the next are counted in what is held
+/// before the frames and in what is resident: they give way when, and only
+/// when, the frame starts without them.
+#[rstest]
+#[case::in_their_room(700, true)]
+#[case::by_far_too_little(5000, false)]
+fn drawings_kept_across_frames_give_way_only_to_a_frame_that_then_starts(
+    #[case] resident: u64,
+    #[case] starts: bool,
+) {
+    let across = 600;
+    let held = Admission {
+        budget: 1000,
+        base: across,
+        per_frame: Some(works(400)),
+        beside: 0,
+        resident,
+        kept: 0,
+        drawings: 0,
+    };
+    assert!(!held.admits(|_| resident));
+    assert_eq!(held.admits_without(across), starts);
+}
+
 #[test]
 fn an_unknown_frame_cost_admits_nothing() {
     let unknown = Admission {

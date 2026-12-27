@@ -15,6 +15,7 @@
 //! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D034-a-layer-tree-renderer-on-vello-cpu.md
 
 mod accel;
+mod across;
 #[cfg(test)]
 #[path = "../tests/unit/allocator.rs"]
 mod allocator;

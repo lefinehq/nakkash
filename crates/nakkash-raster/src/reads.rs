@@ -29,7 +29,7 @@ use vello_cpu::kurbo::Affine;
 
 use crate::accel::{Accelerator, Surface};
 use crate::identity::{Id, Identities};
-use crate::list::Node;
+use crate::list::{Layer, Node};
 use crate::memory;
 use crate::screen::Screen;
 
@@ -51,6 +51,10 @@ pub(crate) struct Reads {
     /// The drawings kept: on the CPU, or in the accelerator the frame's
     /// float canvas is in.
     drawn: Mutex<HashMap<Key, Arc<Surface>>>,
+    /// Layers made while the frame is drawn, held until it ends: identities
+    /// are found by address within the frame, so no address one was found
+    /// at may be another node's before then.
+    made: Mutex<Vec<Arc<Layer>>>,
 }
 
 impl Reads {
@@ -68,7 +72,20 @@ impl Reads {
             ids: Mutex::new(ids),
             left: Mutex::new(left),
             drawn: Mutex::default(),
+            made: Mutex::default(),
         }
+    }
+
+    /// `layer`, made while the frame is drawn, held until the frame ends.
+    pub(crate) fn held(&self, layer: Layer) -> Arc<Layer> {
+        let layer = Arc::new(layer);
+        locked(&self.made).push(Arc::clone(&layer));
+        layer
+    }
+
+    /// The identity of what `layer` holds ([`Identities::content`]).
+    pub(crate) fn content(&self, layer: &Layer) -> Id {
+        locked(&self.ids).content(layer)
     }
 
     /// The drawing of `nodes`, drawn alone at `transform` on a canvas of
@@ -175,6 +192,11 @@ impl Reads {
     /// ([`memory::room_to_keep`]). Whether they fit.
     fn make_room(&self, drawn: &mut HashMap<Key, Arc<Surface>>, bytes: u64) -> bool {
         while !memory::room_to_keep(bytes) {
+            // What this frame will use goes before what another may.
+            if memory::kept_across() > 0 {
+                memory::let_go_across();
+                continue;
+            }
             let victim = {
                 let left = locked(&self.left);
                 drawn

@@ -13,6 +13,7 @@ use vello_cpu::{
 };
 
 use crate::accel::{Accelerator, Amount, Share, Surface, Texels, held_by};
+use crate::across::{self, Found};
 use crate::blend::BlendMode;
 use crate::crossing;
 use crate::echo::{EchoOperator, EchoSample};
@@ -20,6 +21,7 @@ use crate::effect::{Drawing, Effect, EffectContext, Input, Move, ParamValue, Rea
 use crate::fine;
 use crate::glyph;
 use crate::homography::Homography;
+use crate::identity::{Hasher, Id};
 use crate::image::Image;
 use crate::list::{
     Blending, Clip, Finish, Frame, GlyphDraw, ImageDraw, Layer, LayerMask, MaskMode, Matte,
@@ -240,6 +242,7 @@ pub(crate) fn drawn_at(
     // A frame with nothing for the accelerator is drawn on the CPU, as
     // without one: its pixels would only be copied there and back.
     let accel = accel.filter(|accel| has_work(*accel, &frame.nodes));
+    crate::across::frame_starts();
     let floats = options.quality == Quality::Precise;
     let reads = Arc::new(Reads::of(&frame.nodes, floats));
     let mut painter = Painter::new(w, h, options, level, reads, accel);
@@ -258,7 +261,7 @@ pub(crate) fn drawn_at(
         Drawn::Bytes(pixmap) => pixmap.take_rgba8(ImageAlphaType::Alpha),
         Drawn::Floats(surface) if options.dither => surface.into_pixels(accel)?.to_rgba8_dithered(),
         Drawn::Floats(Surface::Held(held)) => held_by(accel).download_rgba8(&held)?,
-        Drawn::Floats(Surface::Cpu(pixels)) => pixels.to_rgba8(),
+        Drawn::Floats(surface) => surface.into_pixels(None)?.to_rgba8(),
     };
     Image::new(width, height, rgba)
 }
@@ -761,7 +764,7 @@ impl<'a> Painter<'a> {
         let data = self
             .matte_values(matte, parent)?
             .into_iter()
-            .map(|v| (v * 255.0).round() as u8)
+            .map(crate::pixels::level)
             .collect();
         Ok(Mask::from_parts(data, self.width, self.height))
     }
@@ -795,7 +798,7 @@ impl<'a> Painter<'a> {
     fn matte_share(&self, matte: &Matte, parent: Affine) -> Result<Matted> {
         Ok(match self.matte_drawn(matte, parent)? {
             Surface::Held(held) => Matted::Held(held, matte.mode),
-            Surface::Cpu(pixels) => Matted::Values(matte_read(&pixels, matte.mode)),
+            drawn => Matted::Values(matte_read(&drawn.into_pixels(None)?, matte.mode)),
         })
     }
 
@@ -808,6 +811,12 @@ impl<'a> Painter<'a> {
             return Ok(None);
         };
         let (width, height) = (self.width, self.height);
+        // Masks that cover the whole grid alike, such as a wipe that ended,
+        // are combined as one number, up to the first whose edge crosses it.
+        let (start, steps) = crate::mask::past_uniform(start, steps, transform, width, height);
+        if steps.is_empty() && start == 1.0 {
+            return Ok(None);
+        }
         // Whether each outline can be drawn on the frame alone: growing and
         // feathering it read the outline that lies past the frame, not a
         // frame-sized cut of it, unless it stays farther inside the frame
@@ -826,7 +835,7 @@ impl<'a> Painter<'a> {
         });
         match self
             .accel
-            .filter(|a| held && framed && a.holds(width, height))
+            .filter(|a| held && framed && !steps.is_empty() && a.holds(width, height))
         {
             Some(accel) => {
                 let mut kept = None;
@@ -1292,7 +1301,7 @@ impl<'a> Painter<'a> {
                             || drawn_sized(nodes, draw_transform, size),
                         )? {
                             Surface::Held(held) => Drawing::Held(Arc::new(held)),
-                            Surface::Cpu(pixels) => Drawing::Cpu(pixels),
+                            drawn => Drawing::Cpu(drawn.into_pixels(None)?),
                         }
                     }
                     None => Drawing::Cpu(
@@ -1334,7 +1343,20 @@ impl<'a> Painter<'a> {
     /// the float canvas, or as a picture the context draws.
     fn draw_pixels(&mut self, pixels: Surface) -> Result<()> {
         if self.floats() {
-            return self.lay_on_canvas(&pixels, BlendMode::Normal, &Amount::constant(1.0));
+            // Laid on nothing, it is the canvas: what a canvas takes of it,
+            // which is what a drawing kept between frames holds already.
+            let nothing = self.canvas.is_none() && !self.pending && self.accel.is_none();
+            return match pixels {
+                Surface::Cpu(pixels) if nothing => {
+                    self.canvas = Some(Surface::Cpu(pixels.laid_on_nothing()));
+                    Ok(())
+                }
+                Surface::Kept(_) if nothing => {
+                    self.canvas = Some(pixels);
+                    Ok(())
+                }
+                _ => self.lay_on_canvas(&pixels, BlendMode::Normal, &Amount::constant(1.0)),
+            };
         }
         let pixels = pixels.into_pixels(self.accel)?;
         self.pending = true;
@@ -1505,7 +1527,8 @@ impl<'a> Painter<'a> {
             Some(Surface::Cpu(pixels)) => {
                 Some(pixels.data().iter().map(|p| p[3]).collect::<Vec<f32>>())
             }
-            _ => None,
+            Some(Surface::Kept(cut)) => Some(cut.whole().data().iter().map(|p| p[3]).collect()),
+            Some(Surface::Held(_)) | None => None,
         };
         let region_share = match (&region, &region_alpha) {
             (Some(Surface::Held(held)), _) => Some(Share::Alpha(held)),
@@ -1605,10 +1628,10 @@ impl<'a> Painter<'a> {
             if !flat.samples.is_empty() {
                 // The projection lays the drawing at each move, so the
                 // drawing itself has none left.
-                let once = Layer {
+                let once = self.reads.held(Layer {
                     motion: Vec::new(),
                     ..layer.clone()
-                };
+                });
                 let steps = Steps::of(
                     &once,
                     children_floated(&once, body_floats) || holds_own,
@@ -2491,13 +2514,13 @@ impl<'a> Painter<'a> {
     ///
     /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     fn pinned(
-        &mut self,
+        &self,
         layer: &Layer,
         steps: &Steps<'_>,
         at: usize,
         transform: Affine,
         parent: Affine,
-    ) -> Result<()> {
+    ) -> Result<Option<Surface>> {
         let pin = &steps.on_pixels[at];
         let after = &steps.on_pixels[at + 1..];
         let before_effects = &layer.effects[..steps.drawing.len() + at];
@@ -2516,7 +2539,7 @@ impl<'a> Painter<'a> {
             }
         });
         let Some(from) = from else {
-            return Ok(());
+            return Ok(None);
         };
         let frame = pin.pin_map(from);
         let moments = pin.pin_moments(from);
@@ -2610,7 +2633,7 @@ impl<'a> Painter<'a> {
                 .collect();
             pixels = pixels.warped(&on_grid, self.accel)?;
         }
-        self.draw_pixels(pixels)
+        Ok(Some(pixels))
     }
 
     /// What `draw` paints on a painter of `plan`'s buffer, laid onto this
@@ -2695,6 +2718,7 @@ impl<'a> Painter<'a> {
             None => (drawn, false),
         };
         if let (Some(accel), true) = (self.accel, self.floats()) {
+            let whole;
             let texels = match &drawn {
                 Drawn::Bytes(pixmap) => Texels::Bytes {
                     rgba: bytes_of(pixmap),
@@ -2704,6 +2728,12 @@ impl<'a> Painter<'a> {
                 Drawn::Floats(Surface::Held(held)) if levels => Texels::Levels(held),
                 Drawn::Floats(Surface::Held(held)) => Texels::Held(held),
                 Drawn::Floats(Surface::Cpu(pixels)) => Texels::Floats(pixels),
+                // Drawn on the CPU, as a buffer the accelerator cannot hold
+                // is.
+                Drawn::Floats(Surface::Kept(cut)) => {
+                    whole = cut.whole();
+                    Texels::Floats(&whole)
+                }
             };
             return accel
                 .project(texels, &landings, share, width, height)
@@ -2785,7 +2815,9 @@ impl<'a> Painter<'a> {
         parent: Affine,
     ) -> Result<()> {
         if let Some(at) = steps.on_pixels.iter().position(Effect::pins) {
-            return self.pinned(layer, steps, at, transform, parent);
+            return self.kept_across(layer, steps, transform, parent, |painter| {
+                painter.pinned(layer, steps, at, transform, parent)
+            });
         }
         let moved = steps.moved.transform;
         let cuts = layer.masks.iter().any(|m| m.mode != MaskMode::None);
@@ -2809,7 +2841,119 @@ impl<'a> Painter<'a> {
             }
             return drawn;
         }
-        let at = transform * moved;
+        self.kept_across(layer, steps, transform, parent, |painter| {
+            painter
+                .worked(layer, steps, transform, parent, summed)
+                .map(Some)
+        })
+    }
+
+    /// Lays what `draw` draws of `layer`'s content on its pixels, or the
+    /// same drawing kept from a frame near this one ([`crate::across`]):
+    /// a layer that stands still under costly effects is worked out once.
+    /// `draw` gives `None` where nothing shows. Drawings in the accelerator
+    /// are not kept.
+    fn kept_across(
+        &mut self,
+        layer: &Layer,
+        steps: &Steps<'_>,
+        transform: Affine,
+        parent: Affine,
+        draw: impl Fn(&Self) -> Result<Option<Surface>>,
+    ) -> Result<()> {
+        let key = match self.accel {
+            Some(_) => None,
+            None => Some(self.content_key(layer, steps, transform, parent)),
+        };
+        let found = key.map(|key| (key, across::find(key)));
+        let drawn = match found {
+            Some((key, Found::Kept(kept))) => {
+                // Verify mode: a kept drawing used is drawn again and
+                // compared.
+                if crate::identity::verify_hit() {
+                    let again = draw(self)?
+                        .map(|surface| surface.into_pixels(self.accel))
+                        .transpose()?;
+                    if !again.is_some_and(|again| kept.is_of(&again)) {
+                        return Err(Diagnostic::new(
+                            Kind::Invalid,
+                            format!(
+                                "a drawing kept from another frame by its identity {:032x} differs from drawing it again",
+                                key.0
+                            ),
+                        )
+                        .expected("content of one identity that draws the same (D453)"));
+                    }
+                }
+                crate::identity::note_reused();
+                Some(Surface::Kept(kept))
+            }
+            Some((key, Found::Again)) => {
+                let mut drawn = draw(self)?;
+                if let Some(surface) = &mut drawn {
+                    across::keep(key, surface.pixels_mut(self.accel)?);
+                }
+                drawn
+            }
+            Some((_, Found::New)) | None => draw(self)?,
+        };
+        match drawn {
+            Some(pixels) => self.draw_pixels(pixels),
+            None => Ok(()),
+        }
+    }
+
+    /// The key of `layer`'s content worked on as pixels by `steps`: the
+    /// identity of what it holds and everything else its pixels hang on,
+    /// which is where it lands, the grid, where the grid lies on the frame,
+    /// how its effects are split, and how it is drawn.
+    fn content_key(
+        &self,
+        layer: &Layer,
+        steps: &Steps<'_>,
+        transform: Affine,
+        parent: Affine,
+    ) -> Id {
+        let Steps {
+            drawing,
+            on_pixels,
+            // Worked out of `drawing`.
+            moved: _,
+            motion,
+            grows,
+        } = steps;
+        let mut h = Hasher::new("across");
+        h.id_of(self.reads.content(layer));
+        h.u64(drawing.len() as u64);
+        h.u64(on_pixels.len() as u64);
+        h.bool(*grows);
+        h.affine(transform);
+        // Only the moves of motion blur are in the parent's coordinates.
+        h.option((!motion.is_empty()).then_some(&parent), |h, parent| {
+            h.affine(*parent);
+        });
+        h.u32(u32::from(self.width));
+        h.u32(u32::from(self.height));
+        for bits in self.screen.bits() {
+            h.u64(bits);
+        }
+        h.bool(self.floats());
+        h.plain(std::mem::discriminant(&self.level));
+        h.id()
+    }
+
+    /// `layer`'s content, cut by its masks and worked on by its effects as
+    /// pixels: [`Painter::content`]'s work when any of it needs pixels.
+    /// With `summed`, its moments are summed with float colours.
+    fn worked(
+        &self,
+        layer: &Layer,
+        steps: &Steps<'_>,
+        transform: Affine,
+        parent: Affine,
+        summed: bool,
+    ) -> Result<Surface> {
+        let at = transform * steps.moved.transform;
         // Children that draw the same, in this layer or another, are drawn
         // once at each transform ([`Reads`]). What they drew goes to the
         // accelerator as drawn when the first effect runs there, or when no
@@ -2876,7 +3020,7 @@ impl<'a> Painter<'a> {
             let drawn = pixels.into_pixels(self.accel)?;
             pixels = Surface::Cpu(moved_average(&drawn, steps.motion, parent));
         }
-        self.draw_pixels(pixels)
+        Ok(pixels)
     }
 
     /// Draws `moments`, the children of a shutter ([`Layer::shutter`]), in

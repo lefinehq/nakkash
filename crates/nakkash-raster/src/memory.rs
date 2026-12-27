@@ -130,6 +130,8 @@ struct Ledger {
     leaving: AtomicU64,
     /// Bytes of kept drawings, a part of `live`.
     kept: AtomicU64,
+    /// Bytes of drawings kept from one frame to the next, a part of `kept`.
+    across: AtomicU64,
     /// How many [`KeepingNothing`] guards are alive: while any is, the
     /// store keeps no block freed.
     keeping_nothing: AtomicU64,
@@ -159,6 +161,7 @@ static LEDGER: Ledger = Ledger {
     live: AtomicU64::new(0),
     leaving: AtomicU64::new(0),
     kept: AtomicU64::new(0),
+    across: AtomicU64::new(0),
     keeping_nothing: AtomicU64::new(0),
     peak: AtomicU64::new(0),
     peak_working: AtomicU64::new(0),
@@ -332,8 +335,9 @@ fn keep_room_of(room: u64, working: u64, none: bool) -> u64 {
 
 /// Lets every block the store keeps go, at the end of a job (a render, a
 /// fidelity sample), so a process that lives on holds nothing between
-/// jobs.
+/// jobs. Drawings kept from one frame to the next go with them.
 pub fn settle() {
+    crate::across::settle();
     (store().settle)();
 }
 
@@ -783,6 +787,49 @@ pub(crate) fn keep(bytes: u64, at: At, kept: bool) {
         });
         (store().shared)(mapped, kept);
     }
+}
+
+/// Whether `bytes` more of drawings kept from one frame to the next fit
+/// their share of the room grids have, an eighth of it, beside every
+/// other drawing kept ([`room_to_keep`]).
+pub(crate) fn room_across(bytes: u64) -> bool {
+    room_to_keep(bytes) && LEDGER.across.load(Relaxed) + bytes <= room() / 8
+}
+
+/// Counts `bytes` of drawings as kept from one frame to the next, or no
+/// longer: they leave what this thread's frame holds, as [`keep`] says,
+/// and are no part of what the frame kept ([`frame_kept_peak`]), since one
+/// drawing serves every frame and goes when a frame needs its room
+/// ([`let_go_across`]).
+pub(crate) fn keep_across(bytes: u64, kept: bool) {
+    let mapped = (store().bytes)(usize::try_from(bytes).unwrap_or(usize::MAX)) as u64;
+    for count in [&LEDGER.kept, &LEDGER.across] {
+        match kept {
+            true => count.fetch_add(bytes, Relaxed),
+            false => count.fetch_sub(bytes, Relaxed),
+        };
+    }
+    FRAME.with(|frame| {
+        let (live, peak) = frame.get();
+        let live = match kept {
+            true => live.saturating_sub(mapped),
+            false => live.saturating_add(mapped),
+        };
+        frame.set((live, peak));
+    });
+    (store().shared)(mapped, kept);
+}
+
+/// The bytes of drawings kept from one frame to the next now.
+pub fn kept_across() -> u64 {
+    LEDGER.across.load(Relaxed)
+}
+
+/// Lets the drawings kept from one frame to the next go, for a frame that
+/// needs their room to start; returns their bytes. Frames then draw them
+/// again, with the same pixels.
+pub fn let_go_across() -> u64 {
+    crate::across::let_go()
 }
 
 /// The bytes of drawings kept for later uses now, by every frame.
