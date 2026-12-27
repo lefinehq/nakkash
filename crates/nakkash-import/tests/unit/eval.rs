@@ -366,7 +366,7 @@ fn numbers_round_trip_through_a_value_of_each_kind() {
 fn a_point_does_not_leave_its_path() {
     let moving = |value: fn(f64) -> Value| {
         let mut a = key(0.0, value(540.0), 0.0, Some(0.539_976));
-        let mut b = key(0.367_034, value(-553.0), 5634.101_507, Some(1.0));
+        let mut b = key(0.367_034, value(-553.0), 5_634.101_507, Some(1.0));
         if a.value.numbers().is_some_and(|n| n.len() > 1) {
             a.spatial = Some(handles([0.0, -182.166_667, 0.0], [0.0; 3]));
             b.spatial = Some(handles([0.0; 3], [0.0, 182.166_667, 0.0]));
