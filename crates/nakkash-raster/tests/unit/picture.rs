@@ -175,7 +175,7 @@ fn a_picture_halved_on_the_grid_is_the_tent_mean_of_its_pixels() {
 #[case::on_the_grid(2.0, 0.5, &[(2, 255), (3, 255)])]
 #[case::between_pixels(2.25, 0.5, &[(2, 191), (3, 255), (4, 64)])]
 #[case::flipped(4.25, -0.5, &[(2, 191), (3, 255), (4, 64)])]
-#[case::thinner_than_a_pixel(2.25, 0.125, &[(2, 128)])]
+#[case::thinner_than_a_pixel(2.25, 0.1, &[(2, 102)])]
 fn a_small_picture_covers_its_edge_pixels_as_a_rectangle_does(
     #[case] x: f64,
     #[case] scale: f64,
