@@ -396,6 +396,6 @@ fn a_point_does_not_leave_its_path() {
         assert!(y <= 540.0, "{time}: {y}");
     }
     // A number is free to: it backs away first.
-    let number_at = number(&moving(Value::Number), 0.133_467);
-    assert!(number_at > 700.0, "{number_at}");
+    let number_at = number(&moving(|y| Value::Number(540.0 - y)), 0.133_467);
+    assert!(number_at < -150.0, "{number_at}");
 }
