@@ -34,6 +34,7 @@ pub(crate) fn sample_project() -> Project {
         hidden: false,
         children,
         mask: None,
+        number: None,
     };
     let key = |time, value| Keyframe {
         time,
@@ -52,6 +53,7 @@ pub(crate) fn sample_project() -> Project {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let opacity = Property {
         expression: Some(Expression {
@@ -477,6 +479,7 @@ pub(crate) mod build {
             hidden: false,
             children,
             mask: None,
+            number: None,
         }
     }
 

@@ -18,6 +18,7 @@ use super::rows::{
 };
 use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
+use crate::format::EffectSpace;
 use crate::model::{
     AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer, LayerKind,
     LightType, Property, Source, Stream, TrackMatte, Value,
@@ -129,8 +130,10 @@ impl<'p> Walk<'p> {
             layer.kind == LayerKind::Av && layer.switches.collapse && !layer.switches.adjustment;
         // Shape and flat text layers are continuously rasterised: a flat one
         // runs its effects after its transform, with their points in the px
-        // of the composition it sits in (D120, D172).
-        let continuous = matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
+        // of the composition it sits in (D120, D172), unless its format
+        // runs them before.
+        let continuous = self.effects == EffectSpace::Placed
+            && matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
             && !layer.switches.three_d
             && !layer.switches.adjustment;
         let place = Place {
@@ -425,6 +428,8 @@ impl<'p> Walk<'p> {
                     // and an adjustment layer draws nothing to collapse.
                     if layer.switches.collapse && !layer.switches.adjustment {
                         out.keys.insert("collapse".into(), json!(true));
+                    } else if layer.switches.continuous {
+                        out.keys.insert("continuous".into(), json!(true));
                     }
                 }
                 Some((item, ItemKind::Footage(footage))) => {

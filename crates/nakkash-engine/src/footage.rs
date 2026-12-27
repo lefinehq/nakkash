@@ -50,7 +50,15 @@ pub(crate) struct Found {
 /// for each found clip its codec. Paths are relative to the folder of
 /// `scene`, where the scene will be saved, or absolute without one. A file
 /// not found is left out, and so is a clip whose codec cannot be read.
-pub(crate) fn find(project: &Project, project_path: &Path, scene: Option<&Path>) -> Found {
+///
+/// `saved` are the files that were inside the project's own, by the path it
+/// has for each: nothing is looked for in their place.
+pub(crate) fn find(
+    project: &Project,
+    project_path: &Path,
+    scene: Option<&Path>,
+    saved: &BTreeMap<String, PathBuf>,
+) -> Found {
     let stored: Vec<(&str, bool)> = project
         .items
         .iter()
@@ -80,7 +88,8 @@ pub(crate) fn find(project: &Project, project_path: &Path, scene: Option<&Path>)
             }
             continue;
         }
-        let Some(file) = locate(path, &root, &index) else {
+        let inside = saved.get(path).cloned();
+        let Some(file) = inside.or_else(|| locate(path, &root, &index)) else {
             continue;
         };
         let Some(written) = written(&file, base.as_deref()) else {
@@ -402,6 +411,12 @@ fn folder_of(path: &Path) -> PathBuf {
         .filter(|folder| !folder.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf())
+}
+
+/// `file` as `scene` names it, relative to its folder, or absolute without
+/// one.
+pub(crate) fn named(file: &Path, scene: Option<&Path>) -> Option<String> {
+    written(file, scene.map(folder_of).as_deref())
 }
 
 /// `file` as an image layer names it: relative to `base`, with `/` between

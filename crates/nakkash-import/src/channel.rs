@@ -650,6 +650,7 @@ fn keyframe(
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 
@@ -666,6 +667,7 @@ pub(crate) fn straight(time: f64, value: Value) -> Keyframe {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 

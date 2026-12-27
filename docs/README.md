@@ -45,6 +45,7 @@ Reference:
 - [`.motn` import](design/motn-import.md): how a `.motn` project and the `.moti`, `.moef` and `.motr` templates are laid out, what becomes of each part, and what is left out.
 - [`.comp`, `.setting` and `.drfx` import](design/comp-import.md): how a composition of nodes is laid out, and what is read of it.
 - [`.drp` import](design/drp-import.md): how a `.drp` project is laid out, what becomes of its timelines, what is left out, and how sure each part is.
+- [Lottie import](design/lottie-import.md): what becomes of each part of a `.json` or `.lottie` file, where the player decides, and what is left out.
 - [Research: baselines, 2026-11-13](research/2026-11-13-baselines.md): the measurements behind our goals.
 - [Research: quality measurement, 2026-11-13](research/2026-11-13-quality-measurement.md): how quality is measured elsewhere, and what we should adopt.
 - [Research: fidelity of the first sample, 2026-11-14](research/2026-11-14-fidelity-first-sample.md): `nakkash diff` against a reference render, and what the numbers show.

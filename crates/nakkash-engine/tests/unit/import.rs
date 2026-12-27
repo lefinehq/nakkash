@@ -59,7 +59,7 @@ fn reports_a_missing_file_and_a_file_that_is_not_a_project() {
             Kind::Invalid,
             Some(
                 "one of these: `.aep`, `.drp`, `.drfx`, `.mogrt`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, \
-                 `.moef`, `.motr`, `.comp`, `.setting`"
+                 `.moef`, `.motr`, `.comp`, `.setting`, `.lottie`, `.json`"
             )
         )
     );
@@ -346,6 +346,7 @@ fn import_of(json: &str) -> Import {
         text_size: nakkash_import::format::TextSize::Em,
         sources: nakkash_import::map::Sources::default(),
         unmeasured: Vec::new(),
+        embedded: Vec::new(),
     }
 }
 

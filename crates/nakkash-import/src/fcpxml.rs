@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use nakkash_format::{Diagnostic, Kind, Result};
 use serde_json::Value as Json;
 
-use crate::format::{Format, Layered, Opened, TextSize};
+use crate::format::{EffectSpace, Format, Layered, Opened, TextSize};
 use crate::report::Report;
 use crate::xml;
 
@@ -119,6 +119,8 @@ impl Opened for Project {
             expressions: Vec::new(),
             stores_lines: false,
             text_size: TextSize::Em,
+            embedded: Cow::Borrowed(&[]),
+            effects: EffectSpace::Placed,
         }
     }
 }

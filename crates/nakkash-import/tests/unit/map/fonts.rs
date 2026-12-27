@@ -206,6 +206,8 @@ fn a_size_given_by_the_line_is_made_the_fonts_em_once_the_font_is_known() {
     let project = sample_project();
     let mut import = Layered {
         text_size: TextSize::Line,
+        embedded: std::borrow::Cow::Borrowed(&[]),
+        effects: crate::format::EffectSpace::Placed,
         ..Layered::of(&project)
     }
     .import(&Options::default())

@@ -59,6 +59,7 @@ impl Group {
             hidden: false,
             children,
             mask: None,
+            number: None,
         }
     }
 }

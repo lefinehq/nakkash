@@ -275,6 +275,24 @@ fn a_sample_is_measured_over_the_background_its_reference_shows() {
 }
 
 #[test]
+fn a_scene_without_a_background_does_not_blend_with_the_one_it_is_laid_over() {
+    let drawn = |bg: &str| {
+        let mut scene = serde_json::json!({
+            "nakkash": 1, "size": "8x8", "fps": 10, "dur": "1s", "bg": bg,
+            "comps": {"drawing": {"size": "8x8", "dur": "1s", "layers": []}},
+            "layers": [{"id": "a", "rect": "8x8", "fill": "#00FF00", "at": "4 4", "blend": "multiply"}],
+            "roles": {"background": "a"},
+        });
+        lay_over(scene.as_object_mut().unwrap(), "#FF0000");
+        let session: Session = scene.to_string().parse().unwrap();
+        let frame = session.render(0.0).unwrap();
+        frame.pixel(4, 4).unwrap()
+    };
+    assert_eq!(drawn("#00000000"), [0, 255, 0, 255]);
+    assert_eq!(drawn("#FFFFFF"), [0, 0, 0, 255]);
+}
+
+#[test]
 fn comparing_ledgers_names_what_got_better_or_worse() {
     let before = Ledger {
         samples: BTreeMap::from([

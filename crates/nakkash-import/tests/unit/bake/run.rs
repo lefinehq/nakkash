@@ -52,6 +52,7 @@ fn controlled() -> Project {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         },
         crate::model::Keyframe {
             time: 1.0,
@@ -64,6 +65,7 @@ fn controlled() -> Project {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         },
     ]);
     let controls = layer(
@@ -394,6 +396,7 @@ fn an_expression_reads_a_layers_markers() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let markers = property(
         "ADBE Marker",
@@ -673,6 +676,7 @@ fn linear_key(time: f64, value: f64) -> crate::model::Keyframe {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 

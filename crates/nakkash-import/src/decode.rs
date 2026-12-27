@@ -320,6 +320,7 @@ impl Decoder {
                 null: ldta.is_on(Ldta::NULL),
                 adjustment: ldta.is_on(Ldta::ADJUSTMENT),
                 collapse: ldta.is_on(Ldta::COLLAPSE),
+                continuous: false,
                 orient: ldta.auto_orient(),
             },
             blend_mode: ldta.blend_mode.into(),

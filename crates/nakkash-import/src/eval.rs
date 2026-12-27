@@ -426,14 +426,18 @@ fn norm(v: [f64; 3]) -> f64 {
 }
 
 /// The curve of dimension `dim` from `key` to `next`, in the project's units
-/// a second: `hold`, `linear`, or the eases on both sides as speeds, the
-/// first ease for every dimension where the project keeps one. A linear side
+/// a second: `hold`, the cubic of the share of the way where the format keeps
+/// one ([`Keyframe::progress`]), `linear`, or the eases on both sides as
+/// speeds, the first ease for every dimension where the project keeps one. A linear side
 /// reaches nowhere into the span. The map writes the same curve, so a baked
 /// expression reads what the scene draws.
 pub(crate) fn curve(key: &Keyframe, next: &Keyframe, dim: usize) -> Curve {
     let linear = |i: Interpolation| i == Interpolation::Linear;
     if key.out_interpolation == Interpolation::Hold {
         return Curve::Hold;
+    }
+    if let Some(&[x1, y1, x2, y2]) = key.progress.get(dim).or_else(|| key.progress.first()) {
+        return Curve::Bezier(x1, y1, x2, y2);
     }
     if linear(key.out_interpolation) && linear(next.in_interpolation) {
         return Curve::Linear;

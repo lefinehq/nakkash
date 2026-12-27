@@ -19,6 +19,8 @@
 //! - **`.drp`** projects ([`drp`]): a zip archive of XML, timelines whose
 //!   clips may keep compositions of nodes, and **`.drfx`** bundles
 //!   ([`drfx`]) of `.setting` files.
+//! - **`.json`** animations and **`.lottie`** archives of them ([`lottie`]):
+//!   JSON, layers exported for a player.
 //!
 //! It reads bytes only: it never touches files, pixels or the scene format.
 //! The layout of `.aep` follows the open format notes in `aep_parser`'s
@@ -35,6 +37,7 @@ pub mod export;
 pub mod fcpxml;
 pub mod format;
 mod layered;
+pub mod lottie;
 pub mod map;
 mod marks;
 mod model;

@@ -90,6 +90,14 @@ pub fn run(project: &Path, options: &ImportOptions, out: &Path, args: &Args) -> 
         }
         print_text(&text);
         println!("  wrote {}", out.display());
+        if let files @ 1.. = import.embedded.len() {
+            let plural = if files == 1 { "" } else { "s" };
+            let folder = nakkash_engine::files_beside(out);
+            println!(
+                "  wrote {files} file{plural} it held to {}",
+                folder.display()
+            );
+        }
     }
     Ok(ExitCode::SUCCESS)
 }

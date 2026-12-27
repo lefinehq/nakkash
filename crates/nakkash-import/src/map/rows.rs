@@ -543,7 +543,7 @@ const STROKE_IN_SHARES: [Row; 26] = joined(STROKE_OWN, taper_rows(Convert::Perce
 const STROKE_IN_PX: [Row; 26] = joined(STROKE_OWN, taper_rows(Convert::Number));
 
 /// The rows of a gradient stroke that are not its taper's.
-const GRADIENT_STROKE_OWN: [Row; 20] = [
+const GRADIENT_STROKE_OWN: [Row; 21] = [
     row(
         "ADBE Vector Grad Type",
         To::Setting("type", GRADIENT_TYPES),
@@ -570,6 +570,7 @@ const GRADIENT_STROKE_OWN: [Row; 20] = [
         Absent,
     ),
     row("ADBE Vector Grad Colors", To::Stops, Number, Absent),
+    row(STOP_MIX, To::Setting("mix", STOP_MIXES), Number, Absent),
     row(
         "ADBE Vector Stroke Opacity",
         To::Prop("opacity"),
@@ -623,11 +624,11 @@ const GRADIENT_STROKE_OWN: [Row; 20] = [
 
 /// The rows of a gradient stroke whose taper lengths are in percent, as the project
 /// keeps them by default.
-const GRADIENT_STROKE_IN_SHARES: [Row; 31] =
+const GRADIENT_STROKE_IN_SHARES: [Row; 32] =
     joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Percent));
 
 /// The rows of a gradient stroke whose taper lengths are in px.
-const GRADIENT_STROKE_IN_PX: [Row; 31] = joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Number));
+const GRADIENT_STROKE_IN_PX: [Row; 32] = joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Number));
 
 const STAR_TYPES: &[(i64, &str)] = &[(1, "star"), (2, "polygon")];
 /// A shape's direction: 1 is the default, clockwise, and 3 reverses it. The
@@ -1209,6 +1210,16 @@ const OVERFLOWS: &[(i64, &str)] = &[
     (4, "clip"),
 ];
 const DIMENSIONS: &[(i64, &str)] = &[(1, "both"), (2, "horizontal"), (3, "vertical")];
+
+/// How a gradient mixes its stops, which no layered project says: the name is
+/// ours, for a format whose player mixes otherwise.
+const STOP_MIX: &str = "Gradient Stop Mix";
+
+/// What it says.
+const STOP_MIXES: &[(i64, &str)] = &[(0, "premultiplied"), (1, "straight")];
+
+/// What a blur averages: the values as they are, or light.
+const BLUR_SPACES: &[(i64, &str)] = &[(0, "gamma"), (1, "linear")];
 const EDGES: &[(i64, &str)] = &[(0, "transparent"), (1, "repeat")];
 const MINIMAX_OPERATIONS: &[(i64, &str)] = &[
     (1, "minimum"),
@@ -2984,9 +2995,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Vector Shape Direction",
-                To::OnlyDefault("reversed path direction"),
+                To::Setting("direction", SHAPE_DIRECTIONS),
                 Number,
-                Missing::Number(1.0),
+                Absent,
             ),
         ],
         parts: &[],
@@ -3011,9 +3022,9 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Vector Shape Direction",
-                To::OnlyDefault("reversed path direction"),
+                To::Setting("direction", SHAPE_DIRECTIONS),
                 Number,
-                Missing::Number(1.0),
+                Absent,
             ),
         ],
         parts: &[],
@@ -3186,6 +3197,7 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row("ADBE Vector Grad Colors", To::Stops, Number, Absent),
+            row(STOP_MIX, To::Setting("mix", STOP_MIXES), Number, Absent),
             row(
                 "ADBE Vector Fill Opacity",
                 To::Prop("opacity"),
@@ -9546,6 +9558,36 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // The blur of a web player, which averages light: the match name is
+    // ours, for no effect of a layered project does.
+    Kind {
+        match_name: "LightBlur",
+        item: "gaussian-blur",
+        table: &EFFECTS,
+        rows: &[
+            row("LightBlur-0001", To::Prop("blurriness"), Number, Parameter),
+            row(
+                "LightBlur-0002",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "LightBlur-0003",
+                To::Setting("edges", EDGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "LightBlur-Space",
+                To::Setting("space", BLUR_SPACES),
                 Number,
                 Absent,
             ),

@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use nakkash_format::Result;
 use serde_json::Value as Json;
 
-use crate::format::{Format, Layered, Opened, TextSize};
+use crate::format::{EffectSpace, Format, Layered, Opened, TextSize};
 use crate::report::Report;
 
 mod decode;
@@ -143,6 +143,8 @@ impl Opened for Composition {
             expressions,
             stores_lines: false,
             text_size: TextSize::Line,
+            embedded: Cow::Borrowed(&[]),
+            effects: EffectSpace::Placed,
         }
     }
 }

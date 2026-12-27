@@ -210,6 +210,7 @@ fn a_2d_layers_transform_reads_in_two_components_a_3d_layers_in_three() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }]);
     let transformed = |id, name| {
         layer(

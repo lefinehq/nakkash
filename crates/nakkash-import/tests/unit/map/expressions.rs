@@ -331,6 +331,7 @@ fn keyed_source_text_becomes_keyed_words() {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         }
     };
     let import = text_layer(

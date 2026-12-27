@@ -504,7 +504,8 @@ impl<'p> Build<'p> {
             match child {
                 Child::Group(g) => {
                     let name = g.name.clone().unwrap_or_else(|| self.default_name(g));
-                    let id = self.host.add(up, Node::Group, &g.match_name, name, index);
+                    let number = g.number.unwrap_or(index);
+                    let id = self.host.add(up, Node::Group, &g.match_name, name, number);
                     let effect = (group.match_name == "ADBE Effect Parade")
                         .then(|| self.project.effects.get(&g.match_name))
                         .flatten();

@@ -8,6 +8,7 @@
 //! [D32]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D032-one-format-for-authored-and-imported-scenes.md
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
 
 use nakkash_format::{Address, Diagnostic, Document, Kind, Result, parse_document};
 use serde_json::{Map, Value as Json, json};
@@ -15,7 +16,7 @@ use serde_json::{Map, Value as Json, json};
 use serde::Serialize;
 
 use crate::bake::{Ask, Layouts};
-use crate::format::{Layered, TextSize};
+use crate::format::{EffectSpace, Layered, TextSize};
 use crate::model::{ComposedLine, Composition, Item, ItemKind, Layer, LayerKind, Project};
 use crate::template::Control;
 
@@ -169,6 +170,9 @@ pub struct Import {
     /// [`Options::layouts`] lacks: measured in this scene and given to the
     /// next import, they let those expressions bake.
     pub unmeasured: Vec<Unmeasured>,
+    /// The files its project's own file held, by name: whoever imports it
+    /// saves them where the scene finds them.
+    pub embedded: Vec<String>,
 }
 
 /// A rectangle of a layer's content an expression read, not measured yet.
@@ -237,6 +241,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
         vectors: &options.vectors,
     };
     let mut walk = Walk::new(project, files, &bakes);
+    walk.effects = layered.effects;
     let drawn = match layered.notes.is_empty() && layered.expressions.is_empty() {
         true => HashSet::new(),
         false => drawn(project, root.0.id),
@@ -329,6 +334,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
         text_size: layered.text_size,
         sources,
         unmeasured,
+        embedded: layered.embedded.iter().map(|f| f.name.clone()).collect(),
     })
 }
 
@@ -545,6 +551,8 @@ struct Walk<'p> {
     files: footage::Files<'p>,
     /// The project's expressions, evaluated.
     bakes: &'p crate::bake::Bakes,
+    /// Where the effects of a flat layer of shapes or text run.
+    effects: EffectSpace,
     /// How each value marked in the scene goes back into the project.
     sources: Vec<sources::Writable>,
     /// The item id of the composition imported as the scene.
@@ -606,6 +614,7 @@ impl<'p> Walk<'p> {
             fonts: BTreeMap::new(),
             files,
             bakes,
+            effects: EffectSpace::Placed,
             sources: Vec::new(),
             root: None,
             writing: None,
@@ -658,7 +667,13 @@ impl<'p> Walk<'p> {
         }
         let [r, g, b] = [root.background.r, root.background.g, root.background.b]
             .map(|channel| (channel * 255.0).round().clamp(0.0, 255.0) as u8);
-        scene.insert("bg".into(), json!(format!("#{r:02X}{g:02X}{b:02X}")));
+        let mut bg = format!("#{r:02X}{g:02X}{b:02X}");
+        // A format without a background leaves what is behind to show.
+        let alpha = (root.background.a * 255.0).round().clamp(0.0, 255.0) as u8;
+        if alpha < u8::MAX {
+            let _ = write!(bg, "{alpha:02X}");
+        }
+        scene.insert("bg".into(), json!(bg));
         if let Some(written) = shutter(root) {
             scene.insert("shutter".into(), written);
         }

@@ -216,6 +216,7 @@ fn keyed_gradient_colours_key_each_stop() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let red = Value::Gradient(Box::new(gradient(
         &[(0.0, 0.5, [1.0, 0.0, 0.0]), (1.0, 0.5, [0.6, 1.0, 0.0])],

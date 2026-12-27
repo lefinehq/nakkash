@@ -19,6 +19,7 @@ use nakkash_import::format::{self, FORMATS, Layered, Opened};
 use nakkash_import::map::{Import, Options, Unmeasured};
 use nakkash_text::{Face, FontSet, Typesetter};
 
+use crate::embedded;
 use crate::fonts::has_face;
 use crate::footage;
 use crate::geometry::missing_glyphs;
@@ -75,9 +76,16 @@ pub fn import(path: impl AsRef<Path>) -> Result<Project> {
 /// `options.videos`, `options.sounds` and `options.vectors` win over what
 /// is found.
 ///
+/// The files a project's own file holds, its pictures, its sounds and the
+/// fonts made of the outlines it keeps, are saved in a folder beside
+/// `scene`, or in a temporary one without it (step `embedded`, [D438]).
+///
+/// [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-files-inside-a-project-are-saved-beside-its-scene.md
+///
 /// # Errors
-/// The diagnostics of [`import`], or a diagnostic when the composition to
-/// import cannot be chosen.
+/// The diagnostics of [`import`], a diagnostic when the composition to
+/// import cannot be chosen, or an I/O one when a file inside the project
+/// cannot be saved.
 pub fn import_scene(
     path: impl AsRef<Path>,
     options: &Options,
@@ -86,20 +94,29 @@ pub fn import_scene(
     let path = path.as_ref();
     let opened = open(path)?;
     let layered = opened.layered();
-    let options = prepared(&layered, path, options, scene);
+    let options = prepared(&layered, path, options, scene)?;
     stage("map", || layered.import(&options))
 }
 
-/// `options` with the footage found for `layered`, read from `path`, as
-/// [`import_scene`] imports it.
+/// `options` with the footage found for `layered`, read from `path`, and
+/// the files inside it saved, as [`import_scene`] imports it.
+///
+/// # Errors
+/// An I/O diagnostic when a file inside it cannot be saved.
 fn prepared(
     layered: &Layered<'_>,
     path: &Path,
     options: &Options,
     scene: Option<&Path>,
-) -> Options {
-    let found = stage_ok("footage", || footage::find(&layered.project, path, scene));
-    Options {
+) -> Result<Options> {
+    let saved = stage("embedded", || embedded::save(&layered.embedded, scene))?;
+    let found = stage_ok("footage", || {
+        footage::find(&layered.project, path, scene, &saved.footage)
+    });
+    let made = saved.fonts.iter();
+    let made = made.filter_map(|font| footage::named(font, scene));
+    Ok(Options {
+        fonts: options.fonts.iter().cloned().chain(made).collect(),
         footage: found
             .files
             .into_iter()
@@ -121,7 +138,7 @@ fn prepared(
             .chain(options.vectors.clone())
             .collect(),
         ..options.clone()
-    }
+    })
 }
 
 /// The most times [`measure_layouts`] imports a project again.
@@ -170,7 +187,7 @@ pub fn measure_layouts(
     let path = path.as_ref();
     let opened = open(path)?;
     let layered = opened.layered();
-    let mut options = prepared(&layered, path, options, scene);
+    let mut options = prepared(&layered, path, options, scene)?;
     for _ in 0..MAX_LAYOUT_PASSES {
         let asks = to_measure(&import.unmeasured);
         if asks.is_empty() {

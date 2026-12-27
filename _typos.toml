@@ -23,6 +23,8 @@ MediaTimemapBA = "MediaTimemapBA"
 TracksBA = "TracksBA"
 
 [default.extend-words]
+# The table of a TrueType font that says where each glyph is.
+loca = "loca"
 # The condition function of `.comp` expressions (D362).
 iif = "iif"
 # Four-character chunk and box tags and short codes, not words.

@@ -25,7 +25,7 @@ use crate::map::{ExpressionReport, Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
 use crate::template::Control;
-use crate::{decode, drfx, drp, fcpxml, motn, nodes, prproj, template};
+use crate::{decode, drfx, drp, fcpxml, lottie, motn, nodes, prproj, template};
 
 /// One file format the import reads.
 pub trait Format: fmt::Debug + Sync {
@@ -100,6 +100,34 @@ pub struct Layered<'a> {
     pub stores_lines: bool,
     /// What the sizes of its texts measure.
     pub text_size: TextSize,
+    /// The files inside the project's own, which its footage names or its
+    /// texts are set in: they are saved beside the scene.
+    pub embedded: Cow<'a, [Embedded]>,
+    /// Where the effects of a layer run.
+    pub effects: EffectSpace,
+}
+
+/// A file inside a project's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Embedded {
+    /// The name its footage has for it, a file name without a folder.
+    pub name: String,
+    /// What it holds.
+    pub bytes: Vec<u8>,
+    /// It is a font its texts are set in, not footage.
+    pub font: bool,
+}
+
+/// Where the effects of a flat layer of shapes or text run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EffectSpace {
+    /// On what the layer draws once it is in its place, in px of its
+    /// composition.
+    #[default]
+    Placed,
+    /// On what the layer draws before its transform, which then moves, turns
+    /// and scales the result.
+    Own,
 }
 
 /// What the size a format gives a text measures ([D388]).
@@ -148,6 +176,8 @@ impl<'a> Layered<'a> {
             expressions: Vec::new(),
             stores_lines: true,
             text_size: TextSize::Em,
+            embedded: Cow::Borrowed(&[]),
+            effects: EffectSpace::Placed,
         }
     }
 
@@ -163,7 +193,7 @@ impl<'a> Layered<'a> {
 
 /// Every format, in the order they are asked. One whose files are another's
 /// container with something particular inside comes before that other.
-pub static FORMATS: [&dyn Format; 9] = [
+pub static FORMATS: [&dyn Format; 10] = [
     &decode::Aep,
     &drp::Drp,
     &drfx::Drfx,
@@ -173,6 +203,7 @@ pub static FORMATS: [&dyn Format; 9] = [
     &motn::Motn,
     &nodes::Comp,
     &nodes::Setting,
+    &lottie::Lottie,
 ];
 
 /// The format of `file`, by what it holds, or `None` when none recognises it.

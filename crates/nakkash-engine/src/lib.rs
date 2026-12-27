@@ -17,6 +17,7 @@ mod blocks;
 pub mod brief;
 mod clips;
 mod diff;
+mod embedded;
 mod export;
 mod fidelity;
 mod fonts;
@@ -62,6 +63,7 @@ pub use diff::{
     Diff, DiffOptions, Error as DiffError, Floor, FrameCounts, FrameDiff, FrameLists, Pooled,
     RecordedDiff, Replayer, frame_counts, shown_time,
 };
+pub use embedded::beside as files_beside;
 pub use export::export_project;
 pub use fidelity::{
     Change, Device, Floors, GPU_TOLERANCE, GpuDrawn, Ledger, Manifest, Measure, MeasureOptions,

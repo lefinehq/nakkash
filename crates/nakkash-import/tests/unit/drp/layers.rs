@@ -19,6 +19,7 @@ fn layered(file: &[u8]) -> Layered<'static> {
     Layered {
         project: Cow::Owned(layered.project.into_owned()),
         panel: Cow::Owned(layered.panel.into_owned()),
+        embedded: Cow::Owned(layered.embedded.into_owned()),
         ..layered
     }
 }

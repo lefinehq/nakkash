@@ -1105,6 +1105,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let import = imported(vec![
             group(
@@ -1626,6 +1627,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let definition = EffectDefinition {
             name: "Noise".into(),
@@ -2083,6 +2085,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let keyed = property(
             "ADBE Fill-0005",
@@ -3400,6 +3403,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let import = imported(vec![group(
             "ADBE CurvesCustom",
@@ -3496,6 +3500,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let import = imported(vec![group(
             "ADBE HUE SATURATION",
@@ -3555,6 +3560,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let definition = EffectDefinition {
             name: "Color Balance (HLS)".into(),
@@ -3715,6 +3721,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let data = crate::map::levels::tests::data(0, [IDENTITY; 5]);
         let effect = group(
@@ -3883,6 +3890,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let ramp_def = EffectDefinition {
             name: "Gradient Ramp".into(),
@@ -3993,6 +4001,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let slider = |default, min, max| Control::Slider {
             default,
@@ -4105,6 +4114,7 @@ fn a_layer_with_a_source_keeps_its_anchor_in_fractions_of_it() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     // A 300 by 200 solid anchored at a quarter of its width and its foot,
     // the same solid with keys and a bent path, a null over a 100 by 100
@@ -4653,6 +4663,7 @@ fn text_path_options_name_the_mask_and_become_style_keys() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let imported = |mask: u32| {
         let mut sample = sample_project();
@@ -4935,6 +4946,7 @@ fn how_tracking_applies_is_reported_only_where_there_is_tracking() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let reported = |track_type: Stream, tracking: Option<f64>| {
         tracked(Some(track_type), tracking)
@@ -5382,6 +5394,7 @@ fn a_text_animators_depth_is_its_z_or_reported() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     // What is reported of per-character 3D, and the animator's `z`.
     let imported_as = |match_name: &str, value: Stream, three_d: bool, shuffled: bool| {
@@ -6026,6 +6039,7 @@ fn effect_compositing_opacity_maps_to_mix_and_reports_other_options() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let import_with_builtin = |builtin_children: Vec<Child>| {
         let mut sample = sample_project();
@@ -6140,6 +6154,7 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "CC Composite".into(),
@@ -6339,6 +6354,7 @@ fn maps_adbe_minimax_parameters_and_defaults() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "ADBE Minimax".into(),
@@ -6541,6 +6557,7 @@ fn maps_adbe_roughen_edges_parameters_modes_and_defaults() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "ADBE Roughen Edges".into(),
@@ -6782,6 +6799,7 @@ fn echo_maps_parameters_and_operators() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "Echo".into(),
@@ -6955,6 +6973,7 @@ fn emboss_maps_direction_relief_contrast_blend_and_compositing_mix() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "Emboss".into(),
@@ -7089,6 +7108,7 @@ fn path_stroke_maps_masks_settings_percentages_and_implicit_first_mask() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "Stroke".into(),
@@ -7449,6 +7469,7 @@ fn apc_shatter_maps_extrusion_camera_and_lighting_and_reports_active_shatter() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let plain = Options {
         plain: true,

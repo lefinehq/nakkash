@@ -80,7 +80,7 @@ The agent writes the scene, `nakkash check` answers with one line per problem an
 - **Scenes are data.** A few lines say what should happen; nakkash works out every frame.
 - **Made for agents.** One-line edits, checks that answer in numbers, and no frames to look at.
 - **Native rendering.** Float-precision compositing, true motion blur, H.264/HEVC/ProRes/AV1 straight out.
-- **Existing work comes in.** `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt` and `.moti` templates, and `.comp`, `.setting` and `.drfx` compositions of nodes import as scenes. Imports are partial: each one prints what it carried over and what it left out ([compatibility](docs/compatibility.md)).
+- **Existing work comes in.** `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt` and `.moti` templates, `.comp`, `.setting` and `.drfx` compositions of nodes, and Lottie files (`.json`, `.lottie`) import as scenes. Imports are partial: each one prints what it carried over and what it left out ([compatibility](docs/compatibility.md)).
 
 ### Short reels
 
@@ -129,7 +129,7 @@ See [Install](docs/guide/install.md) for prebuilt archive verification and platf
 - [TypeScript SDK (`@nakkash/sdk`)](packages/sdk/README.md): zero-dependency scene builder and `--verify` runner on [npm](https://www.npmjs.com/package/@nakkash/sdk) for Bun and Node 22+.
 - [Writing a video from scratch](docs/guide/from-scratch.md): the guide for agents.
 - [Filling a template](docs/guide/fill-a-template.md): how an agent makes a variant of a template from its brief and an instance.
-- [Compatibility](docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.mogrt`, `.comp`, `.setting`, `.drfx`, vector footage, what is planned.
+- [Compatibility](docs/compatibility.md): `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.drp`, `.mogrt`, `.comp`, `.setting`, `.drfx`, Lottie, vector footage, what is planned.
 - [Fidelity ledger](docs/research/fidelity/README.md): `v1.0.0` corpus measurement numbers and ledger format.
 - [All documentation](docs/README.md) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 

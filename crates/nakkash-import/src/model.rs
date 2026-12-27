@@ -422,6 +422,10 @@ pub struct Group {
     /// A mask's settings, on an `ADBE Mask Atom` group.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mask: Option<MaskSettings>,
+    /// The number expressions name it by, where that is not its place among
+    /// the children of its group.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<usize>,
 }
 
 /// The settings of a mask, from its `mkif`
@@ -542,6 +546,13 @@ pub struct Keyframe {
     pub auto_bezier: bool,
     /// The time is derived from the path, between the keyframes around it.
     pub roving: bool,
+    /// For a format that keeps an ease as a share of the way over a share of
+    /// the time: the cubic from this keyframe to the next, `[x1, y1, x2, y2]`,
+    /// one per dimension or one for all of them. It takes the place of the
+    /// eases on both sides; a hold still holds. Empty in a format whose eases
+    /// are speeds.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub progress: Vec<[f64; 4]>,
 }
 
 /// A temporal ease on one side of a keyframe.
@@ -743,6 +754,10 @@ pub struct Switches {
     /// one it sits in, unclipped; on a text or shape layer it is drawn at
     /// every scale, which a vector renderer always does.
     pub collapse: bool,
+    /// On a composition layer, its layers are drawn at the size it lands at,
+    /// still cut to its canvas; `.aep` knows no such layer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub continuous: bool,
     /// How it turns by itself.
     pub orient: AutoOrient,
 }

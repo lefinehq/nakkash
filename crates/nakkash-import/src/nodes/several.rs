@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 use super::layers::{Allowance, lower};
 use super::model::Composition;
-use crate::format::{Layered, Note, TextSize};
+use crate::format::{EffectSpace, Layered, Note, TextSize};
 use crate::layered::Numbers;
 use crate::model::{ItemKind, Project};
 
@@ -103,6 +103,8 @@ pub(crate) fn made<'a>(parts: impl Iterator<Item = Part<'a>>, mut notes: Vec<Not
             expressions,
             stores_lines: false,
             text_size: TextSize::Line,
+            embedded: Cow::Borrowed(&[]),
+            effects: EffectSpace::Placed,
         },
         shown,
         numbers: allowance.numbers,

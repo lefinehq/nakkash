@@ -797,10 +797,49 @@ fn import_sample(sample: &Sample) -> Result<(Import, String)> {
     // Only the measured scene changes: the background is how the reference
     // was rendered, not what the project holds.
     if let (Some(bg), Some(scene)) = (&sample.bg, import.json.as_object_mut()) {
-        scene.insert("bg".into(), serde_json::json!(bg));
+        lay_over(scene, bg);
     }
     let text = write_document(&import.json);
     Ok((import, text))
+}
+
+/// Gives `scene` the background `bg`. A scene without one is drawn by itself
+/// and then laid over `bg`, as a page shows it, so a layer that blends does
+/// not blend with the page: its layers become a composition of its size.
+fn lay_over(scene: &mut serde_json::Map<String, serde_json::Value>, bg: &str) {
+    let clear = scene
+        .get("bg")
+        .and_then(nakkash_format::color)
+        .is_some_and(|[.., alpha]| alpha <= 0.0);
+    if clear {
+        let comps = scene.get("comps").and_then(serde_json::Value::as_object);
+        let mut id = String::from("drawing");
+        while comps.is_some_and(|comps| comps.contains_key(&id)) {
+            id.push_str("-1");
+        }
+        let mut drawing = serde_json::Map::new();
+        for key in ["size", "dur"] {
+            if let Some(value) = scene.get(key) {
+                drawing.insert(key.into(), value.clone());
+            }
+        }
+        let layer = serde_json::json!([{
+            "id": id, "comp": id, "anchor": [0, 0], "position": [0, 0], "continuous": true,
+        }]);
+        if let Some(layers) = scene.insert("layers".into(), layer) {
+            drawing.insert("layers".into(), layers);
+        }
+        // They name layers of the scene, which are the composition's now, and
+        // change nothing that is drawn.
+        scene.remove("roles");
+        let comps = scene
+            .entry("comps")
+            .or_insert_with(|| serde_json::json!({}));
+        if let Some(comps) = comps.as_object_mut() {
+            comps.insert(id, drawing.into());
+        }
+    }
+    scene.insert("bg".into(), serde_json::json!(bg));
 }
 
 /// How a fidelity run compares `sample` with its reference `frames`:
