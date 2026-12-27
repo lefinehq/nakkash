@@ -746,8 +746,8 @@ fn level(which: u32, pixel: vec4<f32>) -> f32 {
 // floats, and how much more than the layer's box the map's is wide and
 // high (stretched); v2: the offset of the map's point from the layer's at
 // that left and top (stretched), and the map's width and height (tiled);
-// v4: the layer box's middle less the map's, plus the map's left and top,
-// and the map's middle less the layer box's (tiled). a: the level along x; b: along y;
+// v4: the layer box's left and top, and the map's left and top less the
+// layer box's (tiled). a: the level along x; b: along y;
 // c: the map lies centred (0), stretched (1) or tiled (2); d: the moves
 // wrap round the box.
 @compute @workgroup_size(256)

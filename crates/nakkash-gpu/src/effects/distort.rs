@@ -501,8 +501,8 @@ fn displacement_map(
         map.width() as f32,
         map.height() as f32,
     ];
-    let k = target.center() - map.center() + map.origin().to_vec2();
-    let j = map.center() - target.center();
+    let k = target.origin().to_vec2();
+    let j = map.origin() - target.origin();
     p.v[4] = [k.x as f32, k.y as f32, j.x as f32, j.y as f32];
     let [r, g, b] = LUMA;
     p.v[3] = [r, g, b, 0.0];

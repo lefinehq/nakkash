@@ -599,6 +599,104 @@ fn a_map_reaches_its_centred_box_the_stretched_layer_or_everywhere_tiled() {
     );
 }
 
+#[test]
+fn a_tiled_displacement_map_starts_at_the_top_left_corner() {
+    let target = Rect::new(0.0, 0.0, 4.0, 2.0);
+    let map_box = Rect::new(0.0, 0.0, 2.0, 1.0);
+    assert_eq!(Lay::Tile.point(target, map_box, [0.5, 0.5]), [0.5, 0.5]);
+    assert_eq!(Lay::Tile.point(target, map_box, [1.5, 0.5]), [1.5, 0.5]);
+    assert_eq!(Lay::Tile.point(target, map_box, [2.5, 1.5]), [0.5, 0.5]);
+    let shifted_map = Rect::new(1.0, 2.0, 3.0, 3.0);
+    assert_eq!(Lay::Tile.point(target, shifted_map, [0.5, 0.5]), [1.5, 2.5]);
+
+    // Four distinct columns across two rows; centered tiling on 4 vs 2 would
+    // swap columns 0/1 with 1/0 on every pixel.
+    let mut pixels = Pixels::transparent(4, 2);
+    for y in 0..2 {
+        for x in 0..4 {
+            pixels.data_mut()[y * 4 + x] = [x as f32 / 4.0, 0.0, 0.0, 1.0];
+        }
+    }
+    // Map column 0 pushes +1 px, column 1 pushes -1 px.
+    let mut map = Pixels::transparent(2, 1);
+    map.data_mut()[0] = [1.0, 0.5, 0.0, 1.0];
+    map.data_mut()[1] = [0.0, 0.5, 0.0, 1.0];
+    let space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(target),
+        frame: None,
+        input: Some(Input::new(map, Some(map_box))),
+        time: 0.0,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    let values = [
+        Number(1.0),
+        Number(0.0),
+        Choice(0),
+        Choice(1),
+        Choice(2),
+        Choice(1),
+    ];
+    displacement_map(&mut pixels, &values, &space);
+    for y in 0..2 {
+        let row: [u32; 4] =
+            std::array::from_fn(|x| (pixels.data()[y * 4 + x][0] * 4.0).round() as u32);
+        // x=0 (+1)->1, x=1 (-1)->0, x=2 (+1)->3, x=3 (-1)->2
+        assert_eq!(row, [1, 0, 3, 2], "row {y}");
+    }
+}
+
+#[test]
+fn a_tiled_displacement_map_on_a_canvas_starts_at_the_canvas_origin() {
+    let mut pixels = Pixels::transparent(8, 4);
+    for y in 0..4 {
+        for x in 0..8 {
+            pixels.data_mut()[y * 8 + x] = [x as f32 / 8.0, 0.0, 0.0, 1.0];
+        }
+    }
+    // Only (0, 0) pushes +2 px; every other map pixel leaves x unchanged.
+    let mut map = Pixels::transparent(3, 2);
+    map.data_mut().fill([0.5, 0.5, 0.0, 1.0]);
+    map.data_mut()[0] = [1.0, 0.5, 0.0, 1.0];
+    let space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(Rect::new(0.0, 0.0, 8.0, 4.0)),
+        frame: None,
+        input: Some(Input {
+            drawn: crate::effect::Drawing::Cpu(map),
+            bounds: Some(Rect::new(0.0, 0.0, 3.0, 2.0)),
+            origin: [0.0, 0.0],
+            on: Some(Rect::new(2.0, -1.0, 6.0, 5.0)),
+        }),
+        time: 0.0,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    let values = [
+        Number(2.0),
+        Number(0.0),
+        Choice(0),
+        Choice(1),
+        Choice(2),
+        Choice(1),
+    ];
+    displacement_map(&mut pixels, &values, &space);
+    let row = |y: usize| -> [u32; 8] {
+        std::array::from_fn(|x| (pixels.data()[y * 8 + x][0] * 8.0).round() as u32)
+    };
+    // y=0,2 have (y - (-1)) % 2 == 1 -> unchanged.
+    // y=1,3 have (y - (-1)) % 2 == 0 -> map x=0 hits layer x = 2 + 3k (2 and 5).
+    assert_eq!(row(0), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(row(1), [0, 1, 4, 3, 4, 7, 6, 7]);
+    assert_eq!(row(2), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(row(3), [0, 1, 4, 3, 4, 7, 6, 7]);
+}
+
 /// The values of a lens of `degrees` about `center`, removing the lens
 /// or adding it, over a `field` (0 width, 1 height, 2 diagonal), growing
 /// as `grow` says (0 off, 1 twice, 2 four times).

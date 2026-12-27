@@ -617,6 +617,45 @@ fn displacement_maps_read_a_shifted_input_as_on_the_cpu() {
 }
 
 #[test]
+fn a_tiled_displacement_map_aligns_top_left_on_even_multiple_sizes() {
+    let pixels = pattern(180, 120, 91);
+    let map = opaque(90, 60, 92);
+    let laid = [
+        ("", None),
+        (" on the canvas", Some(Rect::new(13.0, -7.0, 193.0, 113.0))),
+    ];
+    for (on_name, on) in laid {
+        let space = Space {
+            transform: Affine::IDENTITY,
+            bounds: Some(Rect::new(0.0, 0.0, 180.0, 120.0)),
+            frame: None,
+            input: Some(Input {
+                drawn: Drawing::Cpu(map.clone()),
+                bounds: Some(Rect::new(0.0, 0.0, 90.0, 60.0)),
+                origin: [0.0, 0.0],
+                on,
+            }),
+            time: 0.0,
+            sound: None,
+            outline: None,
+            totals: Vec::new(),
+            original: None,
+        };
+        for wrap in 0..2 {
+            let effect =
+                Effect::new("displacement-map", &displacement([0, 1], 2, wrap)).expect("an effect");
+            effect_matches(
+                "displacement-map",
+                &format!("tiled even {wrap}{on_name}"),
+                &effect,
+                &pixels,
+                &space,
+            );
+        }
+    }
+}
+
+#[test]
 fn repeat_tile_brick_matches_on_half_pixel_edge_with_non_binary_x_scale() {
     let mut pixels = Pixels::transparent(314, 230);
     for y in [114, 115] {

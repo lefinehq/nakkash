@@ -1667,7 +1667,7 @@ pub enum Lay {
     Center,
     /// Stretched over the layer's box, corner to corner.
     Stretch,
-    /// At its own size from the layer's middle, repeated on every side.
+    /// At its own size from the layer's top-left corner, repeated on every side.
     Tile,
 }
 
@@ -1676,22 +1676,19 @@ impl Lay {
     /// layer's point `[x, y]` reads, with `map` laid on `target`, the
     /// layer's box.
     pub(crate) fn point(self, target: Rect, map: Rect, [x, y]: [f64; 2]) -> [f64; 2] {
-        if self == Lay::Stretch {
-            return [
+        match self {
+            Lay::Stretch => [
                 map.x0 + (x - target.x0) / target.width().max(1e-6) * map.width(),
                 map.y0 + (y - target.y0) / target.height().max(1e-6) * map.height(),
-            ];
-        }
-        let m = [
-            x - target.center().x + map.center().x,
-            y - target.center().y + map.center().y,
-        ];
-        match self {
-            Lay::Tile if map.width() > 0.0 && map.height() > 0.0 => [
-                map.x0 + (m[0] - map.x0).rem_euclid(map.width()),
-                map.y0 + (m[1] - map.y0).rem_euclid(map.height()),
             ],
-            _ => m,
+            Lay::Tile if map.width() > 0.0 && map.height() > 0.0 => [
+                map.x0 + (x - target.x0).rem_euclid(map.width()),
+                map.y0 + (y - target.y0).rem_euclid(map.height()),
+            ],
+            Lay::Center | Lay::Tile => [
+                x - target.center().x + map.center().x,
+                y - target.center().y + map.center().y,
+            ],
         }
     }
 }
@@ -1744,7 +1741,7 @@ pub(crate) fn displacement_map_steep(values: &[ParamValue]) -> bool {
 /// `vertical` px away, by levels of the map layer (its own drawing when it
 /// names none) at the same place: 0.5 moves nothing, 1 the most one way
 /// and 0 the other. The map's box sits centred on the layer's, stretched
-/// over it, or tiled from it, as `behaviour` says; a point the map's box
+/// over it, or tiled from its top-left corner, as `behaviour` says; a point the map's box
 /// does not reach, such as the top and bottom of a tall layer under a
 /// wide map centred on it, does not move; with `edges` `wrap`,
 /// what moves past the layer's box comes back on the other side. The map of
