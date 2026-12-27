@@ -156,7 +156,7 @@ fn spatial(
             handle(key.spatial.as_ref().map(|s| &s.out_tangent)),
             handle(next.spatial.as_ref().map(|s| &s.in_tangent)),
         ],
-        curve(key, next, 0),
+        curve_along(key, next),
         seconds,
     );
     let (point, covered) = span.sample(p);
@@ -250,21 +250,26 @@ fn component(handle: Option<&[f64]>, dim: usize) -> f64 {
 /// The point with depth at progress `p` along the motion path in space
 /// from `key` to `next`, timed by its one ease along the path's length.
 fn in_space(key: &Keyframe, next: &Keyframe, seconds: f64, p: f64) -> Vec<f64> {
+    let path = motion_path(key, next);
+    let ease = nakkash_scene::Ease::from_curve(curve_along(key, next), path.length, seconds);
+    path.at_length(ease.sample(0.0, path.length, p)).to_vec()
+}
+
+/// The motion path from `key` to `next`, in space.
+fn motion_path(key: &Keyframe, next: &Keyframe) -> Path3 {
     let point = |k: &Keyframe| {
         let n = k.value.numbers().unwrap_or_default();
         [0, 1, 2].map(|dim| n.get(dim).copied().unwrap_or(0.0))
     };
     let handle = |h: Option<&Vec<f64>>| [0, 1, 2].map(|dim| component(h.map(Vec::as_slice), dim));
-    let path = Path3::new(
+    Path3::new(
         point(key),
         point(next),
         [
             handle(key.spatial.as_ref().map(|s| &s.out_tangent)),
             handle(next.spatial.as_ref().map(|s| &s.in_tangent)),
         ],
-    );
-    let ease = nakkash_scene::Ease::from_curve(curve(key, next, 0), path.length, seconds);
-    path.at_length(ease.sample(0.0, path.length, p)).to_vec()
+    )
 }
 
 /// A cubic bézier in space, measured along its length: the motion path of
@@ -420,6 +425,38 @@ pub(crate) fn curve(key: &Keyframe, next: &Keyframe, dim: usize) -> Curve {
         out_reach,
         in_speed,
         in_reach,
+    }
+}
+
+/// The curve of a point that moves along its motion path from `key` to
+/// `next`, its speeds along that path: [`curve`], each side's reach no
+/// longer than its speed takes to cover the whole path. The original does
+/// not let such a point pass the path's end or start before its start
+/// ([D436]); a value that is not a point may.
+///
+/// [D436]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D436-an-imported-point-does-not-leave-its-path.md
+pub(crate) fn curve_along(key: &Keyframe, next: &Keyframe) -> Curve {
+    let whole = curve(key, next, 0);
+    let Curve::Speed {
+        out_speed,
+        out_reach,
+        in_speed,
+        in_reach,
+    } = whole
+    else {
+        return whole;
+    };
+    let length = motion_path(key, next).length;
+    let seconds = (next.time - key.time).abs();
+    let within = |speed: f64, reach: f64| match length > 0.0 && speed * reach * seconds > length {
+        true => length / (speed * seconds),
+        false => reach,
+    };
+    Curve::Speed {
+        out_speed,
+        out_reach: within(out_speed, out_reach),
+        in_speed,
+        in_reach: within(in_speed, in_reach),
     }
 }
 

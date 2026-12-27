@@ -447,6 +447,14 @@ Other things we take without evidence:
 - **The colour's alpha** changes nothing ([C1](#colours)); the opacity is the solid's.
 - **m591** puts a black solid composite on the adjustment layers of six transitions whose photo placeholders the reference fills with photos the project does not have. With nothing in the placeholders, the black now covers what showed through them: 0.1071 → 0.1662 over all frames, on a sample excluded from the score for those photos.
 
+## Speed along a motion path
+
+A point's keys hold one ease along its motion path: a speed in px a second and an influence, the share of the span its handle reaches over. The import cuts the reach to the path ([D436](decisions/D436-an-imported-point-does-not-leave-its-path.md)). Measured by hand; the sweep does not check it.
+
+| Belief | Evidence | Held, 2026-12-27 |
+|---|---|---|
+| SP1. A handle whose speed over its reach would cover more than the whole path is shortened, keeping its speed, until it covers just the path. | m544, frame 5 (2.002 s): four panels move 1,093 px, leaving at rest with an influence of 54 % and arriving at 5,634 px a second with one of 100 %. Three take 0.367 s and are 0.364, 0.636 and 0.909 through; one takes 0.267 s and is 0.750 through. The shares of the way their edges show, and what the rule gives: 0.0302 and 0.0301, 0.3142 and 0.3142, 0.8269 and 0.8268, 0.6388 and 0.6388. With the whole reach: -0.180, 0.307, 0.828 and 0.647. No single shorter influence fits both durations. | 4 moves in m544 |
+
 ## Grid lines
 
 Grid (`ADBE Grid`) draws lines around the cells its Anchor and Corner span. The import writes them as the original draws them, so `border` in a scene is the lines' width. Measured by hand against the references; the sweep does not check it.

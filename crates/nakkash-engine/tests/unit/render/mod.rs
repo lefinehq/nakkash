@@ -1691,9 +1691,9 @@ fn what_moves_inside_a_layer_with_effects_blurs(#[case] layer: &str) {
     let effected = drawn(&format!(r#"{effect},"mblur":true"#));
     let sharp = drawn(effect);
     let most = |a: &nakkash_raster::Image, b: &nakkash_raster::Image| {
-        a.data()
+        a.pixels()
             .iter()
-            .zip(b.data())
+            .zip(b.pixels())
             .map(|(a, b)| a.abs_diff(*b))
             .max()
     };

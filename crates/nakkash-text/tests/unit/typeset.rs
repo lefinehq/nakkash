@@ -1101,10 +1101,10 @@ fn without_kerning_each_character_advances_by_its_own_width() {
     assert!(kerned.lines[0].width < apart.lines[0].width - 1.0);
 }
 
-/// The fixture closes a space up to a `T` by 30 thousandths of an em, and to
+/// The fixture closes a space up to a `T` by 30.5 thousandths of an em, and to
 /// an `n` not at all.
 #[rstest]
-#[case::kerned("nT", Kerning::Font, -30.0)]
+#[case::kerned("nT", Kerning::Font, -30.5)]
 #[case::not_kerned("Tn", Kerning::Font, 0.0)]
 #[case::its_space_is_there("nT ", Kerning::Font, 0.0)]
 #[case::without_kerning("nT", Kerning::None, 0.0)]
@@ -1154,7 +1154,8 @@ fn a_pair_given_its_kern_is_not_measured() {
     styled.runs[0].style.kerning = Kerning::None;
     let apart = lay(&styled);
     let advances = |layout: &TextLayout| -> Vec<f64> {
-        layout.runs[0].glyphs.iter().map(|g| g.advance).collect()
+        let glyphs = layout.runs.iter().flat_map(|run| &run.glyphs);
+        glyphs.map(|g| g.advance).collect()
     };
     let (measured, given, apart) = (advances(&measured), advances(&given), advances(&apart));
     // 200 thousandths of 100 px; the pair it does not name is as before.

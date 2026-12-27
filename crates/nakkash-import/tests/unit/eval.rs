@@ -357,3 +357,45 @@ fn numbers_round_trip_through_a_value_of_each_kind() {
         Value::Vector3([9.0, 2.0, 3.0])
     );
 }
+
+/// A point leaves its key slowly and arrives so fast that its handle would
+/// start before the path does: the handle is cut to the path's length, so
+/// the point sets off at once and never backs away. The places are those a
+/// reference render shows, in px over 1,093.
+#[test]
+fn a_point_does_not_leave_its_path() {
+    let moving = |value: fn(f64) -> Value| {
+        let mut a = key(0.0, value(540.0), 0.0, Some(0.539_976));
+        let mut b = key(0.367_034, value(-553.0), 5634.101_507, Some(1.0));
+        if a.value.numbers().is_some_and(|n| n.len() > 1) {
+            a.spatial = Some(handles([0.0, -182.166_667, 0.0], [0.0; 3]));
+            b.spatial = Some(handles([0.0; 3], [0.0, 182.166_667, 0.0]));
+        }
+        Stream::Animated(vec![a, b])
+    };
+    let point = moving(|y| Value::Vector2([960.0, y]));
+    let covered = |time: f64| match point.value_at(time) {
+        Value::Vector2([_, y]) => (540.0 - y) / 1093.0,
+        other => panic!("not a point: {other:?}"),
+    };
+    for (time, share) in [
+        (0.133_467, 0.0302),
+        (0.233_567, 0.3142),
+        (0.333_667, 0.8269),
+    ] {
+        assert!((covered(time) - share).abs() < 1e-3, "{}", covered(time));
+    }
+    // In space too, and nowhere before the start.
+    let deep = moving(|y| Value::Vector3([960.0, y, 540.0 - y]));
+    for i in 0..=36 {
+        let time = f64::from(i) / 100.0;
+        assert!(covered(time) >= 0.0, "{time}");
+        let Value::Vector3([_, y, _]) = deep.value_at(time) else {
+            panic!("a point in space");
+        };
+        assert!(y <= 540.0, "{time}: {y}");
+    }
+    // A number is free to: it backs away first.
+    let number_at = number(&moving(Value::Number), 0.133_467);
+    assert!(number_at > 700.0, "{number_at}");
+}

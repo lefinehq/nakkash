@@ -553,7 +553,7 @@ fn spatial_split(
                 let (flat, space) = (moved(0..2), moved(0..3));
                 // The share of the speed along the line each part takes.
                 let share = |part: f64| if space > 0.0 { part / space } else { 0.0 };
-                let ease = crate::eval::curve(at, next, 0);
+                let ease = crate::eval::curve_along(at, next);
                 let point_curve = curves(std::iter::once(scaled(ease, factor * share(flat))));
                 let depth_curve = curves(std::iter::once(scaled(
                     ease,
@@ -694,7 +694,8 @@ fn frames_between(from: f64, to: f64, frame_rate: f64) -> Vec<f64> {
     frames
 }
 
-/// The curve from `key` to `next` ([`crate::eval::curve`]), one per component
+/// The curve from `key` to `next` ([`crate::eval::curve`], or along a path
+/// [`crate::eval::curve_along`]), one per component
 /// where the project keeps one per dimension, with speeds per second of the
 /// layer's own time, which a stretch slows.
 fn curve(key: &Keyframe, next: &Keyframe, convert: Convert, spatial: bool, clock: Clock) -> Json {
@@ -706,7 +707,7 @@ fn curve(key: &Keyframe, next: &Keyframe, convert: Convert, spatial: bool, clock
         true => {
             let factor = f64::midpoint(convert.factor(0), convert.factor(1)) * stretch;
             curves(std::iter::once(scaled(
-                crate::eval::curve(key, next, 0),
+                crate::eval::curve_along(key, next),
                 factor,
             )))
         }
