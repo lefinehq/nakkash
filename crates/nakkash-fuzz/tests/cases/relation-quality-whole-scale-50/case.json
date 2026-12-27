@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    8
+  ],
+  "signature": "relation quality",
+  "note": "found by `nakkash fuzz calibrate --relation quality --seeds 200` (seed 50): a text layer with an animator blur of [-0.2, -0.26] (clamped to 0.26 px on y) under an anisotropic scale [31, 1] -> [0, -0.55] triggered `projected::whole_scale` at `Quality::Precise` (D76) while `Quality::Fast` drew it at landed size (21-25 levels apart across frames 1-14); fixed (D438) by enabling `whole_scale` and `holds_whole_scale` at either quality when `open == 0`",
+  "reduction": {
+    "tests": 120,
+    "cached": 79,
+    "refused": 7,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 4,
+    "before": {
+      "nodes": 63,
+      "fields": 62,
+      "bytes": 2487
+    },
+    "after": {
+      "nodes": 6,
+      "fields": 3,
+      "bytes": 188
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 1.998777666
+  }
+}

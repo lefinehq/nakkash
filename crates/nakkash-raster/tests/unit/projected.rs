@@ -2795,3 +2795,237 @@ fn a_shifted_soft_drop_shadow_keeps_its_off_canvas_blur_source() {
         stepped.region
     );
 }
+
+#[test]
+fn a_shrunk_fine_reach_layer_matches_precise_at_fast_quality() {
+    let assert_matches = |nodes: Vec<Node>, w: u32, h: u32, label: &str| {
+        let fast = draw_with(nodes.clone(), w, h, Quality::Fast);
+        let precise = draw_with(nodes, w, h, Quality::Precise);
+        let (worst, mean) = difference(&fast, &precise);
+        assert!(
+            worst <= 1,
+            "{label}: fast vs precise worst={worst} mean={mean:.4}"
+        );
+    };
+
+    let blurred_child = |effect: &str, params: &[(&str, ParamValue)], rect: Rect| Layer {
+        effects: vec![Effect::new(effect, params).unwrap()],
+        bounds: Some(rect),
+        ..Layer::new(vec![fill(rect.to_path(0.1), Color::WHITE)])
+    };
+
+    // Uniformly shrunk 0.5x layers with box-blur 4 and gaussian-blur 0.26.
+    for (effect, param, amount, label) in [
+        ("box-blur", "radius", 4.0, "box-blur 4 at 0.5x"),
+        (
+            "gaussian-blur",
+            "blurriness",
+            0.26,
+            "gaussian-blur 0.26 at 0.5x",
+        ),
+    ] {
+        let child = blurred_child(
+            effect,
+            &[(param, ParamValue::Number(amount))],
+            Rect::new(0.0, 0.0, 60.0, 40.0),
+        );
+        let parent = Layer {
+            transform: Affine::translate((4.0, 4.0)) * Affine::scale(0.5),
+            ..Layer::new(vec![Node::Layer(child)])
+        };
+        assert_matches(vec![Node::Layer(parent)], 48, 36, label);
+    }
+
+    // Anisotropically scaled [29, 0.9] parent holding a fine gaussian blur,
+    // matching the text animator blur shape from calibration seed 50.
+    let aniso_child = blurred_child(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(0.26)),
+            ("dimensions", ParamValue::Choice(2)),
+        ],
+        Rect::new(0.0, 0.0, 10.0, 40.0),
+    );
+    let aniso_parent = Layer {
+        transform: Affine::translate((4.0, 4.0)) * Affine::scale_non_uniform(29.0, 0.9),
+        ..Layer::new(vec![Node::Layer(aniso_child)])
+    };
+    assert_matches(
+        vec![Node::Layer(aniso_parent)],
+        138,
+        56,
+        "gaussian-blur 0.26 at [29, 0.9]",
+    );
+
+    // Quarter-scale rounded card with drop-shadow 24 (mirroring styled-cards contact sheet).
+    let card_rect = Rect::new(0.0, 0.0, 160.0, 200.0);
+    let card_layer = Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("color", ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0))),
+                    ("opacity", ParamValue::Number(0.45)),
+                    ("direction", ParamValue::Number(180.0)),
+                    ("distance", ParamValue::Number(24.0)),
+                ],
+            )
+            .unwrap(),
+        ],
+        bounds: Some(card_rect),
+        ..Layer::new(vec![fill(
+            kurbo::RoundedRect::from_rect(card_rect, 16.0).to_path(0.1),
+            Color::rgba(0.96, 0.95, 0.93, 1.0),
+        )])
+    };
+    let sheet_parent = Layer {
+        transform: Affine::translate((12.0, 8.0)) * Affine::scale(0.25),
+        ..Layer::new(vec![Node::Layer(card_layer)])
+    };
+    assert_matches(
+        vec![Node::Layer(sheet_parent)],
+        80,
+        80,
+        "drop-shadow 24 card at 0.25x",
+    );
+}
+
+#[test]
+fn a_shrunk_fine_reach_layer_inside_wrappers_matches_precise_at_fast_quality() {
+    let fine_blur = |rect: Rect| Layer {
+        effects: vec![
+            Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(0.26))]).unwrap(),
+        ],
+        bounds: Some(rect),
+        ..Layer::new(vec![fill(rect.to_path(0.1), Color::WHITE)])
+    };
+
+    // Translucent isolated wrapper scaling anisotropically [29, 0.9].
+    let aniso_wrap = Layer {
+        transform: Affine::translate((4.0, 4.0)) * Affine::scale_non_uniform(29.0, 0.9),
+        isolate: true,
+        opacity: 0.59,
+        ..Layer::new(vec![Node::Layer(fine_blur(Rect::new(
+            0.0, 0.0, 10.0, 40.0,
+        )))])
+    };
+    let fast = draw_with(
+        vec![Node::Layer(aniso_wrap.clone())],
+        138,
+        56,
+        Quality::Fast,
+    );
+    let precise = draw_with(vec![Node::Layer(aniso_wrap)], 138, 56, Quality::Precise);
+    let (worst, mean) = difference(&fast, &precise);
+    assert!(
+        worst <= 1,
+        "translucent wrapper: worst={worst} mean={mean:.4}"
+    );
+
+    // Wrapper with a leading `transform` effect scaling 0.5x folds into `leading_move`.
+    let move_wrap = Layer {
+        isolate: true,
+        effects: vec![
+            Effect::new("transform", &[("scale", ParamValue::Point([0.5, 0.5]))]).unwrap(),
+        ],
+        ..Layer::new(vec![Node::Layer(fine_blur(Rect::new(
+            4.0, 4.0, 44.0, 44.0,
+        )))])
+    };
+    assert!(!holds_whole_scale(&move_wrap.children, Affine::IDENTITY));
+    assert!(holds_whole_scale(
+        std::slice::from_ref(&Node::Layer(move_wrap.clone())),
+        Affine::IDENTITY
+    ));
+    let fast = draw_with(vec![Node::Layer(move_wrap.clone())], 40, 40, Quality::Fast);
+    let precise = draw_with(vec![Node::Layer(move_wrap)], 40, 40, Quality::Precise);
+    let (worst, mean) = difference(&fast, &precise);
+    assert!(
+        worst <= 1,
+        "leading transform wrapper: worst={worst} mean={mean:.4}"
+    );
+
+    // Clipped magnified outer layer (`on_plane_in`) holding a shrunk fine-reach child.
+    let shrunk_child = Layer {
+        transform: Affine::scale(0.25),
+        ..Layer::new(vec![Node::Layer(fine_blur(Rect::new(
+            4.0, 4.0, 28.0, 28.0,
+        )))])
+    };
+    let clipped_outer = Layer {
+        transform: Affine::scale(2.0),
+        isolate: true,
+        rasterized: true,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, 12.0, 12.0))),
+        bounds: Some(Rect::new(0.0, 0.0, 12.0, 12.0)),
+        ..Layer::new(vec![Node::Layer(shrunk_child)])
+    };
+    let fast = draw_with(
+        vec![Node::Layer(clipped_outer.clone())],
+        24,
+        24,
+        Quality::Fast,
+    );
+    let precise = draw_with(vec![Node::Layer(clipped_outer)], 24, 24, Quality::Precise);
+    let (worst, mean) = difference(&fast, &precise);
+    assert!(
+        worst <= 1,
+        "clipped magnified wrapper: worst={worst} mean={mean:.4}"
+    );
+
+    // A non-normal sibling above a wrapper promoted by `holds_whole_scale` blends cleanly.
+    let with_sibling = vec![
+        Node::Layer(Layer {
+            transform: Affine::scale(0.5),
+            isolate: true,
+            ..Layer::new(vec![Node::Layer(fine_blur(Rect::new(
+                4.0, 4.0, 44.0, 44.0,
+            )))])
+        }),
+        Node::Layer(Layer {
+            blend: BlendMode::named("multiply").unwrap(),
+            ..Layer::new(vec![fill(
+                Rect::new(0.0, 0.0, 32.0, 32.0).to_path(0.1),
+                Color::rgba(0.5, 0.25, 0.75, 1.0),
+            )])
+        }),
+    ];
+    let fast = draw_with(with_sibling.clone(), 32, 32, Quality::Fast);
+    let precise = draw_with(with_sibling, 32, 32, Quality::Precise);
+    let (worst, mean) = difference(&fast, &precise);
+    assert!(
+        worst <= 1,
+        "multiply sibling above promoted wrapper: worst={worst} mean={mean:.4}"
+    );
+}
+
+#[test]
+fn holds_whole_scale_skips_adjust_crossing_and_invisible_layers() {
+    let base = card_with(
+        "gaussian-blur",
+        &[("blurriness", ParamValue::Number(4.0))],
+        1.0,
+    );
+    let adjust = Layer {
+        adjust: true,
+        ..base.clone()
+    };
+    let crossing = Layer {
+        crossing: true,
+        ..base.clone()
+    };
+    let invisible = Layer {
+        opacity: 0.0,
+        ..base.clone()
+    };
+    let shrink = Affine::scale(0.5);
+
+    assert_eq!(whole_scale(&base, shrink), Some(1.0));
+    assert_eq!(whole_scale(&adjust, shrink), None);
+    assert_eq!(whole_scale(&crossing, shrink), None);
+
+    assert!(holds_whole_scale(&[Node::Layer(base)], shrink));
+    assert!(!holds_whole_scale(&[Node::Layer(adjust)], shrink));
+    assert!(!holds_whole_scale(&[Node::Layer(crossing)], shrink));
+    assert!(!holds_whole_scale(&[Node::Layer(invisible)], shrink));
+}

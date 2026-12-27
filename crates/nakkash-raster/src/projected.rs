@@ -498,14 +498,16 @@ pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
 pub(crate) const LANDED_REACH: f64 = 8.0;
 
 /// The scale a flat layer is drawn at when drawing it at the size it
-/// lands at would not be exact ([D76]): its own size, in buffer px per unit
-/// of its coordinates. That is when what holds it (`parent`, to the
+/// lands at would not be exact ([D76], [D438]): its own size, in buffer px
+/// per unit of its coordinates. That is when what holds it (`parent`, to the
 /// canvas) shrinks it and one of its effects reads less than
 /// [`LANDED_REACH`] px of the canvas round each pixel, and none reads its
-/// whole box or beyond; `None` otherwise, and for a layer with motion
-/// blur of a drawing made once, which is laid as moves.
+/// whole box or beyond; `None` otherwise, and for an adjusting, crossing,
+/// projected, or motion-blurred layer.
+///
+/// [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-shrunk-fine-reach-layers-draw-whole-at-fast.md
 pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
-    if !layer.motion.is_empty() || layer.projection.is_some() {
+    if layer.adjust || layer.crossing || !layer.motion.is_empty() || layer.projection.is_some() {
         return None;
     }
     let least = |a: Affine| {
@@ -528,6 +530,24 @@ pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
         Reach::Bounds | Reach::Grows(_) | Reach::Anywhere => false,
     });
     (shrink < 1.0 - 1e-9 && own > 0.0 && local && fine).then_some(own)
+}
+
+/// The product of `layer`'s leading movement effects that fold into its
+/// children's transform (matching [`crate::render::Steps::of`]).
+pub(crate) fn leading_move(layer: &Layer) -> Affine {
+    if layer
+        .effects
+        .iter()
+        .any(|e| e.reads_original() || e.is_echo())
+    {
+        return Affine::IDENTITY;
+    }
+    layer
+        .effects
+        .iter()
+        .take_while(|e| e.movement().is_some())
+        .filter_map(Effect::movement)
+        .fold(Affine::IDENTITY, |done, next| next.transform * done)
 }
 
 /// The density a layer drawn as pixels ([`Layer::rasterized`])
@@ -557,9 +577,44 @@ pub(crate) fn own_px(layer: &Layer, parent: Affine) -> Option<f64> {
 pub(crate) fn holds_own_px(children: &[Node], transform: Affine) -> bool {
     children.iter().any(|child| match child {
         Node::Layer(layer) => {
+            if layer.adjust || layer.crossing || !layer.finishes.is_empty() || layer.opacity <= 0.0
+            {
+                return false;
+            }
             own_px(layer, transform).is_some()
                 || (layer.projection.is_none()
-                    && holds_own_px(&layer.children, transform * layer.transform))
+                    && holds_own_px(
+                        &layer.children,
+                        transform * layer.transform * leading_move(layer),
+                    ))
+        }
+        Node::Path(_) | Node::Glyphs(_) | Node::Image(_) | Node::Sphere(_) => false,
+    })
+}
+
+/// Whether a layer among `children`, drawn in the coordinates `transform`
+/// takes to the grid, or a layer under one, is drawn whole at its own
+/// size ([`whole_scale`], [D76], [D438]). Like [`holds_own_px`], such a
+/// layer is laid on the float canvas (`open == 0`), so any isolated
+/// ancestor is laid via `floated` / `alone` rather than held open in the
+/// vello context.
+///
+/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
+/// [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-shrunk-fine-reach-layers-draw-whole-at-fast.md
+pub(crate) fn holds_whole_scale(children: &[Node], transform: Affine) -> bool {
+    children.iter().any(|child| match child {
+        Node::Layer(layer) => {
+            if layer.adjust || layer.crossing || !layer.finishes.is_empty() || layer.opacity <= 0.0
+            {
+                return false;
+            }
+            whole_scale(layer, transform).is_some()
+                || (layer.projection.is_none()
+                    && own_px(layer, transform).is_none()
+                    && holds_whole_scale(
+                        &layer.children,
+                        transform * layer.transform * leading_move(layer),
+                    ))
         }
         Node::Path(_) | Node::Glyphs(_) | Node::Image(_) | Node::Sphere(_) => false,
     })

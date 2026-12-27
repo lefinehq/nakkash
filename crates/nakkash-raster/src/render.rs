@@ -46,8 +46,15 @@ pub enum Quality {
     /// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
     #[default]
     Precise,
-    /// 8- and 16-bit integers, and every layer drawn at the size it lands
-    /// at: faster, for previews.
+    /// 8- and 16-bit integers while compositing: faster, for previews.
+    /// Magnified uncollapsed compositions ([D122], [D393]) and shrunk layers
+    /// whose effects read only a few px where they land ([D76], [D438]) are
+    /// still drawn on a buffer of their own and resampled so previews match
+    /// `Precise`.
+    ///
+    /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
+    /// [D393]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D393-magnified-uncollapsed-compositions-resample-at-fast.md
+    /// [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-shrunk-fine-reach-layers-draw-whole-at-fast.md
     Fast,
 }
 
@@ -1600,13 +1607,17 @@ impl<'a> Painter<'a> {
             makes_pixels(layer)
         };
         let body_floats = self.floats() || self.steep_depth > 0 || blend.steep();
-        // A layer that holds one drawn on its own px is laid in floats when
-        // the context would otherwise hold it open ([D122], [D393]).
+        // A layer that holds one drawn on its own px ([D122], [D393]) or one
+        // shrunk with fine-reach effects drawn whole ([D76], [D438]) is laid
+        // in floats when the context would otherwise hold it open.
         //
         // [D393]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D393-magnified-uncollapsed-compositions-resample-at-fast.md
+        // [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-shrunk-fine-reach-layers-draw-whole-at-fast.md
+        let child_tx = parent * layer.transform * projected::leading_move(layer);
         let holds_own = self.open == 0
             && isolated
-            && projected::holds_own_px(&layer.children, parent * layer.transform);
+            && (projected::holds_own_px(&layer.children, child_tx)
+                || projected::holds_whole_scale(&layer.children, child_tx));
         let steps = Steps::of(
             layer,
             children_floated(layer, body_floats) || holds_own,
@@ -1667,12 +1678,13 @@ impl<'a> Painter<'a> {
         if flattens(transform) {
             return self.nothing_laid(blend);
         }
-        // Precise colours draw a shrunk layer whose effects read a few px
-        // at its own size, as a plane laid down through its transform
-        // ([D76]), when it is laid on the float canvas itself rather than
-        // inside a layer the context holds open.
-        let on_canvas = self.floats() && self.open == 0;
-        if let Some(own) = projected::whole_scale(layer, parent).filter(|_| on_canvas) {
+        // A shrunk layer whose effects read a few px is drawn at its own size
+        // at either quality, as a plane laid down through its transform
+        // ([D76], [D438]), when it is laid on the float canvas itself rather
+        // than inside a layer the context holds open.
+        //
+        // [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-shrunk-fine-reach-layers-draw-whole-at-fast.md
+        if let Some(own) = projected::whole_scale(layer, parent).filter(|_| self.open == 0) {
             let flat = Projection::new(Homography::from(layer.transform));
             let density = Density::AtLeast(own);
             return self.projected(
@@ -2467,7 +2479,10 @@ impl<'a> Painter<'a> {
         let Some((path, rule)) = clip.map(Clip::outline) else {
             return self.content(layer, steps, local, parent);
         };
-        let holds_own = self.open == 0 && projected::holds_own_px(&layer.children, local);
+        let child_tx = local * steps.moved.transform;
+        let holds_own = self.open == 0
+            && (projected::holds_own_px(&layer.children, child_tx)
+                || projected::holds_whole_scale(&layer.children, child_tx));
         let makes_px = if as_body {
             makes_body_pixels(layer)
         } else {
