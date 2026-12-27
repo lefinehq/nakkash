@@ -575,6 +575,23 @@ fn a_place_for_media_is_a_placeholder() {
     assert_eq!(notes, [""; 0]);
 }
 
+#[test]
+fn a_sourced_3d_layer_keeps_its_anchor_depth_in_px_after_import() {
+    let anchor = under(
+        "Transform",
+        100,
+        &under("Anchor Point", 107, &value("Z", 3, 25.0)),
+    );
+    let (project, _) = made(&picture(&anchor, "<pathURL>Drop Zone.tiff</pathURL>"));
+    let layer = &composition(&project, "Project").layers[0];
+    assert_eq!(
+        at(layer, "ADBE Anchor Point", 0.0),
+        Value::Vector3([0.5, 0.5, -25.0 / 80.0])
+    );
+    let import = crate::map::import(&project, &Options::default()).expect("it imports");
+    assert_eq!(import.json["layers"][0]["anchor-z"], serde_json::json!(-25));
+}
+
 const CLIP: &str = "<pathURL>file:///shoot/a%20b.mov</pathURL><missingDuration>4</missingDuration>";
 
 #[test]

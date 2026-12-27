@@ -224,13 +224,12 @@ impl<'p> Walk<'p> {
                 let one = fit(&times, &channels[2], tolerances[2]);
                 errors.push(one.max_error);
                 let fits = std::slice::from_ref(&one);
+                let depth_convert = convert.depth();
                 let written = match still(fits) {
-                    true => {
-                        Written::Value(Convert::Depth.value(&Value::Number(one.keys[0].value))?)
-                    }
+                    true => Written::Value(depth_convert.value(&Value::Number(one.keys[0].value))?),
                     false => {
                         keys += one.keys.len();
-                        fitted(fits, &Value::Number(0.0), Convert::Depth)?
+                        fitted(fits, &Value::Number(0.0), depth_convert)?
                     }
                 };
                 tracks.push(BakedTrack {

@@ -538,3 +538,123 @@ fn a_soloed_layer_with_its_video_off_stays_hidden() {
     let import = imported(layers);
     assert_eq!(hidden(&import), [("a".into(), true), ("b".into(), true)]);
 }
+
+#[test]
+fn a_3d_layer_with_a_source_scales_anchor_depth_by_source_height() {
+    let mut card = Layer {
+        source: Some(2),
+        ..spatial_layer(
+            true,
+            vec![property(
+                "ADBE Anchor Point",
+                vector(0.5, 0.5, 196.0 / 1080.0),
+            )],
+        )
+    };
+    card.id = 1;
+    card.name = "Card".into();
+    let mut pivot = Layer {
+        source: Some(3),
+        ..spatial_layer(
+            true,
+            vec![property("ADBE Anchor Point", vector(0.0, 0.0, 2.43))],
+        )
+    };
+    pivot.id = 2;
+    pivot.name = "Pivot".into();
+    pivot.switches.null = true;
+    let mut shape = spatial_layer(
+        true,
+        vec![property("ADBE Anchor Point", vector(10.0, 20.0, 121.5))],
+    );
+    shape.id = 3;
+    shape.name = "Shape".into();
+    let mut proj = project(vec![(1, "Main", comp(vec![card, pivot, shape], 2.0))]);
+    proj.items
+        .push(crate::test_support::build::solid(2, 1920, 1080));
+    proj.items
+        .push(crate::test_support::build::solid(3, 100, 100));
+    let import = import(&proj, &Options::default()).expect("it imports");
+    let by_id = |id: &str| {
+        import.json["layers"]
+            .as_array()
+            .expect("layers")
+            .iter()
+            .find(|l| l["id"] == id)
+            .expect("layer")
+    };
+    assert_eq!(by_id("card")["anchor"], json!([960, 540]));
+    assert_eq!(by_id("card")["anchor-z"], json!(196));
+    assert_eq!(by_id("pivot")["anchor"], json!([0, 0]));
+    assert_eq!(by_id("pivot")["anchor-z"], json!(243));
+    assert_eq!(by_id("shape")["anchor"], json!([10, 20]));
+    assert_eq!(by_id("shape")["anchor-z"], json!(121.5));
+}
+
+#[test]
+fn an_animated_sourced_anchor_scales_depth_and_straight_speed_by_height() {
+    let flat_tangent = || {
+        Some(Spatial {
+            in_tangent: vec![0.0; 3],
+            out_tangent: vec![0.0; 3],
+            continuous: false,
+            auto_bezier: false,
+        })
+    };
+    let mut from = linear(0.0, Value::Vector3([0.5, 0.5, 196.0 / 1080.0]));
+    from.out_interpolation = Interpolation::Bezier;
+    from.out_ease = vec![Ease {
+        speed: 0.1,
+        influence: 1.0 / 3.0,
+    }];
+    from.spatial = flat_tangent();
+    let mut to = linear(1.0, Value::Vector3([0.5, 0.5, 0.0]));
+    to.in_interpolation = Interpolation::Bezier;
+    to.in_ease = vec![Ease {
+        speed: 0.0,
+        influence: 1.0 / 3.0,
+    }];
+    to.spatial = flat_tangent();
+    let card = Layer {
+        source: Some(2),
+        ..spatial_layer(
+            true,
+            vec![property(
+                "ADBE Anchor Point",
+                Stream::Animated(vec![from, to]),
+            )],
+        )
+    };
+    let mut proj = project(vec![(1, "Main", comp(vec![card], 2.0))]);
+    proj.items
+        .push(crate::test_support::build::solid(2, 1920, 1080));
+    let import = import(&proj, &Options::default()).expect("it imports");
+    let anim = &import.json["layers"][0]["anim"];
+    assert_eq!(anim["anchor-z"][0]["v"], json!(196));
+    assert_eq!(anim["anchor-z"][1]["v"], json!(0));
+    assert_eq!(
+        anim["anchor-z"][0]["curve"],
+        json!("speed(-108,0.333333,0,0.333333)")
+    );
+}
+
+#[test]
+fn a_baked_anchor_expression_on_a_sourced_layer_keeps_depth_in_px() {
+    let card = Layer {
+        source: Some(2),
+        ..spatial_layer(
+            true,
+            vec![expressed(
+                "ADBE Anchor Point",
+                vector(0.5, 0.5, 196.0 / 1080.0),
+                "value + [0, 0, 50]",
+            )],
+        )
+    };
+    let mut proj = project(vec![(1, "Main", comp(vec![card], 2.0))]);
+    proj.items
+        .push(crate::test_support::build::solid(2, 1920, 1080));
+    let import = import(&proj, &Options::default()).expect("it imports");
+    assert_eq!(import.json["layers"][0]["anchor"], json!([960, 540]));
+    assert_eq!(import.json["layers"][0]["anchor-z"], json!(246));
+}

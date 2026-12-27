@@ -586,7 +586,14 @@ impl Walk<'_> {
         };
         self.place_written(point, (target, convert), property, sink, out, place);
         if let (Some(depth), Some(written)) = (depth, in_depth) {
-            self.place_written(written, (depth, Convert::Depth), property, sink, out, place);
+            self.place_written(
+                written,
+                (depth, convert.depth()),
+                property,
+                sink,
+                out,
+                place,
+            );
         }
         self.mapping.count(name, Fate::Mapped);
     }
@@ -628,7 +635,7 @@ impl Walk<'_> {
         // A still value a panel control drives follows its slot, and goes
         // back through the slot. A control drives a point, not its depth.
         let followed = match &mut written {
-            Written::Value(value) if !expression && convert != Convert::Depth => self
+            Written::Value(value) if !expression && !matches!(convert, Convert::Depth(_)) => self
                 .follow_panel(&Held::Stored(address(property)), value, Some(convert))
                 .map(|marked| *value = marked)
                 .is_some(),
@@ -821,12 +828,13 @@ impl Walk<'_> {
         let Some(value) = default_value(row, place) else {
             return;
         };
-        let Some(json) = convert(row, place).value(&value) else {
+        let conv = convert(row, place);
+        let Some(json) = conv.value(&value) else {
             return;
         };
         self.mapping.count(row.match_name, Fate::Defaulted);
         // A default with depth writes it where it is not the scene's rest.
-        if let Some((depth, at)) = depth.zip(Convert::Depth.value(&value)) {
+        if let Some((depth, at)) = depth.zip(conv.depth().value(&value)) {
             let differs = sink
                 .registry
                 .target(depth)

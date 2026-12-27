@@ -315,7 +315,7 @@ fn project_value(
         | Convert::Level
         | Convert::Times(_)
         | Convert::OfWidth(_)
-        | Convert::Depth => (ValueType::Number, false),
+        | Convert::Depth(_) => (ValueType::Number, false),
         Convert::Angles => (ValueType::Orientation, false),
         Convert::Point | Convert::FromRest | Convert::PointPercent | Convert::Sized { .. } => {
             (ValueType::Point, true)
@@ -351,7 +351,7 @@ fn project_value(
     }
     Ok(match (template, convert) {
         // A depth is the third number of the vector it was read from.
-        (Value::Vector3([x, y, _]), Convert::Depth) => Value::Vector3([*x, *y, numbers[0]]),
+        (Value::Vector3([x, y, _]), Convert::Depth(_)) => Value::Vector3([*x, *y, numbers[0]]),
         // The project draws its colours opaque, so the scene's alpha, which
         // the import writes as 1, goes nowhere: the stored alpha is kept.
         (Value::Color(stored), _) => match *numbers.as_slice() {
