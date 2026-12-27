@@ -110,6 +110,57 @@ fn effects_run_before_a_layer_is_placed() {
 }
 
 #[test]
+fn a_bloat_keeps_its_sign_and_its_keys() {
+    let bloat = |amount: Json| {
+        let shapes = json!([
+            {"ty": "el", "p": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [20, 20]}},
+            {"ty": "pb", "nm": "Swell", "a": amount},
+            {"ty": "fl", "c": {"a": 0, "k": [1, 0, 0]}, "o": {"a": 0, "k": 100}},
+        ]);
+        let import = import(&of(json!([
+            {"ty": 4, "nm": "Star", "ind": 1, "ip": 0, "op": 60, "st": 0, "ks": {}, "shapes": shapes},
+        ])));
+        assert_eq!(noted(&import), Vec::<String>::new());
+        layer(&import.json, "star")["shapes"][1].clone()
+    };
+    assert_eq!(bloat(json!({"a": 0, "k": -40}))["bloat"], json!(-0.4));
+    let keyed = bloat(json!({"a": 1, "k": [
+        {"t": 0, "s": [0], "o": {"x": [0.3], "y": [0]}, "i": {"x": [0.6], "y": [1]}},
+        {"t": 30, "s": [50]},
+    ]}));
+    let keys = &keyed["anim"]["amount"];
+    assert_eq!((&keys[0]["v"], &keys[1]["v"]), (&json!(0), &json!(0.5)));
+}
+
+#[test]
+fn a_rounded_star_reaches_as_far_as_in_the_player() {
+    let roundness = |points: f64| {
+        let still = |value: f64| json!({"a": 0, "k": value});
+        let shapes = json!([
+            {"ty": "sr", "sy": 1, "p": {"a": 0, "k": [0, 0]}, "r": still(0.0), "pt": still(points),
+             "ir": still(10.0), "or": still(20.0), "is": still(0.0), "os": still(50.0)},
+            {"ty": "fl", "c": {"a": 0, "k": [1, 0, 0]}, "o": {"a": 0, "k": 100}},
+        ]);
+        let import = import(&of(json!([
+            {"ty": 4, "nm": "Star", "ind": 1, "ip": 0, "op": 60, "st": 0, "ks": {}, "shapes": shapes},
+        ])));
+        let star = layer(&import.json, "star")["shapes"][0].clone();
+        star["outer-roundness"].as_f64().expect("a roundness")
+    };
+    // A quarter of the arc between two points against `κ/2` of the way
+    // straight between them.
+    for points in [3.0, 5.0, 12.0] {
+        let half = std::f64::consts::PI / points;
+        let wanted = 0.5 * half / 2.0 / (nakkash_scene::KAPPA * half.sin());
+        let found = roundness(points);
+        assert!(
+            (found - wanted).abs() < 1e-3,
+            "{points}: {found}, not {wanted}"
+        );
+    }
+}
+
+#[test]
 fn an_expression_is_evaluated() {
     let import = import(&full());
     let rotate = &layer(&import.json, "carrier")["anim"]["rotate"];

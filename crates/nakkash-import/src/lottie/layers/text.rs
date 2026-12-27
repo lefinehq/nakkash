@@ -25,7 +25,7 @@ const GIVES: &[(&str, &str, As)] = &[
     ("rx", "ADBE Text Rotation X", As::Number),
     ("ry", "ADBE Text Rotation Y", As::Number),
     ("sk", "ADBE Text Skew", As::Number),
-    ("sa", "ADBE Text Skew Axis", As::Opposite),
+    ("sa", "ADBE Text Skew Axis", As::Number),
     ("o", "ADBE Text Opacity", As::Number),
     ("fc", "ADBE Text Fill Color", As::Color),
     ("sc", "ADBE Text Stroke Color", As::Color),
@@ -49,8 +49,6 @@ fn tallest(words: &str, width: f64, size: f64, leading: f64) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum As {
     Number,
-    /// A number the player counts the other way.
-    Opposite,
     Color,
     Space,
 }
@@ -256,7 +254,6 @@ impl Lowering<'_> {
             };
             let value = match what {
                 As::Number => stream(kept, clock, number(1.0), None),
-                As::Opposite => stream(kept, clock, number(-1.0), None),
                 As::Color => stream(kept, clock, color, None),
                 As::Space => {
                     let rest = if *key == "s" { 100.0 } else { 0.0 };

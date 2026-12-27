@@ -40,6 +40,7 @@ mod parts;
 mod report;
 mod roles;
 mod rows;
+pub(crate) use rows::BLOAT_CENTER;
 mod slots;
 pub(crate) mod sources;
 mod text;

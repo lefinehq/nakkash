@@ -637,7 +637,8 @@ expression: text
           "expand",
           "zigzag",
           "twist",
-          "wiggle-paths"
+          "wiggle-paths",
+          "bloat"
         ]
       },
       "properties": [
@@ -1026,7 +1027,17 @@ expression: text
           "doc": "the outline, as SVG path data in px of its group; keys of one track may differ in vertex count and closure"
         }
       ],
-      "settings": [],
+      "settings": [
+        {
+          "name": "direction",
+          "choices": [
+            "forward",
+            "reversed"
+          ],
+          "default": "forward",
+          "doc": "which way the outline runs, which a trim follows and a `nonzero` fill counts: as `path` says it, or from its end back"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,
@@ -2639,6 +2650,43 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": true
+    },
+    {
+      "name": "bloat",
+      "role": "modifier",
+      "doc": "swells the sides of the outlines above it, and of those in the groups above it, as their points move in, or with a negative amount puckers them, for every paint that draws them",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of their way to the middle of the outline its points move, as its handles move as much away from it; a negative amount puckers: the points move out and the handles in"
+        }
+      ],
+      "settings": [
+        {
+          "name": "center",
+          "choices": [
+            "box",
+            "mean"
+          ],
+          "default": "box",
+          "doc": "what the outline's middle is: `box` the middle of the box around its points, `mean` the mean of them"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
     }
   ],
   "effects": [

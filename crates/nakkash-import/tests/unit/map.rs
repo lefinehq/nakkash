@@ -4295,6 +4295,7 @@ fn a_star_maps_its_rows_settings_and_defaults_and_reports_an_unknown_direction()
             ]),
             star(vec![]),
             star(vec![("ADBE Vector Shape Direction", number(2.0))]),
+            star(vec![("ADBE Vector Shape Direction", number(4.0))]),
             Child::Group(group("ADBE Vector Graphic - Fill", vec![])),
         ],
     ))];
@@ -4314,6 +4315,11 @@ fn a_star_maps_its_rows_settings_and_defaults_and_reports_an_unknown_direction()
     );
     // Left out, a star is the original's default: five points, 100 and 50 px.
     assert_eq!(shapes[1], serde_json::json!({ "star": 5 }));
+    // The first of the two buttons, pressed.
+    assert_eq!(
+        shapes[2],
+        serde_json::json!({ "star": 5, "direction": "clockwise" })
+    );
     let found: Vec<(&str, &str)> = import
         .mapping
         .unsupported
@@ -7643,6 +7649,69 @@ fn zigzag_modifier_maps_size_ridges_and_points() {
     assert_eq!(zz["zigzag"], json!(14));
     assert_eq!(zz["ridges"], json!(7));
     assert_eq!(zz["points"], json!("smooth"));
+}
+
+/// The buttons of a shape's direction stand beside its name, so the project
+/// stores the property hidden (D452).
+#[test]
+fn a_direction_counts_though_it_is_hidden() {
+    use crate::model::{Child, LayerKind};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let ellipse = |code: f64| {
+        let mut direction = property("ADBE Vector Shape Direction", number(code));
+        direction.hidden = true;
+        let direction = vec![Child::Property(direction)];
+        Child::Group(group("ADBE Vector Shape - Ellipse", direction))
+    };
+    let mut shape = layer(1, "Shape", vec![]);
+    shape.kind = LayerKind::Shape;
+    let mut items: Vec<Child> = [1.0, 2.0, 3.0].map(ellipse).into();
+    items.push(Child::Group(group("ADBE Vector Graphic - Fill", vec![])));
+    shape.properties.children = vec![Child::Group(group("ADBE Root Vectors Group", items))];
+    let project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
+    let imp = import(&project, &Options::default()).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let shapes = &imp.json["layers"][0]["shapes"];
+    let runs = [0, 1, 2].map(|i| shapes[i]["direction"].as_str().unwrap_or("clockwise"));
+    assert_eq!(runs, ["clockwise", "clockwise", "counterclockwise"]);
+}
+
+#[test]
+fn a_bloat_filter_maps_its_amount_as_a_share() {
+    use crate::model::{Child, LayerKind};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let mut shape = layer(1, "Shape", vec![]);
+    shape.kind = LayerKind::Shape;
+    let amount = property("ADBE Vector PuckerBloat Amount", number(-35.0));
+    shape.properties.children = vec![Child::Group(group(
+        "ADBE Root Vectors Group",
+        vec![
+            Child::Group(group("ADBE Vector Shape - Rect", vec![])),
+            Child::Group(group(
+                "ADBE Vector Filter - PB",
+                vec![Child::Property(amount)],
+            )),
+            Child::Group(group("ADBE Vector Graphic - Stroke", vec![])),
+        ],
+    ))];
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
+    let imp = import(&project, &options).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    assert_eq!(imp.json["layers"][0]["shapes"][1]["bloat"], json!(-0.35));
 }
 
 #[test]

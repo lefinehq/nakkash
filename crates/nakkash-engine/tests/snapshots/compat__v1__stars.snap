@@ -2,14 +2,14 @@
 source: crates/nakkash-engine/tests/compat.rs
 expression: meaning
 ---
-frame 0: c078487e41332781
+frame 0: 6a0b98ef5b5c7a65
   burst [1 0 0 1 160 160] 160,160 | 0,0 | 1,1 | 0 | 1 | 1
   badge [1 0 0 1 340 340] 340,340 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 11: 2bf6a0a4016cb3dc
+frame 11: d24eb40406672462
   burst [1 0 0 1 160 160] 160,160 | 0,0 | 1,1 | 0 | 1 | 1
   badge [1 0 0 1 340 340] 340,340 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 23: 2e5bd0cf3331caec
+frame 23: a3f7fdfa6d3149d6
   burst [1 0 0 1 160 160] 160,160 | 0,0 | 1,1 | 0 | 1 | 1
   badge [1 0 0 1 340 340] 340,340 | 0,0 | 1,1 | 0 | 1 | 1

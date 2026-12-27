@@ -101,12 +101,15 @@ fn a_midpoint_off_halfway_is_followed_in_steps_through_its_half() {
         &[(0.0, 0.5, 1.0), (1.0, 0.5, 1.0)],
     ));
     assert_eq!(stops.len(), CURVE_STEPS + 1);
-    // The span mixes half and half a quarter of the way along.
-    let quarter = stops
-        .iter()
-        .find(|s| s.offset == 0.25)
-        .expect("a step at 0.25");
-    assert!((quarter.color[0] - 0.5).abs() < 1e-12, "{quarter:?}");
+    // Turned round, it mixes the same.
+    let back = super::stops(&gradient(
+        &[(0.0, 0.75, [1.0, 1.0, 1.0]), (1.0, 0.5, [0.0, 0.0, 0.0])],
+        &[(0.0, 0.5, 1.0), (1.0, 0.5, 1.0)],
+    ));
+    for (one, other) in stops.iter().zip(back.iter().rev()) {
+        assert!((one.offset + other.offset - 1.0).abs() < 1e-12);
+        assert!((one.color[0] - other.color[0]).abs() < 1e-12);
+    }
     // Each step mixes further than the one before.
     assert!(stops.windows(2).all(|w| w[1].color[0] > w[0].color[0]));
 }
@@ -248,4 +251,22 @@ fn colours_the_reader_kept_opaque_are_reported() {
         unsupported,
         ["gradient colours laid out other than the import reads (drawn as nothing)"]
     );
+}
+
+/// Red to blue over 69 px with a midpoint of 20 %, as the original draws it
+/// in 8 bits (D452).
+#[test]
+fn a_midpoint_mixes_as_the_original_does() {
+    let drawn = [
+        (7.0, 182.0),
+        (13.0, 133.0),
+        (19.0, 93.0),
+        (28.0, 50.0),
+        (40.0, 17.0),
+        (52.0, 3.0),
+    ];
+    for (x, red) in drawn {
+        let mixed = (1.0 - super::curve(x / 69.0, 0.137 / 0.69)) * 255.0;
+        assert!((mixed - red).abs() < 1.0, "{x} px: {mixed} for {red}");
+    }
 }

@@ -5232,6 +5232,19 @@ pub static WIGGLE_PATHS: Registry = Registry {
     ],
 };
 
+/// The properties of a bloat modifier.
+pub static BLOAT: Registry = Registry {
+    kind: "bloat",
+    rows: &[number(
+        "amount",
+        0.0,
+        None,
+        "how much of their way to the middle of the outline its points move, as its handles \
+         move as much away from it; a negative amount puckers: the points move out and the \
+         handles in",
+    )],
+};
+
 /// The properties of a twist modifier.
 pub static TWIST: Registry = Registry {
     kind: "twist",
@@ -5253,7 +5266,7 @@ pub static TWIST: Registry = Registry {
 };
 
 /// Every kind of shape item.
-pub static SHAPES: [ItemKind; 18] = [
+pub static SHAPES: [ItemKind; 19] = [
     ItemKind {
         name: "group",
         role: Role::Group,
@@ -5317,7 +5330,13 @@ pub static SHAPES: [ItemKind; 18] = [
         role: Role::Geometry,
         registry: &PATH,
         primary: Primary::Property("path"),
-        settings: &[],
+        settings: &[SettingSpec {
+            name: "direction",
+            choices: &["forward", "reversed"],
+            default: "forward",
+            doc: "which way the outline runs, which a trim follows and a `nonzero` fill counts: \
+                  as `path` says it, or from its end back",
+        }],
         input: None,
         outline: None,
         pivots: None,
@@ -5599,6 +5618,26 @@ pub static SHAPES: [ItemKind; 18] = [
         pivots: None,
         timed: true,
         doc: "subdivides and displaces outline vertices smoothly over time",
+    },
+    ItemKind {
+        name: "bloat",
+        role: Role::Modifier,
+        registry: &BLOAT,
+        primary: Primary::Property("amount"),
+        settings: &[SettingSpec {
+            name: "center",
+            choices: &["box", "mean"],
+            default: "box",
+            doc: "what the outline's middle is: `box` the middle of the box around its points, \
+                  `mean` the mean of them",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "swells the sides of the outlines above it, and of those in the groups above it, as \
+              their points move in, or with a negative amount puckers them, for every paint that \
+              draws them",
     },
 ];
 
@@ -9700,7 +9739,7 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, BEVEL_EMBOSS, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT,
+        ANIMATOR, BEVEL_EMBOSS, BLOAT, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT,
         GRADIENT_FILL, GRADIENT_OVERLAY, GRADIENT_STROKE, GROUP, INNER_GLOW, INSET_SHADOW, MASK,
         OUTER_GLOW, OUTLINE, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT,
         REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TIME_DISPLACE,
@@ -9915,6 +9954,8 @@ pub mod props {
     pub const ZIGZAG_SIZE: Prop = Prop::of(&ZIGZAG, 0);
     /// How many ridges a zigzag places along each segment.
     pub const ZIGZAG_RIDGES: Prop = Prop::of(&ZIGZAG, 1);
+    /// How much of their way to the middle a bloat moves an outline's points.
+    pub const BLOAT_AMOUNT: Prop = Prop::of(&BLOAT, 0);
     /// How far a twist turns points per 100 px from its centre, in degrees.
     pub const TWIST_ANGLE: Prop = Prop::of(&TWIST, 0);
     /// Where a twist is centred.

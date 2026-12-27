@@ -291,7 +291,7 @@ impl Reader<'_> {
                 }
                 As::Path => Of::Path(closed),
                 As::Color if self.before([4, 1, 9]) => Of::Levels,
-                As::Number | As::Opposite | As::Point | As::Color => Of::Numbers,
+                As::Number | As::Point | As::Color => Of::Numbers,
             };
             if let Some(found) = self.property(object, field.key, of, at) {
                 properties.insert(field.key.to_owned(), found);
@@ -472,10 +472,6 @@ impl Reader<'_> {
             }
             code => {
                 let Some(kind) = kinds::kind(code) else {
-                    if code == "pb" {
-                        let amount = self.property(object, "a", Of::Numbers, &place);
-                        shape.properties.extend(amount.map(|a| ("a".to_owned(), a)));
-                    }
                     return Some(shape);
                 };
                 (shape.properties, shape.settings) = self.fields(object, kind.fields, &place);

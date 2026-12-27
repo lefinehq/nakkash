@@ -257,7 +257,7 @@ impl Walk<'_> {
             return self.put_default(row, sink, out, place);
         };
         let name = row.match_name;
-        if property.hidden {
+        if property.hidden && name != rows::SHAPE_DIRECTION {
             return self.mapping.ignore(name, NOT_APPLYING);
         }
         let baked = self.evaluated(property, place);

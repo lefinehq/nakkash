@@ -21,7 +21,7 @@ animation "Card" version 5.7.4 200x100, 30 fps, frames 0-60
 | Part of the file | In the scene |
 |---|---|
 | Animation | A composition on a transparent background. An archive gives one for each animation it lists; `--comp` picks |
-| Shape layer | Shapes: rectangle, ellipse, star, path; fill, line with dashes, gradients with their own opacity stops; groups, trim, repeater, round corners, zigzag, offset |
+| Shape layer | Shapes: rectangle, ellipse, star, path; fill, line with dashes, gradients with their own opacity stops; groups, trim, repeater, round corners, zigzag, offset, pucker and bloat ([D451](decisions/D451-a-bloat-swells-the-sides-of-an-outline.md)) |
 | Text layer | Live text with its ranges and animators, set in the outlines the file keeps ([D442](decisions/D442-a-text-is-set-in-the-outlines-its-file-keeps.md)) |
 | Picture, sound | Footage. What is inside the file is saved beside the scene ([D438](decisions/D438-files-inside-a-project-are-saved-beside-its-scene.md)) |
 | Solid, null | A rectangle, a null |
@@ -49,7 +49,7 @@ Each of these was read from the player's behaviour, and none is in the specifica
 - **Blurs average light** ([D446](decisions/D446-a-blur-may-average-light.md)). A shadow's standard deviation is a quarter of its softness.
 - **Blend modes** other than the sixteen of the web draw as normal, and nothing blends with the page behind the file.
 - **Compositions** are cut to their size and blended as one, yet stay sharp when enlarged ([D445](decisions/D445-a-composition-may-be-drawn-where-it-lands-and-stay-whole.md)).
-- **Skew axes** turn the other way round than in the project.
+- **A rounded star** has handles of a quarter of the arc between its points. The import scales its roundness to that where the number of points does not move.
 - **Colours** are cut to whole levels of 255. A gradient's stops stand at whole percents, and its colours and opacities mix apart ([D447](decisions/D447-a-gradient-may-mix-colour-and-opacity-apart.md)).
 - **Texts.** A carriage return ends a line, a line feed does nothing, and a justified text is set from the left.
 - **The stroke effect** paints with a hard edge, whatever hardness the file names.
@@ -61,13 +61,16 @@ These are faults of the player that show in few files. The import draws what the
 
 - **Letters of files older than 4.8** are built and then left hidden. The import draws them, as the player of their time did.
 - **An inverted mask** is inverted only inside a box of the composition's size that starts at the layer's origin. A centred layer keeps what its mask should cut away. The import inverts everywhere.
+- **An offset** moves a curve by its handles, near its true parallel but not on it, rounds a corner by one curve, and measures the limit of a miter in px, not in amounts. The import draws the parallel, an arc, and the limit as the file means it.
+- **A zigzag** moves the ends of an open path across the line that would close it, and spaces the ridges of a curve by its parameter. The import moves the ends across the path and spaces the ridges evenly.
 - **A repeater of a repeater** draws copies too many.
+- **`loopIn('cycle')`**, and `'pingpong'` in every second round, reads the wrong time where the first key is not at 0, so a limb that should already walk stands still until then. The import loops it.
 - **A key whose ease goes below its start** on a curved path leaves the layer where it was in the frame drawn before. The import carries it on past the start.
 
 ## What is reported and left out
 
 - **What the player does not draw either:** merged paths, a mask's feather, the mask modes lighten, darken and difference, cameras, layer styles, motion blur, twist, and effects other than those above.
-- **What the player draws and a scene does not get:** pucker and bloat, a fill's own blend mode, the effects levels and transform, a skewed layer, characters drawn as compositions, themes and state machines of an archive.
+- **What the player draws and a scene does not get:** a fill's own blend mode, the effects levels and transform, a skewed layer, characters drawn as compositions, themes and state machines of an archive.
 - **Expressions** that fail, or that read what the import does not offer, keep the value stored beside them.
 - **References to a layer, a matte or an asset that is not there.**
 - **Every key the reader does not know,** by its name and how often it is there.

@@ -4,6 +4,7 @@ use super::stream::{Clock, color, number, part, point, stream};
 use super::{Lowering, note};
 use crate::lottie::kinds::{self, As, Field};
 use crate::lottie::model::{Property as Kept, Raw, Shape, Track};
+use crate::map::BLOAT_CENTER;
 use crate::model::{
     AlphaStop, Child, Color, ColorStop, Group, Path, Property, Stream, Value, Vertex,
 };
@@ -55,10 +56,7 @@ impl Lowering<'_> {
                     Group::new(kind.to, children)
                 }
                 None => {
-                    let what = match code {
-                        "pb" => "a pucker or bloat (its paths drawn as they are)".to_owned(),
-                        code => format!("a shape of the kind `{code}` (left out)"),
-                    };
+                    let what = format!("a shape of the kind `{code}` (left out)");
                     note(&mut self.notes, self.item, &at, &what);
                     return None;
                 }
@@ -109,11 +107,11 @@ impl Lowering<'_> {
             children.push(Property::new(name, Stream::Static(Value::Number(value))).into());
         };
         match shape.code.as_str() {
-            kinds::STAR => set(
-                &mut children,
-                kinds::DIRECTION,
-                if reversed { 3.0 } else { 1.0 },
-            ),
+            kinds::STAR => {
+                let direction = if reversed { 3.0 } else { 1.0 };
+                set(&mut children, kinds::DIRECTION, direction);
+                round_as_the_player(shape, &mut children);
+            }
             kinds::PATH => {
                 set(&mut children, kinds::DIRECTION, 1.0);
                 if reversed {
@@ -148,6 +146,8 @@ impl Lowering<'_> {
                     children.push(Group::new("ADBE Vector Repeater Transform", rows).into());
                 }
             }
+            // The player moves the points about their mean.
+            "pb" => set(&mut children, BLOAT_CENTER, 1.0),
             "op" => set(&mut children, "ADBE Vector Offset Copies", 1.0),
             _ => {}
         }
@@ -155,8 +155,6 @@ impl Lowering<'_> {
             let count = choice("p").unwrap_or(0.0).clamp(0.0, 1_000.0) as usize;
             let stream = stream(stops, clock, |raw| gradient(raw, count), None);
             children.push(Property::new("ADBE Vector Grad Colors", stream).into());
-            // The player fades a gradient by a gradient of its own.
-            set(&mut children, "Gradient Stop Mix", 1.0);
         }
         children
     }
@@ -180,7 +178,6 @@ impl Lowering<'_> {
                 As::Color => stream(kept, clock, color, None),
                 As::Path => stream(kept, clock, outline, None),
                 As::Number | As::Choice => stream(kept, clock, number(1.0), None),
-                As::Opposite => stream(kept, clock, number(-1.0), None),
             };
             made.push(self.finished(field.to, value, kept, at).into());
         }
@@ -259,6 +256,40 @@ pub(super) fn outline(raw: &Raw) -> Value {
             vertices: Vec::new(),
         },
     })
+}
+
+/// Scales the roundness of the star `shape`, among its `children`, so that a
+/// scene's handles are as long as the player's: a quarter of the arc between
+/// two points, where a scene takes a share of the way straight between them
+/// ([D452]). A star whose points come and go keeps its roundness.
+///
+/// [D452]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D452-what-the-originals-own-frames-of-small-projects-settle.md
+fn round_as_the_player(shape: &Shape, children: &mut [Child]) {
+    let points = match shape.properties.get("pt").map(|kept| &kept.value) {
+        Some(Track::Still(raw)) => part(raw, 0, 0.0).floor(),
+        _ => return,
+    };
+    if points < 2.0 {
+        return;
+    }
+    let half = std::f64::consts::PI / points;
+    let share = half / 2.0 / (nakkash_scene::KAPPA * half.sin());
+    for child in children {
+        if let Child::Property(property) = child
+            && property.match_name.ends_with("Roundess")
+            && property.expression.is_none()
+        {
+            let scale = |value: &mut Value| {
+                if let Value::Number(roundness) = value {
+                    *roundness *= share;
+                }
+            };
+            match &mut property.value {
+                Stream::Static(value) => scale(value),
+                Stream::Animated(keys) => keys.iter_mut().for_each(|key| scale(&mut key.value)),
+            }
+        }
+    }
 }
 
 /// Turns every path of `stream` to run from its end.

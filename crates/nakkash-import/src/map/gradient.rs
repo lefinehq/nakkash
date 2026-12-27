@@ -5,8 +5,13 @@
 //! stops are laid at every offset where either kind has one, and where a
 //! midpoint is not halfway, at [`CURVE_STEPS`] steps along its span, which
 //! follow the curve.
+//!
+//! The original mixes colour and opacity each on its own ([D447]), so a
+//! gradient whose stops are not equally opaque says `mix: straight`.
+//!
+//! [D447]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D447-a-gradient-may-mix-colour-and-opacity-apart.md
 
-use serde_json::{Map, Value as Json};
+use serde_json::{Map, Value as Json, json};
 
 use super::Walk;
 use super::items::{Out, Place, Sink};
@@ -15,13 +20,13 @@ use super::report::Fate;
 use crate::model::{Color, GradientStops, Keyframe, Property, Stream, Value};
 use nakkash_format::item::{ItemKind, STOPS};
 
-/// How many straight steps follow a span whose midpoint is not halfway.
-pub(super) const CURVE_STEPS: usize = 8;
+/// How many straight steps follow a span whose midpoint is not halfway: laid
+/// where the curve bends, they stay within a level of 255 of it.
+pub(super) const CURVE_STEPS: usize = 12;
 
-/// How near a midpoint may come to either end of its span: the original
-/// keeps it within 5 % and 95 %, and the curve through it is undefined at
-/// the ends.
-const MIDPOINT_RANGE: (f64, f64) = (0.01, 0.99);
+/// How near a midpoint may come to an end of its span: the original keeps it
+/// within 5 % and 95 %, and the curve through it is undefined at the ends.
+const FURTHEST: f64 = 0.99;
 
 /// One stop of the scene: where it lies, its colour and its opacity.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,9 +88,8 @@ impl<const N: usize> Ramp<N> {
         for pair in self.stops.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             if a.1 != 0.5 && b.0 > a.0 {
-                turns.extend(
-                    (1..CURVE_STEPS).map(|k| a.0 + (b.0 - a.0) * k as f64 / CURVE_STEPS as f64),
-                );
+                let step = |k: usize| bend(k as f64 / CURVE_STEPS as f64, a.1);
+                turns.extend((1..CURVE_STEPS).map(|k| a.0 + (b.0 - a.0) * step(k)));
             }
         }
         turns
@@ -93,13 +97,33 @@ impl<const N: usize> Ramp<N> {
 }
 
 /// How far a span has mixed `t` of the way along it, whose midpoint is
-/// `midpoint`: `t` raised to the power that takes `midpoint` to a half.
+/// `midpoint` ([D452]): a power that passes a half at the midpoint, counted
+/// from the end the midpoint is further from. So the mix sets off or arrives
+/// at the rate of the longer side, and a gradient turned round mixes the
+/// same.
+///
+/// [D452]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D452-what-the-originals-own-frames-of-small-projects-settle.md
 fn curve(t: f64, midpoint: f64) -> f64 {
-    if midpoint == 0.5 {
-        return t;
+    match midpoint {
+        m if m < 0.5 => 1.0 - (1.0 - t).powf(power(1.0 - m)),
+        m if m > 0.5 => t.powf(power(m)),
+        _ => t,
     }
-    let m = midpoint.clamp(MIDPOINT_RANGE.0, MIDPOINT_RANGE.1);
-    t.powf(0.5f64.ln() / m.ln())
+}
+
+/// The power that takes `long`, the longer side of a midpoint, to a half.
+fn power(long: f64) -> f64 {
+    0.5f64.ln() / long.min(FURTHEST).ln()
+}
+
+/// Where the step `s` of the way through a span lies along it: closer
+/// together where [`curve`] bends more, so that straight steps leave it
+/// everywhere by as little.
+fn bend(s: f64, midpoint: f64) -> f64 {
+    match midpoint {
+        m if m < 0.5 => 1.0 - (1.0 - s).powf(2.0 / power(1.0 - m)),
+        m => s.powf(2.0 / power(m)),
+    }
 }
 
 /// The colours and the alphas of `gradient`.
@@ -219,6 +243,10 @@ impl Walk<'_> {
         }
         let refs: Vec<&GradientStops> = gradients.iter().collect();
         let per_key = matched(&per_key, &refs);
+        let fades = |stops: &Vec<Stop>| stops.windows(2).any(|s| s[0].opacity != s[1].opacity);
+        if per_key.iter().any(fades) {
+            out.keys.insert("mix".into(), json!("straight"));
+        }
         let count = per_key[0].len();
         let stop_sink = Sink {
             registry: stop_kind().registry,

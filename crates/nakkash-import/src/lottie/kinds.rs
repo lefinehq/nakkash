@@ -8,8 +8,6 @@
 pub(super) enum As {
     /// One number.
     Number,
-    /// One number the player counts the other way.
-    Opposite,
     /// Two numbers.
     Point,
     /// Red, green and blue.
@@ -73,7 +71,7 @@ pub(super) const GROUP_TRANSFORM: &[Field] = &[
     field("p", "ADBE Vector Position", As::Point),
     field("s", "ADBE Vector Scale", As::Point),
     field("sk", "ADBE Vector Skew", As::Number),
-    field("sa", "ADBE Vector Skew Axis", As::Opposite),
+    field("sa", "ADBE Vector Skew Axis", As::Number),
     field("r", "ADBE Vector Rotation", As::Number),
     field("o", "ADBE Vector Group Opacity", As::Number),
 ];
@@ -244,6 +242,12 @@ pub(super) static KINDS: &[Kind] = &[
             field("r", "ADBE Vector Zigzag Detail", As::Number),
             field("pt", "ADBE Vector Zigzag Points", As::Number),
         ],
+    },
+    Kind {
+        code: "pb",
+        name: "pucker or bloat",
+        to: "ADBE Vector Filter - PB",
+        fields: &[field("a", "ADBE Vector PuckerBloat Amount", As::Number)],
     },
     Kind {
         code: "op",

@@ -543,7 +543,7 @@ const STROKE_IN_SHARES: [Row; 26] = joined(STROKE_OWN, taper_rows(Convert::Perce
 const STROKE_IN_PX: [Row; 26] = joined(STROKE_OWN, taper_rows(Convert::Number));
 
 /// The rows of a gradient stroke that are not its taper's.
-const GRADIENT_STROKE_OWN: [Row; 21] = [
+const GRADIENT_STROKE_OWN: [Row; 20] = [
     row(
         "ADBE Vector Grad Type",
         To::Setting("type", GRADIENT_TYPES),
@@ -570,7 +570,6 @@ const GRADIENT_STROKE_OWN: [Row; 21] = [
         Absent,
     ),
     row("ADBE Vector Grad Colors", To::Stops, Number, Absent),
-    row(STOP_MIX, To::Setting("mix", STOP_MIXES), Number, Absent),
     row(
         "ADBE Vector Stroke Opacity",
         To::Prop("opacity"),
@@ -624,17 +623,24 @@ const GRADIENT_STROKE_OWN: [Row; 21] = [
 
 /// The rows of a gradient stroke whose taper lengths are in percent, as the project
 /// keeps them by default.
-const GRADIENT_STROKE_IN_SHARES: [Row; 32] =
+const GRADIENT_STROKE_IN_SHARES: [Row; 31] =
     joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Percent));
 
 /// The rows of a gradient stroke whose taper lengths are in px.
-const GRADIENT_STROKE_IN_PX: [Row; 32] = joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Number));
+const GRADIENT_STROKE_IN_PX: [Row; 31] = joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Number));
 
 const STAR_TYPES: &[(i64, &str)] = &[(1, "star"), (2, "polygon")];
-/// A shape's direction: 1 is the default, clockwise, and 3 reverses it. The
-/// meaning of 2, which some paths, rectangles and ellipses store, is not
-/// known, so it is reported.
-const SHAPE_DIRECTIONS: &[(i64, &str)] = &[(1, "clockwise"), (3, "counterclockwise")];
+/// The direction a shape runs in, whose buttons stand beside the shape's name:
+/// its property is stored hidden, and counts all the same.
+pub(super) const SHAPE_DIRECTION: &str = "ADBE Vector Shape Direction";
+const SHAPE_DIRECTIONS: &[(i64, &str)] = &[
+    (1, "clockwise"),
+    // The first of the two buttons, pressed.
+    (2, "clockwise"),
+    (3, "counterclockwise"),
+];
+/// The same buttons on a path, which has a way it was drawn.
+const PATH_DIRECTIONS: &[(i64, &str)] = &[(1, "forward"), (2, "forward"), (3, "reversed")];
 /// Trim Multiple Shapes: simultaneously cuts each outline the same way,
 /// individually cuts them one after another as one line.
 const TRIM_MODES: &[(i64, &str)] = &[(1, "each"), (2, "joined")];
@@ -1211,12 +1217,12 @@ const OVERFLOWS: &[(i64, &str)] = &[
 ];
 const DIMENSIONS: &[(i64, &str)] = &[(1, "both"), (2, "horizontal"), (3, "vertical")];
 
-/// How a gradient mixes its stops, which no layered project says: the name is
-/// ours, for a format whose player mixes otherwise.
-const STOP_MIX: &str = "Gradient Stop Mix";
+/// What a bloat moves an outline about, which no layered project says: the
+/// name is ours, for a format whose player takes another middle.
+pub(crate) const BLOAT_CENTER: &str = "Bloat Center";
 
 /// What it says.
-const STOP_MIXES: &[(i64, &str)] = &[(0, "premultiplied"), (1, "straight")];
+const BLOAT_CENTERS: &[(i64, &str)] = &[(0, "box"), (1, "mean")];
 
 /// What a blur averages: the values as they are, or light.
 const BLUR_SPACES: &[(i64, &str)] = &[(0, "gamma"), (1, "linear")];
@@ -2413,7 +2419,7 @@ const VECTOR_TRANSFORM: [Row; 7] = [
     row(
         "ADBE Vector Skew Axis",
         To::Prop("skew-axis"),
-        Number,
+        Times(-1.0),
         Absent,
     ),
 ];
@@ -2994,7 +3000,7 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row(
-                "ADBE Vector Shape Direction",
+                SHAPE_DIRECTION,
                 To::Setting("direction", SHAPE_DIRECTIONS),
                 Number,
                 Absent,
@@ -3021,7 +3027,7 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row(
-                "ADBE Vector Shape Direction",
+                SHAPE_DIRECTION,
                 To::Setting("direction", SHAPE_DIRECTIONS),
                 Number,
                 Absent,
@@ -3085,7 +3091,7 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row(
-                "ADBE Vector Shape Direction",
+                SHAPE_DIRECTION,
                 To::Setting("direction", SHAPE_DIRECTIONS),
                 Number,
                 Absent,
@@ -3101,10 +3107,10 @@ pub(super) static KINDS: &[Kind] = &[
         rows: &[
             row("ADBE Vector Shape", To::Prop("path"), Path, Absent),
             row(
-                "ADBE Vector Shape Direction",
-                To::OnlyDefault("reversed path direction"),
+                SHAPE_DIRECTION,
+                To::Setting("direction", PATH_DIRECTIONS),
                 Number,
-                Missing::Number(1.0),
+                Absent,
             ),
         ],
         parts: &[],
@@ -3197,7 +3203,6 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row("ADBE Vector Grad Colors", To::Stops, Number, Absent),
-            row(STOP_MIX, To::Setting("mix", STOP_MIXES), Number, Absent),
             row(
                 "ADBE Vector Fill Opacity",
                 To::Prop("opacity"),
@@ -3445,7 +3450,7 @@ pub(super) static KINDS: &[Kind] = &[
                 "ADBE Vector Zigzag Size",
                 To::Prop("size"),
                 Number,
-                Missing::Number(10.0),
+                Missing::Number(5.0),
             ),
             row(
                 "ADBE Vector Zigzag Detail",
@@ -3456,6 +3461,27 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Vector Zigzag Points",
                 To::Setting("points", ZIGZAG_POINTS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Vector Filter - PB",
+        item: "bloat",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector PuckerBloat Amount",
+                To::Prop("amount"),
+                Percent,
+                Absent,
+            ),
+            row(
+                BLOAT_CENTER,
+                To::Setting("center", BLOAT_CENTERS),
                 Number,
                 Absent,
             ),
@@ -3643,7 +3669,12 @@ pub(super) static KINDS: &[Kind] = &[
             row("ADBE Text Rotation X", To::Prop("rotate-x"), Number, Absent),
             row("ADBE Text Rotation Y", To::Prop("rotate-y"), Number, Absent),
             row("ADBE Text Skew", To::Prop("skew"), Number, Absent),
-            row("ADBE Text Skew Axis", To::Prop("skew-axis"), Number, Absent),
+            row(
+                "ADBE Text Skew Axis",
+                To::Prop("skew-axis"),
+                Times(-1.0),
+                Absent,
+            ),
             row("ADBE Text Blur", To::Prop("blur"), Point, Absent),
             row("ADBE Text Opacity", To::Prop("opacity"), Percent, Absent),
             row("ADBE Text Fill Color", To::Prop("fill"), Color, Absent),

@@ -2,11 +2,11 @@
 source: crates/nakkash-engine/tests/import_frames.rs
 expression: meaning
 ---
-frame 0: 11de2f10b7e9fac7
+frame 0: be268897f1bdd35f
   shape-layer-1 [1 0 0 1 150 150] 150,150 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 89: 11de2f10b7e9fac7
+frame 89: be268897f1bdd35f
   shape-layer-1 [1 0 0 1 150 150] 150,150 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 179: 11de2f10b7e9fac7
+frame 179: be268897f1bdd35f
   shape-layer-1 [1 0 0 1 150 150] 150,150 | 0,0 | 1,1 | 0 | 1 | 1

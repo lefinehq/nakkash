@@ -1,0 +1,9 @@
+{"nakkash":1,"size":"320x200","fps":24,"dur":"1s","bg":"#101420",
+"layers":[
+{"id":"forward","at":"80 100","shapes":[
+ {"path":"M-60,40 C-60,-60 60,-60 60,40 Z","direction":"forward"},
+ {"trim":0.4},{"stroke":"#3B82F6","width":8}]},
+{"id":"reversed","at":"240 100","shapes":[
+ {"path":"M-60,40 C-60,-60 60,-60 60,40 Z","direction":"reversed"},
+ {"trim":0.4},{"stroke":"#F59E0B","width":8}]}
+]}
