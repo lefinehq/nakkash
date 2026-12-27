@@ -16,6 +16,7 @@ use crate::style::{
     AUTO_LEADING, Caps, CharacterStyle, SUBSCRIPT_SCALE, SUBSCRIPT_SHIFT, SUPERSCRIPT_SCALE,
     SUPERSCRIPT_SHIFT, Script, StyledRun,
 };
+use crate::test_support::FIXTURE;
 
 const REGULAR: &str = "InterVariable";
 const BOLD: &str = "InterVariable-Bold";
@@ -1098,6 +1099,49 @@ fn without_kerning_each_character_advances_by_its_own_width() {
         assert!(close(glyph.advance, own), "{} vs {own}", glyph.advance);
     }
     assert!(kerned.lines[0].width < apart.lines[0].width - 1.0);
+}
+
+/// The fixture closes a space up to a `T` by 30 thousandths of an em, and to
+/// an `n` not at all.
+#[rstest]
+#[case::kerned("nT", Kerning::Font, -30.0)]
+#[case::not_kerned("Tn", Kerning::Font, 0.0)]
+#[case::its_space_is_there("nT ", Kerning::Font, 0.0)]
+#[case::without_kerning("nT", Kerning::None, 0.0)]
+#[case::optical("nT", Kerning::Optical, 0.0)]
+fn a_paragraph_ends_kerned_with_its_break(
+    #[case] words: &str,
+    #[case] kerning: Kerning,
+    #[case] kern: f64,
+) {
+    let mut set = FontSet::builtin();
+    set.add_bytes(FIXTURE.to_vec(), "FixtureSans-Black.ttf")
+        .expect("the fixture is a font");
+    let mut setter = Typesetter::new(set);
+    let mut lay = |words: &str| {
+        let mut text = StyledText::plain(words, style("FixtureSans-Black", 200.0));
+        text.runs[0].style.kerning = kerning;
+        text.runs[0].style.horizontal_scale = 1.5;
+        for paragraph in &mut text.paragraphs {
+            paragraph.justification = Justification::Right;
+        }
+        setter.layout(&text).expect("the text lays out")
+    };
+    // A line's glyphs end, right-aligned, where its last character's
+    // advance does: past the origin by what the break is drawn in.
+    let ends = |layout: &TextLayout, line: usize| {
+        let run = layout.runs.iter().rfind(|run| run.line == line).unwrap();
+        let last = run.glyphs.last().unwrap();
+        last.x + last.advance
+    };
+    let past = -kern / 1000.0 * 200.0 * 1.5;
+    let alone = lay(words);
+    assert!(close(ends(&alone, 0), past), "{}", ends(&alone, 0));
+    // Every paragraph has its break.
+    let two = lay(&format!("{words}\n{words}"));
+    for line in 0..2 {
+        assert!(close(ends(&two, line), past), "{}", ends(&two, line));
+    }
 }
 
 #[test]

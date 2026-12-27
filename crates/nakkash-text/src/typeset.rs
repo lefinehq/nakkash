@@ -13,6 +13,7 @@
 //! alone, since registering a collection registers all its faces.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -168,6 +169,9 @@ pub struct Typesetter {
     /// ([`first::below_top`]), parallel to the set's faces, once box text
     /// first asks for it.
     below_top: Vec<Option<first::BelowTop>>,
+    /// How far each character's font moves a following space, in ems, by face
+    /// and character ([`Typesetter::closing`]).
+    closings: HashMap<(usize, char), f64>,
     /// The glyph profiles optical kerning has measured.
     profiles: Profiles,
 }
@@ -213,6 +217,7 @@ impl Typesetter {
             },
             layout_cx: LayoutContext::new(),
             profiles: Profiles::default(),
+            closings: HashMap::new(),
             families,
             variations,
         }
@@ -346,6 +351,7 @@ impl Typesetter {
         cursor: &mut Cursor,
         out: &mut TextLayout,
     ) -> Result<()> {
+        let closing = self.closing(text, cased, faces, paragraph);
         let mut layout = self.build(text, cased, faces, paragraph);
         let rule = rule(paragraph.style.justification);
         layout.set_text_indent(
@@ -399,7 +405,15 @@ impl Typesetter {
             // whitespace moves `metrics.offset` (for RTL lines Parley sets
             // `metrics.offset = -hanging_advance`, without `metrics.indent`).
             let indent_origin = f64::from(metrics.inline_min_coord + metrics.indent);
-            let placed = reader.read(&line, out.lines.len(), baseline, is_rtl)?;
+            let mut placed = reader.read(&line, out.lines.len(), baseline, is_rtl)?;
+            // The paragraph's break stands after its last line's last
+            // character as a space does, and is kerned with it ([D435]).
+            //
+            // [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-a-paragraph-ends-kerned-with-its-break.md
+            if index + 1 == count && !is_rtl {
+                placed.width += closing;
+                placed.advance += closing;
+            }
             let (line_start, shift) = match text.frame {
                 // A point line aligns on all it advances, trailing white
                 // space included, less the tracking after its last
@@ -549,6 +563,79 @@ impl Typesetter {
 }
 
 impl Typesetter {
+    /// How much closer, in pixels, the font's kerning sets the break that
+    /// ends `paragraph` to its last character: the kern of that character
+    /// and a space, whose glyph the break has ([D435]). It is negative where
+    /// they are set closer, as after a `T`, and 0 for an empty paragraph or
+    /// one whose last run does not take the font's kerning.
+    ///
+    /// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-a-paragraph-ends-kerned-with-its-break.md
+    fn closing(
+        &mut self,
+        text: &StyledText,
+        cased: &Cased,
+        faces: &[usize],
+        paragraph: &Paragraph,
+    ) -> f64 {
+        let Some(last) = segments(cased, &paragraph.set).pop() else {
+            return 0.0;
+        };
+        let style = &text.runs[last.run].style;
+        let Some(c) = cased.text[last.set.clone()].chars().next_back() else {
+            return 0.0;
+        };
+        if style.kerning != Kerning::Font || c.is_whitespace() {
+            return 0.0;
+        }
+        let face = faces[last.run];
+        let kern = match self.closings.get(&(face, c)) {
+            Some(&kern) => kern,
+            None => {
+                let kern = self.kern_before_space(face, c);
+                self.closings.insert((face, c), kern);
+                kern
+            }
+        };
+        let size = match last.small {
+            true => style.size * text.small_caps_scale,
+            false => style.size,
+        };
+        kern * size * style.horizontal_scale * style.script.scale()
+    }
+
+    /// The kern of `c` and a space in face `face`, in ems.
+    fn kern_before_space(&mut self, face: usize, c: char) -> f64 {
+        /// Large enough that a font's units come through whole.
+        const SIZE: f32 = 1000.0;
+        let pair = format!("{c} ");
+        let mut advance = |features: FontFeatures<'static>| -> f64 {
+            let mut builder = self
+                .layout_cx
+                .ranged_builder(&mut self.font_cx, &pair, 1.0, false);
+            let family = FontFamily::named(&self.families[face]);
+            let variations = FontVariations::List(Cow::Borrowed(&self.variations[face]));
+            builder.push_default(StyleProperty::FontFamily(family));
+            builder.push_default(StyleProperty::FontVariations(variations));
+            builder.push_default(StyleProperty::FontWeight(FontWeight::new(
+                self.fonts.faces()[face].weight,
+            )));
+            builder.push_default(StyleProperty::FontStyle(font_style(
+                self.fonts.faces()[face].slant,
+            )));
+            builder.push_default(StyleProperty::FontSize(SIZE));
+            builder.push_default(StyleProperty::FontFeatures(features));
+            let mut layout: Layout<usize> = builder.build(&pair);
+            layout.break_all_lines(None);
+            layout
+                .lines()
+                .map(|line| f64::from(line.metrics().advance))
+                .sum()
+        };
+        let kerned = advance(FontFeatures::empty());
+        let apart = advance(FontFeatures::Source(Cow::Borrowed(NO_KERNING)));
+        (kerned - apart) / f64::from(SIZE)
+    }
+
     /// The letter spacing of each character of `paragraph` that optical
     /// kerning moves, by its bytes in the paragraph's set text: its run's
     /// tracking plus the kern between it and the next character, when both
