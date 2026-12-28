@@ -106,6 +106,8 @@ fn glows_match(
 #[rstest]
 #[case::behind(135.0, 12.0, 20.0, 0)]
 #[case::alone(40.0, 30.5, 5.0, 1)]
+#[case::sharp(135.0, 5.0, 0.0, 0)]
+#[case::sharp_alone(126.0, 10.0, 0.0, 1)]
 fn drop_shadows_match(
     #[case] direction: f32,
     #[case] distance: f32,

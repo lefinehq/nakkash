@@ -721,19 +721,47 @@ pub(crate) fn box_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     blur(pixels, &box_blur_plan(values, space));
 }
 
+/// Where a `drop-shadow` moves its copy in layer space, before the layer's
+/// transform: `distance` px towards `direction_deg` (degrees clockwise from
+/// up), truncated toward zero per axis when `softness <= 0.0` ([D442]).
+pub(crate) fn drop_shadow_towards(direction_deg: f32, distance: f32, softness: f32) -> Vec2 {
+    let direction = direction_deg.to_radians();
+    let raw = Vec2::new(
+        f64::from(direction.sin() * distance),
+        f64::from(-direction.cos() * distance),
+    );
+    if softness <= 0.0 {
+        Vec2::new(raw.x.trunc(), raw.y.trunc())
+    } else {
+        raw
+    }
+}
+
 /// What both shadows read the same way from their first five parameters,
 /// `color`, `opacity`, `direction`, `distance` and `softness`: the colour,
 /// the opacity, the move of `distance` px towards `direction` (degrees
 /// clockwise from up) through the layer's transform, as a vector of the
-/// grid, and the blur of `softness` ([`SIGMA_PER_SOFTNESS`]).
-fn shadow_steps(values: &[ParamValue], space: &Space) -> ([f32; 3], f32, Vec2, Blur) {
+/// grid, and the blur of `softness` ([`SIGMA_PER_SOFTNESS`]). When
+/// `truncate_sharp` is set and `softness <= 0.0`, the layer-space offset is
+/// truncated toward zero per axis before applying the transform ([D442]).
+fn shadow_steps(
+    values: &[ParamValue],
+    space: &Space,
+    truncate_sharp: bool,
+) -> ([f32; 3], f32, Vec2, Blur) {
     let (color, opacity) = (rgb(values, 0), number(values, 1));
-    let (direction, distance) = (number(values, 2).to_radians(), number(values, 3));
-    let softness = number(values, 4) * SIGMA_PER_SOFTNESS;
-    let towards = Vec2::new(
-        f64::from(direction.sin() * distance),
-        f64::from(-direction.cos() * distance),
-    );
+    let (direction_deg, distance, raw_softness) =
+        (number(values, 2), number(values, 3), number(values, 4));
+    let softness = raw_softness * SIGMA_PER_SOFTNESS;
+    let towards = if truncate_sharp {
+        drop_shadow_towards(direction_deg, distance, raw_softness)
+    } else {
+        let direction = direction_deg.to_radians();
+        Vec2::new(
+            f64::from(direction.sin() * distance),
+            f64::from(-direction.cos() * distance),
+        )
+    };
     let linear = Affine::new({
         let [a, b, c, d, ..] = space.transform.as_coeffs();
         [a, b, c, d, 0.0, 0.0]
@@ -745,11 +773,12 @@ fn shadow_steps(values: &[ParamValue], space: &Space) -> ([f32; 3], f32, Vec2, B
 }
 
 /// `drop-shadow`'s steps: the layer's alpha in `color` at `opacity`, moved
-/// `distance` px towards `direction` (degrees clockwise from up), blurred
-/// by `softness` ([`SIGMA_PER_SOFTNESS`]), and drawn behind the layer, or
-/// alone.
+/// `distance` px towards `direction` (degrees clockwise from up, truncated
+/// toward zero per axis in layer space when `softness <= 0.0` per [D442]),
+/// blurred by `softness` ([`SIGMA_PER_SOFTNESS`]), and drawn behind the
+/// layer, or alone.
 pub(crate) fn drop_shadow_plan(values: &[ParamValue], space: &Space) -> Shadow {
-    let (color, opacity, offset, blur) = shadow_steps(values, space);
+    let (color, opacity, offset, blur) = shadow_steps(values, space, true);
     Shadow {
         color,
         opacity,
@@ -814,12 +843,12 @@ pub(crate) const INNER_SHADOW_MODES: &[&str] = &[
 
 /// `inner-shadow`'s steps: the layer's alpha moved `distance` px towards
 /// `direction` (degrees clockwise from up, lengths through the layer's
-/// transform as `drop-shadow` moves its own) and blurred by `softness`
+/// transform without sharp truncation) and blurred by `softness`
 /// ([`SIGMA_PER_SOFTNESS`]); the share of each pixel that moved outline
 /// leaves uncovered, times `opacity`, is how much of `color` lays on the
 /// layer by `mode`.
 pub(crate) fn inner_shadow_plan(values: &[ParamValue], space: &Space) -> InnerShadow {
-    let (color, opacity, offset, blur) = shadow_steps(values, space);
+    let (color, opacity, offset, blur) = shadow_steps(values, space, false);
     let operation = Operation::named(INNER_SHADOW_MODES[choice(values, 5)])
         .expect("every inner shadow mode is an operation");
     InnerShadow {

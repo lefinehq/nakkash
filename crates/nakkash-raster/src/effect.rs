@@ -7973,11 +7973,10 @@ impl Effect {
                 Vec2::ZERO,
             ),
             "drop-shadow" => {
-                let direction = number_at(&self.values, 2).to_radians();
-                let distance = number_at(&self.values, 3);
-                let offset = Vec2::new(
-                    f64::from(direction.sin() * distance),
-                    f64::from(-direction.cos() * distance),
+                let offset = blur::drop_shadow_towards(
+                    number_at(&self.values, 2),
+                    number_at(&self.values, 3),
+                    number_at(&self.values, 4),
                 );
                 gauss(
                     number_at(&self.values, 4) * blur::SIGMA_PER_SOFTNESS,

@@ -169,6 +169,80 @@ fn a_drop_shadow_falls_where_its_direction_points() {
     assert_eq!(down.get(5, 5), [0.0; 4]);
 }
 
+#[test]
+fn a_sharp_drop_shadow_truncates_its_layer_offset_toward_zero() {
+    let values = |direction: f32, distance: f32, softness: f32| {
+        [
+            ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+            ParamValue::Number(1.0),
+            ParamValue::Number(direction),
+            ParamValue::Number(distance),
+            ParamValue::Number(softness),
+            ParamValue::Choice(0),
+        ]
+    };
+    let close_vec = |got: Vec2, want: (f64, f64)| {
+        assert!(
+            (got.x - want.0).abs() < 1e-6 && (got.y - want.1).abs() < 1e-6,
+            "{got:?} is not {want:?}"
+        );
+    };
+    close_vec(
+        drop_shadow_plan(&values(135.0, 5.0, 0.0), &ONE).offset,
+        (3.0, 3.0),
+    );
+    let scaled = Space {
+        transform: Affine::scale(1.57),
+        ..ONE
+    };
+    close_vec(
+        drop_shadow_plan(&values(135.0, 5.0, 0.0), &scaled).offset,
+        (3.0 * 1.57, 3.0 * 1.57),
+    );
+    close_vec(
+        drop_shadow_plan(&values(126.0, 10.0, 0.0), &ONE).offset,
+        (8.0, 5.0),
+    );
+    for (direction, want) in [
+        (45.0, (3.0, -3.0)),
+        (135.0, (3.0, 3.0)),
+        (225.0, (-3.0, 3.0)),
+        (315.0, (-3.0, -3.0)),
+        (0.0, (0.0, -5.0)),
+        (90.0, (5.0, 0.0)),
+        (180.0, (0.0, 5.0)),
+        (270.0, (-5.0, 0.0)),
+    ] {
+        close_vec(
+            drop_shadow_plan(&values(direction, 5.0, 0.0), &ONE).offset,
+            want,
+        );
+    }
+}
+
+#[test]
+fn a_soft_drop_shadow_and_inner_shadow_keep_their_subpixel_offset() {
+    let rad = 135.0f32.to_radians();
+    let want = (f64::from(rad.sin() * 5.0), f64::from(-rad.cos() * 5.0));
+    let close_vec = |got: Vec2, want: (f64, f64)| {
+        assert!(
+            (got.x - want.0).abs() < 1e-6 && (got.y - want.1).abs() < 1e-6,
+            "{got:?} is not {want:?}"
+        );
+    };
+    let soft = [
+        ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+        ParamValue::Number(1.0),
+        ParamValue::Number(135.0),
+        ParamValue::Number(5.0),
+        ParamValue::Number(4.0),
+        ParamValue::Choice(0),
+    ];
+    close_vec(drop_shadow_plan(&soft, &ONE).offset, want);
+    let sharp_inner = inner_values([0.0, 0.0, 0.0], 1.0, 135.0, 5.0, 0.0, "normal");
+    close_vec(inner_shadow_plan(&sharp_inner, &ONE).offset, want);
+}
+
 /// A `size` by `size` grid with the square from `from` to `to` (exclusive)
 /// in straight `level` grey at `alpha`, premultiplied, clear elsewhere.
 fn seen_through(size: u16, from: usize, to: usize, level: f32, alpha: f32) -> Pixels {
