@@ -19,6 +19,7 @@ CompositionBA = "CompositionBA"
 # The elements of one that keep what a clip changes and how fast it plays
 # (D405).
 EffectFiltersBA = "EffectFiltersBA"
+KeyframesBA = "KeyframesBA"
 MediaTimemapBA = "MediaTimemapBA"
 TracksBA = "TracksBA"
 
