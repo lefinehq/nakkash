@@ -339,3 +339,39 @@ fn what_else_shapes_a_grain_is_named() {
         "{notes:?}"
     );
 }
+
+#[test]
+fn a_gain_of_the_alpha_too_makes_the_picture_see_through() {
+    let made = corrected(
+        "BrightnessContrast",
+        "Alpha = Input { Value = 1 }, Gain = Input { Value = 0.25 }",
+    );
+    assert_eq!(
+        value(&top(&made)[0], "ADBE Opacity", 0.0),
+        Some(Value::Number(0.25))
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn limits_of_the_alpha_harden_it_and_leave_the_colours() {
+    let made = corrected(
+        "BrightnessContrast",
+        "Alpha = Input { Value = 1 }, High = Input { Value = 0.01 }",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let layers = top(&made);
+    let [matte, picture] = layers else {
+        panic!("a matte and a picture");
+    };
+    assert_eq!(picture.matte_layer, Some(matte.id));
+    // The matte is measured, the picture only made opaque.
+    let kinds = |layer| {
+        effects(layer)
+            .iter()
+            .map(|e| e.match_name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(picture).len(), 1);
+    assert_eq!(kinds(matte)[1], LEVELS);
+}

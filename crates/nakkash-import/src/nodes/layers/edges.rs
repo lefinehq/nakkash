@@ -37,9 +37,9 @@ impl Lowering<'_> {
             2.0 => {
                 self.note(
                     id,
-                    "the pixels of its edges drawn out past them (left empty)",
+                    "the pixels of its edges drawn out past them (the picture again, mirrored)",
                 );
-                return picture;
+                1.0
             }
             3.0 => 1.0,
             _ => {

@@ -139,7 +139,7 @@ impl Import {
                 let by = id
                     .and_then(|id| id.parse::<Id>().ok())
                     .and_then(|id| hung.get(&Address::written(comp.as_deref(), id)));
-                size_layer_by_line(layer, by.copied().unwrap_or(0.0), &line);
+                size_layer_by_line(layer, by.copied().unwrap_or_default(), &line);
             }
         }
         self.document = read_back(&self.json)?;
@@ -216,30 +216,133 @@ pub struct Line {
 /// heights of the line, where its font is not at hand: that of a line of
 /// 1.2 ems, a quarter of them below.
 const TOP: f64 = 0.75 / 1.2;
+/// How much of such a line is below its foot.
+const FOOT: f64 = 0.25 / 1.2;
+
+/// How a text hangs by the height of its lines ([D455], [D456]).
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+/// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Hang {
+    /// How much of the height is above what it hangs by: 1 for a text that
+    /// hangs from its top, a half for one about its middle.
+    pub by: f64,
+    /// Whether that height is the font's ascent and descent, not an em above
+    /// the descent.
+    pub whole: bool,
+    /// Whether it is set around a circle about its layer's origin, which is
+    /// as much larger or smaller as the text hangs off it.
+    pub round: bool,
+}
+
+/// Makes the circle about its origin that the text `layer` is set around as
+/// much smaller as its letters stand `down` px inside it, so that they are
+/// as far apart there as on it. Says whether it did: not where the circle
+/// changes with time.
+fn drawn_in(layer: &mut serde_json::Map<String, Json>, down: f64) -> bool {
+    let Some(name) = layer
+        .get(key::STYLE)
+        .and_then(|style| style.get("path"))
+        .cloned()
+    else {
+        return false;
+    };
+    let outline = layer
+        .get_mut("mask")
+        .and_then(Json::as_array_mut)
+        .and_then(|masks| masks.iter_mut().find(|mask| mask.get("id") == Some(&name)))
+        .and_then(|mask| mask.get_mut("mask"));
+    let Some(outline) = outline else { return false };
+    let Some(path) = outline
+        .as_str()
+        .and_then(|path| kurbo::BezPath::from_svg(path).ok())
+    else {
+        return false;
+    };
+    let Some(kurbo::PathEl::MoveTo(start)) = path.elements().first().copied() else {
+        return false;
+    };
+    let far = start.to_vec2().hypot();
+    let share = (far - down) / far;
+    if !share.is_finite() || share <= 0.0 {
+        return false;
+    }
+    // As short as the numbers of any scene.
+    let short = |point: kurbo::Point| {
+        let side = |v: f64| (v * share * 1e6).round() / 1e6;
+        kurbo::Point::new(side(point.x), side(point.y))
+    };
+    let smaller: kurbo::BezPath = path
+        .elements()
+        .iter()
+        .map(|element| match *element {
+            kurbo::PathEl::MoveTo(to) => kurbo::PathEl::MoveTo(short(to)),
+            kurbo::PathEl::LineTo(to) => kurbo::PathEl::LineTo(short(to)),
+            kurbo::PathEl::QuadTo(by, to) => kurbo::PathEl::QuadTo(short(by), short(to)),
+            kurbo::PathEl::CurveTo(a, b, to) => {
+                kurbo::PathEl::CurveTo(short(a), short(b), short(to))
+            }
+            kurbo::PathEl::ClosePath => kurbo::PathEl::ClosePath,
+        })
+        .collect();
+    *outline = Json::String(smaller.to_svg());
+    let margins = layer
+        .get_mut(key::STYLE)
+        .and_then(|style| style.get_mut("path-margins"))
+        .and_then(Json::as_array_mut);
+    for margin in margins.into_iter().flatten() {
+        if let Some(before) = margin.as_f64() {
+            *margin = num(before * share);
+        }
+    }
+    true
+}
 
 /// Makes the sizes of one layer's `font` and those of its `runs` ems, and
 /// moves its anchor up by `hung` of the top its lines hang by, as
 /// [`Import::size_by_line`] does.
-fn size_layer_by_line(layer: &mut Json, hung: f64, line: &impl Fn(&str) -> Option<Line>) {
+fn size_layer_by_line(layer: &mut Json, hung: Hang, line: &impl Fn(&str) -> Option<Line>) {
     let Some(layer) = layer.as_object_mut() else {
         return;
     };
-    if hung != 0.0
+    if hung != Hang::default()
         && let Some((name, size)) = layer
             .get(key::FONT)
             .and_then(Json::as_str)
             .and_then(|font| font.split_once(' '))
         && let Ok(size) = size.parse::<f64>()
     {
-        let top = line(name)
-            .map(|line| (1.0 - line.descent) / (line.ascent + line.descent))
-            .filter(|top| top.is_finite())
-            .unwrap_or(TOP);
-        let anchor = layer.entry("anchor").or_insert_with(|| json!([0, 0]));
-        if let Some(down) = anchor.get_mut(1)
-            && let Some(before) = down.as_f64()
-        {
-            *down = num(before - top * size * hung);
+        // Shares of the height of the line: where the text hangs by all of
+        // it, down to its foot, and by none.
+        let [top, foot] = line(name)
+            .map(|line| {
+                let high = line.ascent + line.descent;
+                match hung.whole {
+                    true => [line.ascent / high, line.descent / high],
+                    false => [(1.0 - line.descent) / high, 0.0],
+                }
+            })
+            .filter(|[top, foot]| top.is_finite() && foot.is_finite())
+            .unwrap_or(match hung.whole {
+                true => [1.0 - FOOT, FOOT],
+                false => [TOP, 0.0],
+            });
+        let down = size * (top * hung.by - foot * (1.0 - hung.by));
+        // One around a circle is off it already where the circle follows.
+        let follows = hung.round && drawn_in(layer, down);
+        let down = if follows { 0.0 } else { down };
+        let style = layer.get_mut(key::STYLE).and_then(Json::as_object_mut);
+        if let Some(style) = style.filter(|style| style.contains_key("path")) {
+            // Off the outline it stands along, whichever way that goes.
+            style.insert("baseline".into(), json!(num(-down)));
+        } else {
+            let anchor = layer.entry("anchor").or_insert_with(|| json!([0, 0]));
+            if let Some(at) = anchor.get_mut(1)
+                && let Some(before) = at.as_f64()
+            {
+                *at = num(before - down);
+            }
         }
     }
     // The height of the line of `font`, once it is resized by it.

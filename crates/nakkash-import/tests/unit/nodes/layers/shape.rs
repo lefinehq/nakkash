@@ -190,6 +190,7 @@ fn an_outline_has_its_joins_and_caps(
 #[case::a_solid(1, 1, 0.0)]
 #[case::round_caps_leave_a_dot(0, 1, SLIVER)]
 #[case::butt_caps_leave_none(0, 0, 0.0)]
+#[case::square_caps_leave_none(0, 2, 0.0)]
 fn an_outline_written_on_is_trimmed(#[case] solid: u8, #[case] cap: u8, #[case] least: f64) {
     let made = shape(
         "sEllipse",
@@ -315,7 +316,7 @@ fn copies_are_bounded_and_never_fewer_than_the_shape() {
 }
 
 #[rstest]
-#[case::grid("sGrid", &["S: `sGrid` (its input goes through as it is)"])]
+#[case::bent("sBend", &["S: `sBend` (its input goes through as it is)"])]
 #[case::wire("PipeRouter", &[])]
 fn a_shape_tool_it_does_not_draw_is_named(#[case] kind: &str, #[case] named: &[&str]) {
     let made = rendered(&format!(
@@ -329,4 +330,146 @@ fn a_shape_tool_it_does_not_draw_is_named(#[case] kind: &str, #[case] named: &[&
 fn a_shape_that_is_off_draws_nothing() {
     let made = rendered("S = sEllipse { PassThrough = true },");
     assert_eq!(groups(&layer(&made).properties), Vec::<String>::new());
+}
+
+#[test]
+fn a_painted_line_lies_over_the_picture() {
+    let made = lowered(
+        "A = Background { },
+         Line = PolylineStroke { Inputs = { BrushShape = Input { Value = FuID { \"RectBrush\" } },
+             [\"RectBrush.Size\"] = Input { Value = 0.05 }, Center = Input { Value = { 0.5, 0.5 } },
+             WriteOnEnd = Input { Value = 0.5 },
+             Polyline = Input { Value = Polyline { Points = { { X = -0.2, Y = 0 }, { X = 0.2, Y = 0 } } } } } },
+         T = Paint { Inputs = { Input = Input { SourceOp = \"A\" },
+             Paint = Input { SourceOp = \"Line\", Source = \"Out\" } } },
+         Out = Saver { Inputs = { Input = Input { SourceOp = \"T\" } } },",
+    );
+    let layers = top(&made);
+    assert_eq!(layers.len(), 2);
+    let drawn = format!("{:?}", layers[0].properties);
+    for (name, number) in [
+        ("ADBE Vector Stroke Width", "Number(10.0)"),
+        ("ADBE Vector Trim End", "Number(50.0)"),
+    ] {
+        let at = drawn.find(name).expect(name);
+        assert!(
+            drawn[at..].find(number).is_some_and(|far| far < 300),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        notes(&made),
+        ["Line: a brush with corners, an upright square at each point (a line with corners)"]
+    );
+}
+
+/// The two shapes `A` and `B` cut from each other, as `inputs` say.
+fn of_two(inputs: &str) -> Lowered {
+    rendered(&format!(
+        "A = sEllipse {{ }}, B = sRectangle {{ }},
+         S = sBoolean {{ Inputs = {{ Input1 = Input {{ SourceOp = \"A\" }},
+             Input2 = Input {{ SourceOp = \"B\" }}, {inputs} }} }},"
+    ))
+}
+
+#[rstest]
+#[case::as_usual("", 4.0)]
+#[case::either("Union", 2.0)]
+#[case::without("Subtract", 3.0)]
+#[case::both("Intersection", 4.0)]
+#[case::one("Xor", 5.0)]
+fn two_shapes_are_one_outline(#[case] operation: &str, #[case] mode: f64) {
+    let stated = match operation {
+        "" => String::new(),
+        operation => format!("Operation = Input {{ Value = FuID {{ \"{operation}\" }} }}"),
+    };
+    let made = of_two(&stated);
+    assert_eq!(
+        value(layer(&made), "ADBE Vector Merge Type", 0.0),
+        Some(Kept::Number(mode))
+    );
+    // It is painted once, by the tool.
+    let drawn = format!("{:?}", layer(&made).properties);
+    assert_eq!(drawn.matches("ADBE Vector Graphic - Fill").count(), 1);
+}
+
+#[test]
+fn a_grid_is_three_by_three_about_the_shape() {
+    let made = rendered(
+        "A = sEllipse { },
+         S = sGrid { Inputs = { Input = Input { SourceOp = \"A\" },
+             XOffset = Input { Value = 0.1 }, YOffset = Input { Value = 0.2 } } },",
+    );
+    let drawn = format!("{:?}", layer(&made).properties);
+    assert_eq!(drawn.matches("ADBE Vector Repeater Copies").count(), 2);
+    assert_eq!(
+        value(layer(&made), "ADBE Vector Repeater Copies", 0.0),
+        Some(Kept::Number(3.0))
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn an_outline_of_a_rectangle_goes_against_the_clock_from_its_right() {
+    let made = rendered(
+        "A = sRectangle { Inputs = { Width = Input { Value = 0.3 }, Height = Input { Value = 0.1 } } },
+         S = sOutline { Inputs = { Input = Input { SourceOp = \"A\" },
+             WritePosition = Input { Value = 0.25 }, WriteLength = Input { Value = 0.5 } } },",
+    );
+    let number = |name| match value(layer(&made), name, 0.0) {
+        Some(Kept::Number(n)) => n,
+        other => panic!("{name}: {other:?}"),
+    };
+    assert_eq!(number("ADBE Vector Trim Offset"), 90.0);
+    let around = [
+        [30.0, 0.0],
+        [30.0, -10.0],
+        [-30.0, -10.0],
+        [-30.0, 10.0],
+        [30.0, 10.0],
+    ];
+    assert!(
+        near(&points(&made, 0.0), &around),
+        "{:?}",
+        points(&made, 0.0)
+    );
+    // 0.01 widths thick where the file says nothing.
+    assert_eq!(number("ADBE Vector Stroke Width"), 2.0);
+}
+
+#[test]
+fn a_shape_grows_by_half_the_amount_on_each_side() {
+    let made = rendered(
+        "A = sEllipse { },
+         S = sExpand { Inputs = { Input = Input { SourceOp = \"A\" }, Amount = Input { Value = 0.1 } } },",
+    );
+    assert_eq!(
+        value(layer(&made), "ADBE Vector Offset Amount", 0.0),
+        Some(Kept::Number(10.0))
+    );
+}
+
+#[test]
+fn a_text_among_shapes_stays_a_text() {
+    let made = rendered(
+        "W = sText { Inputs = { StyledText = Input { Value = \"Hello\" } } },
+         G = sGrid { Inputs = { Input = Input { SourceOp = \"W\" }, CellsX = Input { Value = 1 },
+             CellsY = Input { Value = 4 }, YOffset = Input { Value = 0.1 } } },
+         B = sRectangle { },
+         S = sMerge { Inputs = { Input1 = Input { SourceOp = \"B\" }, Input2 = Input { SourceOp = \"G\" } } },",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let all = crate::nodes::layers::tests::stacks(&made);
+    let kinds = |kind: fn(&crate::model::LayerKind) -> bool| {
+        let layers = all.iter().flat_map(|(_, stack)| &stack.layers);
+        layers.filter(|layer| kind(&layer.kind)).count()
+    };
+    assert_eq!(
+        kinds(|kind| matches!(kind, crate::model::LayerKind::Text)),
+        4
+    );
+    assert_eq!(
+        kinds(|kind| matches!(kind, crate::model::LayerKind::Shape)),
+        1
+    );
 }

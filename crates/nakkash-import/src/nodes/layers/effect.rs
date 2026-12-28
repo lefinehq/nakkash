@@ -6,7 +6,7 @@ use crate::layered::groups;
 use crate::model::{Child, Color, Group, Layer, Property, Stream, Value as Kept};
 use crate::nodes::graph::Id;
 
-use super::place::number;
+use super::place::{Move, Spot, number};
 
 /// The inputs that say how a tool shows its own controls, or that change
 /// nothing where colours are kept apart from their alpha, as ours are.
@@ -18,6 +18,9 @@ const PANEL: [&str; 5] = [
     "PreDividePostMultiply",
 ];
 
+/// The model's streaks along a line, and how long they may be, in px.
+const STREAK: &str = "ADBE Motion Blur";
+const LONGEST: f64 = 1000.0;
 /// The size of a blur that is as wide as the picture.
 pub(super) const WIDTH: f64 = 720.0;
 /// How far a blur as wide as the picture spreads a point: the standard
@@ -142,6 +145,50 @@ impl Lowering<'_> {
         Some(self.masked_by(id, picture))
     }
 
+    /// The picture of `id` streaked along a line: each px the mean of those
+    /// up to `Length` of the width further along `Angle`, or half of that
+    /// both ways ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    pub(super) fn streaked(&mut self, id: Id) -> Option<Picture> {
+        let way = self.fixed(id, "Type", 0.0);
+        if way != 0.0 && way != 2.0 {
+            return self.unlike(id);
+        }
+        self.unless(id, &[("Glow", 0.0)]);
+        let picture = self.taken(id)?;
+        let size = picture.size;
+        let far = self.number(id, "Length", 0.0);
+        let angle = self.fixed(id, "Angle", 0.0);
+        if far.still() == Some(0.0) {
+            return Some(picture);
+        }
+        let mut picture = self.single(id, picture);
+        let long = self.stream(&[&far.scaled(size[0], 0.0)], Kind::Numbers, |v| {
+            number(&[v[0].clamp(0.0, LONGEST)])
+        });
+        if far.keys().any(|(_, far)| far * size[0] > LONGEST)
+            || far.still().is_some_and(|far| far * size[0] > LONGEST)
+        {
+            self.note(id, format!("a streak longer than {LONGEST} px (as long)"));
+        }
+        // The model counts from up, clockwise.
+        let along = Stream::Static(number(&[90.0 - angle]));
+        let parts = [("0001", along), ("0002", long)];
+        let parts = parts.map(|(at, value)| Property::new(format!("{STREAK}-{at}"), value).into());
+        affect(&mut picture, Group::new(STREAK, parts.to_vec()));
+        if way == 0.0 {
+            // The mean of what is ahead alone is that about its middle.
+            let (up, right) = libm::sincos(angle.to_radians());
+            let middle = Spot::Sides(
+                far.scaled(-right / 2.0, 0.5),
+                far.scaled(-up / 2.0 * size[0] / size[1], 0.5),
+            );
+            picture = self.moved(id, picture, &Move::to(middle), size);
+        }
+        Some(self.masked_by(id, picture))
+    }
+
     /// Notes the filter `id` softens with where it is no Gaussian.
     pub(super) fn filtered(&mut self, id: Id) {
         self.seen(id, &["Passes"]);
@@ -170,20 +217,65 @@ impl Lowering<'_> {
         )
     }
 
+    /// The picture of `id` with its colours and its alpha as many times as
+    /// strong as it says, where that is one number for all four, at most 1.
+    pub(super) fn gained(&mut self, id: Id) -> Option<Picture> {
+        const NAMES: [&str; 4] = ["GainRed", "GainGreen", "GainBlue", "GainAlpha"];
+        let locked = self.fixed(id, "LockRGB", 0.0) != 0.0;
+        let gains = NAMES.map(|name| match locked && name != "GainAlpha" {
+            true => self.number(id, NAMES[0], 1.0),
+            false => self.number(id, name, 1.0),
+        });
+        let [red, ..] = &gains;
+        let alike = gains.iter().all(|gain| gain == red);
+        let strong = red.keys().any(|(_, gain)| gain > 1.0) || red.still() > Some(1.0);
+        if !alike || strong {
+            return self.unlike(id);
+        }
+        // Which colours are dark, middling and light changes nothing where
+        // all are treated alike.
+        self.seen(id, &["ColorRanges", "Input"]);
+        let picture = self.taken(id)?;
+        let picture = self.whole(id, picture, false);
+        let picture = self.faded(id, picture, red, "GainAlpha");
+        Some(self.masked_by(id, picture))
+    }
+
     /// The picture of `id` with its colours times the input `names[0]` plus
     /// `names[1]`.
     pub(super) fn levelled(&mut self, id: Id, names: [&str; 2]) -> Option<Picture> {
         let picture = self.taken(id)?;
         self.seen(id, &PANEL);
-        self.unless(
-            id,
-            &[("Red", 1.0), ("Green", 1.0), ("Blue", 1.0), ("Alpha", 0.0)],
-        );
-        if names[0] == "Gain" && self.is_toned(id) {
-            return Some(self.toned(id, picture));
-        }
+        self.unless(id, &[("Red", 1.0), ("Green", 1.0), ("Blue", 1.0)]);
         let gain = self.number(id, names[0], 1.0);
         let more = self.number(id, names[1], 0.0);
+        let toned = names[0] == "Gain" && self.is_toned(id);
+        // With its alpha it is as much more see-through.
+        let through = names[0] == "Gain"
+            && self.fixed(id, "Alpha", 0.0) != 0.0
+            && !toned
+            && more.still() == Some(0.0)
+            && gain.keys().all(|(_, gain)| gain <= 1.0)
+            && gain.still().is_none_or(|gain| gain <= 1.0);
+        if through {
+            let picture = self.whole(id, picture, false);
+            let picture = self.faded(id, picture, &gain, names[0]);
+            return Some(self.masked_by(id, picture));
+        }
+        let with_alpha = names[0] == "Gain" && self.fixed(id, "Alpha", 0.0) != 0.0;
+        if with_alpha && gain.still() == Some(1.0) && more.still() == Some(0.0) {
+            let limits =
+                [("Low", 0.0), ("High", 1.0)].map(|(name, usual)| self.number(id, name, usual));
+            let rises = matches!((limits[0].still(), limits[1].still()), (Some(low), Some(high)) if low < high);
+            if rises && self.only_limits(id) {
+                let picture = self.hardened(id, picture, limits);
+                return Some(self.masked_by(id, picture));
+            }
+        }
+        self.unless(id, &[("Alpha", 0.0)]);
+        if toned {
+            return Some(self.toned(id, picture));
+        }
         if gain.still() == Some(1.0) && more.still() == Some(0.0) {
             return Some(picture);
         }
@@ -244,17 +336,26 @@ impl Lowering<'_> {
 
     /// Whether a `BrightnessContrast` does more than a gain and a brightness.
     fn is_toned(&mut self, id: Id) -> bool {
-        let usual = [
+        !self.only_limits(id) || !self.rest(id, &[("Low", 0.0), ("High", 1.0)])
+    }
+
+    /// Whether what a `BrightnessContrast` does beside its gain and its
+    /// brightness is to say what is black and what is white, at the most.
+    fn only_limits(&mut self, id: Id) -> bool {
+        const OTHERS: [(&str, f64); 4] = [
             ("Lift", 0.0),
             ("Gamma", 1.0),
             ("Contrast", 0.0),
             ("Saturation", 1.0),
-            ("Low", 0.0),
-            ("High", 1.0),
         ];
-        usual
+        self.rest(id, &OTHERS)
+    }
+
+    /// Whether each of the inputs `names` stays at the value beside it.
+    fn rest(&mut self, id: Id, names: &[(&str, f64)]) -> bool {
+        names
             .iter()
-            .any(|(name, usual)| self.number(id, name, *usual).still() != Some(*usual))
+            .all(|(name, usual)| self.number(id, name, *usual).still() == Some(*usual))
     }
 
     /// The picture of a `BrightnessContrast` that does more: its colours go

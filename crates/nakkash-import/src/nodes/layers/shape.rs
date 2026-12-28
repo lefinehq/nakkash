@@ -5,13 +5,16 @@
 //! [D400]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D400-copies-of-shapes-and-texts-that-are-counted.md
 
 use super::computed::Wants;
-use super::place::{Spot, number};
+use super::fill::clamped;
+use super::place::{Move, Spot, number};
+use super::text::stacked;
 use super::{Lowering, Picture};
 use crate::channel::{Channel, Kind};
+use crate::layered::own_text;
 use crate::model::{Child, Color, Group, Property, Stream, Value as Kept, Vertex};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Polyline, Value};
-use crate::outline::{Outline, corner, ellipse, in_px, rounded};
+use crate::outline::{Outline, corner, ellipse, in_px, rounded, written};
 
 /// The most corners an outline may have.
 const MAX_CORNERS: f64 = 1000.0;
@@ -19,14 +22,25 @@ const MAX_CORNERS: f64 = 1000.0;
 const MAX_INPUTS: usize = 256;
 /// The most copies of a shape.
 const MAX_COPIES: f64 = 10_000.0;
+/// The text among the shapes.
+const TEXT: &str = "sText";
+/// How many tools on a text is looked for among the shapes.
+const MOST_DEEP: usize = 32;
+/// The most cells a grid draws of a text, each a picture.
+const MOST_PICTURES: f64 = 400.0;
 /// How much of an outline is drawn, in percent, where a file draws none of
-/// it but its caps: the dot they make has no counterpart at no length.
+/// it but its round caps: the dot they make has no counterpart at no length.
+/// Square caps make none.
 const SLIVER: f64 = 0.01;
 
 impl Lowering<'_> {
     /// The picture `id` draws of the shapes wired to it.
     pub(super) fn shapes(&mut self, id: Id) -> Picture {
         let size = self.size(id);
+        self.seen(id, &["GlobalOut"]);
+        if self.holds_text(id, 0) {
+            return self.with_texts(id, size);
+        }
         let span = self.drawn_span(id);
         let alone = self.sole_shape(id);
         let before = std::mem::replace(&mut self.thin, alone);
@@ -40,6 +54,240 @@ impl Lowering<'_> {
         let alpha = self.number(shape, "Alpha", 1.0);
         let black = self.is_black(shape);
         self.thinned(id, picture, &alpha, "Alpha", black)
+    }
+
+    /// The picture `id` takes with the lines painted on it, each as wide as
+    /// its brush and as much of it drawn as is written ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    pub(super) fn brushed(&mut self, id: Id) -> Option<Picture> {
+        let below = self.taken(id)?;
+        let size = below.size;
+        let line = match self.read(id, "Paint", Wants::Other) {
+            Source::Tool(port) if self.graph.tool(port.tool).kind == "PolylineStroke" => port.tool,
+            _ => return self.unlike(id),
+        };
+        let Some(lines) = self.lines(line, "Polyline") else {
+            return Some(below);
+        };
+        // Neither changes the line.
+        self.seen(line, &["Angle", "Size"]);
+        let outline = self.drawn_by_hand(&lines, &Channel::Still(1.0), size);
+        let square = self.choice(line, "BrushShape").as_deref() == Some("RectBrush");
+        let brush = if square { "RectBrush" } else { "CircleBrush" };
+        self.unless(line, &[(&format!("{brush}.Softness"), 0.0)]);
+        if square {
+            self.note(
+                line,
+                "a brush with corners, an upright square at each point (a line with corners)",
+            );
+        }
+        let wide = self.number(line, &format!("{brush}.Size"), 0.01);
+        let wide = self.stream(&[&wide.scaled(size[0], 0.0)], Kind::Numbers, number);
+        let color = ["Red", "Green", "Blue"]
+            .map(|part| self.number(line, &format!("PaintApplyColor.{part}"), 1.0));
+        let color = self.stream(&color.each_ref(), Kind::Straight, |v| {
+            Kept::Color(clamped(Color {
+                r: v[0],
+                g: v[1],
+                b: v[2],
+                a: 1.0,
+            }))
+        });
+        let alpha = self.number(line, "PaintApplyColor.Alpha", 1.0);
+        let written = [
+            ("ADBE Vector Trim Start", "WriteOnStart", 0.0),
+            ("ADBE Vector Trim End", "WriteOnEnd", 1.0),
+        ]
+        .map(|(property, name, usual)| {
+            let part = self.number(line, name, usual).scaled(100.0, 0.0);
+            Property::new(property, self.stream(&[&part], Kind::Numbers, number)).into()
+        });
+        let ends = if square { 3.0 } else { 2.0 };
+        let stroke = Group::new(
+            "ADBE Vector Graphic - Stroke",
+            vec![
+                Property::new("ADBE Vector Stroke Color", color).into(),
+                Property::new("ADBE Vector Stroke Width", wide).into(),
+                still("ADBE Vector Stroke Line Cap", ends),
+                still(
+                    "ADBE Vector Stroke Line Join",
+                    if square { 1.0 } else { 2.0 },
+                ),
+            ],
+        );
+        let trim = Group::new("ADBE Vector Filter - Trim", written.to_vec());
+        let center = self.spot(line, "Center", [0.5, 0.5]);
+        let [x, y] = self.sides_of(center, size);
+        // From the middle, the height counted in widths.
+        let high = size[1] / size[0];
+        let at = [x.scaled(1.0, -0.5), y.scaled(high, -high / 2.0)];
+        let at = self.at([&at[0], &at[1]], size[0]);
+        let contents = vec![outline.into(), trim.into(), stroke.into()];
+        let contents = self.grouped(line, contents, vec![at]);
+        let span = self.drawn_span(id);
+        let drawn = self.drawn(id, size, span, vec![contents]);
+        let drawn = self.thinned(line, drawn, &alpha, "PaintApplyColor.Alpha", false);
+        let mut layers = drawn.layers;
+        layers.extend(below.layers);
+        let both = Picture {
+            size,
+            layers,
+            single: None,
+        };
+        Some(self.masked_by(id, both))
+    }
+
+    /// Whether a text is among the shapes `id` takes, `deep` tools on.
+    fn holds_text(&mut self, id: Id, deep: usize) -> bool {
+        if deep >= MOST_DEEP {
+            return false;
+        }
+        let names = std::iter::once("Input".to_owned())
+            .chain((1..=MAX_INPUTS).map(|i| format!("Input{i}")))
+            .filter(|name| self.graph.input(id, name).is_some())
+            .collect::<Vec<_>>();
+        names.iter().any(|name| match self.graph.source(id, name) {
+            Source::Tool(port) => {
+                self.graph.tool(port.tool).kind == TEXT || self.holds_text(port.tool, deep + 1)
+            }
+            _ => false,
+        })
+    }
+
+    /// The shapes `id` draws where a text is among them: each a picture, so
+    /// that the text stays one ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    fn with_texts(&mut self, id: Id, size: [f64; 2]) -> Picture {
+        let picture = self.pictured_on(id, "Input", size).unwrap_or(Picture {
+            size,
+            layers: Vec::new(),
+            single: None,
+        });
+        self.masked_by(id, picture)
+    }
+
+    /// The shape on the input `name` of `id` as a picture of `size`.
+    fn pictured_on(&mut self, id: Id, name: &str, size: [f64; 2]) -> Option<Picture> {
+        let Source::Tool(port) = self.read(id, name, Wants::Other) else {
+            return None;
+        };
+        let id = port.tool;
+        let tool = self.graph.tool(id);
+        if tool.kind != TEXT && !self.holds_text(id, 0) {
+            let span = self.drawn_span(id);
+            let shape = self.shape(id, size[0])?;
+            return Some(self.drawn(id, size, span, vec![shape]));
+        }
+        if !self.enter(id) {
+            return None;
+        }
+        self.layers = self.layers.saturating_sub(1);
+        let picture = match (tool.kind.as_str(), tool.off) {
+            (TEXT, true) => None,
+            (TEXT, false) => self.words(id).map(|picture| {
+                let picture = self.centred(id, picture, size);
+                let Some(style) = self.look.color else {
+                    return picture;
+                };
+                self.unless(
+                    style,
+                    &[("Red", 1.0), ("Green", 1.0), ("Blue", 1.0), ("Alpha", 1.0)],
+                );
+                let opacity = self.number(style, "Opacity", 1.0);
+                let picture = self.whole(id, picture, true);
+                self.faded(id, picture, &opacity, "Opacity")
+            }),
+            ("sMerge", false) => {
+                let names = (1..=MAX_INPUTS).map(|i| format!("Input{i}"));
+                let shapes = names
+                    .filter_map(|name| self.pictured_on(id, &name, size))
+                    .collect();
+                Some(stacked(size, shapes))
+            }
+            ("sTransform", false) => self.pictured_on(id, "Input", size).map(|picture| {
+                let by = self.shape_move(id, size);
+                self.moved(id, picture, &by, size)
+            }),
+            ("sGrid", false) => self
+                .pictured_on(id, "Input", size)
+                .map(|picture| self.pictured_cells(id, &picture)),
+            ("sChangeStyle", false) => {
+                // The one nearest to the picture has the last word, on each
+                // text and shape alone.
+                let before = self.look.clone();
+                self.look.color = self.look.color.or(Some(id));
+                let picture = self.pictured_on(id, "Input", size);
+                self.look = before;
+                picture
+            }
+            (kind, off) => {
+                let input = match self.graph.input(id, "Input").is_some() {
+                    true => "Input",
+                    false => "Input1",
+                };
+                let through = self.pictured_on(id, input, size);
+                self.asked.remove(&id);
+                if !off && kind != "PipeRouter" {
+                    self.note(
+                        id,
+                        format!("`{kind}` of a text (its input goes through as it is)"),
+                    );
+                }
+                through
+            }
+        };
+        self.leave(id);
+        picture
+    }
+
+    /// How an `sTransform` moves a picture of `size`: its own numbers are in
+    /// widths from the middle.
+    fn shape_move<'m>(&mut self, id: Id, size: [f64; 2]) -> Move<'m> {
+        let tall = size[0] / size[1];
+        let [across, up] = ["XPivot", "YPivot"].map(|name| self.fixed(id, name, 0.0));
+        let pivot = [0.5 + across, 0.5 + up * tall];
+        Move {
+            pivot: pivot.map(Channel::Still),
+            spot: Spot::Sides(
+                self.number(id, "XOffset", 0.0).scaled(1.0, pivot[0]),
+                self.number(id, "YOffset", 0.0).scaled(tall, pivot[1]),
+            ),
+            size: ["XSize", "YSize"].map(|name| self.number(id, name, 1.0)),
+            turn: self.number(id, "ZRotation", 0.0),
+        }
+    }
+
+    /// `picture` in the cells of the grid `id`, about where it is.
+    fn pictured_cells(&mut self, id: Id, picture: &Picture) -> Picture {
+        let size = picture.size;
+        let [wide, high] =
+            ["CellsX", "CellsY"].map(|name| self.fixed(id, name, 3.0).round().max(1.0));
+        if wide * high > MOST_PICTURES {
+            self.note(
+                id,
+                format!("more than {MOST_PICTURES} cells of a text (it is drawn once)"),
+            );
+            return self.twin(picture);
+        }
+        let [x, y] = ["XOffset", "YOffset"].map(|name| self.number(id, name, 0.0));
+        let mut cells = Vec::new();
+        for up in 0..high as u32 {
+            for across in 0..wide as u32 {
+                let [right, down] = [(across, wide), (up, high)]
+                    .map(|(at, count)| f64::from(at) - (count - 1.0) / 2.0);
+                let tall = size[0] / size[1];
+                let by = Move::to(Spot::Sides(
+                    x.scaled(right, 0.5),
+                    y.scaled(down * tall, 0.5),
+                ));
+                let cell = self.twin(picture);
+                self.layers = self.layers.saturating_sub(1);
+                cells.push(self.moved(id, cell, &by, size));
+            }
+        }
+        stacked(size, cells)
     }
 
     /// The shape that is all that `id` draws, past the tools that move it.
@@ -93,6 +341,20 @@ impl Lowering<'_> {
             ("sMerge", false) => Some(self.joined(id, width)),
             ("sTransform", false) => self.turned(id, width),
             ("sDuplicate", false) => self.repeated(id, width),
+            ("sGrid", false) => self.in_cells(id, width),
+            ("sBoolean", false) => Some(self.combined(id, width)),
+            ("sOutline" | "sExpand" | "sChangeStyle", false) => {
+                let before = self.look.clone();
+                match tool.kind.as_str() {
+                    // The one nearest to the picture has the last word.
+                    "sOutline" => self.look.outline = self.look.outline.or(Some(id)),
+                    "sChangeStyle" => self.look.color = self.look.color.or(Some(id)),
+                    _ => self.look.grown.push(id),
+                }
+                let shape = self.shape_on(id, "Input", width);
+                self.look = before;
+                shape
+            }
             ("sPolygon", false) => self.polygon(id, width),
             ("sRectangle" | "sEllipse" | "sNGon" | "sStar", false) => {
                 Some(self.primitive(id, width))
@@ -191,26 +453,98 @@ impl Lowering<'_> {
             let copies = v.first().copied().unwrap_or_default();
             number(&[copies.round().clamp(0.0, MAX_COPIES) + 1.0])
         });
-        let repeater = Group::new(
+        let mut repeater = Group::new(
             "ADBE Vector Filter - Repeater",
             vec![
                 Property::new("ADBE Vector Repeater Copies", copies).into(),
                 Group::new("ADBE Vector Repeater Transform", steps).into(),
             ],
         );
+        // Each copy is as the shape was so many frames before the last one.
+        let later = self.fixed(id, "TimeOffset", 0.0);
+        if later > 0.0 {
+            self.note(id, "copies that are ahead of their shape (all as it is)");
+        } else if later < 0.0 {
+            repeater.children.push(still(own_text::STAGGER, -later));
+        }
         Some(self.grouped(id, vec![shape, repeater.into()], Vec::new()))
+    }
+
+    /// The two shapes wired to `id` as one outline that it paints itself:
+    /// where either is, both are, the first alone or one of the two is
+    /// ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    fn combined(&mut self, id: Id, width: f64) -> Child {
+        let mode = match self.choice(id, "Operation").as_deref() {
+            Some("Union") => 2.0,
+            Some("Subtract") => 3.0,
+            // The file leaves out what is as usual.
+            None | Some("Intersection") => 4.0,
+            Some(_) => 5.0,
+        };
+        let look = std::mem::take(&mut self.look);
+        self.look.bare = true;
+        for name in ["Input1", "Input2"] {
+            if let Source::Tool(port) = self.graph.source(id, name) {
+                self.seen(port.tool, &["Red", "Green", "Blue", "Alpha"]);
+            }
+        }
+        let shapes = ["Input1", "Input2"].map(|name| self.shape_on(id, name, width));
+        self.look = look;
+        let mut contents: Vec<Child> = shapes.into_iter().flatten().collect();
+        let how = vec![still("ADBE Vector Merge Type", mode)];
+        contents.push(Group::new("ADBE Vector Filter - Merge", how).into());
+        if !self.look.bare {
+            contents.push(self.paint(id, true, 0.0, width).into());
+        }
+        self.grouped(id, contents, Vec::new())
+    }
+
+    /// The shape wired to `id` in cells side by side, as many across and up
+    /// as it says, about where the shape is.
+    fn in_cells(&mut self, id: Id, width: f64) -> Option<Child> {
+        let mut shape = self.shape_on(id, "Input", width)?;
+        for (cells, step, axis) in [("CellsX", "XOffset", 0), ("CellsY", "YOffset", 1)] {
+            // Its three by three are in no file that has them so.
+            let cells = self.fixed(id, cells, 3.0).round().clamp(1.0, MAX_COPIES);
+            let step = self.number(id, step, 0.0);
+            let on = |by: f64| {
+                let mut on = [Channel::Still(0.0), Channel::Still(0.0)];
+                on[axis] = step.scaled(by, 0.0);
+                on
+            };
+            let to = on(width);
+            let to = self.stream(&to.each_ref(), Kind::Straight, vector);
+            let step = Property::new("ADBE Vector Repeater Position", to).into();
+            let repeater = Group::new(
+                "ADBE Vector Filter - Repeater",
+                vec![
+                    still("ADBE Vector Repeater Copies", cells),
+                    Group::new("ADBE Vector Repeater Transform", vec![step]).into(),
+                ],
+            );
+            // The middle of all of them stays where the shape was.
+            let back = on(-(cells - 1.0) / 2.0 * [1.0, -1.0][axis]);
+            let back = self.at(back.each_ref(), width);
+            shape = self.grouped(id, vec![shape, repeater.into()], vec![back]);
+        }
+        Some(shape)
     }
 
     /// A rectangle, an ellipse or an outline with corners.
     fn primitive(&mut self, id: Id, width: f64) -> Child {
         let [w, h] = ["Width", "Height"].map(|name| self.number(id, name, 0.5));
         let trimmed = self.trim(id);
+        // A line around it may be written in its place.
+        let line = self.look.outline;
+        let in_part = trimmed.is_some() || line.is_some_and(|line| self.trim(line).is_some());
         let outline = match self.graph.tool(id).kind.as_str() {
             "sRectangle" => {
                 let corner = self.number(id, "CornerRadius", 0.0);
-                self.rectangle([&w, &h], &corner, width, trimmed.is_some())
+                self.rectangle([&w, &h], &corner, width, in_part)
             }
-            "sEllipse" => self.oval([&w, &h], width, trimmed.is_some()),
+            "sEllipse" => self.oval([&w, &h], width, in_part),
             "sNGon" => {
                 let corners = self.corners(id, "Sides");
                 self.outline(&[&w, &h], Kind::Straight, true, width, |v| {
@@ -282,7 +616,11 @@ impl Lowering<'_> {
                 false => Kind::Bent,
             };
             return self.outline(&[w, h, corner], kind, true, width, |v| {
-                rounded(v[0], v[1], v[2].clamp(0.0, 1.0) * most(v))
+                let radius = v[2].clamp(0.0, 1.0) * most(v);
+                match trimmed {
+                    true => written(v[0], v[1], radius),
+                    false => rounded(v[0], v[1], radius),
+                }
             });
         }
         let mut group = sized("ADBE Vector Shape - Rect", "Rect", self.sides(w, h, width));
@@ -382,10 +720,33 @@ impl Lowering<'_> {
             trimmed,
             solid,
         } = drawn;
-        let caps = self.fixed(id, "CapStyle", 1.0);
+        let look = self.look.clone();
+        // One that is outlined is a line, and all of it or a part.
+        let line = look.outline.unwrap_or(id);
+        let solid = solid && look.outline.is_none();
+        let trimmed = match look.outline {
+            Some(line) => self.trim(line),
+            None => trimmed,
+        };
+        let caps = self.fixed(line, "CapStyle", 1.0);
         let mut contents: Vec<Child> = vec![outline.into()];
+        // Each side goes out by half of what it says.
+        for grown in look.grown.into_iter().rev() {
+            let amount = self.number(grown, "Amount", 0.0).scaled(width / 2.0, 0.0);
+            let amount = self.stream(&[&amount], Kind::Numbers, number);
+            contents.push(
+                Group::new(
+                    "ADBE Vector Filter - Offset",
+                    vec![
+                        Property::new("ADBE Vector Offset Amount", amount).into(),
+                        still("ADBE Vector Offset Line Join", 2.0),
+                    ],
+                )
+                .into(),
+            );
+        }
         if let Some([position, length]) = trimmed {
-            let least = match solid || caps == 0.0 {
+            let least = match solid || caps != 1.0 {
                 true => 0.0,
                 false => SLIVER,
             };
@@ -412,7 +773,9 @@ impl Lowering<'_> {
                 .into(),
             );
         }
-        contents.push(self.paint(id, solid, caps, width).into());
+        if !look.bare {
+            contents.push(self.paint(id, solid, caps, width).into());
+        }
         let angle = self.number(id, turn, 0.0);
         let opacity = self.number(id, "Opacity", 1.0);
         let shown = opacity.scaled(100.0, 0.0);
@@ -427,6 +790,14 @@ impl Lowering<'_> {
 
     /// What fills or outlines the shape `id`.
     fn paint(&mut self, id: Id, solid: bool, caps: f64, width: f64) -> Group {
+        let line = self.look.outline;
+        let id = match self.look.color {
+            Some(color) => {
+                self.seen(id, &["Red", "Green", "Blue", "Alpha"]);
+                color
+            }
+            None => id,
+        };
         let color = ["Red", "Green", "Blue"].map(|name| self.number(id, name, 1.0));
         let black = self.is_black(id);
         let color = self.stream(&[&color[0], &color[1], &color[2]], Kind::Straight, |v| {
@@ -437,9 +808,14 @@ impl Lowering<'_> {
                 a: 1.0,
             })
         });
-        let alpha = match self.thin == Some(id) {
-            true => Channel::Still(1.0),
-            false => self.number(id, "Alpha", 1.0),
+        let alpha = match (self.thin == Some(id), self.look.color) {
+            (true, _) => Channel::Still(1.0),
+            // Its shape has an alpha and an opacity of its own.
+            (false, Some(color)) => {
+                let opacity = self.fixed(color, "Opacity", 1.0);
+                self.number(id, "Alpha", 1.0).scaled(opacity, 0.0)
+            }
+            (false, None) => self.number(id, "Alpha", 1.0),
         };
         if alpha.still() != Some(1.0) && !black {
             self.note(
@@ -464,21 +840,30 @@ impl Lowering<'_> {
                 ],
             );
         }
-        let line = self.number(id, "BorderWidth", 0.0).scaled(width, 0.0);
-        let line = self.stream(&[&line], Kind::Numbers, number);
+        let (line, thick, usual) = match line {
+            Some(line) => (line, "Thickness", 0.01),
+            None => (id, "BorderWidth", 0.0),
+        };
+        let wide = self.number(line, thick, usual).scaled(width, 0.0);
+        let wide = self.stream(&[&wide], Kind::Numbers, number);
         // The file counts bevel, round, miter and butt, round, square.
-        let join = match self.fixed(id, "JoinStyle", 1.0) {
+        // A mask that says nothing has corners, a shape round ones.
+        let usual = match self.graph.tool(line).kind.as_str() {
+            "RectangleMask" => 2.0,
+            _ => 1.0,
+        };
+        let join = match self.fixed(line, "JoinStyle", usual) {
             0.0 => 3.0,
             1.0 => 2.0,
             _ => 1.0,
         };
-        let miter = self.fixed(id, "MiterLimit", 10.0);
+        let miter = self.fixed(line, "MiterLimit", 10.0);
         Group::new(
             "ADBE Vector Graphic - Stroke",
             vec![
                 self.colored(id, "Red", "ADBE Vector Stroke Color", color),
                 self.driven(id, "Alpha", "ADBE Vector Stroke Opacity", alpha),
-                self.driven(id, "BorderWidth", "ADBE Vector Stroke Width", line),
+                self.driven(line, thick, "ADBE Vector Stroke Width", wide),
                 still("ADBE Vector Stroke Line Cap", caps.clamp(0.0, 2.0) + 1.0),
                 still("ADBE Vector Stroke Line Join", join),
                 still("ADBE Vector Stroke Miter Limit", miter),
@@ -521,6 +906,19 @@ impl Lowering<'_> {
         group.name = Some(self.graph.tool(id).name.clone());
         group.into()
     }
+}
+
+/// What the tools after a shape make of how it looks.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Look {
+    /// The one that gives its colour.
+    color: Option<Id>,
+    /// The one that draws the line around it in its place.
+    outline: Option<Id>,
+    /// Those that grow or shrink it, the last applied first.
+    grown: Vec<Id>,
+    /// Another paints its outline.
+    bare: bool,
 }
 
 /// An outline, and how it is drawn.

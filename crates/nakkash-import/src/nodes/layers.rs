@@ -27,11 +27,14 @@ use crate::template::Control;
 use super::formula::Refusal;
 use super::graph::{Graph, Id, Port, Source};
 use super::model::{Composition, Value};
+use super::texts;
 use crate::channel::{Budget, Channel, Clock, Kind, stream};
 use computed::{Computed, Formulas, Wants};
 
+mod arithmetic;
 pub(super) mod computed;
 mod crop;
+mod depth;
 mod edges;
 mod effect;
 mod fill;
@@ -208,6 +211,7 @@ impl Default for Allowance {
 /// `composition` as compositions of layers, one for each of its outputs,
 /// within what is left of `allowance`.
 pub(super) fn lower(composition: &Composition, allowance: &mut Allowance) -> Lowered {
+    let composition = &*texts::apart(composition);
     let graph = Graph::new(composition);
     let mut lowering = Lowering::new(composition, graph, std::mem::take(allowance));
     let roots = lowering.roots();
@@ -316,6 +320,8 @@ struct Lowering<'c> {
     asked: HashMap<Id, HashSet<String>>,
     /// The shape whose alpha its whole picture gets, not its paint.
     thin: Option<Id>,
+    /// What the tools between a picture and its shape make of its looks.
+    look: shape::Look,
     /// The inputs published for others to set.
     slots: Marks<(Id, String)>,
     /// The motion blur of each layer that has one, and of the nulls it
@@ -369,6 +375,7 @@ impl<'c> Lowering<'c> {
             slots: slots::published(&graph),
             asked: HashMap::new(),
             thin: None,
+            look: shape::Look::default(),
             graph,
             clock: Clock {
                 start,
@@ -532,6 +539,12 @@ impl<'c> Lowering<'c> {
             let tool = self.graph.tool(id);
             for input in &tool.inputs {
                 let name = input.name.as_str();
+                // An instance lists what it does not take from its original,
+                // mostly without a value.
+                let says = input.value.is_some() || input.link.is_some();
+                if !says && input.expression.is_none() {
+                    continue;
+                }
                 // The application's own inputs start with a capital, even
                 // where a file does not declare those it added.
                 let own = tool.controls.iter().all(|control| control.name != name)
@@ -834,6 +847,7 @@ impl<'c> Lowering<'c> {
             "MultiMerge" => self.stacked(id),
             "Dissolve" => self.dissolve(id),
             "Transform" => self.transform(id),
+            "ofx.com.blackmagicdesign.resolvefx.Transform" => self.slid(id),
             "Background" => Some(self.background(id)),
             "Loader" => self.loader(id),
             "MediaIn" => Some(self.placeholder(id, &tool.name)),
@@ -847,6 +861,10 @@ impl<'c> Lowering<'c> {
             "BrightnessContrast" => self.levelled(id, ["Gain", "Brightness"]),
             "ColorCorrector" => self.levelled(id, ["MasterRGBGain", "MasterRGBBrightness"]),
             "Blur" => self.blurred(id),
+            "DirectionalBlur" => self.streaked(id),
+            "DVE" => self.spun(id),
+            "Paint" => self.brushed(id),
+            "ColorGain" => self.gained(id),
             "FilmGrain" => self.grained(id),
             "ChannelBoolean" => self.recombined(id),
             "MatteControl" => self.controlled(id),

@@ -24,6 +24,7 @@ mod model;
 mod modifier;
 mod several;
 mod table;
+mod texts;
 mod tree;
 
 use layers::{Allowance, lower};

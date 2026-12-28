@@ -59,11 +59,14 @@
 //!   tops lean right, the baseline stays put. The slant comes before the
 //!   horizontal and vertical scales, which change the angle seen.
 
-use nakkash_format::text::{CharacterStyle, PaintAcross, PaintOrder, StrokeJoin, TextGradient};
+use nakkash_format::text::{
+    CharacterStyle, Dashes, GradientOf, PaintAcross, PaintOrder, StrokeCap, StrokeJoin,
+    TextGradient,
+};
 use nakkash_raster::kurbo::{Affine, Point, Rect, Shape, Vec2};
 use nakkash_raster::{
-    Color, DrawStyle, Effect, FillRule, Glyph, GlyphDraw, Gradient, GradientShape, Join, Layer,
-    Node, Paint, ParamValue, PathDraw, Stop, StrokeStyle,
+    Cap, Color, DrawStyle, Effect, FillRule, Glyph, GlyphDraw, Gradient, GradientShape, Join,
+    Layer, Node, Paint, ParamValue, PathDraw, Stop, StrokeStyle,
 };
 use nakkash_scene::space::View;
 use nakkash_scene::{GlyphState, TextNode};
@@ -177,29 +180,43 @@ pub(super) fn draws(
 /// The boxes behind the words of `text`, each filled and then edged. An
 /// animator moves the letters and leaves them.
 fn boxes(text: &TextNode) -> Vec<Node> {
-    let Some(boxed) = text.content.whole.boxed else {
+    let Some(boxed) = &text.content.whole.boxed else {
         return Vec::new();
     };
     let mut out = Vec::new();
+    let graded = text.content.whole.gradient.as_ref();
+    let graded = graded.filter(|gradient| gradient.of == GradientOf::Box);
+    let graded = graded.map(|gradient| (gradient, text.around(gradient.around, gradient.pad)));
     for part in text.boxes() {
         let round = boxed.round.min(part.width() / 2.0).min(part.height() / 2.0);
         let path = match round > 0.0 {
             true => part.to_rounded_rect(round).to_path(ROUNDED),
             false => part.to_path(ROUNDED),
         };
-        let mut draw = |rgba: [f64; 4], style: DrawStyle| {
-            if opaque_enough(rgba) {
-                out.push(Node::Path(PathDraw {
-                    path: path.clone(),
-                    paint: Paint::Solid(color(rgba)),
-                    style,
-                }));
-            }
+        let path = nakkash_scene::turned_box(boxed, part) * path;
+        let mut draw = |paint: Paint, style: DrawStyle| {
+            out.push(Node::Path(PathDraw {
+                path: path.clone(),
+                paint,
+                style,
+            }));
         };
-        draw(boxed.fill, DrawStyle::Fill(FillRule::NonZero));
-        if boxed.stroke_width > 0.0 {
-            let edge = StrokeStyle::new(boxed.stroke_width);
-            draw(boxed.stroke, DrawStyle::Stroke(edge));
+        let fill = match &graded {
+            Some((gradient, parts)) => {
+                over(gradient, parts, part.center(), 0.0).map(|g| Paint::Gradient(Box::new(g)))
+            }
+            None => opaque_enough(boxed.fill).then(|| Paint::Solid(color(boxed.fill))),
+        };
+        if let Some(fill) = fill {
+            draw(fill, DrawStyle::Fill(FillRule::NonZero));
+        }
+        if boxed.stroke_width > 0.0 && opaque_enough(boxed.stroke) {
+            let edge = StrokeStyle {
+                cap: cap(&boxed.dashes),
+                dashes: dashed(&boxed.dashes),
+                ..StrokeStyle::new(boxed.stroke_width)
+            };
+            draw(Paint::Solid(color(boxed.stroke)), DrawStyle::Stroke(edge));
         }
     }
     out
@@ -272,18 +289,21 @@ fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Nod
                     .map(|r| r.glyphs.len())
                     .sum::<usize>()
     );
-    let parts = text
-        .content
-        .whole
-        .gradient
-        .as_ref()
-        .map_or_else(Vec::new, |g| text.around(g.around, g.pad));
+    // What a gradient paints of the letters, and the parts it is laid over.
+    let graded = text.content.whole.gradient.as_ref().and_then(|gradient| {
+        let paint = match gradient.of {
+            GradientOf::Fill => Paints::Fill,
+            GradientOf::Stroke => Paints::Stroke,
+            GradientOf::Box => return None,
+        };
+        Some((gradient, paint, text.around(gradient.around, gradient.pad)))
+    });
     let mut out = Vec::new();
     let mut first = 0;
     for (r, run) in text.layout.runs.iter().enumerate() {
         let style = text.style_of(r);
         let mut face = Face::new(run, style, only);
-        if let Some(gradient) = &text.content.whole.gradient {
+        if let Some((gradient, paint, parts)) = &graded {
             // Each glyph has the gradient of its own part.
             let resting = rest(style);
             let states = glyphs.get(first..first + run.glyphs.len());
@@ -291,7 +311,9 @@ fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Nod
             let baseline = text.layout.lines[run.line].baseline;
             for (i, laid) in run.glyphs.iter().enumerate() {
                 let state = states.map_or(&resting, |states| &states[i]);
-                face.over = over(gradient, &parts, laid.x + laid.advance / 2.0, baseline);
+                let middle = Point::new(laid.x + laid.advance / 2.0, baseline);
+                let over = over(gradient, parts, middle, style.baseline);
+                face.over = over.map(|gradient| (*paint, gradient));
                 let id = state.glyph.unwrap_or(laid.id);
                 let glyph = nakkash_text::Glyph { id, ..laid.clone() };
                 face.draw(&[glyph], state, &mut out);
@@ -351,10 +373,27 @@ fn blurs([x, y]: [f64; 2]) -> Vec<Effect> {
     }
 }
 
-/// `gradient` over the part of `parts` that holds the point at `x` across on
-/// the line whose baseline is at `y`, and the paint it takes the place of.
-fn over(gradient: &TextGradient, parts: &[Rect], x: f64, y: f64) -> Option<(Paints, Gradient)> {
-    let part = parts.iter().find(|part| part.contains(Point::new(x, y)))?;
+/// How `dashes` break a line, where they do.
+fn dashed(dashes: &Dashes) -> Option<nakkash_raster::Dashes> {
+    (!dashes.lengths.is_empty()).then(|| nakkash_raster::Dashes {
+        offset: 0.0,
+        pattern: dashes.lengths.clone(),
+    })
+}
+
+/// The shape of the ends of `dashes`.
+fn cap(dashes: &Dashes) -> Cap {
+    match dashes.cap {
+        StrokeCap::Butt => Cap::Butt,
+        StrokeCap::Round => Cap::Round,
+        StrokeCap::Square => Cap::Square,
+    }
+}
+
+/// `gradient` over the part of `parts` that holds the point `at`, for
+/// letters that stand `raised` px above their line.
+fn over(gradient: &TextGradient, parts: &[Rect], at: Point, raised: f64) -> Option<Gradient> {
+    let part = parts.iter().find(|part| part.contains(at))?;
     let (sin, cos) = gradient.angle.to_radians().sin_cos();
     // How much of it one px across and one px down is, in the part's box
     // drawn as a square.
@@ -362,26 +401,20 @@ fn over(gradient: &TextGradient, parts: &[Rect], x: f64, y: f64) -> Option<(Pain
     let (across, down) = (cos / part.width() / long, sin / part.height() / long);
     let half = 0.5 / (across * across + down * down);
     let half = Vec2::new(across * half, down * half);
-    let paint = match gradient.stroke {
-        true => Paints::Stroke,
-        false => Paints::Fill,
-    };
+    let middle = part.center() - Vec2::new(0.0, raised);
     let stops = gradient.stops.iter().map(|(offset, rgba)| Stop {
         offset: *offset as f32,
         color: color(*rgba),
     });
-    Some((
-        paint,
-        Gradient {
-            shape: GradientShape::Linear {
-                start: part.center() - half,
-                end: part.center() + half,
-            },
-            stops: stops.collect(),
-            transform: Affine::IDENTITY,
-            straight: false,
+    Some(Gradient {
+        shape: GradientShape::Linear {
+            start: middle - half,
+            end: middle + half,
         },
-    ))
+        stops: stops.collect(),
+        transform: Affine::IDENTITY,
+        straight: false,
+    })
 }
 
 /// A glyph's state where no animator moves it: as its run's style sets it.
@@ -408,6 +441,9 @@ struct Face<'a> {
     order: PaintOrder,
     /// The corners of its stroke.
     join: Join,
+    /// How its stroke is broken, and the ends of what is left.
+    dashes: Option<nakkash_raster::Dashes>,
+    cap: Cap,
     /// The faux bold stroke's width, zero without faux bold.
     bold: f64,
     /// How each glyph is drawn about its origin: stretched up by its run's
@@ -438,6 +474,8 @@ impl<'a> Face<'a> {
                 StrokeJoin::Round => Join::Round,
                 StrokeJoin::Bevel => Join::Bevel,
             },
+            dashes: dashed(&style.dashes),
+            cap: cap(&style.dashes),
             bold: match style.faux_bold {
                 true => bold_width(run.size),
                 false => 0.0,
@@ -511,6 +549,8 @@ impl<'a> Face<'a> {
             color: state.stroke,
             styles: vec![DrawStyle::Stroke(StrokeStyle {
                 join: self.join,
+                cap: self.cap,
+                dashes: self.dashes.clone(),
                 miter_limit: STROKE_MITER_LIMIT,
                 ..StrokeStyle::new(state.stroke_width + self.bold)
             })],

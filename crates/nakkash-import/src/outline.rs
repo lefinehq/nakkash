@@ -48,6 +48,16 @@ pub(crate) fn ellipse(width: f64, height: f64) -> Outline {
     .into()
 }
 
+/// A rectangle as a line around it is written: [`rounded`] from the middle
+/// of its right side ([D456]).
+///
+/// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+pub(crate) fn written(width: f64, height: f64, radius: f64) -> Outline {
+    let mut outline = rounded(width, height, radius);
+    outline.insert(0, corner([width / 2.0, 0.0]));
+    outline
+}
+
 /// A rectangle from the right end of its top, counter-clockwise, its
 /// corners round by `radius`.
 pub(crate) fn rounded(width: f64, height: f64, radius: f64) -> Outline {

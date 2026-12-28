@@ -125,6 +125,7 @@ pub fn form(rng: &mut Rng, form: Form, key: &str, place: &Place) -> Option<Value
             true => json!("auto"),
             false => json!(rng.int(0, 80)),
         },
+        Form::Dashes => json!([rng.int(0, 12), rng.int(1, 12)]),
         Form::Fraction => json!([fraction(rng), fraction(rng)]),
     };
     Some(value)

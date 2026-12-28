@@ -35,6 +35,26 @@ struct Names {
     angle: [String; 3],
 }
 
+impl Names {
+    /// Those of what stands as one: each `Character`, `Word` or `Line`.
+    fn of(part: &str) -> Names {
+        Names {
+            size: ["X", "Y"].map(|axis| format!("{part}Size{axis}")),
+            shear: ["X", "Y"].map(|axis| format!("{part}Shear{axis}")),
+            angle: ["X", "Y", "Z"].map(|axis| format!("{part}Angle{axis}")),
+        }
+    }
+
+    /// Those of a letter as the shading element `element` has it.
+    fn by(element: usize) -> Names {
+        Names {
+            size: ["X", "Y"].map(|axis| format!("Size{axis}{element}")),
+            shear: ["X", "Y"].map(|axis| format!("Shear{axis}{element}")),
+            angle: ["X", "Y", "Z"].map(|axis| format!("Angle{axis}{element}")),
+        }
+    }
+}
+
 /// The letters of a text beside its font and size.
 pub(super) struct Letters {
     /// The space between them, in thousandths of the text's size.
@@ -71,18 +91,19 @@ impl Lowering<'_> {
             false => 0.0,
         };
         // An element stands about each letter's foot, and then the letter.
-        let own = Names {
-            size: [format!("SizeX{element}"), format!("SizeY{element}")],
-            shear: [format!("ShearX{element}"), format!("ShearY{element}")],
-            angle: ["X", "Y", "Z"].map(|axis| format!("Angle{axis}{element}")),
-        };
-        let all = Names {
-            size: ["CharacterSizeX", "CharacterSizeY"].map(str::to_owned),
-            shear: ["CharacterShearX", "CharacterShearY"].map(str::to_owned),
-            angle: ["X", "Y", "Z"].map(|axis| format!("CharacterAngle{axis}")),
-        };
+        let (own, all) = (Names::by(element), Names::of("Character"));
         for names in [&own, &all] {
             let stands = self.stands(id, names, &middle);
+            animators.extend(together(stands));
+        }
+        // Then its word stands about the middle of its own foot, and then
+        // its line.
+        for (part, code) in [("Word", 1.0), ("Line", 2.0)] {
+            let mut stands = self.stands(id, &Names::of(part), &Channel::Still(0.0));
+            if !stands.is_empty() {
+                let about = Stream::Static(Kept::Number(code));
+                stands.push(Property::new(own_text::ABOUT, about).into());
+            }
             animators.extend(together(stands));
         }
         let size = line / LINE;
@@ -90,7 +111,7 @@ impl Lowering<'_> {
             let mut all_of_it = self.stands(follower, &all, &middle);
             all_of_it.extend(self.stands(follower, &own, &middle));
             all_of_it.extend(self.followed(follower, element, outlined, size));
-            if let Some(turns) = self.turns(follower, id) {
+            if let Some(turns) = self.turns(follower) {
                 all_of_it.extend(turns);
             }
             animators.extend(together(all_of_it));
@@ -162,23 +183,21 @@ impl Lowering<'_> {
             found.push(Property::new("ADBE Text Skew", rise).into());
             found.push(Property::new("ADBE Text Skew Axis", axis).into());
         }
-        // The file turns the other way in the picture.
+        // The file turns the other way about the first and the last.
         let turns = [
             "ADBE Text Rotation X",
             "ADBE Text Rotation Y",
             "ADBE Text Rotation",
         ];
-        for ((name, to), way) in names.angle.iter().zip(turns).zip([1.0, 1.0, -1.0]) {
-            let turn = self.unfollowed(id, name, 0.0);
-            if turn.still() != Some(0.0) {
-                if way > 0.0 {
-                    self.note(
-                        id,
-                        format!("how deep letters look that turn by `{name}` (each flat)"),
-                    );
-                }
-                let turn = self.stream(&[&turn.scaled(way, 0.0)], Kind::Numbers, number);
-                found.push(Property::new(to, turn).into());
+        let mut at = 0;
+        let angles = names.angle.each_ref().map(|name| {
+            let way = [-1.0, 1.0, -1.0][at];
+            at += 1;
+            self.unfollowed(id, name, 0.0).scaled(way, 0.0)
+        });
+        for (name, turn) in turns.into_iter().zip(self.stood(&angles)) {
+            if let Some(turn) = turn {
+                found.push(Property::new(name, turn).into());
             }
         }
         if !found.is_empty() && middle.still() != Some(0.0) {
@@ -194,6 +213,8 @@ impl Lowering<'_> {
     /// soft, and their colour. The text is of the size `size` px.
     fn followed(&mut self, id: Id, element: usize, outlined: bool, size: f64) -> Vec<Child> {
         let named = |name: &str| format!("{name}{element}");
+        // None of these changes the turns the letters take.
+        self.seen(id, &["LastCharacter", "RandomSeed", "ThisValue"]);
         let mut found = Vec::new();
         let [x, y] = match self.spot(id, &named("Offset"), [0.0; 2]) {
             Spot::Sides(x, y) => [x, y],
@@ -202,11 +223,15 @@ impl Lowering<'_> {
                 self.sides_of(path, size)
             }
         };
-        if [&x, &y].iter().any(|side| side.still() != Some(0.0)) {
+        let depth = self.number(id, &named("OffsetZ"), 0.0);
+        if [&x, &y, &depth]
+            .iter()
+            .any(|side| side.still() != Some(0.0))
+        {
             let sides = [
                 x.scaled(size, 0.0),
                 y.scaled(-size, 0.0),
-                Channel::Still(0.0),
+                depth.scaled(size, 0.0),
             ];
             let aside = self.stream(&sides.each_ref(), Kind::Numbers, vector);
             found.push(Property::new("ADBE Text Position 3D", aside).into());
@@ -244,29 +269,19 @@ impl Lowering<'_> {
         found
     }
 
-    /// The turns the letters of the text `text` take at what the follower
-    /// `id` does: each comes `Delay` frames after the one before.
-    fn turns(&mut self, id: Id, text: Id) -> Option<[Child; 2]> {
-        let delay = self.fixed(id, "Delay", 0.0);
+    /// The turns the letters take at what the follower `id` does: each comes
+    /// `Delay` frames after the one before.
+    fn turns(&mut self, id: Id) -> Option<[Child; 2]> {
+        let delay = self.number(id, "Delay", 0.0);
         let order = self.fixed(id, "Order", 0.0);
         self.seen(id, &FOLLOWER_PANEL);
-        if delay <= 0.0 {
+        if delay.still().is_some_and(|delay| delay <= 0.0) {
             return None;
         }
-        let order = match order {
-            0.0..=3.0 => order,
-            _ => {
-                self.note(
-                    text,
-                    "letters that take turns in a random order (in another)",
-                );
-                4.0
-            }
-        };
-        let still = |name, n| Property::new(name, Stream::Static(Kept::Number(n))).into();
+        let delay = self.stream(&[&delay], Kind::Numbers, number);
         Some([
-            still(own_text::STAGGER, delay),
-            still(own_text::TURNS, order),
+            Property::new(own_text::STAGGER, delay).into(),
+            Property::new(own_text::TURNS, Stream::Static(Kept::Number(order))).into(),
         ])
     }
 
@@ -337,35 +352,13 @@ impl Lowering<'_> {
 
     /// How the text `id`, `tall` times as large as it is set, stands: its
     /// size and its angles about its centre.
-    ///
-    /// Turned about an axis in the picture it is as narrow as it is seen
-    /// from far away: the file states no perspective.
     pub(super) fn turned_text(&mut self, id: Id, tall: &Channel) -> Vec<Child> {
-        let [x, y, z] = ["AngleX", "AngleY", "AngleZ"].map(|name| self.number(id, name, 0.0));
         let mut children = Vec::new();
-        let flat = [&x, &y].iter().all(|angle| angle.still() == Some(0.0));
-        if !flat {
-            self.note(
-                id,
-                "how deep a text looks that turns about `AngleX` or `AngleY` (flat)",
-            );
-            if x.still() != Some(0.0) && y.still() != Some(0.0) {
-                self.note(id, "a slant by `AngleX` and `AngleY` at once (left out)");
-            }
-            let scale = self.stream(&[tall, &x, &y], Kind::Bent, |v| {
-                let [across, down] = [v[2], v[1]].map(|angle| angle.to_radians().cos());
-                Kept::Vector3([v[0] * across, v[0] * down, 1.0])
-            });
-            children.push(Property::new("ADBE Scale", scale).into());
-        } else if tall.still() != Some(1.0) {
+        if tall.still() != Some(1.0) {
             let scale = self.stream(&[tall, tall, &Channel::Still(1.0)], Kind::Numbers, vector);
             children.push(Property::new("ADBE Scale", scale).into());
         }
-        if z.still() != Some(0.0) {
-            // The file turns the other way.
-            let turn = self.stream(&[&z.scaled(-1.0, 0.0)], Kind::Numbers, number);
-            children.push(self.driven(id, "AngleZ", "ADBE Rotate Z", turn));
-        }
+        children.extend(self.in_space(id));
         children
     }
 }
@@ -384,7 +377,7 @@ fn together(does: Vec<Child>) -> Option<Child> {
 
 /// An animator that gives `value` to `match_name` of the letters in the
 /// range one side of which `side` is, or of all of them.
-fn animator(side: Option<Property>, match_name: &str, value: Stream) -> Child {
+pub(super) fn animator(side: Option<Property>, match_name: &str, value: Stream) -> Child {
     let range = side.map(|side| Group::new("ADBE Text Selector", vec![side.into()]).into());
     let animator = Group::new(
         "ADBE Text Animator",

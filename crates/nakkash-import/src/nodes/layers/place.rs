@@ -7,6 +7,7 @@ use std::borrow::Cow;
 
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
 
+use super::arithmetic::Sum;
 use super::computed::{CLOSE, Computed, Wants};
 use super::{Lowering, Picture, STRETCHES, Single, transform_of};
 use crate::channel::{Channel, Kind, frames, straight};
@@ -92,11 +93,11 @@ fn blend(mode: &str) -> Option<BlendMode> {
         "Dissolve" => BlendMode::Dissolve,
         "Darken" => BlendMode::Darken,
         "Multiply" => BlendMode::Multiply,
-        "Color Burn" => BlendMode::ColorBurn,
-        "Linear Burn" => BlendMode::LinearBurn,
+        "ColorBurn" | "Color Burn" => BlendMode::ColorBurn,
+        "LinearBurn" | "Linear Burn" => BlendMode::LinearBurn,
         "Lighten" => BlendMode::Lighten,
-        "Color Dodge" => BlendMode::ColorDodge,
-        "Linear Dodge" => BlendMode::LinearDodge,
+        "ColorDodge" | "Color Dodge" => BlendMode::ColorDodge,
+        "LinearDodge" | "Linear Dodge" => BlendMode::LinearDodge,
         "Overlay" => BlendMode::Overlay,
         "SoftLight" | "Soft Light" => BlendMode::SoftLight,
         "HardLight" | "Hard Light" => BlendMode::HardLight,
@@ -131,14 +132,23 @@ impl<'c> Lowering<'c> {
             id,
             &[("Gain", 1.0), ("BurnIn", 0.0), ("SubtractiveAdditive", 1.0)],
         );
+        let moved = self.movement(id, false, to);
         match self.choice(id, "Operator").as_deref() {
             None | Some("Over") => {}
+            // One is cut to where the other is, or to where it is not.
+            Some(
+                operator @ ("Mask" | "Stencil" | "In" | "Held Out" | "Atop" | "XOr" | "Under"),
+            ) => {
+                let below = below?;
+                let whole = Channel::Still(1.0);
+                let above = self.laid(id, above, &moved, to, &whole);
+                return Some(self.operated(id, operator, [above, below], &opacity));
+            }
             Some(operator) => self.note(
                 id,
                 format!("the operator `{operator}` (put over its background)"),
             ),
         }
-        let moved = self.movement(id, false, to);
         if above.is_thinned() {
             let plain = moved.is_rest()
                 && above.size == to
@@ -213,6 +223,56 @@ impl<'c> Lowering<'c> {
             picture = self.whole(id, picture, false);
         }
         self.faded(id, picture, opacity, "Blend")
+    }
+
+    /// What the merge `id` makes of `above` and `below` by `operator`, in a
+    /// mix of `share` of it with what is below ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    fn operated(
+        &mut self,
+        id: Id,
+        operator: &str,
+        [above, below]: [Picture; 2],
+        share: &Channel,
+    ) -> Picture {
+        let [above, below] = [above, below].map(|picture| self.single(id, picture));
+        let before = (share.still() != Some(1.0)).then(|| self.twin(&below));
+        let made = match operator {
+            "Mask" => self.matted_with(id, below, above, false),
+            "Stencil" => self.matted_with(id, below, above, true),
+            "In" => self.matted_with(id, above, below, false),
+            "Held Out" => self.matted_with(id, above, below, true),
+            "Under" => {
+                let mut layers = below.layers;
+                layers.extend(above.layers);
+                Picture {
+                    size: below.size,
+                    layers,
+                    single: None,
+                }
+            }
+            // Each where the other is or is not, added.
+            _ => {
+                let (own, other) = (self.twin(&above), self.twin(&below));
+                let above = self.matted_with(id, above, other, operator == "XOr");
+                let below = self.matted_with(id, below, own, true);
+                let [above, below] = [above, below].map(|picture| self.single(id, picture));
+                self.added_to(id, below, above)
+            }
+        };
+        let Some(before) = before else {
+            return made;
+        };
+        let made = self.single(id, made);
+        let made = self.faded(id, made, share, "Blend");
+        let before = self.faded(id, before, &share.scaled(-1.0, 1.0), "Blend");
+        self.added_to(id, before, made)
+    }
+
+    /// `more`, one layer, added to `below`, colours and alpha alike.
+    fn added_to(&mut self, id: Id, below: Picture, more: Picture) -> Picture {
+        self.summed(id, below, more, Sum::Blended(BlendMode::Add))
     }
 
     /// Two pictures that together are one of colours that keep their whole
@@ -318,6 +378,51 @@ impl<'c> Lowering<'c> {
         let mut picture = self.whole(id, picture, false);
         picture = self.beyond(id, picture, &moved, to);
         picture = self.moved(id, picture, &moved, to);
+        Some(self.masked_by(id, picture))
+    }
+
+    /// The picture of `id`, a plugin that moves one, moved by the sliders it
+    /// states: how far from the middle, how large, how turned.
+    pub(super) fn slid(&mut self, id: Id) -> Option<Picture> {
+        let picture = self.taken(id)?;
+        let to = picture.size;
+        self.seen(id, &["Source"]);
+        self.unless(
+            id,
+            &[
+                ("pitch", 0.0),
+                ("yaw", 0.0),
+                ("cropL", 0.0),
+                ("cropR", 0.0),
+                ("cropT", 0.0),
+                ("cropB", 0.0),
+                ("motionBlur", 0.0),
+                ("blend", 0.0),
+            ],
+        );
+        let [x, y] = ["posX", "posY"].map(|name| self.number(id, name, 0.0).scaled(1.0, 0.5));
+        let zoom = self.number(id, "zoom", 1.0);
+        let size = [("scaleX", "flipH"), ("scaleY", "flipV")].map(|(name, flip)| {
+            let side = self.number(id, name, 1.0);
+            let flipped = match self.fixed(id, flip, 0.0) != 0.0 {
+                true => -1.0,
+                false => 1.0,
+            };
+            match (zoom.still(), side.still()) {
+                (Some(zoom), _) => side.scaled(zoom * flipped, 0.0),
+                (None, Some(side)) => zoom.scaled(side * flipped, 0.0),
+                (None, None) => Channel::each_frame(self.clock, CLOSE / 1e3, |frame| {
+                    zoom.at(frame) * side.at(frame) * flipped
+                }),
+            }
+        });
+        let moved = Move {
+            size,
+            turn: self.number(id, "rotate", 0.0),
+            ..Move::to(Spot::Sides(x, y))
+        };
+        let picture = self.whole(id, picture, false);
+        let picture = self.moved(id, picture, &moved, to);
         Some(self.masked_by(id, picture))
     }
 
@@ -457,11 +562,12 @@ impl<'c> Lowering<'c> {
             // So far from a point, in widths of the picture, against the clock.
             "Vector" => {
                 let origin = self.spot(port.tool, "Origin", [0.5, 0.5]);
-                let size = self.size(id);
+                let size = self.frame;
                 let [x, y] = self.sides_of(origin, size);
                 let far = self.number(port.tool, "Distance", 0.0);
                 let angle = self.number(port.tool, "Angle", 0.0);
-                self.on_ray([x, y], &far, &angle, size[0] / size[1])
+                let wide = self.fixed(port.tool, "ImageAspect", size[0] / size[1]);
+                self.on_ray([x, y], &far, &angle, wide)
             }
             "PolyPath" | "Path" => match self.read(port.tool, "PolyLine", Wants::Other) {
                 Source::Value(Value::Polyline(line)) if !line.points.is_empty() => {

@@ -18,8 +18,12 @@ use crate::model::{
 pub(crate) mod own_text {
     /// How many frames each character sees an animator after the one before.
     pub(crate) const STAGGER: &str = "nakkash Text Stagger";
+    /// What an animator turns the letters about: 0 what the text says, 1
+    /// their word, 2 their line.
+    pub(crate) const ABOUT: &str = "nakkash Text About";
     /// Which character is first: 0 the first, 1 the last, 2 the middle one,
-    /// 3 those at the ends, 4 any.
+    /// 3 those at the ends, 4 one drawn from those left, 5 any, at times
+    /// several at once.
     pub(crate) const TURNS: &str = "nakkash Text Turns";
     /// The corners of the outline: 0 sharp, 1 round, 2 cut off.
     pub(crate) const JOIN: &str = "nakkash Text Join";
@@ -36,6 +40,8 @@ pub(crate) mod own_text {
     pub(crate) const GRADIENT_OF: &str = "nakkash Text Gradient Of";
     /// How far it goes past that, in px, across and down.
     pub(crate) const PAD: &str = "nakkash Text Box Pad";
+    /// Where one px to the right and one px down go, two numbers each.
+    pub(crate) const MATRIX: &str = "nakkash Text Box Matrix";
     /// The radius of its corners, in px.
     pub(crate) const ROUND: &str = "nakkash Text Box Round";
     /// Its colour.
@@ -43,6 +49,9 @@ pub(crate) mod own_text {
     /// The colour of its edge, and how wide that is, in px.
     pub(crate) const EDGE: &str = "nakkash Text Box Edge";
     pub(crate) const EDGE_WIDTH: &str = "nakkash Text Box Edge Width";
+    /// The lengths of the dashes and gaps, in px and in turn, of the edge of
+    /// a box, or of the outline where there is none; their ends are round.
+    pub(crate) const DASH: &str = "nakkash Text Dash";
 }
 
 pub(crate) mod groups {

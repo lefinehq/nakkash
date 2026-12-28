@@ -202,17 +202,21 @@ fn what_a_mask_does_not_carry_over_is_named(#[case] tools: &str, #[case] expecte
 }
 
 #[test]
-fn a_mask_on_a_transform_is_named() {
+fn a_transform_is_seen_where_its_mask_is_and_its_input_elsewhere() {
     let made = lowered(
         "M = RectangleMask { }, A = Background { },
          T = Transform { Inputs = { Angle = Input { Value = 5 }, Input = Input { SourceOp = \"A\" },
              EffectMask = Input { SourceOp = \"M\", Source = \"Mask\" } } },",
     );
-    assert_eq!(
-        notes(&made),
-        ["T: a mask on what it does (done everywhere)"]
-    );
-    assert_eq!(stacks(&made).len(), 1);
+    assert_eq!(notes(&made), Vec::<String>::new());
+    // The one inside the mask, the other outside of it.
+    let cuts: Vec<bool> = stacks(&made)
+        .iter()
+        .flat_map(|(_, stack)| &stack.layers)
+        .flat_map(masks)
+        .map(|(_, inverted, _)| inverted)
+        .collect();
+    assert_eq!(cuts, [false, true]);
 }
 
 #[rstest]

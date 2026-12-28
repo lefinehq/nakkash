@@ -55,7 +55,7 @@ Several timelines are a choice: the import lists them, and `--comp` takes one by
 - **Effects** and plug-ins, by their names.
 - **Colour grades**, of a clip or of a whole timeline: that there is one, not what it does ([D411](decisions/D411-a-drp-import-says-where-it-leaves-out-a-grade.md)). Those of groups of clips, and of a generator in the media, are not looked at.
 - **Adjustment clips**.
-- **Parts of a composition of nodes** that have no counterpart, each by its name: three-dimensional scenes, noise, glows, plug-ins ([`.comp` import](comp-import.md)).
+- **Parts of a composition of nodes** that have no counterpart, each by its name: three-dimensional scenes, noise, displacement, glows made by a tool, plug-ins ([`.comp` import](comp-import.md)).
 - **Transitions** made of nodes or by a plug-in, which are cuts, and what is changed of any: its angle, border or curve. A wipe between pictures of which one leans is a cut too.
 - **Composite modes** that make a matte.
 - **Subtitles**, clips in further layers of a track and a second sound of a file.
@@ -76,15 +76,17 @@ A case is the same where in none of its compared frames more than 0.3 % of the p
 | Transitions between clips that do not fill the frame, over other tracks | 23 | 23 | |
 | Speed, frame rates, mixed frames, fades | 14 | 14 | |
 | Timelines in timelines, compound clips, clips and tracks that are off | 29 | 29 | |
-| Plain texts: ten fonts, sides, lines, tracking | 53 | 52 | The depth of a turned text |
+| Plain texts: ten fonts, sides, lines, tracking | 53 | 53 | |
 | Compositions of nodes: backgrounds, shapes, masks, merges, blurs, colours | 60 | 59 | A `BrightnessContrast` of everything at once, by 2 levels |
 | Keys, paths and modifiers, and compositions over a clip | 19 | 19 | |
-| Shading elements: outlines, shadows, boxes, softness | 48 | 45 | Glow, a gradient on a box or on a whole text |
+| Shading elements: outlines, shadows, boxes, softness | 48 | 45 | A glow without an end, a gradient on a box or on a whole text |
 | Offsets, see-through colours, slanted faces | 44 | 44 | |
-| Eases, letters in turns, masks on a tool, channel operations | 44 | 31 | Ten channel operations; letters in a random or stated order, or over two lines |
-| Gradients, dashes, sizes and slants of letters | 47 | 33 | Gradients on boxes, glow, dashes |
-| Alignment, frames, vectors, lean of texts | 32 | 27 | Wrapped lines, lines with a size or angle, depth |
-| The titles the application comes with, as they are | 111 | 39 | Tools without a counterpart, letters turned in depth and others, each named in the report; two titles by the kerning of another release of their font |
+| Eases, letters in turns, masks on a tool, channel operations | 44 | 42 | A division by nothing; letters that take turns over two lines |
+| Gradients, dashes, sizes and slants of letters | 47 | 41 | Gradients on boxes, a glow without an end, the dots of one dotted line |
+| Alignment, frames, vectors, lean of texts | 32 | 31 | Lines a frame wraps |
+| Fades and offsets of what has a hole or an alpha | 44 | 44 | |
+| One setting each of a text, a follower, a merge, a shape or a filter ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) | 312 | 246 | Noise, glow, shadow, displacement and edges as tools (40); a gradient on a box (11); own pivots, keys on how a text hangs, and others |
+| The titles the application comes with, as they are | 111 | 80 | Solid letters and lights, tools without a counterpart and others, each named in the report |
 
 Not compared, since the application's interface for scripts makes none or the free version draws none: adjustment clips, keys on a clip's own settings, changed transitions, subtitles, colour grades, sound, a lens correction, and titles of the application that nobody changed, of which a file holds the name alone.
 

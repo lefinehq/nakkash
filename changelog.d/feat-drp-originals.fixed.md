@@ -3,3 +3,5 @@
 - `gaussian-blur`, `box-blur`, `cross-blur` and `channel-blur` with `edges` `repeat` repeat the edge of the layer's box; the edges of a picture that did not fill the canvas to the px faded ([D455](docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md)).
 - A key of a composition of nodes that is marked straight but has bent handles leaves by its handles, as in the original ([D455](docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md)).
 - Along a path of a composition of nodes, and with a colour of an alpha below 1, a picture stands and looks as in the original ([D455](docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md)).
+- Letters of a composition of nodes that take turns by chance do so in the order of the original ([D456](docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)).
+- A mask on a filter of a composition of nodes limits what the filter does, a waiting ease starts and ends in the original's frames, and a line written around a rectangle starts where the original's does ([D456](docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)).

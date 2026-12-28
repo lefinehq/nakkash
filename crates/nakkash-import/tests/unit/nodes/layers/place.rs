@@ -5,6 +5,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
+use crate::model::TrackMatte;
 use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{lowered, notes, stacks, top, value};
 
@@ -83,11 +84,11 @@ fn an_apply_mode_is_a_blend_mode(
 }
 
 #[test]
-fn an_operator_other_than_over_is_named() {
-    let made = merged("Operator = Input { Value = FuID { \"In\" } }", "");
+fn an_operator_it_does_not_know_is_named() {
+    let made = merged("Operator = Input { Value = FuID { \"Beside\" } }", "");
     assert_eq!(
         notes(&made),
-        ["Over: the operator `In` (put over its background)"]
+        ["Over: the operator `Beside` (put over its background)"]
     );
 }
 
@@ -358,4 +359,56 @@ fn a_published_point_stands_for_its_own() {
         "P = PublishPoint { Inputs = { Value = Input { Value = { 0.25, 0.75 } } } },",
     );
     assert_eq!(first(&made, "ADBE Position", 0.0), [50.0, 25.0, 0.0]);
+}
+
+#[test]
+fn a_plugin_moves_a_picture_by_its_sliders() {
+    let made = lowered(
+        "A = Background { }, T = ofx.com.blackmagicdesign.resolvefx.Transform { Inputs = {
+             Source = Input { SourceOp = \"A\" }, posX = Input { Value = 0.25 },
+             posY = Input { Value = 0.5 }, zoom = Input { Value = 0.5 } } },
+         Out = Saver { Inputs = { Input = Input { SourceOp = \"T\" } } },",
+    );
+    let layer = &top(&made)[0];
+    assert_eq!(
+        value(layer, "ADBE Position", 0.0),
+        Some(Kept::Vector3([150.0, 0.0, 0.0]))
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[rstest]
+#[case::mask("Mask", &[("Below", Some(TrackMatte::Alpha))])]
+#[case::stencil("Stencil", &[("Below", Some(TrackMatte::AlphaInverted))])]
+#[case::inside("In", &[("Above", Some(TrackMatte::Alpha))])]
+#[case::outside("Held Out", &[("Above", Some(TrackMatte::AlphaInverted))])]
+#[case::under("Under", &[("Below", None), ("Above", None)])]
+fn an_operator_keeps_what_it_says(
+    #[case] operator: &str,
+    #[case] expected: &[(&str, Option<TrackMatte>)],
+) {
+    let made = merged(
+        &format!("Operator = Input {{ Value = FuID {{ \"{operator}\" }} }}"),
+        "",
+    );
+    let shown: Vec<(&str, Option<TrackMatte>)> = top(&made)
+        .iter()
+        .filter(|layer| layer.switches.enabled)
+        .map(|layer| {
+            let cut = layer.matte_layer.map(|_| layer.track_matte);
+            // Each is a picture of its own by now.
+            let inside = made
+                .project
+                .items
+                .iter()
+                .find(|item| Some(item.id) == layer.source)
+                .and_then(|item| match &item.kind {
+                    crate::model::ItemKind::Composition(stack) => stack.layers.first(),
+                    _ => None,
+                });
+            (inside.unwrap_or(layer).name.as_str(), cut)
+        })
+        .collect();
+    assert_eq!(shown, expected);
+    assert_eq!(notes(&made), Vec::<String>::new());
 }

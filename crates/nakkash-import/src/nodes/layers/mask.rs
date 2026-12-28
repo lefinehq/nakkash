@@ -88,8 +88,7 @@ impl<'c> Lowering<'c> {
         let cuts = CUT.contains(&self.graph.tool(id).kind.as_str())
             || self.fixed(id, "MultiplyByMask", 0.0) != 0.0;
         if !cuts {
-            self.note(id, "a mask on what it does (done everywhere)");
-            return picture;
+            return self.where_masked(id, picture);
         }
         let inverted = self.fixed(id, "ApplyMaskInverted", 0.0) != 0.0;
         self.cut_to(id, picture, port.tool, inverted)
@@ -117,7 +116,13 @@ impl<'c> Lowering<'c> {
         if inverted {
             match masks.as_mut_slice() {
                 [only] => only.inverted = !only.inverted,
-                _ => self.note(id, "a mask of several turned inside out (used as it is)"),
+                // All but what they leave of white.
+                _ => {
+                    let white = self.white(id, picture.size);
+                    let left = self.cut(id, white, &masks);
+                    let left = self.whole(id, left, true);
+                    return self.matted_with(id, picture, left, true);
+                }
             }
         }
         match masks.as_slice() {
@@ -247,7 +252,7 @@ impl<'c> Lowering<'c> {
     }
 
     /// White all over a frame of `size`.
-    fn white(&mut self, id: Id, size: [f64; 2]) -> Picture {
+    pub(super) fn white(&mut self, id: Id, size: [f64; 2]) -> Picture {
         let white = Color {
             r: 1.0,
             g: 1.0,

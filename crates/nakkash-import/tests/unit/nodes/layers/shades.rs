@@ -142,14 +142,11 @@ fn a_gradient_runs_up_each_letter_unless_it_is_turned() {
 }
 
 #[test]
-fn what_of_an_element_is_not_drawn_is_named() {
-    let made = text(&(is("SoftnessGlow1", 0.5) + &is("LineStyle1", 1.0)));
+fn a_glow_without_an_end_is_named() {
+    let made = text(&(is("SoftnessX1", 2.0) + &is("SoftnessY1", 2.0) + &is("SoftnessGlow1", 1.0)));
     assert_eq!(
         notes(&made),
-        [
-            "T: `LineStyle1`".to_owned(),
-            "T: `SoftnessGlow1`".to_owned()
-        ]
+        ["T: a glow of soft letters without an end (almost)"]
     );
 }
 
@@ -263,4 +260,43 @@ fn a_gradient_shows_the_elements_behind_it_where_it_is_see_through() {
         .flatten()
         .filter(|layer| layer.matte_layer.is_some());
     assert_eq!(mattes.count(), 0);
+}
+
+#[test]
+fn soft_letters_glow_as_much_as_they_are_added_to_themselves() {
+    let layers = |glow: f64| {
+        let soft = is("Softness1", 1.0) + &is("SoftnessX1", 5.0) + &is("SoftnessY1", 5.0);
+        let made = text(&(soft + &is("SoftnessGlow1", glow)));
+        assert_eq!(notes(&made), Vec::<String>::new());
+        let all = crate::nodes::layers::tests::stacks(&made);
+        let added = all.iter().flat_map(|(_, stack)| &stack.layers);
+        added
+            .filter(|layer| layer.blend_mode == BlendMode::Add)
+            .count()
+    };
+    // Twice as strong is once more over itself, for the colours and for the
+    // alpha; four times as strong is that again.
+    assert_eq!([layers(0.0), layers(0.5), layers(0.75)], [0, 2, 4]);
+}
+
+#[test]
+fn letters_mixed_with_soft_ones_are_both_there() {
+    let soft = is("Softness1", 1.0) + &is("SoftnessX1", 5.0) + &is("SoftnessY1", 5.0);
+    let made = text(&(soft + &is("SoftnessBlend1", 0.25)));
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let all = crate::nodes::layers::tests::stacks(&made);
+    let opacities: Vec<f64> = all
+        .iter()
+        .flat_map(|(_, stack)| &stack.layers)
+        .filter_map(|layer| {
+            value(layer, "ADBE Opacity", 0.0)?
+                .numbers()?
+                .first()
+                .copied()
+        })
+        .collect();
+    assert!(
+        opacities.contains(&0.25) && opacities.contains(&0.75),
+        "{opacities:?}"
+    );
 }

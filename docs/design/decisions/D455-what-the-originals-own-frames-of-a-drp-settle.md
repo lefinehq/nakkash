@@ -31,5 +31,5 @@
   - Transitions were measured at 16 to 9 and at 9 to 16, as they are before anything is changed of them. A changed one is named in the report and drawn as it is by itself.
   - A lens correction needs the paid version of the application, and is left out.
   - A title that was put on a timeline and never changed is not in the file, only its name is. It is named in the report.
-  - The glow of soft letters, dashed outlines, a gradient on a box text that is broken into lines by its frame or set along a circle or a path, lines with an angle or a size of their own, and the depth of a text or of letters turned about `AngleX` or `AngleY` are left out and named.
+  - What of texts, glows, dashes and depth was left out and named here is imported since [D456](D456-texts-of-a-composition-of-nodes-stand-in-space.md), but for lines a frame breaks and a gradient on a box.
   - The original draws a wipe's edge without smoothing it; the scene smooths it.

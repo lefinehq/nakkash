@@ -37,6 +37,9 @@ fn example(path: &str) -> PathBuf {
 #[case::lights("compat/lights.json")]
 #[case::spheres("compat/spheres.json")]
 #[case::solids("compat/solids.json")]
+// Dashed strokes, boxes that lean, letters that turn about their word.
+#[case::text_dashes("compat/text-dashes.json")]
+#[case::text_turns("compat/text-turns.json")]
 fn a_frame_drawn_with_the_gpu_matches_the_cpu(#[case] scene: &str) {
     let opened = match gpu::open() {
         Ok(opened) => opened,

@@ -958,6 +958,7 @@ animator rotate-x = Number(0.0)
 animator rotate-y = Number(0.0)
 animator by = "char"
 animator order = "first"
+animator about = "own"
 animator track = "after"
 animator tracking-units = "em"
 animator char-range = "case-and-digits"

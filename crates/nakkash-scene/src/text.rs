@@ -4,14 +4,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use kurbo::Rect;
+use kurbo::{Affine, Rect};
 use nakkash_format::Result;
 
 use crate::animate::Parts;
 use nakkash_format::key::{ANIM, FONT, RUNS, TEXT};
 use nakkash_format::text::{
     Align, BoxAround, Caps, CharacterStyle, Kerning, Leading, MissingGlyphs, Outlines, Script,
-    TextContent, TextFit,
+    TextBox, TextContent, TextFit,
 };
 use nakkash_text::{
     Fit, FontAsk, FontQuery, FontSet, Line, Slant, StyledRun, StyledText, TextFrame, TextLayout,
@@ -114,17 +114,25 @@ impl TextNode {
 
     /// `glyphs`, what the words cover, and the boxes behind them.
     pub(crate) fn with_boxes(&self, glyphs: Rect) -> Rect {
-        let edge = self.content.whole.boxed.map_or(0.0, |boxed| {
-            if boxed.stroke[3] > 0.0 {
-                boxed.stroke_width / 2.0
-            } else {
-                0.0
-            }
-        });
-        self.boxes()
-            .into_iter()
-            .fold(glyphs, |all, part| all.union(part.inflate(edge, edge)))
+        let Some(boxed) = &self.content.whole.boxed else {
+            return glyphs;
+        };
+        let edge = match boxed.stroke[3] > 0.0 {
+            true => boxed.stroke_width / 2.0,
+            false => 0.0,
+        };
+        self.boxes().into_iter().fold(glyphs, |all, part| {
+            let turned = turned_box(boxed, part).transform_rect_bbox(part);
+            all.union(turned.inflate(edge, edge))
+        })
     }
+}
+
+/// How a box of `boxed` around `part` is turned about its middle.
+pub fn turned_box(boxed: &TextBox, part: Rect) -> Affine {
+    let [a, b, c, d] = boxed.matrix;
+    let middle = part.center().to_vec2();
+    Affine::translate(middle) * Affine::new([a, b, c, d, 0.0, 0.0]) * Affine::translate(-middle)
 }
 
 /// Lays out `content` with `typesetter`.

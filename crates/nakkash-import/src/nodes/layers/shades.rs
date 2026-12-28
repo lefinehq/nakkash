@@ -5,6 +5,7 @@
 //!
 //! [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
 
+use super::arithmetic::Sum;
 use super::computed::Wants;
 use super::effect::{WIDTH, affect, blackness, softened};
 use super::fill::{clamped, ends, gradient_of, recolored};
@@ -13,7 +14,9 @@ use super::place::{Move, Spot};
 use super::{Lowering, Picture};
 use crate::channel::Channel;
 use crate::layered::{groups, own_text};
-use crate::model::{Child, Color, Group, Layer, LineJoin, Property, Stream, Value as Kept};
+use crate::model::{
+    BlendMode, Child, Color, Group, Layer, LineJoin, Property, Stream, Value as Kept,
+};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Stop, Value};
 
@@ -126,7 +129,6 @@ impl Lowering<'_> {
                 .iter()
                 .all(|channel| channel.still() == Some(0.0));
             let sheer = self.fixed(id, &named("Type"), 0.0) == GRADIENT
-                && !matches!(shape, Shape::Box { .. })
                 && self.stops(id, at).iter().any(|stop| stop.color[3] < 1.0);
             let element = Element {
                 at,
@@ -140,14 +142,11 @@ impl Lowering<'_> {
                 black,
                 sheer,
             };
-            self.elements_unlike(id, at);
             if self.fixed(id, &named("Type"), 0.0) != GRADIENT {
                 self.unless(id, &[(&named("Type"), 0.0)]);
             }
             if matches!(shape, Shape::Box { .. }) {
-                self.unless(id, &[(&named("Type"), 0.0)]);
-                self.unless(id, &[(&named("SizeX"), 1.0), (&named("SizeY"), 1.0)]);
-                let turned = ["ShearX", "ShearY", "AngleX", "AngleY", "AngleZ"].map(named);
+                let turned = ["AngleX", "AngleY"].map(named);
                 self.unless(id, &turned.each_ref().map(|name| (name.as_str(), 0.0)));
             }
             let usual = (ELEMENTS + 1 - at) as f64;
@@ -158,19 +157,6 @@ impl Lowering<'_> {
         // Of two as far in front the earlier is.
         elements.sort_by(|(a, one), (b, other)| a.total_cmp(b).then(other.at.cmp(&one.at)));
         elements.into_iter().map(|(_, element)| element).collect()
-    }
-
-    /// Notes what element `at` of `id` states that is not drawn.
-    fn elements_unlike(&mut self, id: Id, at: usize) {
-        const NAMES: [(&str, f64); 4] = [
-            ("LineStyle", 0.0),
-            ("OffsetZ", 0.0),
-            ("SoftnessGlow", 0.0),
-            ("SoftnessBlend", 0.0),
-        ];
-        for (name, usual) in NAMES {
-            self.unless(id, &[(&format!("{name}{at}"), usual)]);
-        }
     }
 
     /// Marks what the shading elements state as read: what of it is not
@@ -214,6 +200,11 @@ impl Lowering<'_> {
                 ));
             }
             own.extend(self.graded(id, element, full));
+            if element.shape == Shape::Outline {
+                let wide = self.number(id, &format!("Thickness{}", element.at), THICK);
+                let wide = wide.at(self.clock.start).max(0.0) * size;
+                own.extend(self.dashed(id, element, wide));
+            }
             return (!own.is_empty()).then(|| Group::new(groups::OWN_TEXT, own));
         };
         let named = |name: &str| format!("{name}{}", element.at);
@@ -243,16 +234,58 @@ impl Lowering<'_> {
             still(own_text::PAD, Kept::Vector2(pad)),
             still(own_text::ROUND, Kept::Number(round)),
         ];
+        // Sized, then slanted, then turned about its middle.
+        let [wider, higher] = ["SizeX", "SizeY"].map(|name| self.unfollowed(id, &named(name), 1.0));
+        let [across, up, turn] =
+            ["ShearX", "ShearY", "AngleZ"].map(|name| self.unfollowed(id, &named(name), 0.0));
+        if [&wider, &higher, &across, &up, &turn]
+            .iter()
+            .any(|part| part.still().is_none())
+        {
+            self.note(
+                id,
+                format!("a box {} that turns or grows (as it starts)", element.at),
+            );
+        }
+        let [wider, higher, across, up, turn] =
+            [wider, higher, across, up, turn].map(|part| part.at(self.clock.start));
+        if [wider, higher, across, up, turn] != [1.0, 1.0, 0.0, 0.0, 0.0] {
+            let (sin, cos) = libm::sincos(-turn.to_radians());
+            let turned = |x: f64, y: f64| Kept::Vector2([cos * x - sin * y, sin * x + cos * y]);
+            children.push(still(own_text::MATRIX, turned(wider, up * wider)));
+            children.push(still(own_text::MATRIX, turned(across * higher, higher)));
+        }
         if edge {
             children.push(still(own_text::EDGE, paint));
             children.push(still(own_text::EDGE_WIDTH, Kept::Number(wide)));
+            children.extend(self.dashed(id, element, wide));
         } else {
             children.push(still(own_text::FILL, paint));
+            children.extend(self.graded(id, element, full));
         }
         Some(Group::new(groups::OWN_TEXT, children))
     }
 
-    /// The gradient `element` of `id` paints the letters with, where it has
+    /// How the line of `element` of `id`, `wide` px across, is broken: into
+    /// dashes, dots, or both in turn, as far apart as they are long ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    fn dashed(&mut self, id: Id, element: &Element, wide: f64) -> Vec<Child> {
+        // Its ends are round, so a dot has no length.
+        let marks: &[f64] = match self.fixed(id, &format!("LineStyle{}", element.at), 0.0) {
+            1.0 => &[2.0],
+            2.0 => &[0.0],
+            3.0 => &[2.0, 0.0],
+            4.0 => &[2.0, 0.0, 0.0],
+            _ => &[],
+        };
+        let lengths = marks.iter().flat_map(|mark| [mark * wide, 2.0 * wide]);
+        lengths
+            .map(|px| Property::new(own_text::DASH, Stream::Static(Kept::Number(px))).into())
+            .collect()
+    }
+
+    /// The gradient `element` of `id` paints the letters or the box with, where it has
     /// one: laid over each letter, word or line anew, from its foot up
     /// where nothing turns it; with `full`, see-through nowhere.
     fn graded(&mut self, id: Id, element: &Element, full: bool) -> Vec<Child> {
@@ -265,7 +298,15 @@ impl Lowering<'_> {
             stops = recolored(&stops, |[r, g, b, _]| [r, g, b, 1.0]);
         }
         let level = self.fixed(id, &named("ShadingMappingLevel"), 4.0);
+        let boxed = matches!(element.shape, Shape::Box { .. });
+        if boxed && level != 2.0 {
+            self.note(
+                id,
+                "a gradient on a box by its letters, words or picture (by its line)",
+            );
+        }
         let around = match level {
+            _ if boxed => 1.0,
             0.0 | 1.0 => {
                 self.note(
                     id,
@@ -284,7 +325,11 @@ impl Lowering<'_> {
             (own_text::GRADIENT_AROUND, around),
             (
                 own_text::GRADIENT_OF,
-                f64::from(u8::from(element.shape == Shape::Outline)),
+                match element.shape {
+                    Shape::Fill => 0.0,
+                    Shape::Outline => 1.0,
+                    Shape::Box { .. } => 2.0,
+                },
             ),
         ];
         let still = |name: &str, value: Kept| Property::new(name, Stream::Static(value)).into();
@@ -340,6 +385,17 @@ impl Lowering<'_> {
             .map(|name| self.unfollowed(id, &format!("{name}{}", element.at), usual));
         let both = soft[0] == soft[1];
         let width = picture.size[0];
+        let glow = self.unfollowed(id, &format!("SoftnessGlow{}", element.at), 0.0);
+        // How much of the letters is soft: all, where nothing else is said.
+        let blend = self.unfollowed(id, &format!("SoftnessBlend{}", element.at), 1.0);
+        let sharp = blend.scaled(-1.0, 1.0);
+        let blurred = soft
+            .iter()
+            .any(|soft| soft.still().is_none_or(|soft| soft > 0.0));
+        let before = (blurred && sharp.still() != Some(0.0)).then(|| {
+            let before = self.single(id, picture.clone());
+            self.twin(&before)
+        });
         for (soft, along) in soft.iter().zip([1.0 + f64::from(u8::from(!both)), 3.0]) {
             if soft.still().is_some_and(|soft| soft <= 0.0) {
                 continue;
@@ -351,6 +407,17 @@ impl Lowering<'_> {
                 break;
             }
         }
+        if blurred {
+            picture = self.glowing(id, picture, &glow, element.at);
+        }
+        if let Some(before) = before {
+            // Where the glow ends the letters as they were show again.
+            let name = format!("SoftnessBlend{}", element.at);
+            let before = self.faded(id, before, &sharp, &name);
+            let stronger = self.single(id, picture);
+            let soft = self.faded(id, stronger, &blend, &name);
+            picture = self.summed(id, before, soft, Sum::Blended(BlendMode::Add));
+        }
         let Some([x, y]) = &element.moving else {
             return picture;
         };
@@ -359,6 +426,35 @@ impl Lowering<'_> {
         let spot = Spot::Sides(x.scaled(unit / to[0], 0.5), y.scaled(unit / to[1], 0.5));
         let picture = self.whole(id, picture, false);
         self.moved(id, picture, &Move::to(spot), to)
+    }
+
+    /// `picture`, soft letters of `id`, as strong as `glow` makes them: its
+    /// colours and its alpha are divided by what the glow leaves of 1, and
+    /// stop at 1 ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    fn glowing(&mut self, id: Id, mut picture: Picture, glow: &Channel, at: usize) -> Picture {
+        /// The strongest glow that is still counted.
+        const MOST: f64 = 0.99;
+        let Some(glow) = glow.still() else {
+            self.note(id, "a glow of soft letters that changes (left out)");
+            return picture;
+        };
+        if glow > MOST {
+            self.note(id, "a glow of soft letters without an end (almost)");
+        }
+        let mut left = 1.0 / (1.0 - glow.clamp(0.0, MOST));
+        while left > 1.0 {
+            // A layer over itself is at most twice as strong.
+            let once = left.min(2.0);
+            picture = self.single(id, picture);
+            let more = self.twin(&picture);
+            let name = format!("SoftnessGlow{at}");
+            let more = self.faded(id, more, &Channel::Still(once - 1.0), &name);
+            picture = self.summed(id, picture, more, Sum::Blended(BlendMode::Add));
+            left /= once;
+        }
+        picture
     }
 
     /// `picture`, which `element` of `id` draws, as one layer of its opacity.

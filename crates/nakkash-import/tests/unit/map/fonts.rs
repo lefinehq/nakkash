@@ -266,14 +266,22 @@ fn a_size_that_is_the_fonts_em_stays() {
 
 #[test]
 fn a_text_that_hangs_by_the_top_of_its_line_is_moved_as_its_font_says() {
-    let hung = |by: f64, line: fn(&str) -> Option<Line>| {
+    let hung = |by: f64, whole: bool, line: fn(&str) -> Option<Line>| {
         let mut import = imported();
         import.text_size = TextSize::Line;
         let title = import.json["layers"][1]["id"].as_str().expect("an id");
         let title: Id = title.parse().expect("an id");
         import.json["layers"][1]["font"] = json!("Inter-Bold 44");
         import.json["layers"][1]["anchor"] = json!([3, 10]);
-        import.hung = [(Address::written(None, title), by)].into();
+        import.hung = [(
+            Address::written(None, title),
+            Hang {
+                by,
+                whole,
+                round: false,
+            },
+        )]
+        .into();
         import.size_by_line(line).expect("the scene stays valid");
         import.json["layers"][1]["anchor"].clone()
     };
@@ -284,8 +292,30 @@ fn a_text_that_hangs_by_the_top_of_its_line_is_moved_as_its_font_says() {
         })
     };
     // An em, 40 px, less the quarter of it below the foot.
-    assert_eq!(hung(1.0, known), json!([3, -20]));
-    assert_eq!(hung(0.5, known), json!([3, -5]));
+    assert_eq!(hung(1.0, false, known), json!([3, -20]));
+    assert_eq!(hung(0.5, false, known), json!([3, -5]));
     // The same quarter in a line of 1.2 where the font is not at hand.
-    assert_eq!(hung(1.0, |_| None), json!([3, -17.5]));
+    assert_eq!(hung(1.0, false, |_| None), json!([3, -17.5]));
+    // By the whole of its lines, from their top or their bottom.
+    assert_eq!(hung(1.0, true, known), json!([3, -24]));
+    assert_eq!(hung(0.0, true, known), json!([3, 20]));
+}
+
+#[test]
+fn a_circle_is_as_much_smaller_as_the_text_hangs_inside_it() {
+    let mut layer = json!({
+        "mask": [{"mask": "M0,40 C-20,40 -40,20 -40,0", "id": "ring", "mode": "none"}],
+        "style": {"path": "ring", "path-margins": [10, 0]},
+    });
+    let layer = layer.as_object_mut().expect("a layer");
+    assert!(drawn_in(layer, 10.0));
+    assert_eq!(
+        layer["mask"][0]["mask"],
+        json!("M0,30 C-15,30 -30,15 -30,0")
+    );
+    assert_eq!(layer["style"]["path-margins"], json!([7.5, 0]));
+    // Not past its own middle, nor where nothing is drawn around.
+    assert!(!drawn_in(layer, 30.0));
+    layer.remove("mask");
+    assert!(!drawn_in(layer, 1.0));
 }

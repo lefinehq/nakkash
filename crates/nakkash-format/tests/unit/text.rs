@@ -138,6 +138,9 @@ fn a_box_is_read_with_what_it_does_not_state() {
     assert_eq!((boxed.pad, boxed.round), ([0.0; 2], 4.0));
     assert_eq!(boxed.fill, [1.0, 0.0, 0.0, 1.0]);
     assert_eq!(boxed.stroke[3], 0.0);
+    assert_eq!(boxed.matrix, [1.0, 0.0, 0.0, 1.0]);
+    let turned = whole("box", json!({"matrix": [0, 1, -1, 0]})).unwrap();
+    assert_eq!(turned.boxed.unwrap().matrix, [0.0, 1.0, -1.0, 0.0]);
 }
 
 #[test]
@@ -158,6 +161,8 @@ fn the_stops_of_a_gradient_lie_evenly_or_where_they_say() {
 #[case::no_such_key("box", json!({"radius": 3}))]
 #[case::a_pad_of_one("box", json!({"pad": 3}))]
 #[case::less_than_no_round("box", json!({"round": -1}))]
+#[case::a_matrix_of_three("box", json!({"matrix": [1, 0, 0]}))]
+#[case::a_matrix_of_words("box", json!({"matrix": [1, 0, 0, "one"]}))]
 #[case::no_gradient("gradient", json!(["#000", "#FFF"]))]
 #[case::one_stop("gradient", json!({"stops": ["#000"]}))]
 #[case::of_nothing("gradient", json!({"stops": ["#000", "#FFF"], "of": "shadow"}))]

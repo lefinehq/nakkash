@@ -289,3 +289,23 @@ fn boxes_go_around_what_they_are_told() {
     assert!((words[0].x1 - letters[1].x1).abs() < 1e-9);
     assert!((words[0].y0 - letters[0].y0).abs() < 1e-9);
 }
+
+#[test]
+fn a_box_is_turned_about_its_own_middle_and_covered_so() {
+    let text = |matrix: &str| {
+        node(&format!(
+            r##""text":"Hi","font":"InterVariable 20","style":{{"box":{{"fill":"#000",
+                "matrix":{matrix}}}}}"##
+        ))
+    };
+    let (rest, turned) = (text("[1,0,0,1]"), text("[0,1,-1,0]"));
+    let part = rest.boxes()[0];
+    let boxed = turned.content.whole.boxed.as_ref().expect("a box");
+    let around = turned_box(boxed, part).transform_rect_bbox(part);
+    assert!((around.center() - part.center()).hypot() < 1e-9);
+    assert!((around.width() - part.height()).abs() < 1e-9);
+    // What the text covers holds the box as it is turned.
+    let covered = turned.with_boxes(part);
+    assert_eq!(covered, part.union(around));
+    assert_eq!(rest.with_boxes(part), part);
+}

@@ -2351,10 +2351,12 @@ expression: text
             "last",
             "center",
             "edges",
-            "random"
+            "random",
+            "drawn",
+            "scattered"
           ],
           "default": "first",
-          "doc": "which copy goes first when it staggers: from the first copy, from the last, outward from the middle, inward from both ends, or shuffled by `seed`"
+          "doc": "which copy goes first when it staggers: from the first copy, from the last, outward from the middle, inward from both ends, shuffled by `seed`, `drawn` one after another in a shuffle that is always the same, or `scattered`, each at a turn of its own that others may share"
         }
       ],
       "input": null,
@@ -16468,10 +16470,23 @@ expression: text
             "last",
             "center",
             "edges",
-            "random"
+            "random",
+            "drawn",
+            "scattered"
           ],
           "default": "first",
-          "doc": "which part goes first when it staggers: in reading order, the reverse, outward from the middle, inward from both ends, or shuffled by `seed`"
+          "doc": "which part goes first when it staggers: in reading order, the reverse, outward from the middle, inward from both ends, shuffled by `seed`, `drawn` one after another in a shuffle that is always the same, or `scattered`, each at a turn of its own that others may share"
+        },
+        {
+          "name": "about",
+          "choices": [
+            "own",
+            "word",
+            "line",
+            "all"
+          ],
+          "default": "own",
+          "doc": "what a part turns, slants and scales about: what the text's `anchor-by` says, or the middle of the foot of its word, its line or the whole text, each of which then moves as one, after what is done to its characters"
         },
         {
           "name": "track",
@@ -17016,6 +17031,18 @@ expression: text
       "name": "stroke-join",
       "form": "`miter`, `round` or `bevel`",
       "doc": "the shape of the stroke at the corners of the glyphs; `miter` by default",
+      "on_layer": false
+    },
+    {
+      "name": "stroke-dash",
+      "form": "a list of px, e.g. `[12, 6]`",
+      "doc": "the lengths of the stroke's dashes and gaps in turn; none, so whole, by default",
+      "on_layer": false
+    },
+    {
+      "name": "stroke-cap",
+      "form": "`butt`, `round` or `square`",
+      "doc": "the shape of the ends of the stroke's dashes; `butt` by default",
       "on_layer": false
     },
     {

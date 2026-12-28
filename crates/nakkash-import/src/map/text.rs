@@ -157,6 +157,8 @@ impl Walk<'_> {
         let mut keys = Map::new();
         let mut boxed = Map::new();
         let mut gradient = Map::new();
+        let mut dashes = Vec::new();
+        let mut matrix = Vec::new();
         for property in group.properties() {
             self.mapping.count(&property.match_name, Fate::Mapped);
             let code = |names: &[&'static str]| match &property.value {
@@ -186,18 +188,35 @@ impl Walk<'_> {
                     gradient.insert("around".into(), json!(around));
                 }
                 own_text::GRADIENT_OF => {
-                    gradient.insert("of".into(), json!(code(&["fill", "stroke"])));
+                    gradient.insert("of".into(), json!(code(&["fill", "stroke", "box"])));
                 }
                 own_text::GRADIENT_ANGLE => drop(gradient.insert("angle".into(), json)),
                 own_text::GRADIENT_SCALE => drop(gradient.insert("scale".into(), json)),
                 own_text::GRADIENT => drop(gradient.insert("stops".into(), json)),
                 own_text::PAD => drop(boxed.insert("pad".into(), json)),
+                own_text::MATRIX => {
+                    if let Json::Array(sides) = json {
+                        matrix.extend(sides);
+                    }
+                }
+                own_text::DASH => dashes.push(json),
                 own_text::ROUND => drop(boxed.insert("round".into(), json)),
                 own_text::FILL => drop(boxed.insert("fill".into(), json)),
                 own_text::EDGE => drop(boxed.insert("stroke".into(), json)),
                 own_text::EDGE_WIDTH => drop(boxed.insert("stroke-width".into(), json)),
                 _ => {}
             }
+        }
+        if !matrix.is_empty() {
+            boxed.insert("matrix".into(), Json::Array(matrix));
+        }
+        if !dashes.is_empty() {
+            let of = match boxed.is_empty() {
+                true => &mut keys,
+                false => &mut boxed,
+            };
+            of.insert("stroke-dash".into(), Json::Array(dashes));
+            of.insert("stroke-cap".into(), json!("round"));
         }
         if !boxed.is_empty() {
             keys.insert("box".into(), Json::Object(boxed));
@@ -492,8 +511,8 @@ impl Walk<'_> {
             };
             out.keys.insert("box".into(), frame);
         }
-        if let TextFrame::Hung { by } = document.frame {
-            out.hung = Some(by);
+        if let TextFrame::Hung { by, whole, round } = document.frame {
+            out.hung = Some(super::Hang { by, whole, round });
         }
         self.unsupported_style(document, place);
     }

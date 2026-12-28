@@ -527,6 +527,68 @@ fn each_order_gives_its_waits(#[case] order: &str, #[case] expected: [f64; 5]) {
 }
 
 #[test]
+fn a_drawn_order_takes_every_part_once() {
+    // 27439, 25299, 1318, 23605 and 27852 of five, then of those left.
+    assert_eq!(waits("drawn", 0.0, 5), [1.0, 2.0, 3.0, 4.0, 0.0]);
+    for n in [0, 1, 7, 64, 200] {
+        let mut order = waits("drawn", 0.0, n);
+        assert_eq!(order, waits("drawn", 9.0, n));
+        order.sort_by(f64::total_cmp);
+        assert_eq!(order, waits("first", 0.0, n));
+    }
+}
+
+#[test]
+fn scattered_parts_wait_their_share_of_all_turns() {
+    let waited = waits("scattered", 0.0, 3);
+    let expected = [27439.0, 25299.0, 1318.0].map(|draw| draw / 32767.0 * 2.0);
+    assert_eq!(waited, expected);
+    assert_eq!(waits("scattered", 0.0, 1), [0.0]);
+}
+
+/// Where the middle of each glyph's foot is in the text at rest with `keys`.
+fn feet(keys: &str) -> Vec<Point> {
+    let state = frame(keys, 0.0);
+    let (text, glyphs) = text_of(&state.nodes[0]);
+    let rest = anchors_by(text, &text.parts, AnchorBy::Char);
+    let turned = |at: usize| glyphs.get(at).map_or(Affine::IDENTITY, |g| g.transform);
+    rest.iter()
+        .enumerate()
+        .map(|(at, foot)| turned(at) * *foot)
+        .collect()
+}
+
+#[rstest]
+#[case::word("word", &[0, 1])]
+#[case::line("line", &[0, 1, 3, 4])]
+#[case::all("all", &[0, 1, 3, 4, 5, 6])]
+fn an_animator_turns_a_word_a_line_or_all_as_one(#[case] about: &str, #[case] one: &[usize]) {
+    let text = r#""text":"ab cd\nef""#;
+    let turned = format!(r#"{text},"animate":[{{"animator":[],"about":"{about}","rotate":90}}]"#);
+    let (before, after) = (feet(text), feet(&turned));
+    // Any two of them keep how far apart they are, and stand at a right
+    // angle to how they stood.
+    for pair in one.windows(2) {
+        let [a, b] = [pair[0], pair[1]];
+        let (was, is) = (before[b] - before[a], after[b] - after[a]);
+        assert!(
+            (is - Vec2::new(-was.y, was.x)).hypot() < 1e-9,
+            "{was:?} {is:?}"
+        );
+    }
+    let middle = |feet: &[Point]| {
+        let sum = one
+            .iter()
+            .fold(Vec2::ZERO, |sum, at| sum + feet[*at].to_vec2());
+        sum / one.len() as f64
+    };
+    // It moves a word or a line nowhere far: its own middle is the hinge.
+    if about != "all" {
+        assert!((middle(&after) - middle(&before)).hypot() < 8.0);
+    }
+}
+
+#[test]
 fn the_two_middle_parts_of_an_even_count_go_together_half_a_turn_in() {
     assert_eq!(waits("center", 0.0, 4), [1.5, 0.5, 0.5, 1.5]);
     assert_eq!(waits("edges", 0.0, 4), [0.0, 1.0, 1.0, 0.0]);

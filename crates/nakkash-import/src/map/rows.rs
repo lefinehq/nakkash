@@ -3315,6 +3315,7 @@ pub(super) static KINDS: &[Kind] = &[
         item: "repeater",
         table: &SHAPES,
         rows: &[
+            row(own_text::STAGGER, To::Prop("stagger"), Number, Absent),
             row(
                 "ADBE Vector Repeater Copies",
                 To::Prop("copies"),
@@ -3750,6 +3751,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(own_text::STAGGER, To::Prop("stagger"), Number, Absent),
             row(own_text::TURNS, To::Setting("order", TURNS), Number, Absent),
+            row(own_text::ABOUT, To::Setting("about", ABOUT), Number, Absent),
         ],
         parts: &[
             ("ADBE Text Selectors", Part::Items),
@@ -11493,8 +11495,11 @@ const TURNS: &[(i64, &str)] = &[
     (1, "last"),
     (2, "center"),
     (3, "edges"),
-    (4, "random"),
+    (4, "drawn"),
+    (5, "scattered"),
 ];
+
+const ABOUT: &[(i64, &str)] = &[(0, "own"), (1, "word"), (2, "line")];
 
 const CHARACTER_ALIGNMENTS: &[(i64, &str)] =
     &[(1, "left"), (2, "center"), (3, "right"), (4, "kerning")];

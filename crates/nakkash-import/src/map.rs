@@ -46,7 +46,7 @@ pub(crate) mod sources;
 mod text;
 mod variable;
 
-pub use fonts::Line;
+pub use fonts::{Hang, Line};
 pub(crate) use footage::holds_one_picture;
 pub use footage::{STILL_EXTENSIONS, file_name};
 pub use report::{
@@ -159,7 +159,7 @@ pub struct Import {
     /// The texts that hang by the top of their lines, by where each is
     /// written in the scene, with how much of that height is above its
     /// anchor: [`Import::size_by_line`] moves them there.
-    pub hung: BTreeMap<Address, f64>,
+    pub hung: BTreeMap<Address, Hang>,
     /// Every font the scene's text is set in, by PostScript name, with where
     /// each is used: what [`Import::substitute_fonts`] may replace.
     pub fonts: BTreeMap<String, Vec<String>>,
@@ -546,7 +546,7 @@ struct Walk<'p> {
     scope: Option<String>,
     /// The stored layout of each text layer written so far.
     texts: Vec<StoredText>,
-    hung: BTreeMap<Address, f64>,
+    hung: BTreeMap<Address, Hang>,
     /// What each expression selector of the text layers met counts, by its
     /// amount's address, or why that cannot be known.
     part_counts: HashMap<usize, std::result::Result<crate::parts::Counted, String>>,

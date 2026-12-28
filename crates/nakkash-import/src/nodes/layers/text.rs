@@ -10,18 +10,22 @@
 //! [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
 
 use super::computed::{Computed, Wants};
+use super::fill::clamped;
+use super::letters::animator;
+use super::mask::atom;
 use super::motion::moves;
-use super::place::{Move, Spot};
+use super::place::{Move, Spot, vector};
 use super::shades::{Element, Shape};
 use super::{Lowering, Picture, Single, transform_of};
-use crate::channel::{Channel, Clock, straight};
+use crate::channel::{Channel, Clock, Kind, straight};
 use crate::layered::groups;
 use crate::model::{
-    CharacterStyle, Child, Group, Interpolation, Justification, LayerKind, ParagraphStyle,
-    Property, Run, Span, Stream, TextDocument, TextFrame, Value as Kept,
+    CharacterStyle, Child, Color, Group, Interpolation, Justification, LayerKind, ParagraphStyle,
+    Path, Property, Run, Span, Stream, TextDocument, TextFrame, Value as Kept, Vertex,
 };
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::Value;
+use crate::nodes::texts::OF_SEVERAL;
 
 /// The size of a text that states none, in widths of the picture.
 const SIZE: f64 = 0.08;
@@ -42,9 +46,11 @@ const FOLLOWER: &str = "StyledTextFollower";
 const ANIMATORS: &str = "ADBE Text Animators";
 
 /// The inputs that only say which part of its panel is open.
-const PANEL: [&str; 17] = [
+const PANEL: [&str; 21] = [
     "AdvancedFontControls",
+    "Alignment",
     "CharacterSpacingClone",
+    "HorizontalJustification",
     "HorizontalJustificationNew",
     "LayoutRotation",
     "LineSpacingClone",
@@ -59,8 +65,18 @@ const PANEL: [&str; 17] = [
     "TransformRotation",
     "TransformShear",
     "TransformSize",
+    "VAlignment",
+    "VerticalJustification",
     "VerticalJustificationNew",
 ];
+
+/// How the lines of a text spread, in px, from how they are set.
+struct Spread {
+    /// How much further each is from the one before.
+    apart: Channel,
+    /// How far up all of them go, so that they hang by what they did.
+    up: Channel,
+}
 
 /// How a text is set, whatever its elements draw of it.
 struct Setting {
@@ -72,8 +88,14 @@ struct Setting {
     base: f64,
     /// How far the foot of its first line is above what it is placed by.
     anchor: f64,
-    /// By how much of its height it hangs.
+    /// How much further apart its lines are than they are set, in px, where
+    /// that changes.
+    spread: Option<Spread>,
+    /// By how much of its height it hangs, and whether by all of it.
     hung: f64,
+    whole: bool,
+    /// Whether it is set around a circle.
+    round: bool,
     justification: Justification,
     style: CharacterStyle,
     /// Its words, each with the frame they start at.
@@ -82,6 +104,10 @@ struct Setting {
     sets: Vec<(Span, String)>,
     /// What moves it.
     placed: Vec<Child>,
+    /// The outline it is set along, about its centre in px, where it is.
+    along: Option<Property>,
+    /// How far from the ends of that its lines end, in px.
+    margins: [f64; 2],
 }
 
 impl Setting {
@@ -100,7 +126,11 @@ impl Setting {
                     ..style.clone()
                 },
             }],
-            frame: TextFrame::Hung { by: self.hung },
+            frame: TextFrame::Hung {
+                by: self.hung,
+                whole: self.whole,
+                round: self.round,
+            },
             lines: Vec::new(),
         }))
     }
@@ -124,8 +154,30 @@ impl Setting {
 }
 
 impl Lowering<'_> {
-    /// The text `id` draws.
+    /// The text `id` draws, over the colour behind it where it has one.
     pub(super) fn words(&mut self, id: Id) -> Option<Picture> {
+        let words = self.lettered(id);
+        let there = self.number(id, "Alpha", 0.0);
+        let parts = ["Red", "Green", "Blue"].map(|name| self.number(id, name, 0.0));
+        if there.still() == Some(0.0) {
+            return words;
+        }
+        if parts.iter().any(|part| part.still().is_none()) {
+            self.note(id, "keys on the colour behind a text (its first)");
+        }
+        let [r, g, b] = parts.map(|part| part.at(self.clock.start));
+        let size = self.size(id);
+        let span = self.drawn_span(id);
+        let ground = self.plain(id, size, clamped(Color { r, g, b, a: 1.0 }), span);
+        let ground = self.faded(id, ground, &there, "Alpha");
+        Some(match words {
+            Some(words) => stacked(size, vec![ground, words]),
+            None => ground,
+        })
+    }
+
+    /// The words of the text `id`.
+    fn lettered(&mut self, id: Id) -> Option<Picture> {
         let size = self.size(id);
         let span = self.drawn_span(id);
         self.seen(id, &PANEL);
@@ -147,7 +199,9 @@ impl Lowering<'_> {
                 .find(|value| *value > 0.0))
             .filter(|tall| *tall > 0.0)
             .unwrap_or(1.0);
-        let spacing = self.fixed(id, "LineSpacing", 1.0);
+        // Lines are set as far apart as they start, and spread from there.
+        let apart = self.number(id, "LineSpacing", 1.0);
+        let spacing = apart.at(self.clock.start);
         let fonts = self.fonts(id);
         let across = self.fixed(id, "HorizontalLeftCenterRight", 0.0);
         let up = self.fixed(id, "VerticalTopCenterBottom", 0.0);
@@ -188,9 +242,16 @@ impl Lowering<'_> {
             .collect();
         // Down from the first line's foot: a text that hangs from its bottom
         // stands on its last line's. The rest is as its font says.
-        let anchor = (lines - 1) as f64 * base * spacing * (1.0 - hung);
+        let above = (lines - 1) as f64 * base * (1.0 - hung);
+        let anchor = above * spacing;
+        let spread = (lines > 1 && apart.still().is_none()).then(|| Spread {
+            apart: apart.scaled(base, -spacing * base),
+            up: apart.scaled(-above, spacing * above),
+        });
         let spot = self.spot(id, "Center", [0.5, 0.5]);
-        let by = Move::to(self.framed(id, spot, [across, up]));
+        let spot = self.framed(id, spot, [across, up]);
+        let high = lines as f64 * base * spacing;
+        let by = Move::to(self.scrolled(id, spot, high));
         // The whole layout may be scaled once more, about its centre.
         let layout = self.number(id, "LayoutSize", 1.0);
         let tall = match (tall.still(), layout.still()) {
@@ -200,6 +261,8 @@ impl Lowering<'_> {
                 Channel::each_frame(self.clock, CLOSE, |frame| tall.at(frame) * layout.at(frame))
             }
         };
+        let along = self.set_along(id, size);
+        let margins = self.margins(id, along.as_ref(), across);
         let mut placed = self.positions(id, &by, size);
         placed.extend(self.turned_text(id, &tall.scaled(1.0 / base, 0.0)));
         let setting = Setting {
@@ -207,12 +270,18 @@ impl Lowering<'_> {
             size,
             base,
             anchor,
+            spread,
             hung,
+            whole: self.fixed(id, "LayoutType", 0.0) == 1.0
+                && self.fixed(id, OF_SEVERAL, 0.0) != 0.0,
+            round: self.fixed(id, "LayoutType", 0.0) == 2.0,
             justification,
             style,
             texts,
             sets,
             placed,
+            along,
+            margins,
         };
         // Colours that keep their strength where they are see-through are
         // added to what shows there: the text is drawn once more for it, as
@@ -279,6 +348,8 @@ impl Lowering<'_> {
         }
         style.fill = (element.shape == Shape::Fill).then_some(letters.paint);
         let own = self.own_text(id, element, base / LINE, full);
+        let deep = self.is_deep(id, element.at);
+        let nearer = self.fixed(id, &format!("OffsetZ{}", element.at), 0.0) * base / LINE;
         let mut layers = Vec::with_capacity(setting.sets.len());
         for (set, font) in &setting.sets {
             let mut layer = self.layer(&setting.name, LayerKind::Text, *set);
@@ -286,15 +357,49 @@ impl Lowering<'_> {
             let words = self.driven(id, "StyledText", "ADBE Text Document", words);
             let mut text = Group::new(groups::TEXT, vec![words]);
             text.children.extend(own.clone().map(Child::from));
-            if !letters.animators.is_empty() && !boxed {
-                let animators = Group::new(ANIMATORS, letters.animators.clone());
+            let spread = setting.spread.iter().flat_map(|spread| {
+                let ways = [
+                    ("ADBE Text Line Spacing", &spread.apart),
+                    ("ADBE Text Position 3D", &spread.up),
+                ];
+                ways.map(|(name, way)| {
+                    let way = [&Channel::Still(0.0), way];
+                    animator(None, name, self.stream(&way, Kind::Numbers, vector))
+                })
+            });
+            let own = letters.animators.iter().filter(|_| !boxed).cloned();
+            let animators: Vec<Child> = own.chain(spread).collect();
+            if !animators.is_empty() {
+                let animators = Group::new(ANIMATORS, animators);
                 text.children.push(animators.into());
+            }
+            if let Some(outline) = &setting.along {
+                // A mask that cuts nothing.
+                let line = atom(0, 0, false, outline.clone());
+                let which = Stream::Static(Kept::Mask(1));
+                let which = Property::new("ADBE Text Path", which);
+                let mut options = vec![which.into()];
+                for (name, margin) in ["ADBE Text First Margin", "ADBE Text Last Margin"]
+                    .into_iter()
+                    .zip(setting.margins)
+                {
+                    let margin = Stream::Static(Kept::Number(margin));
+                    options.push(Property::new(name, margin).into());
+                }
+                let options = Group::new("ADBE Text Path Options", options);
+                text.children.push(options.into());
+                let masks = Group::new(groups::MASKS, vec![line.into()]);
+                layer.properties.children.push(masks.into());
             }
             layer.properties.children.push(text.into());
             // What moves the letters aside is in px of the text as it is
             // set, so it grows with it.
             let [right, up] = element.aside.unwrap_or_default();
-            let aside = [-right * base / LINE, setting.anchor + up * base / LINE, 0.0];
+            let aside = [
+                -right * base / LINE,
+                setting.anchor + up * base / LINE,
+                -nearer,
+            ];
             let rests = Stream::Static(Kept::Vector3(aside));
             let children = &mut transform_of(&mut layer).children;
             *children = vec![Property::new("ADBE Anchor Point", rests).into()];
@@ -316,6 +421,9 @@ impl Lowering<'_> {
         {
             self.blur_motion(&mut picture.layers, blur);
         }
+        if deep {
+            picture = self.before_eye(id, picture);
+        }
         let mut picture = self.whole(id, picture, false);
         if element.outside && !boxed {
             picture = self.outside(id, picture);
@@ -328,7 +436,6 @@ impl Lowering<'_> {
     /// say which, from -1 to 1.
     fn framed<'s>(&mut self, id: Id, spot: Spot<'s>, [across, up]: [f64; 2]) -> Spot<'s> {
         if self.fixed(id, "LayoutType", 0.0) != 1.0 {
-            self.unless(id, &[("LayoutType", 0.0)]);
             return spot;
         }
         let sides = [("LayoutWidth", across), ("LayoutHeight", up)];
@@ -349,6 +456,92 @@ impl Lowering<'_> {
         let [x, y] = self.sides_of(spot, size);
         // Where the lines hang from the top, that is above the centre.
         Spot::Sides(x.scaled(1.0, aside[0]), y.scaled(1.0, -aside[1]))
+    }
+
+    /// `spot`, the centre of the text `id`, moved as far as it is scrolled
+    /// through its frame: from just above it to just below, or from its left
+    /// to its right ([D456]). Its lines are `high` px together.
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    fn scrolled<'s>(&mut self, id: Id, spot: Spot<'s>, high: f64) -> Spot<'s> {
+        let way = self.fixed(id, "Scroll", 0.0);
+        let at = self.number(id, "ScrollPosition", 0.5);
+        if self.fixed(id, "LayoutType", 0.0) != 1.0 || !(way == 1.0 || way == 2.0) {
+            return spot;
+        }
+        let size = self.size(id);
+        let [x, y] = self.sides_of(spot, size);
+        // The way through is a frame and the lines long; across, the file
+        // counts the lines' share of the height in one of the width.
+        let lines = high / size[1];
+        let long = |name: &str, lowering: &mut Self| lowering.fixed(id, name, FRAME);
+        match way == 1.0 {
+            true => {
+                let far = long("LayoutHeight", self) + lines;
+                Spot::Sides(x, sum(self.clock, &y, &at.scaled(-far, far / 2.0)))
+            }
+            false => {
+                let far = long("LayoutWidth", self) + high / size[0] * size[1] / size[0];
+                Spot::Sides(sum(self.clock, &x, &at.scaled(far, -far / 2.0)), y)
+            }
+        }
+    }
+
+    /// The outline the words of `id` are set along, on a picture of `size`:
+    /// around a circle, from its foot by its left and its top, or along a
+    /// path.
+    fn set_along(&mut self, id: Id, size: [f64; 2]) -> Option<Property> {
+        let outline = match self.fixed(id, "LayoutType", 0.0) as u32 {
+            2 => {
+                let across = self.number(id, "LayoutWidth", FRAME);
+                self.seen(id, &["LayoutHeight", "PositionOnPath"]);
+                self.stream(&[&across], Kind::Straight, |v| ring(v[0] * size[0] / 2.0))
+            }
+            3 => {
+                let lines = self.lines(id, "Path")?;
+                self.stream(&[&lines.at], Kind::Straight, |v| {
+                    let mut vertices = lines.between(v[0], 1.0);
+                    for vertex in &mut vertices {
+                        for point in [
+                            &mut vertex.point,
+                            &mut vertex.in_tangent,
+                            &mut vertex.out_tangent,
+                        ] {
+                            *point = [point[0] * size[0], -point[1] * size[1]];
+                        }
+                    }
+                    Kept::Path(Path {
+                        closed: false,
+                        vertices,
+                    })
+                })
+            }
+            _ => return None,
+        };
+        Some(Property::new("ADBE Mask Shape", outline))
+    }
+
+    /// How far from the ends of the outline `along` the lines of `id` end,
+    /// so that their left, middle or right, as `across` says, stands as far
+    /// along it as the file has it: half way, and on a path at its share
+    /// `PositionOnPath` ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    fn margins(&mut self, id: Id, along: Option<&Property>, across: f64) -> [f64; 2] {
+        let Some(Kept::Path(path)) = along.map(|along| along.value.value_at(0.0)) else {
+            return [0.0; 2];
+        };
+        let share = match self.fixed(id, "LayoutType", 0.0) == 3.0 {
+            true => self.fixed(id, "PositionOnPath", 0.5),
+            false => 0.5,
+        };
+        let long = length(&path);
+        let (before, after) = (share * long, (1.0 - share) * long);
+        match across {
+            side if side < -0.5 => [before, 0.0],
+            side if side > 0.5 => [0.0, after],
+            _ => [(before - after).max(0.0), (after - before).max(0.0)],
+        }
     }
 
     /// The followers between `id` and its words, the nearest to the words
@@ -494,13 +687,58 @@ impl Lowering<'_> {
 }
 
 /// `drawn` over one another, the last in front.
-fn stacked(size: [f64; 2], drawn: Vec<Picture>) -> Picture {
+pub(super) fn stacked(size: [f64; 2], drawn: Vec<Picture>) -> Picture {
     Picture {
         size,
         // The first of the layers is the one in front.
         layers: drawn.into_iter().rev().flat_map(|p| p.layers).collect(),
         single: None,
     }
+}
+
+/// The sum of two channels.
+fn sum(clock: Clock, one: &Channel, other: &Channel) -> Channel {
+    match (one.still(), other.still()) {
+        (Some(one), _) => other.scaled(1.0, one),
+        (_, Some(other)) => one.scaled(1.0, other),
+        _ => Channel::each_frame(clock, CLOSE, |frame| one.at(frame) + other.at(frame)),
+    }
+}
+
+/// The circle of the radius `far` about the origin, from its foot clockwise.
+fn ring(far: f64) -> Kept {
+    /// How long a handle is that bends a quarter of a circle of radius 1.
+    const BEND: f64 = 0.552_284_749_830_793_6;
+    let ways = [[0.0, 1.0], [-1.0, 0.0], [0.0, -1.0], [1.0, 0.0], [0.0, 1.0]];
+    let vertex = |[x, y]: [f64; 2]| {
+        // The way on is a quarter turn on from the way out.
+        let on = [-y * far * BEND, x * far * BEND];
+        Vertex {
+            point: [x * far, y * far],
+            in_tangent: [-on[0], -on[1]],
+            out_tangent: on,
+        }
+    };
+    Kept::Path(Path {
+        closed: false,
+        vertices: ways.map(vertex).to_vec(),
+    })
+}
+
+/// How long the open `path` is.
+fn length(path: &Path) -> f64 {
+    let add = |[x, y]: [f64; 2], [dx, dy]: [f64; 2]| kurbo::Point::new(x + dx, y + dy);
+    let ends = path.vertices.iter().zip(path.vertices.iter().skip(1));
+    ends.map(|(a, b)| {
+        let curve = kurbo::CubicBez::new(
+            add(a.point, [0.0; 2]),
+            add(a.point, a.out_tangent),
+            add(b.point, b.in_tangent),
+            add(b.point, [0.0; 2]),
+        );
+        kurbo::ParamCurveArclen::arclen(&curve, 0.01)
+    })
+    .sum()
 }
 
 /// `text` with its lines apart as the model has them.

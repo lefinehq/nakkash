@@ -53,6 +53,16 @@ pub enum TextFrame {
         /// How much of that height is above the layer's anchor: 1 for a text
         /// that hangs from its top, a half for one about its middle.
         by: f64,
+        /// Whether it hangs by the whole of its lines, from the font's ascent
+        /// to its descent ([D456]).
+        ///
+        /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+        whole: bool,
+        /// Whether it is set around a circle about the layer's origin, which
+        /// is as much larger or smaller as the text hangs off it ([D456]).
+        ///
+        /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+        round: bool,
     },
     /// Box text: lines wrap inside a box, in layer pixels.
     Box {

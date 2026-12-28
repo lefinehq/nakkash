@@ -152,6 +152,8 @@ pub struct CharacterStyle {
     pub stroke_width: f64,
     /// The shape of the stroke's corners.
     pub stroke_join: StrokeJoin,
+    /// How the stroke is broken into dashes.
+    pub dashes: Dashes,
     /// Which of fill and stroke is drawn on top.
     pub paint: PaintOrder,
     /// Extra space after each character, in thousandths of an em.
@@ -199,6 +201,7 @@ impl CharacterStyle {
             stroke: [0.0; 4],
             stroke_width: 1.0,
             stroke_join: StrokeJoin::Miter,
+            dashes: Dashes::default(),
             paint: PaintOrder::FillOver,
             tracking: 0.0,
             scale_x: 1.0,
@@ -293,14 +296,32 @@ pub struct TextGradient {
     pub around: BoxAround,
     /// How far the box goes past the part, as [`TextBox::pad`].
     pub pad: [f64; 2],
-    /// It paints the stroke, not the fill.
-    pub stroke: bool,
+    /// What it paints.
+    pub of: GradientOf,
 }
+
+/// What a gradient of a text paints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GradientOf {
+    /// The letters' fill.
+    Fill,
+    /// The letters' stroke.
+    Stroke,
+    /// The boxes behind the text.
+    Box,
+}
+
+/// The names of [`GradientOf`].
+const GRADIENTS_OF: [(&str, GradientOf); 3] = [
+    ("fill", GradientOf::Fill),
+    ("stroke", GradientOf::Stroke),
+    ("box", GradientOf::Box),
+];
 
 /// Boxes drawn behind a text, as large as what they are around ([D455]).
 ///
 /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TextBox {
     /// What each box is around.
     pub around: BoxAround,
@@ -315,6 +336,13 @@ pub struct TextBox {
     pub stroke: [f64; 4],
     /// How wide its edge is, in px, centred on it.
     pub stroke_width: f64,
+    /// How its edge is broken into dashes, clockwise from its top left.
+    pub dashes: Dashes,
+    /// Where one px to the right and one px down go, `[a, b, c, d]`: how it
+    /// is turned, slanted and sized about its middle ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    pub matrix: [f64; 4],
 }
 
 /// What each box behind a text is around, from the ascent of its first line
@@ -522,6 +550,57 @@ pub const PAINT_ORDERS: [(&str, PaintOrder); 2] = [
     ("fill-over", PaintOrder::FillOver),
     ("stroke-over", PaintOrder::StrokeOver),
 ];
+
+/// How a text's stroke, or the edge of a box behind it, is broken into
+/// dashes along each outline, from where that starts ([D456]).
+///
+/// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Dashes {
+    /// The lengths of a dash, a gap, a dash and so on, in px; none for a
+    /// line without gaps.
+    pub lengths: Vec<f64>,
+    /// The shape of their ends.
+    pub cap: StrokeCap,
+}
+
+/// The shape of the ends of a dash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StrokeCap {
+    /// Flat, where the dash ends.
+    #[default]
+    Butt,
+    /// Half a circle past it.
+    Round,
+    /// Half a square past it.
+    Square,
+}
+
+/// The names of [`StrokeCap`].
+pub const STROKE_CAPS: [(&str, StrokeCap); 3] = [
+    ("butt", StrokeCap::Butt),
+    ("round", StrokeCap::Round),
+    ("square", StrokeCap::Square),
+];
+
+/// The most lengths of a pattern of dashes.
+const MOST_DASHES: usize = 16;
+
+/// Reads the lengths of a pattern of dashes.
+fn dashes(written: &Json) -> Result<Vec<f64>> {
+    let expected = format!("up to {MOST_DASHES} lengths in px, each at least 0 and not all 0");
+    let wrong = |what: String| Diagnostic::new(Kind::Invalid, what).expected(expected.clone());
+    let listed = written
+        .as_array()
+        .filter(|listed| listed.len() <= MOST_DASHES)
+        .ok_or_else(|| wrong(format!("`{written}` is no pattern of dashes")))?;
+    let lengths = listed.iter().map(|length| at_least(length, 0.0));
+    let lengths = lengths.collect::<Result<Vec<f64>>>()?;
+    match lengths.is_empty() || lengths.iter().any(|length| *length > 0.0) {
+        true => Ok(lengths),
+        false => Err(wrong("a pattern of dashes without a length".to_owned())),
+    }
+}
 
 /// The names of [`StrokeJoin`].
 pub const STROKE_JOINS: [(&str, StrokeJoin); 3] = [
@@ -799,7 +878,7 @@ fn slant(written: &Json) -> Result<f64> {
 }
 
 /// Every style key: characters, then paragraphs, then the whole text.
-pub static STYLE_KEYS: [StyleKey; 38] = [
+pub static STYLE_KEYS: [StyleKey; 40] = [
     StyleKey {
         name: "font",
         form: "`<family or PostScript name> <size> [<weight>]`, e.g. `Lato-Black 55`",
@@ -857,6 +936,26 @@ pub static STYLE_KEYS: [StyleKey; 38] = [
         on_layer: false,
         set: Setter::Character(|s, j| {
             s.stroke_join = choice(j, "stroke join", &STROKE_JOINS)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "stroke-dash",
+        form: "a list of px, e.g. `[12, 6]`",
+        doc: "the lengths of the stroke's dashes and gaps in turn; none, so whole, by default",
+        on_layer: false,
+        set: Setter::Character(|s, j| {
+            s.dashes.lengths = dashes(j)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "stroke-cap",
+        form: "`butt`, `round` or `square`",
+        doc: "the shape of the ends of the stroke's dashes; `butt` by default",
+        on_layer: false,
+        set: Setter::Character(|s, j| {
+            s.dashes.cap = choice(j, "stroke cap", &STROKE_CAPS)?;
             Ok(())
         }),
     },
@@ -1213,10 +1312,20 @@ fn pad(written: &Json) -> Result<[f64; 2]> {
     Ok([x, y])
 }
 
+/// Reads `written` as where one px to the right and one px down go.
+fn matrix(written: &Json) -> Result<[f64; 4]> {
+    let read: [Number; 4] = crate::de::from_value(written)?;
+    let read = read.map(|Number(n)| n);
+    if read.iter().any(|n| !n.is_finite()) {
+        return Err(Diagnostic::new(Kind::Invalid, "a matrix is not finite")
+            .expected("four finite numbers, `[a, b, c, d]`"));
+    }
+    Ok(read)
+}
+
 /// Reads `written` as the gradient of a text.
 fn gradient(written: &Json) -> Result<TextGradient> {
     const KEYS: [&str; 6] = ["stops", "angle", "scale", "around", "pad", "of"];
-    const OF: [(&str, bool); 2] = [("fill", false), ("stroke", true)];
     let wrong = |what: String| {
         Diagnostic::new(Kind::WrongType, what).expected("an object with two or more `stops`")
     };
@@ -1229,7 +1338,7 @@ fn gradient(written: &Json) -> Result<TextGradient> {
         scale: 1.0,
         around: BoxAround::Text,
         pad: [0.0; 2],
-        stroke: false,
+        of: GradientOf::Fill,
     };
     for (key, value) in keys {
         let set = match key.as_str() {
@@ -1239,7 +1348,7 @@ fn gradient(written: &Json) -> Result<TextGradient> {
             "around" => choice(value, "what a gradient is around", &BOXES_AROUND)
                 .map(|v| gradient.around = v),
             "pad" => pad(value).map(|v| gradient.pad = v),
-            "of" => choice(value, "a paint", &OF).map(|v| gradient.stroke = v),
+            "of" => choice(value, "what a gradient paints", &GRADIENTS_OF).map(|v| gradient.of = v),
             _ => Err(
                 Diagnostic::new(Kind::UnknownName, format!("a gradient has no key `{key}`"))
                     .expected(KEYS.map(|key| format!("`{key}`")).join(", ")),
@@ -1278,7 +1387,17 @@ fn stops(written: &Json) -> Result<Vec<(f64, [f64; 4])>> {
 
 /// Reads `written` as the boxes behind a text.
 fn boxed(written: &Json) -> Result<TextBox> {
-    const KEYS: [&str; 6] = ["around", "pad", "round", "fill", "stroke", "stroke-width"];
+    const KEYS: [&str; 9] = [
+        "around",
+        "matrix",
+        "pad",
+        "round",
+        "fill",
+        "stroke",
+        "stroke-width",
+        "stroke-dash",
+        "stroke-cap",
+    ];
     let Some(keys) = written.as_object() else {
         return Err(
             Diagnostic::new(Kind::WrongType, format!("`{written}` is not a box"))
@@ -1292,9 +1411,12 @@ fn boxed(written: &Json) -> Result<TextBox> {
         fill: [0.0; 4],
         stroke: [0.0; 4],
         stroke_width: 1.0,
+        dashes: Dashes::default(),
+        matrix: [1.0, 0.0, 0.0, 1.0],
     };
     for (key, value) in keys {
         let set = match key.as_str() {
+            "matrix" => matrix(value).map(|v| boxed.matrix = v),
             "around" => {
                 choice(value, "what a box is around", &BOXES_AROUND).map(|v| boxed.around = v)
             }
@@ -1303,6 +1425,8 @@ fn boxed(written: &Json) -> Result<TextBox> {
             "fill" => color(value).map(|v| boxed.fill = v),
             "stroke" => color(value).map(|v| boxed.stroke = v),
             "stroke-width" => at_least(value, 0.0).map(|v| boxed.stroke_width = v),
+            "stroke-dash" => dashes(value).map(|v| boxed.dashes.lengths = v),
+            "stroke-cap" => choice(value, "stroke cap", &STROKE_CAPS).map(|v| boxed.dashes.cap = v),
             _ => Err(
                 Diagnostic::new(Kind::UnknownName, format!("a box has no key `{key}`"))
                     .expected(KEYS.map(|key| format!("`{key}`")).join(", ")),
