@@ -1,0 +1,6 @@
+{"nakkash":1,"size":"64x64","fps":30,"dur":"1s","bg":"#000000","layers":[
+{"id":"straight","image":null,"box":[64,64],"alpha":"straight"},
+{"id":"premul","image":null,"box":[64,64],"alpha":"premultiplied"},
+{"id":"premul_white","video":null,"box":[64,64],"alpha":"premultiplied #FFFFFF"},
+{"id":"ignored","video":null,"box":[64,64],"alpha":"ignore"}
+]}

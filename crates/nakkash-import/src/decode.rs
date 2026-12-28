@@ -12,8 +12,9 @@ use nakkash_format::{Diagnostic, Kind, Place, Result, Sequence};
 use crate::format::{Format, Opened};
 use crate::map::file_name;
 use crate::model::{
-    Child, Color, CompMarker, Composition, EffectDefinition, ExpressionEngine, Footage, Item,
-    ItemKind, Layer, MotionBlur, Project, Renderer, Source, Span, Stream, Switches, Value, Version,
+    AlphaMode, Child, Color, CompMarker, Composition, EffectDefinition, ExpressionEngine, Footage,
+    Item, ItemKind, Layer, MotionBlur, Project, Renderer, Source, Span, Stream, Switches, Value,
+    Version,
 };
 use crate::record::{
     self, Alias, Cdta, Head, Idta, Ldta, Nhed, PlaceholderOpti, Prin, Ratio, Record, SolidOpti,
@@ -390,6 +391,19 @@ impl Decoder {
             0.0 => sspc.native_rate,
             conform => conform,
         };
+        let has_alpha_channel = matches!(sspc.depth, 32 | 64 | 128)
+            && matches!(source, Source::File { .. } | Source::Sequence { .. });
+        let alpha = if has_alpha_channel {
+            match sspc.alpha_mode {
+                1 => AlphaMode::Premultiplied {
+                    color: sspc.premul_color,
+                },
+                3 => AlphaMode::Ignore,
+                _ => AlphaMode::Straight,
+            }
+        } else {
+            AlphaMode::Straight
+        };
         Ok((
             Footage {
                 width: sspc.width,
@@ -397,6 +411,7 @@ impl Decoder {
                 pixel_aspect: sspc.pixel_aspect.value(),
                 frame_rate,
                 duration: sspc.duration.value(),
+                alpha,
                 source,
             },
             name,

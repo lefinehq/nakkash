@@ -18,7 +18,9 @@ use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use crate::Curve;
 use crate::anim::{EASING_EXPECTED, KEY_EXPECTED, PATH_EXPECTED, TRACK_EXPECTED};
 use crate::preset::Start;
-use crate::shorthand::{Along, Behaviour, Bone, Font, Ik, Matte, Position, RectShape, Shutter};
+use crate::shorthand::{
+    Along, Behaviour, Bone, Font, Ik, Matte, MediaAlpha, Position, RectShape, Shutter,
+};
 use crate::units::{Color, SignedTime, Size, Time};
 use crate::when::{Moment, Moments};
 
@@ -105,6 +107,7 @@ pub(crate) struct LayerDoc {
     /// Kept as written: each content kind that takes a `fit` reads its own
     /// values from it in `crate::validate`.
     pub(crate) fit: Present<String>,
+    pub(crate) alpha: Present<Shorthand<MediaAlpha>>,
     #[serde(rename = "frame-rate")]
     pub(crate) frame_rate: Present<Number>,
     /// Kept as written: read into a [`Cutout`](crate::Cutout) by the video

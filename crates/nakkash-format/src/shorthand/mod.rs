@@ -1,8 +1,9 @@
 //! Shorthand strings for layer properties, each a `winnow` grammar behind
-//! `FromStr`: position, rectangle, font, behaviour, matte, shutter, text
-//! fit, bone, ik and the outline a layer rides.
+//! `FromStr`: position, rectangle, font, behaviour, matte, alpha, shutter,
+//! text fit, bone, ik and the outline a layer rides.
 
 mod along;
+mod alpha;
 mod behaviour;
 mod bone;
 mod fit;
@@ -14,6 +15,7 @@ mod rect;
 mod shutter;
 
 pub use along::Along;
+pub use alpha::MediaAlpha;
 pub use behaviour::Behaviour;
 pub use bone::{Bone, LIMIT, Limit};
 pub use fit::TextFit;

@@ -14,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use nakkash_format::{Diagnostic, Kind, Result};
+use nakkash_format::{Diagnostic, Kind, MediaAlpha, Result};
 use nakkash_raster::Picture;
 use nakkash_vector::Drawing;
 
@@ -29,31 +29,40 @@ pub(crate) enum Still {
     Drawing(Arc<Drawing>),
 }
 
-/// Decoded pictures by file, each decoded at most once: the first thread to
-/// ask decodes it, and any other asking meanwhile waits for that result.
+/// Which decoded picture a cache slot holds: its path and alpha interpretation.
+type PictureKey = (PathBuf, MediaAlpha);
+
+/// A decoded still, made once by the first thread to ask.
+type DecodedStill = Arc<OnceLock<Result<Still>>>;
+
+/// Decoded pictures by file and alpha interpretation, each decoded at most
+/// once: the first thread to ask decodes it, and any other asking meanwhile
+/// waits for that result.
 #[derive(Debug, Default)]
 pub(crate) struct Pictures {
-    decoded: Mutex<HashMap<PathBuf, Arc<OnceLock<Result<Still>>>>>,
+    decoded: Mutex<HashMap<PictureKey, DecodedStill>>,
 }
 
 impl Pictures {
-    /// The picture in the file at `path`, read and decoded on first use. A
-    /// failure is kept too, so a missing file is reported once.
+    /// The picture in the file at `path`, read and decoded on first use with
+    /// `alpha` interpretation. A failure is kept too, so a missing file is
+    /// reported once.
     ///
     /// # Errors
     /// A [`Kind::Io`](nakkash_format::Kind::Io) diagnostic naming the file
     /// when it cannot be read, or the decoder's when it is not a picture,
     /// with the file in its message.
-    pub(crate) fn get(&self, path: &Path) -> Result<Still> {
+    pub(crate) fn get(&self, path: &Path, alpha: MediaAlpha) -> Result<Still> {
         let cell = Arc::clone(
             self.decoded
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .entry(path.to_path_buf())
+                .entry((path.to_path_buf(), alpha))
                 .or_default(),
         );
         // Decoded outside the lock, so other files decode at the same time.
-        cell.get_or_init(|| stage("picture", || read(path))).clone()
+        cell.get_or_init(|| stage("picture", || read(path, alpha)))
+            .clone()
     }
 }
 
@@ -72,21 +81,23 @@ const KEPT: usize = 8;
 #[derive(Debug, Default)]
 pub(crate) struct Sequences {
     /// The pictures shown last, the oldest first.
-    kept: Mutex<VecDeque<(PathBuf, Shown)>>,
+    kept: Mutex<VecDeque<(PictureKey, Shown)>>,
 }
 
 impl Sequences {
-    /// The picture in the file at `path`, one of a sequence.
+    /// The picture in the file at `path`, one of a sequence, decoded with
+    /// `alpha` interpretation.
     ///
     /// # Errors
     /// As [`Pictures::get`], and for vector footage, which no sequence is
     /// made of.
-    pub(crate) fn get(&self, path: &Path) -> Result<Picture> {
+    pub(crate) fn get(&self, path: &Path, alpha: MediaAlpha) -> Result<Picture> {
+        let key = (path.to_path_buf(), alpha);
         let cell = {
             let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-            let entry = match kept.iter().position(|(file, _)| file == path) {
+            let entry = match kept.iter().position(|(k, _)| *k == key) {
                 Some(at) => kept.remove(at).expect("just found"),
-                None => (path.to_path_buf(), Arc::default()),
+                None => (key, Arc::default()),
             };
             let cell = Arc::clone(&entry.1);
             kept.push_back(entry);
@@ -97,7 +108,7 @@ impl Sequences {
         };
         // Decoded outside the lock, so other files decode at the same time.
         cell.get_or_init(|| {
-            stage("picture", || match read(path)? {
+            stage("picture", || match read(path, alpha)? {
                 Still::Picture(picture) => Ok(picture),
                 Still::Drawing(_) => Err(Diagnostic::new(
                     Kind::Invalid,
@@ -111,8 +122,8 @@ impl Sequences {
 }
 
 /// Reads and decodes the picture file at `path`: vector footage when it
-/// starts as a vector format does, else a raster picture.
-fn read(path: &Path) -> Result<Still> {
+/// starts as a vector format does, else a raster picture decoded with `alpha`.
+fn read(path: &Path, alpha: MediaAlpha) -> Result<Still> {
     let bytes = fs::read(path).map_err(|e| {
         Diagnostic::io("read", path, &e).expected(
             "a PNG, JPEG, TIFF, WebP, BMP or PDF file, relative to the scene file's folder",
@@ -120,13 +131,15 @@ fn read(path: &Path) -> Result<Still> {
     })?;
     let still = match nakkash_vector::recognise(&bytes) {
         Some(format) => (format.read)(&bytes).map(|drawing| Still::Drawing(Arc::new(drawing))),
-        None => Picture::decode(&bytes).map(Still::Picture).map_err(|d| {
-            match d.message == "a file of no picture format" {
-                // Vector formats are pictures too.
-                true => d.expected("a PNG, JPEG, TIFF, WebP, BMP or PDF file"),
-                false => d,
-            }
-        }),
+        None => Picture::decode_with_alpha(&bytes, alpha)
+            .map(Still::Picture)
+            .map_err(|d| {
+                match d.message == "a file of no picture format" {
+                    // Vector formats are pictures too.
+                    true => d.expected("a PNG, JPEG, TIFF, WebP, BMP or PDF file"),
+                    false => d,
+                }
+            }),
     };
     still.map_err(|d| Diagnostic {
         message: format!("`{}` is not a picture: {}", path.display(), d.message),

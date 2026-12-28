@@ -14,7 +14,7 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 use nakkash_baked::Store;
 use nakkash_fonts::{Cache, Lock};
 use nakkash_format::units::Time;
-use nakkash_format::{Address, Diagnostic, Kind, Result, Sequence, VideoContent};
+use nakkash_format::{Address, Diagnostic, Kind, MediaAlpha, Result, Sequence, VideoContent};
 use nakkash_format::{Document, Scene, parse_document, write_document};
 use nakkash_query::{Checked, Report, at};
 use nakkash_raster::{Accelerator, Frame, Image, RenderOptions, Tally};
@@ -238,7 +238,11 @@ impl Session {
     /// decoded once and kept for the render; `None` when it is not a raster
     /// picture that reads.
     pub fn picture_size(&self, file: &str) -> Option<[f64; 2]> {
-        match self.pictures.get(&self.base().join(file)).ok()? {
+        match self
+            .pictures
+            .get(&self.base().join(file), MediaAlpha::Straight)
+            .ok()?
+        {
             crate::pictures::Still::Picture(picture) => {
                 Some([f64::from(picture.width()), f64::from(picture.height())])
             }
@@ -387,7 +391,7 @@ impl Session {
         moments: &Moments<'_>,
     ) -> Result<Frame> {
         let base = self.base();
-        let pictures = |path: &str| self.pictures.get(&base.join(path));
+        let pictures = |path: &str, alpha: MediaAlpha| self.pictures.get(&base.join(path), alpha);
         let store = || self.baked_store();
         let clips = |path: &str, video: &VideoContent, seconds: f64| {
             if let Some(sequence) = Sequence::parse(path) {
@@ -395,10 +399,11 @@ impl Session {
                     return Ok(None);
                 };
                 let file = base.join(sequence.file(index));
-                return self.sequences.get(&file).map(Some);
+                return self.sequences.get(&file, video.alpha).map(Some);
             }
             let cutout = video.cutout.as_ref();
-            self.clips.frame(&base.join(path), seconds, cutout, &store)
+            self.clips
+                .frame(&base.join(path), seconds, video.alpha, cutout, &store)
         };
         let sounds = |path: &str| self.sounds.get(&base.join(path));
         let instances = Instances::default();

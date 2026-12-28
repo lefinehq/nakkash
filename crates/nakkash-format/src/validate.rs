@@ -31,18 +31,18 @@ use crate::doc::{KeyForm, RepeatDoc, RepeatObjectDoc, RepeatingDoc};
 use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
-    ADJUST, ALONG, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK,
-    COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FALLOFF, FILL, FINISH as FINISH_KEY, FIT,
-    FONT, FPS, FRAME_RATE, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, LIGHT, MASK, MATTE,
-    MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS,
-    SEEN_BY, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, SPHERE, STRETCH, STYLE, TEXT, THREE_D,
-    TRACKS, VIDEO, comp_path, layer_path,
+    ADJUST, ALONG, ALPHA, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA,
+    CHECK, COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FALLOFF, FILL,
+    FINISH as FINISH_KEY, FIT, FONT, FPS, FRAME_RATE, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS,
+    LAYERS, LIGHT, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT,
+    PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, SPHERE, STRETCH,
+    STYLE, TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
 use crate::property::{LAYER, Prop, PropertySpec, Registry, Rest, Target};
 use crate::repeat::{Repeat, RepeatSpec};
-use crate::shorthand::{Behaviour, Coord, Font, Position, Shutter};
+use crate::shorthand::{Behaviour, Coord, Font, MediaAlpha, Position, Shutter};
 use crate::slots::{Declared, Slot};
 use crate::units::{Color, SPAN_EXPECTED, Size, Time, TimeSpan};
 use crate::value::{Value, ValueType};
@@ -1716,6 +1716,7 @@ fn image(doc: &LayerDoc, path: Option<&str>) -> Result<Content> {
         frame: text::frame(frame).map_err(|e| e.under(BOX))?,
         crop,
         fit: media_fit(doc)?,
+        alpha: media_alpha(doc)?,
         continuous: doc.continuous.unwrap_or(false),
     }))
 }
@@ -1761,6 +1762,7 @@ fn video(doc: &LayerDoc, path: Option<&str>) -> Result<Content> {
         path: path.map(str::to_owned),
         frame: text::frame(frame).map_err(|e| e.under(BOX))?,
         fit: media_fit(doc)?,
+        alpha: media_alpha(doc)?,
         frame_rate: doc.frame_rate.map_or(Ok(SEQUENCE_RATE), frame_rate)?,
         cutout,
         tracks,
@@ -1788,6 +1790,15 @@ fn media_fit(doc: &LayerDoc) -> Result<MediaFit> {
     MediaFit::named(name).ok_or_else(|| {
         Diagnostic::unknown("fit", name, MediaFit::NAMES.map(|n| format!("`{n}`"))).at(FIT)
     })
+}
+
+/// An image or video layer's `alpha`, `straight` when it writes none.
+fn media_alpha(doc: &LayerDoc) -> Result<MediaAlpha> {
+    doc.alpha
+        .as_ref()
+        .map_or(Ok(MediaAlpha::Straight), |alpha| {
+            alpha.parse().map_err(|e| e.at(ALPHA))
+        })
 }
 
 /// An audio layer: a sound file, relative to the scene file. It draws
@@ -1829,7 +1840,7 @@ pub struct OnlyOn {
 
 /// The layer keys only some contents take, in the order validation checks
 /// them: a key not listed applies to every layer.
-pub const ONLY_ON: [OnlyOn; 17] = {
+pub const ONLY_ON: [OnlyOn; 18] = {
     const fn row(
         key: &'static str,
         contents: &'static [&'static str],
@@ -1852,6 +1863,7 @@ pub const ONLY_ON: [OnlyOn; 17] = {
         row(CROP, &[IMAGE], true, |d| d.crop.is_some()),
         row(CONTINUOUS, &[IMAGE], true, |d| d.continuous.is_some()),
         row(FIT, &[TEXT, IMAGE, VIDEO], true, |d| d.fit.is_some()),
+        row(ALPHA, &[IMAGE, VIDEO], true, |d| d.alpha.is_some()),
         row(BOX, &[TEXT, IMAGE, VIDEO], true, |d| d.frame.is_some()),
         row(FRAME_RATE, &[VIDEO], true, |d| d.frame_rate.is_some()),
         row(CUTOUT, &[VIDEO], true, |d| d.cutout.is_some()),

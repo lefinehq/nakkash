@@ -1044,3 +1044,12 @@ When `displacement-map` tiles its map (`behaviour: "tile"`), repeats start from 
 |---|---|---|
 | TW1. `twirl` uses `max_r = (radius / 100) · max(width, height)` of the layer's own box (not grown by earlier effects) and circular raised-cosine falloff `0.5 · (1 + cos(π · r / max_r))`. | On `m566` `f0009` (`text-3/distortion-3`, `1920x1080`, `radius = 50%`, `center = [960, 540]` after `transform` scale `~1.12`), a 442-point subpixel edge fit gives free `R = 963.5 px` (matching `0.5 · 1920 = 960 px`, `rmse = 0.274 px`) vs `0.875 px` on grown `1073 px`, `0.709 px` elliptical, and `3.163 px` quadratic. With the rebuilt binary, `m566` content error drops `0.20154 -> 0.03090` on `f0009` and `0.02701 -> 0.02192` on `f0010` (`m573`: `f0008` `0.008304 -> 0.008365`, `f0012` `0.008938 -> 0.008771`, `f0016` `0.009321 -> 0.009181`). | measured |
 
+## Footage alpha interpretation
+
+A footage item's `sspc` record stores its colour depth (`u16` at `0x3E`), alpha flags (`u8` at `0x45`), matte RGB (`[u8; 3]` at `0x46..0x48`), and alpha mode (`u8` at `0x49`: `0` straight, `1` premultiplied, `3` ignore or no alpha) ([D446](decisions/D446-image-and-video-layers-interpret-their-alpha-channel.md)).
+
+| Belief | Evidence | Held, 2026-12-28 |
+|---|---|---|
+| FA1. On 4-channel file and sequence footage (`depth` in `32 \| 64 \| 128`), `sspc` `0x49` selects straight (`0`), premultiplied over `0x46..0x48` (`1`), or ignore (`3`), while 24-bit and 0-bit items store `0x49 = 3` and have no alpha channel to ignore. | Across the 198-sample corpus (`501` non-solid `sspc` records, all 222-byte): `84` are 32-bit straight (`0x45=0, rgb=[0,0,0], 0x49=0`); `5` are 32-bit premultiplied on black (`0x45=1, rgb=[0,0,0], 0x49=1`) in `m561` (`Lines_1.mov`), `m771` (`Shapes.mov`, excluded), `m818` (`particles.mov`), and `m840` (`Matte 1.mov`, ×2); `1` is 32-bit ignore (`0x45=0, 0x49=3`) in `m835` (`Untitled-1_0000_Line-2.png`, excluded); and `411` are 24-bit or 0-bit with `0x49=3`. On `m818` (`particles.mov`, 32-bit ARGB `rle `), `166,212` semi-transparent pixels on frame 30 all satisfy `RGB <= A`. Treating both `glitteer-mov` and `glitteer-mov-2` as premultiplied removes the dark bokeh halos (`f0003` MAE `0.04315 -> 0.00578`, `big(>0.08)` `27.80% -> 0.09%`; `f0008` MAE `0.02428 -> 0.01703`, `big(>0.08)` `12.03% -> 6.87%`, outperforming a post-layer `remove-color-matting` prototype at `0.00777` / `0.01744`). | measured |
+
+

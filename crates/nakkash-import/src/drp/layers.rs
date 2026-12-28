@@ -635,6 +635,7 @@ impl<'p> Lowering<'p> {
                 pixel_aspect: 1.0,
                 frame_rate: media.frame_rate,
                 duration: media.duration,
+                alpha: crate::model::AlphaMode::Straight,
                 source: Source::File { path },
             },
         );
@@ -663,6 +664,7 @@ impl<'p> Lowering<'p> {
                         pixel_aspect: 1.0,
                         frame_rate: stage.rate,
                         duration: (clip.from.max(0.0) + clip.duration) / stage.rate,
+                        alpha: crate::model::AlphaMode::Straight,
                         source: Source::File {
                             path: Some(path.to_owned()),
                         },

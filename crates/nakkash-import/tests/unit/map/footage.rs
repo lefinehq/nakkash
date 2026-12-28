@@ -13,6 +13,7 @@ fn footage(width: u32, height: u32, duration: f64) -> Footage {
         pixel_aspect: 1.0,
         frame_rate: if duration > 0.0 { 25.0 } else { 0.0 },
         duration,
+        alpha: crate::model::AlphaMode::Straight,
         source: Source::File { path: None },
     }
 }
@@ -689,6 +690,62 @@ fn the_report_says_what_the_project_does_of_each_file(
     let report = report("a", &footage, &file);
     assert_eq!(report.to_string(), expected);
     assert_eq!(report.file.as_deref(), file.file());
+}
+
+#[test]
+fn footage_alpha_mode_writes_alpha_key_only_when_non_straight() {
+    use crate::model::AlphaMode;
+    use crate::test_support::build::{comp, layer, project};
+    let import_with = |alpha: AlphaMode, codec: &str, duration: f64| {
+        let mut item_layer = layer(1, "Clip", vec![]);
+        item_layer.source = Some(9);
+        let mut project = project(vec![(2, "Main", comp(vec![item_layer], 4.0))]);
+        project.items.push(crate::model::Item {
+            id: 9,
+            name: "asset".into(),
+            folder: None,
+            kind: crate::model::ItemKind::Footage(Footage {
+                alpha,
+                source: Source::File {
+                    path: Some("/old/asset".into()),
+                },
+                ..footage(640, 360, duration)
+            }),
+        });
+        let options = if duration > 0.0 {
+            crate::map::Options {
+                footage: BTreeMap::from([("/old/asset".to_owned(), "clip.mov".to_owned())]),
+                videos: BTreeMap::from([("/old/asset".to_owned(), video(codec, true))]),
+                plain: true,
+                ..crate::map::Options::default()
+            }
+        } else {
+            crate::map::Options {
+                footage: BTreeMap::from([("/old/asset".to_owned(), "still.png".to_owned())]),
+                plain: true,
+                ..crate::map::Options::default()
+            }
+        };
+        crate::map::import(&project, &options).expect("imports")
+    };
+    let straight = import_with(AlphaMode::Straight, "QuickTime Animation", 4.0);
+    assert!(straight.json["layers"][0].get("alpha").is_none());
+    let black = import_with(
+        AlphaMode::Premultiplied { color: [0, 0, 0] },
+        "QuickTime Animation",
+        4.0,
+    );
+    assert_eq!(black.json["layers"][0]["alpha"], "premultiplied");
+    let white = import_with(
+        AlphaMode::Premultiplied {
+            color: [255, 255, 255],
+        },
+        "QuickTime Animation",
+        0.0,
+    );
+    assert_eq!(white.json["layers"][0]["alpha"], "premultiplied #FFFFFF");
+    let ignore = import_with(AlphaMode::Ignore, "QuickTime Animation", 0.0);
+    assert_eq!(ignore.json["layers"][0]["alpha"], "ignore");
 }
 
 #[test]

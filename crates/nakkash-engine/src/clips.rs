@@ -18,8 +18,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use nakkash_baked::{BAKE_COMMAND, Manifest, Matte, Store};
 use nakkash_format::key::CUTOUT;
-use nakkash_format::{Cutout, Diagnostic, Kind, Result, Sha256};
-use nakkash_raster::{Image, Picture};
+use nakkash_format::{Cutout, Diagnostic, Kind, MediaAlpha, Result, Sha256};
+use nakkash_raster::{Image, Picture, unmatte_to_premultiplied};
 use nakkash_video::Clip;
 
 use crate::stage::stage;
@@ -79,6 +79,7 @@ impl Clips {
         &self,
         path: &Path,
         seconds: f64,
+        alpha: MediaAlpha,
         cutout: Option<&Cutout>,
         store: &dyn Fn() -> Result<Store>,
     ) -> Result<Option<Picture>> {
@@ -90,25 +91,45 @@ impl Clips {
         };
         let frame = clip.frame(index)?;
         let mut pixels = frame.pixels.clone();
-        if let Some(cutout) = cutout {
-            self.cut(path, &clip, index, cutout, store, &mut pixels)
-                .map_err(|e| e.at(CUTOUT))?;
-        }
+        let picture_alpha = match cutout {
+            None => alpha,
+            Some(cutout) => {
+                let matte = self
+                    .cut_matte(path, &clip, index, cutout, store)
+                    .map_err(|e| e.at(CUTOUT))?;
+                match alpha {
+                    MediaAlpha::Straight => {
+                        cut_alpha(&mut pixels, &matte);
+                        MediaAlpha::Straight
+                    }
+                    MediaAlpha::Ignore => {
+                        for pixel in pixels.chunks_exact_mut(4) {
+                            pixel[3] = 255;
+                        }
+                        cut_alpha(&mut pixels, &matte);
+                        MediaAlpha::Straight
+                    }
+                    MediaAlpha::Premultiplied(bg) => {
+                        unmatte_to_premultiplied(&mut pixels, bg);
+                        cut_premultiplied(&mut pixels, &matte);
+                        MediaAlpha::Premultiplied([0, 0, 0])
+                    }
+                }
+            }
+        };
         let image = Image::new(frame.width, frame.height, pixels)?;
-        Picture::from_image(&image).map(Some)
+        Picture::from_image_with_alpha(&image, picture_alpha).map(Some)
     }
 
-    /// Multiplies the alpha of `pixels`, frame `index` of `clip` in straight
-    /// RGBA, by the baked alpha of the same frame.
-    fn cut(
+    /// Loads the baked matte alpha values for frame `index` of `clip`.
+    fn cut_matte(
         &self,
         path: &Path,
         clip: &Clip,
         index: usize,
         cutout: &Cutout,
         store: &dyn Fn() -> Result<Store>,
-        pixels: &mut [u8],
-    ) -> Result<()> {
+    ) -> Result<Vec<u16>> {
         let digest = cutout.baked.ok_or_else(|| {
             Diagnostic::new(
                 Kind::Missing,
@@ -138,8 +159,7 @@ impl Clips {
         let alpha = matte
             .alpha(&store, index)?
             .ok_or_else(|| Diagnostic::new(Kind::Invalid, "a matte frame past its end"))?;
-        cut_alpha(pixels, &alpha.values);
-        Ok(())
+        Ok(alpha.values)
     }
 }
 
@@ -150,6 +170,20 @@ pub(crate) fn cut_alpha(pixels: &mut [u8], matte: &[u16]) {
     for (pixel, &m) in pixels.chunks_exact_mut(4).zip(matte) {
         let product = u32::from(pixel[3]) * u32::from(m);
         pixel[3] = ((product + 32767) / 65535) as u8;
+    }
+}
+
+/// Multiplies all four channels of each premultiplied RGBA8 pixel in `pixels`
+/// by its 16-bit value in `matte`, rounded to the nearest 8-bit level and
+/// keeping RGB within alpha.
+pub(crate) fn cut_premultiplied(pixels: &mut [u8], matte: &[u16]) {
+    for (pixel, &m) in pixels.chunks_exact_mut(4).zip(matte) {
+        let scale = |v: u8| ((u32::from(v) * u32::from(m) + 32767) / 65535) as u8;
+        let a = scale(pixel[3]);
+        pixel[3] = a;
+        for channel in &mut pixel[..3] {
+            *channel = scale(*channel).min(a);
+        }
     }
 }
 

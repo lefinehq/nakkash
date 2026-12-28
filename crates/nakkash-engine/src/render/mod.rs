@@ -31,7 +31,7 @@ use nakkash_format::item::props::{
 use nakkash_format::key::{AUDIO, BLEND, IMAGE, VIDEO};
 use nakkash_format::property::Prop;
 use nakkash_format::shorthand::{MatteMode, RectShape};
-use nakkash_format::{ImageContent, Place, Result, VideoContent};
+use nakkash_format::{ImageContent, MediaAlpha, Place, Result, VideoContent};
 use nakkash_format::{Input, Reads, Value};
 use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
@@ -57,8 +57,9 @@ use nakkash_scene::{
 /// from shapes, such as a rounded rectangle's corners, in pixels.
 const TOLERANCE: f64 = 0.01;
 
-/// Finds the picture or vector footage an image layer's `image` names.
-pub(crate) type Pictures<'a> = dyn Fn(&str) -> Result<Still> + 'a;
+/// Finds the picture or vector footage an image layer's `image` names,
+/// decoded with `alpha` interpretation.
+pub(crate) type Pictures<'a> = dyn Fn(&str, MediaAlpha) -> Result<Still> + 'a;
 
 /// Finds the sound an audio layer's `audio` plays, laid out for the mix.
 pub(crate) type Sounds<'a> = dyn Fn(&str) -> Result<std::sync::Arc<nakkash_audio::Sound>> + 'a;
@@ -2211,7 +2212,7 @@ fn image(content: &ImageContent, pictures: &Pictures<'_>) -> Result<Option<Node>
         return Ok(None);
     };
     let frame = content.frame;
-    match pictures(path).map_err(|e| e.at(IMAGE))? {
+    match pictures(path, content.alpha).map_err(|e| e.at(IMAGE))? {
         Still::Picture(picture) => {
             let whole = whole(&picture);
             let fitted = content.fit.place(content.crop.unwrap_or(whole), frame);

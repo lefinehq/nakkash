@@ -184,6 +184,7 @@ pub(crate) fn sample_project() -> Project {
         pixel_aspect: 1.0,
         frame_rate: 0.0,
         duration: 0.0,
+        alpha: crate::model::AlphaMode::Straight,
         source: Source::Solid {
             color: Color {
                 r: 1.0,
@@ -537,6 +538,7 @@ pub(crate) mod build {
                 pixel_aspect: 1.0,
                 frame_rate: 0.0,
                 duration: 0.0,
+                alpha: crate::model::AlphaMode::Straight,
                 source: crate::model::Source::Solid {
                     color: Color {
                         r: 1.0,

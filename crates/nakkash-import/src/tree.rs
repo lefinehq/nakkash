@@ -118,7 +118,17 @@ impl fmt::Display for Footage {
             self.height,
             fmt_num(self.frame_rate),
             fmt_num(self.duration)
-        )
+        )?;
+        match self.alpha {
+            crate::model::AlphaMode::Straight => Ok(()),
+            crate::model::AlphaMode::Premultiplied { color: [0, 0, 0] } => {
+                write!(f, ", premultiplied")
+            }
+            crate::model::AlphaMode::Premultiplied { color: [r, g, b] } => {
+                write!(f, ", premultiplied #{r:02X}{g:02X}{b:02X}")
+            }
+            crate::model::AlphaMode::Ignore => write!(f, ", ignore alpha"),
+        }
     }
 }
 

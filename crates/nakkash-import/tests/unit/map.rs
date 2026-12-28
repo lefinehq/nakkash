@@ -3726,6 +3726,7 @@ mod effects {
                 pixel_aspect: 1.0,
                 frame_rate: 0.0,
                 duration: 0.0,
+                alpha: crate::model::AlphaMode::Straight,
                 source: crate::model::Source::Solid {
                     color: crate::model::Color {
                         r: 1.0,
@@ -3765,6 +3766,7 @@ mod effects {
                 pixel_aspect: 1.0,
                 frame_rate: 0.0,
                 duration: 0.0,
+                alpha: crate::model::AlphaMode::Straight,
                 source: crate::model::Source::Solid {
                     color: crate::model::Color {
                         r: 1.0,

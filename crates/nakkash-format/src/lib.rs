@@ -67,6 +67,7 @@ pub use scene::{
 };
 pub use sequence::{SEQUENCE_RATE, Sequence};
 pub use sha256::{Sha256, Sha256Hasher};
+pub use shorthand::MediaAlpha;
 pub use slots::{Contract, Listed, MediaKind, Overflow, Slot, SlotType, aspect_ratio};
 
 /// Whether `value` is a colour in any form the scene writes one: `#RGB`,

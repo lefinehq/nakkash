@@ -789,6 +789,7 @@ An image layer draws a picture file: `image` names a PNG, JPEG, TIFF, WebP or BM
 - **`continuous`:** `true` draws vector footage through the layer's transform at the output's resolution every frame, so it stays sharp however far it is scaled. It changes nothing for a raster picture.
 - **Files.** A render reads and decodes each file once, the first time a frame shows it, and draws every later frame from that. A file that is missing, or is not a PNG, JPEG, TIFF, WebP, BMP, PDF or EPS file, is an error that names the file; a file no frame shows is never read. The format is recognised by the file's first bytes, not its name.
 - **Colour.** Transparency is kept where the file has it: in a TIFF, the channel its tags call alpha; in a BMP, what its header has a mask for ([D418](decisions/D418-more-still-formats.md)). Pixels are read as sRGB, and sampled bilinearly. Vector footage's colours are converted to sRGB as it is read: device grey and RGB as they are, CMYK through a built-in press profile, ICC-based colours through the file's own profile.
+- **`alpha`:** how a raster picture's alpha channel is interpreted ([D446](decisions/D446-image-and-video-layers-interpret-their-alpha-channel.md)): `straight` (the default), `premultiplied` (RGB already multiplied over black, or over an opaque `#RGB` / `#RRGGBB` matte colour such as `"premultiplied #FFFFFF"`), or `ignore` (every pixel treated as opaque). It changes nothing for vector footage.
 - Like any layer, an image has a transform, parent, opacity, span and time, can be a matte, and can be matted. Video files are not image layers; they are [video layers](#videos).
 
 ## Videos
@@ -799,7 +800,7 @@ A video layer plays a clip: `video` names an `.mov` or `.mp4` file, relative to 
 {"id":"sparks","video":"footage/sparks.mov","box":[1920,1080],"offset":"2s","opacity":0.8}
 ```
 
-- **`fit`** is an image's (`fill`, `contain` or `cover`), with the proportions of the clip's frames. `"video": null` is a video layer with no file yet, which draws nothing, as an image's `null` does.
+- **`fit`** and **`alpha`** are an image's (`fit`: `fill`, `contain` or `cover`; `alpha`: `straight`, `premultiplied [#RGB|#RRGGBB]` or `ignore`, [D446](decisions/D446-image-and-video-layers-interpret-their-alpha-channel.md)), with the proportions of the clip's frames. `"video": null` is a video layer with no file yet, which draws nothing, as an image's `null` does.
 
 - **Time.** The clip plays in the layer's own time: at its own time `t`, the layer draws the frame showing `t` seconds into the clip. So `offset` starts it later and `stretch` slows it (`2`) or speeds it (`0.5`). Before the clip starts and from its end on, the layer draws nothing.
 - **Codecs.** QuickTime Animation (`rle `, RGB, or ARGB with its alpha) and Photo JPEG decode everywhere. H.264 decodes on macOS through the system's decoder ([D60](decisions/D060-h-264-footage-decodes-through-the-system-decoder.md)), in the matrix and range its tags give, or BT.709 limited range for an untagged HD clip; on other platforms it is an error that says so. A clip in any other codec is an error that names the file and the codec. The container is read by nakkash itself, with no system library.

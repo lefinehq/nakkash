@@ -85,6 +85,7 @@ impl<'p> Lowering<'p> {
                 pixel_aspect: 1.0,
                 frame_rate: if plays { self.clock.rate } else { 0.0 },
                 duration: if plays { length } else { 0.0 },
+                alpha: crate::model::AlphaMode::Straight,
                 source: match open {
                     true => Source::Placeholder,
                     false => Source::File { path },

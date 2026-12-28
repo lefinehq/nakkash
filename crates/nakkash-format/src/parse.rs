@@ -108,6 +108,8 @@ pub mod key {
     /// layer, how its words are made to fit the size laid out for them
     /// (D77).
     pub const FIT: &str = "fit";
+    /// How an image or video layer interprets its alpha channel (D446).
+    pub const ALPHA: &str = "alpha";
     /// The frames a second a video layer's picture sequence plays at
     /// (D426).
     pub const FRAME_RATE: &str = "frame-rate";
@@ -234,7 +236,7 @@ pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 54] = [
+pub const LAYER_KEYS: [&str; 55] = [
     key::ID,
     key::INHERITS,
     key::TEXT,
@@ -261,6 +263,7 @@ pub const LAYER_KEYS: [&str; 54] = [
     key::CROP,
     key::CONTINUOUS,
     key::FIT,
+    key::ALPHA,
     key::FRAME_RATE,
     key::CUTOUT,
     key::TRACKS,

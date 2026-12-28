@@ -59,6 +59,7 @@ expression: text
     "crop",
     "continuous",
     "fit",
+    "alpha",
     "frame-rate",
     "cutout",
     "tracks",
