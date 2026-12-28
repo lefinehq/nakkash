@@ -7,6 +7,7 @@
 use nakkash_format::item::{ANIMATORS, EFFECTS, FINISH, ItemKind, MASKS, SELECTORS, SHAPES};
 
 use super::keys::Convert;
+use crate::layered::own_text;
 
 /// Where a property goes.
 #[derive(Debug, Clone, Copy)]
@@ -1227,6 +1228,8 @@ const BLOAT_CENTERS: &[(i64, &str)] = &[(0, "box"), (1, "mean")];
 /// What a blur averages: the values as they are, or light.
 const BLUR_SPACES: &[(i64, &str)] = &[(0, "gamma"), (1, "linear")];
 const EDGES: &[(i64, &str)] = &[(0, "transparent"), (1, "repeat")];
+/// The same of a blur, with the one our own files of timelines need.
+const BLUR_EDGES: &[(i64, &str)] = &[(0, "transparent"), (1, "repeat"), (2, "mirror")];
 const MINIMAX_OPERATIONS: &[(i64, &str)] = &[
     (1, "minimum"),
     (2, "maximum"),
@@ -3745,6 +3748,8 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
+            row(own_text::STAGGER, To::Prop("stagger"), Number, Absent),
+            row(own_text::TURNS, To::Setting("order", TURNS), Number, Absent),
         ],
         parts: &[
             ("ADBE Text Selectors", Part::Items),
@@ -9582,7 +9587,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Gaussian Blur 2-0003",
-                To::Setting("edges", EDGES),
+                To::Setting("edges", BLUR_EDGES),
                 Number,
                 Absent,
             ),
@@ -11483,6 +11488,14 @@ const RANGE_ORDERS: &[(i64, &str)] = &[(0, "first"), (1, "random")];
 /// A text animator's `char-align` by the project's code, in the order its
 /// menu lists them: left (or top), center, right (or bottom), and adjust
 /// kerning.
+const TURNS: &[(i64, &str)] = &[
+    (0, "first"),
+    (1, "last"),
+    (2, "center"),
+    (3, "edges"),
+    (4, "random"),
+];
+
 const CHARACTER_ALIGNMENTS: &[(i64, &str)] =
     &[(1, "left"), (2, "center"), (3, "right"), (4, "kerning")];
 

@@ -40,6 +40,7 @@ mod mask;
 mod matte;
 mod motion;
 mod place;
+mod shades;
 mod shape;
 mod slots;
 mod text;
@@ -87,6 +88,8 @@ const PICTURES: [&str; 7] = [
     // Of a tool that stretches the keys of what it takes.
     "Keyframes",
 ];
+/// The tools that stretch the keys of what they take.
+const STRETCHES: [&str; 2] = ["KeyStretcher", "KeyStretcherMod"];
 /// What starts the kind of a filter that comes with a plugin, and the input
 /// such a one takes its picture from.
 const PLUGIN: (&str, &str) = ("ofx.", "Source");
@@ -146,6 +149,7 @@ struct Finding {
 }
 
 /// A picture as layers of a composition of `size`, the first on top.
+#[derive(Clone)]
 struct Picture {
     size: [f64; 2],
     layers: Vec<Layer>,
@@ -310,6 +314,8 @@ struct Lowering<'c> {
     layers: usize,
     /// The inputs asked for of each tool that was drawn.
     asked: HashMap<Id, HashSet<String>>,
+    /// The shape whose alpha its whole picture gets, not its paint.
+    thin: Option<Id>,
     /// The inputs published for others to set.
     slots: Marks<(Id, String)>,
     /// The motion blur of each layer that has one, and of the nulls it
@@ -362,6 +368,7 @@ impl<'c> Lowering<'c> {
         Lowering {
             slots: slots::published(&graph),
             asked: HashMap::new(),
+            thin: None,
             graph,
             clock: Clock {
                 start,
@@ -643,6 +650,14 @@ impl<'c> Lowering<'c> {
                 }
                 Source::Tool(port) => {
                     let kind = self.graph.tool(port.tool).kind.as_str();
+                    if STRETCHES.contains(&kind) {
+                        if !self.enter(port.tool) {
+                            break;
+                        }
+                        let number = self.number(port.tool, "Keyframes", usual);
+                        self.leave(port.tool);
+                        return self.stretched_number(port.tool, &number);
+                    }
                     if kind != "PublishNumber" {
                         self.modifier(id, name, kind);
                         break;
@@ -827,6 +842,7 @@ impl<'c> Lowering<'c> {
             "Crop" => self.cropped(id),
             "SetDomain" => self.bounded(id),
             "TimeStretcher" => self.retimed(id),
+            "KeyStretcher" => self.stretched(id),
             "TextPlus" => self.words(id),
             "BrightnessContrast" => self.levelled(id, ["Gain", "Brightness"]),
             "ColorCorrector" => self.levelled(id, ["MasterRGBGain", "MasterRGBBrightness"]),
@@ -980,6 +996,21 @@ impl<'c> Lowering<'c> {
 }
 
 impl Picture {
+    /// Whether it is a layer and what [`Lowering::thinned`] adds of it to
+    /// what is below, which only layers straight below it are.
+    fn is_thinned(&self) -> bool {
+        let normal = crate::model::BlendMode::Normal;
+        match self.layers.as_slice() {
+            [added, own] => {
+                self.single.is_none()
+                    && added.blend_mode == crate::model::BlendMode::Add
+                    && own.blend_mode == normal
+                    && added.name == own.name
+            }
+            _ => false,
+        }
+    }
+
     /// A picture of `size` with nothing on it.
     fn empty(size: [f64; 2]) -> Picture {
         Picture {

@@ -476,9 +476,9 @@ fn choice(name: &str, value: &str) -> String {
 }
 
 #[rstest]
-#[case::over_all_frames("Scale = Input { Value = 40 },", 5.0, 10.0)]
+#[case::over_all_frames("Scale = Input { Value = 38 },", 5.0, 10.0)]
 #[case::faster(
-    "Scale = Input { Value = 40 }, TimeScale = Input { Value = 2 },",
+    "Scale = Input { Value = 38 }, TimeScale = Input { Value = 2 },",
     5.0,
     20.0
 )]
@@ -487,9 +487,9 @@ fn choice(name: &str, value: &str) -> String {
 #[case::from_its_end(
     "Invert = Input { Value = 1 }, Offset = Input { Value = 3 },",
     5.0,
-    3.75
+    4.0 - 5.0 / 19.0
 )]
-#[case::by_an_expression("Scale = Input { Expression = \"Ctrl.NumberIn1 * 2\" },", 5.0, 2.0)]
+#[case::by_an_expression("Scale = Input { Expression = \"Ctrl.NumberIn1 * 2\" },", 9.5, 4.0)]
 fn a_number_led_along_the_composition(
     #[case] inputs: &str,
     #[case] frame: f64,
@@ -502,7 +502,8 @@ fn a_number_led_along_the_composition(
     );
     assert_eq!(notes(&made), Vec::<String>::new());
     assert!((angle(&made, frame / 10.0) - expected).abs() < 1e-3);
-    // It is no expression, so none is reported.
+    // The last of its 20 frames is its end. It is no expression, so none is
+    // reported.
     assert!(made.expressions.iter().all(|e| e.report.at != "Move/Angle"));
 }
 
@@ -531,7 +532,7 @@ fn an_expression_reads_what_a_modifier_gives() {
     for expression in ["Holder.NumberIn1 * 100", "Lead.Value * 100"] {
         let made = moved(&input("Angle", expression), &lead);
         assert_eq!(notes(&made), Vec::<String>::new());
-        assert!((angle(&made, 1.0) - 50.0).abs() < 0.02);
+        assert!((angle(&made, 0.95) - 50.0).abs() < 0.02);
     }
 }
 
@@ -557,12 +558,6 @@ fn a_sum_of_two_numbers(#[case] inputs: &str, #[case] expected: f64) {
 }
 
 #[rstest]
-#[case::its_source(
-    "LUTLookup",
-    "Value",
-    "",
-    "that reads `Source`, which the file does not state"
-)]
 #[case::a_transition(
     "LUTLookup",
     "Value",

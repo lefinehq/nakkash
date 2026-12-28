@@ -87,7 +87,7 @@ fn letters_that_are_not_drawn_have_no_colour_that_moves() {
         &format!("{} Enabled1 = Input {{ Value = 0 }}", keyed("Red1", "Fade")),
         &[("Fade", 0.0, 1.0)],
     );
-    assert_eq!(value(&top(&made)[0], "ADBE Text Fill Color", 0.0), None);
+    assert_eq!(top(&made).len(), 0);
     assert_eq!(notes(&made), [""; 0]);
 }
 
@@ -131,5 +131,64 @@ fn letters_turn_each_about_itself() {
     let layer = &top(&made)[0];
     let at = |time: f64| numbers(layer, "ADBE Text Rotation Y", time);
     assert_eq!([at(0.0), at(1.0)], [[-90.0], [0.0]]);
-    assert_eq!(notes(&made), [""; 0]);
+    assert_eq!(
+        notes(&made),
+        ["T: how deep letters look that turn by `CharacterAngleY` (each flat)"]
+    );
+}
+
+/// A text whose words come through a follower with `inputs`.
+fn followed(inputs: &str, own: &str) -> Lowered {
+    lowered(&format!(
+        "Up = BezierSpline {{ KeyFrames = {{ [0] = {{ 0, Flags = {{ Linear = true }} }}, [10] = {{ 1 }} }} }},
+         F = StyledTextFollower {{ Inputs = {{ Text = Input {{ Value = \"Hello\" }}, {inputs} }} }},
+         T = TextPlus {{ Inputs = {{ StyledText = Input {{ SourceOp = \"F\", Source = \"StyledText\" }},
+             VerticalTopCenterBottom = Input {{ Value = 1 }}, Size = Input {{ Value = 1 }}, {own} }} }},"
+    ))
+}
+
+#[test]
+fn letters_take_turns_at_what_a_follower_does() {
+    let inputs = format!(
+        "Delay = Input {{ Value = 2 }}, Order = Input {{ Value = 1 }}, {}",
+        keyed("Opacity1", "Up")
+    );
+    // What the follower states takes the place of what the text does.
+    let made = followed(&inputs, "Opacity1 = Input { Value = 0.5 }");
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let layer = &top(&made)[0];
+    assert_eq!(numbers(layer, "ADBE Text Opacity", 0.5), [50.0]);
+    assert_eq!(numbers(layer, own_text::STAGGER, 0.0), [2.0]);
+    assert_eq!(numbers(layer, own_text::TURNS, 0.0), [1.0]);
+    assert_eq!(value(layer, "ADBE Opacity", 0.0), None);
+}
+
+#[test]
+fn a_random_order_is_another() {
+    let made = followed(
+        "Delay = Input { Value = 2 }, Order = Input { Value = 4 }, CharacterAngleZ = Input { Value = 30 }",
+        "",
+    );
+    assert_eq!(
+        notes(&made),
+        ["T: letters that take turns in a random order (in another)"]
+    );
+}
+
+#[test]
+fn letters_stand_about_their_feet() {
+    let made = text(
+        "CharacterSizeX = Input { Value = 1.5 }, CharacterShearX = Input { Value = -1 },
+         CharacterAngleZ = Input { Value = 30 }",
+        &[],
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let layer = &top(&made)[0];
+    assert_eq!(
+        numbers(layer, "ADBE Text Scale 3D", 0.0),
+        [150.0, 100.0, 100.0]
+    );
+    // Its tops lean right, and it turns the other way than the scene does.
+    assert_eq!(numbers(layer, "ADBE Text Skew", 0.0), [45.0]);
+    assert_eq!(numbers(layer, "ADBE Text Rotation", 0.0), [-30.0]);
 }

@@ -247,9 +247,14 @@ fn a_project_with_nothing_to_show_says_so() {
 /// The digits of a composition of a square that states neither its frame nor
 /// its rate, and has its frames from `first` on.
 fn bare(first: i32) -> String {
-    let head = format!("Composition {{ GlobalRange = {{ {first}, 40 }}, Compressed = true, }}");
     let tools = "{ Square = Background { Inputs = { TopLeftRed = Input { Value = 0.5 } } },
                    Out = MediaOut { Inputs = { Input = Input { SourceOp = \"Square\" } } } }";
+    kept_in(first, tools)
+}
+
+/// The digits of a composition of `tools` whose frames are from `first` on.
+fn kept_in(first: i32, tools: &str) -> String {
+    let head = format!("Composition {{ GlobalRange = {{ {first}, 40 }}, Compressed = true, }}");
     let bytes = packed(&head, tools);
     let table = table(&[
         ("count", Entry::Number(1)),
@@ -298,7 +303,48 @@ fn a_clip_of_nodes_is_placed_on_its_timeline_in_its_frame() {
 }
 
 #[test]
-fn a_composition_over_what_a_clip_shows_is_said_and_the_clip_shown() {
+fn a_composition_over_what_a_clip_shows_works_on_its_picture() {
+    let shown = "<MediaRef>a</MediaRef>";
+    let turned = "{ In = MediaIn { },
+        Turn = Transform { Inputs = { Angle = Input { Value = 90 },
+            Input = Input { SourceOp = \"In\", Source = \"Output\" } } },
+        Out = MediaOut { Inputs = { Input = Input { SourceOp = \"Turn\" } } } }";
+    let file = film(
+        &[
+            timeline("Film", 5.0),
+            test_support::file("a", [200, 100], 100, 10.0, false),
+        ],
+        &[test_support::track(
+            "Film",
+            0,
+            // Its first frame is the first of the file, 5 before the clip's.
+            &[of_nodes(
+                "Clip",
+                &kept_in(-5, turned),
+                [36_010, 20, 5],
+                shown,
+            )],
+            "",
+        )],
+    );
+    let made = imported(&file, Some("Film")).expect("imports");
+    assert_eq!(
+        notes(&made),
+        ["Clip picture/Clip: video footage it cannot find (drawn as nothing)"]
+    );
+    let layer = &made.json["layers"][0];
+    assert_eq!(
+        (&layer["span"], &layer["offset"]),
+        (&"1s-3s".into(), &"0.5s".into())
+    );
+    insta::assert_snapshot!(
+        "a_composition_over_a_clip",
+        serde_json::to_string_pretty(&made.json).expect("writes")
+    );
+}
+
+#[test]
+fn a_composition_over_what_is_below_is_said() {
     let shown = "<MediaRef>a</MediaRef>";
     let file = film(
         &[
@@ -316,12 +362,11 @@ fn a_composition_over_what_a_clip_shows_is_said_and_the_clip_shown() {
         )],
     );
     let made = imported(&file, Some("Film")).expect("imports");
-    let what = "its composition of nodes, on what it shows (it is imported by itself)";
-    let notes = notes(&made);
-    for clip in ["Clip", "Adjustment Clip"] {
-        let told = format!("Film/video 1/{clip}: {what}");
-        assert!(notes.contains(&told), "{notes:?}");
-    }
+    let what = "its composition of nodes, on what is below it (it is imported by itself)";
+    assert_eq!(
+        notes(&made),
+        [format!("Film/video 1/Adjustment Clip: {what}")]
+    );
     assert_eq!(made.json["layers"].as_array().map(Vec::len), Some(1));
 }
 

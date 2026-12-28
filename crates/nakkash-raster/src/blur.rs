@@ -9,7 +9,7 @@
 //! al., "Theoretical foundations of Gaussian convolution by extended box
 //! filtering", 2011), in time that does not grow with the blur.
 
-use vello_cpu::kurbo::{Affine, Vec2};
+use vello_cpu::kurbo::{Affine, Rect, Vec2};
 
 use crate::colour::{self, choice, number, rgb};
 
@@ -49,13 +49,16 @@ pub enum Edges {
     Transparent,
     /// The edge pixels, repeated: colour stays solid up to the edges.
     Repeat,
+    /// The pixels before the edge, the nearest first, as in a mirror on it.
+    Mirror,
 }
 
 impl Edges {
     fn from_choice(choice: usize) -> Edges {
         match choice {
             0 => Edges::Transparent,
-            _ => Edges::Repeat,
+            1 => Edges::Repeat,
+            _ => Edges::Mirror,
         }
     }
 }
@@ -74,6 +77,98 @@ fn ways(choice: usize) -> [bool; 2] {
 fn scales(space: &Space) -> [f32; 2] {
     let [a, b, c, d, ..] = space.transform.as_coeffs();
     [a.hypot(b) as f32, c.hypot(d) as f32]
+}
+
+/// The layer's box on the grid of `space`, whose sides run along its rows
+/// and columns; `None` for a layer that is turned or has no box.
+fn upright_box(space: &Space) -> Option<Rect> {
+    let [a, b, c, d, ..] = space.transform.as_coeffs();
+    let upright = (b == 0.0 && c == 0.0) || (a == 0.0 && d == 0.0);
+    let bounds = space.layer_box().filter(|_| upright)?;
+    Some(space.transform.transform_rect_bbox(bounds))
+}
+
+/// Runs `blurs` on `pixels`, past whose edges lies what `edges` says.
+///
+/// The edges are those of the layer's box ([D455]). The grid may go past it,
+/// by the px a drawing has round it at the least, and those are clear: so
+/// the px the box covers whole are blurred by themselves, and one that it
+/// covers in part is as much of the px beside it. A layer that is turned, or
+/// that an effect before this one drew past its box, has the edges of the
+/// grid.
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+fn blurred_in_box(
+    pixels: &mut Pixels,
+    space: &Space,
+    edges: Edges,
+    blurs: impl FnOnce(&mut Pixels),
+) {
+    /// How near a side is to a px's own edge to be on it.
+    const NEAR: f64 = 1e-3;
+    let held = upright_box(space).filter(|_| edges != Edges::Transparent);
+    let Some(held) = held else {
+        return blurs(pixels);
+    };
+    let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    // How much of each px the box covers one way.
+    let ways = [(held.x0, held.x1, width), (held.y0, held.y1, height)].map(|(from, to, count)| {
+        let covers = (0..count).map(|at| {
+            let at = at as f64;
+            let covered = (to.min(at + 1.0) - from.max(at)).clamp(0.0, 1.0);
+            if covered > 1.0 - NEAR {
+                1.0
+            } else {
+                covered as f32
+            }
+        });
+        covers.collect::<Vec<f32>>()
+    });
+    let [across, down] = &ways;
+    let whole = |covers: &[f32]| {
+        let first = covers.iter().position(|covered| *covered >= 1.0)?;
+        let last = covers.iter().rposition(|covered| *covered >= 1.0)?;
+        Some(first..last + 1)
+    };
+    let (Some(columns), Some(rows)) = (whole(across), whole(down)) else {
+        return blurs(pixels);
+    };
+    if columns.len() == width && rows.len() == height {
+        return blurs(pixels);
+    }
+    let drawn_past = pixels.data().chunks(width).zip(down).any(|(row, down)| {
+        let mut px = row.iter().zip(across);
+        px.any(|(px, across)| down * across <= 0.0 && px[3] != 0.0)
+    });
+    if drawn_past {
+        return blurs(pixels);
+    }
+    let taken = pixels
+        .data()
+        .chunks(width)
+        .skip(rows.start)
+        .take(rows.len());
+    let taken: Vec<Pixel> = taken
+        .flat_map(|row| &row[columns.clone()])
+        .copied()
+        .collect();
+    let mut own = Pixels::from_data(columns.len() as u16, rows.len() as u16, taken);
+    blurs(&mut own);
+    let lines = pixels.data_mut().chunks_mut(width).zip(down).enumerate();
+    for (y, (row, down)) in lines {
+        if *down <= 0.0 {
+            continue;
+        }
+        let y = y.clamp(rows.start, rows.end - 1) - rows.start;
+        let from = &own.data()[y * columns.len()..][..columns.len()];
+        for (x, (px, across)) in row.iter_mut().zip(across).enumerate() {
+            let covered = down * across;
+            if covered > 0.0 {
+                let beside = from[x.clamp(columns.start, columns.end - 1) - columns.start];
+                *px = beside.map(|channel| channel * covered);
+            }
+        }
+    }
 }
 
 /// One extended box pass along `line`, in place: radius `whole` plus the
@@ -97,13 +192,21 @@ fn box_pass(line: &mut [Pixel], whole: usize, part: f32, edges: Edges, padded: &
     }
     let pad = whole + 1;
     padded.clear();
-    let beyond = |at: usize| match edges {
-        Edges::Transparent => [0.0; 4],
-        Edges::Repeat => line[at],
+    // The px `far` past the edge, 0 the next to it.
+    let beyond = |far: usize| match edges {
+        Edges::Transparent => None,
+        Edges::Repeat => Some(0),
+        // Back again where it is further than the line is long.
+        Edges::Mirror => Some(match far / n % 2 {
+            0 => far % n,
+            _ => n - 1 - far % n,
+        }),
     };
-    padded.extend((0..pad).map(|_| beyond(0)));
+    let before = |at: Option<usize>| at.map_or([0.0; 4], |at| line[at]);
+    let after = |at: Option<usize>| at.map_or([0.0; 4], |at| line[n - 1 - at]);
+    padded.extend((0..pad).rev().map(|far| before(beyond(far))));
     padded.extend_from_slice(line);
-    padded.extend((0..pad).map(|_| beyond(n - 1)));
+    padded.extend((0..pad).map(|far| after(beyond(far))));
     let width = (2 * whole + 1) as f32 + 2.0 * part;
     // The window's sum, slid one pixel at a time, in f64 against drift.
     let mut sum = [0.0f64; 4];
@@ -175,13 +278,21 @@ fn box_pass_reference(
     }
     let pad = whole + 1;
     padded.clear();
-    let beyond = |at: usize| match edges {
-        Edges::Transparent => [0.0; 4],
-        Edges::Repeat => line[at],
+    // The px `far` past the edge, 0 the next to it.
+    let beyond = |far: usize| match edges {
+        Edges::Transparent => None,
+        Edges::Repeat => Some(0),
+        // Back again where it is further than the line is long.
+        Edges::Mirror => Some(match far / n % 2 {
+            0 => far % n,
+            _ => n - 1 - far % n,
+        }),
     };
-    padded.extend((0..pad).map(|_| beyond(0)));
+    let before = |at: Option<usize>| at.map_or([0.0; 4], |at| line[at]);
+    let after = |at: Option<usize>| at.map_or([0.0; 4], |at| line[n - 1 - at]);
+    padded.extend((0..pad).rev().map(|far| before(beyond(far))));
     padded.extend_from_slice(line);
-    padded.extend((0..pad).map(|_| beyond(n - 1)));
+    padded.extend((0..pad).map(|far| after(beyond(far))));
     let width = (2 * whole + 1) as f32 + 2.0 * part;
     // The window's sum, slid one pixel at a time, in f64 against drift.
     let mut sum = [0.0f64; 4];
@@ -289,17 +400,24 @@ pub(crate) fn gaussian_blur_plan(values: &[ParamValue], space: &Space) -> Blur {
 /// `gaussian-blur`, see [`gaussian_blur_plan`].
 pub(crate) fn gaussian_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let plan = gaussian_blur_plan(values, space);
+    blurred_in_box(pixels, space, plan.edges, |pixels| {
+        gaussian_passes(pixels, values, &plan);
+    });
+}
+
+/// `plan`'s passes on `pixels`, of their light where `values` say so.
+fn gaussian_passes(pixels: &mut Pixels, values: &[ParamValue], plan: &Blur) {
     match averages_light(values) {
         true => {
             colour::each(pixels, |[r, g, b, a]| {
                 [colour::decode(r), colour::decode(g), colour::decode(b), a]
             });
-            blur(pixels, &plan);
+            blur(pixels, plan);
             colour::each(pixels, |[r, g, b, a]| {
                 [colour::encode(r), colour::encode(g), colour::encode(b), a]
             });
         }
-        false => blur(pixels, &plan),
+        false => blur(pixels, plan),
     }
 }
 
@@ -322,11 +440,8 @@ pub(crate) fn cross_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     let [sx, sy] = scales(space);
     let mut horiz = pixels.clone();
     let mut vert = pixels.clone();
-    if rx > 0.0 {
-        gaussian(&mut horiz, [rx * sx, 0.0], edges);
-    }
-    if ry > 0.0 {
-        gaussian(&mut vert, [0.0, ry * sy], edges);
+    for (drawn, sigma) in [(&mut horiz, [rx * sx, 0.0]), (&mut vert, [0.0, ry * sy])] {
+        blurred_in_box(drawn, space, edges, |pixels| gaussian(pixels, sigma, edges));
     }
     for (out, (h, v)) in pixels
         .data_mut()
@@ -365,6 +480,14 @@ pub(crate) fn channel_blur(pixels: &mut Pixels, values: &[ParamValue], space: &S
     if blurriness.iter().all(|&b| b <= 0.0) {
         return;
     }
+    let edges = Edges::from_choice(choice(values, 4));
+    blurred_in_box(pixels, space, edges, |pixels| {
+        channel_passes(pixels, blurriness, values, space);
+    });
+}
+
+/// `channel-blur`'s passes, each channel's by its `blurriness`.
+fn channel_passes(pixels: &mut Pixels, blurriness: [f32; 4], values: &[ParamValue], space: &Space) {
     let edges = Edges::from_choice(choice(values, 4));
     let [x, y] = ways(choice(values, 5));
     let [sx, sy] = scales(space);
@@ -717,7 +840,8 @@ pub(crate) fn box_blur_plan(values: &[ParamValue], space: &Space) -> Blur {
 
 /// `box-blur`, see [`box_blur_plan`].
 pub(crate) fn box_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
-    blur(pixels, &box_blur_plan(values, space));
+    let plan = box_blur_plan(values, space);
+    blurred_in_box(pixels, space, plan.edges, |pixels| blur(pixels, &plan));
 }
 
 /// What both shadows read the same way from their first five parameters,
@@ -1504,7 +1628,8 @@ fn morph_line(
     if whole_f >= n as f32 {
         let init = match edges {
             Edges::Transparent => 0.0,
-            Edges::Repeat => line[0],
+            // What a mirror shows is in the window already.
+            Edges::Repeat | Edges::Mirror => line[0],
         };
         let extremum = line.iter().copied().fold(init, op);
         line.fill(extremum);
@@ -1514,7 +1639,7 @@ fn morph_line(
     let pad = whole + 1;
     let (left_edge, right_edge) = match edges {
         Edges::Transparent => (0.0, 0.0),
-        Edges::Repeat => (line[0], line[n - 1]),
+        Edges::Repeat | Edges::Mirror => (line[0], line[n - 1]),
     };
     let padded = &mut scratch.padded;
     padded.clear();

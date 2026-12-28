@@ -7,7 +7,7 @@ use crate::layered::groups;
 use crate::map::holds_one_picture;
 use crate::model::{
     AlphaStop, Child, Color, ColorStop, Footage, GradientStops, Group, ItemKind, LayerKind,
-    Property, Source as Media, Span, Stream, Value as Kept,
+    Property, Source as Media, Span, Stream, TrackMatte, Value as Kept,
 };
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Body, Clip, Stop, Value};
@@ -25,7 +25,7 @@ impl Lowering<'_> {
         let span = self.drawn_span(id);
         let kind = self.choice(id, "Type").unwrap_or("Solid".into());
         self.other_fills(id, &kind);
-        let picture = match kind.as_ref() {
+        match kind.as_ref() {
             "Gradient" => self.gradient(id, size, span),
             "Horizontal" | "Vertical" => {
                 let far = match kind.as_ref() {
@@ -45,17 +45,15 @@ impl Lowering<'_> {
                     .collect();
                 let [start, end] =
                     ends.map(|[x, y]| Spot::Sides(Channel::Still(x), Channel::Still(y)));
-                self.filled(id, size, span, |lowering| {
-                    lowering.ramp(&stops, 1.0, [&start, &end], size)
-                })
+                self.graded_all(id, size, span, &stops, 1.0, [&start, &end])
             }
+            "Corner" => self.colored_corners(id, size, span),
             "Solid" => self.solid(id, size, span),
             other => {
                 self.note(id, format!("a `{other}` fill (its first colour alone)"));
                 self.solid(id, size, span)
             }
-        };
-        self.masked_by(id, picture)
+        }
     }
 
     /// Marks what the background `id` states of other fills than the one of
@@ -88,6 +86,68 @@ impl Lowering<'_> {
         }
     }
 
+    /// The background `id` of a colour in each corner, which keep their
+    /// strength where they are see-through.
+    fn colored_corners(&mut self, id: Id, size: [f64; 2], span: Span) -> Picture {
+        let colors = [["TopLeft", "TopRight"], ["BottomLeft", "BottomRight"]]
+            .map(|side| side.map(|corner| self.corner(id, corner)));
+        let full = colors.map(|side| side.map(|[r, g, b, _]| [r, g, b, 1.0]));
+        let picture = self.four_colors(id, size, span, full);
+        let picture = self.masked_by(id, picture);
+        if colors.iter().flatten().all(|color| color[3] >= 1.0) {
+            return picture;
+        }
+        // How see-through it is, in greys: a matte on black.
+        let greys = colors.map(|side| side.map(|[.., a]| [a, a, a, 1.0]));
+        let greys = self.four_colors(id, size, span, greys);
+        let greys = self.settled(id, greys);
+        let black = Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        };
+        let black = self.plain(id, size, black, span);
+        let mut own = self.matted_with(id, black, greys, false);
+        for layer in &mut own.layers {
+            if layer.track_matte == TrackMatte::Alpha {
+                layer.track_matte = TrackMatte::Luma;
+            }
+        }
+        let own = self.masked_by(id, own);
+        self.strong(id, own, picture)
+    }
+
+    /// A colour in each corner and all between them: the ramp between the
+    /// two at the top, less and less of it down over the one at the foot
+    /// ([D455]).
+    ///
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    fn four_colors(
+        &mut self,
+        id: Id,
+        size: [f64; 2],
+        span: Span,
+        [top, foot]: [[[f64; 4]; 2]; 2],
+    ) -> Picture {
+        const ACROSS: [[f64; 2]; 2] = [[0.0, 0.5], [1.0, 0.5]];
+        const DOWN: [[f64; 2]; 2] = [[0.5, 1.0], [0.5, 0.0]];
+        let fades = [[1.0; 4], [1.0, 1.0, 1.0, 0.0]];
+        let [fades, top, foot] =
+            [(fades, DOWN), (top, ACROSS), (foot, ACROSS)].map(|([near, far], ends)| {
+                let stops = [(0.0, near), (1.0, far)];
+                let stops = stops.map(|(offset, color)| Stop { offset, color });
+                let [start, end] =
+                    ends.map(|[x, y]| Spot::Sides(Channel::Still(x), Channel::Still(y)));
+                self.filled(id, size, span, |lowering| {
+                    lowering.ramp(&stops, 1.0, [&start, &end], size)
+                })
+            });
+        let mut picture = self.matted_with(id, top, fades, false);
+        picture.layers.extend(foot.layers);
+        self.whole(id, picture, true)
+    }
+
     /// The colour of a corner of `id` at the start.
     fn corner(&mut self, id: Id, corner: &str) -> [f64; 4] {
         let usual = [0.0, 0.0, 0.0, TOP_LEFT.1];
@@ -118,7 +178,12 @@ impl Lowering<'_> {
                 )
             }),
         };
-        self.faded(id, picture, &alpha, &format!("{}Alpha", TOP_LEFT.0))
+        let black = [red, green, blue]
+            .iter()
+            .all(|channel| channel.still() == Some(0.0));
+        let name = format!("{}Alpha", TOP_LEFT.0);
+        let picture = self.masked_by(id, picture);
+        self.thinned(id, picture, &alpha, &name, black)
     }
 
     /// A picture of `size` that is `color` all over, for as long as `span`.
@@ -159,11 +224,34 @@ impl Lowering<'_> {
                 ends()
             }
         };
-        let start = self.spot(id, "Start", [0.0, 0.0]);
-        let end = self.spot(id, "End", [1.0, 1.0]);
-        self.filled(id, size, span, |lowering| {
-            lowering.ramp(&stops, code, [&start, &end], size)
-        })
+        let start = self.spot(id, "Start", [0.0, 0.5]);
+        let end = self.spot(id, "End", [1.0, 0.5]);
+        self.graded_all(id, size, span, &stops, code, [&start, &end])
+    }
+
+    /// The background `id`, a gradient of `stops` as [`ramp`](Self::ramp)
+    /// draws it: where it is see-through its colours keep their strength.
+    fn graded_all(
+        &mut self,
+        id: Id,
+        size: [f64; 2],
+        span: Span,
+        stops: &[Stop],
+        code: f64,
+        ends: [&Spot<'_>; 2],
+    ) -> Picture {
+        let mut paint = |stops: &[Stop]| {
+            let picture = self.filled(id, size, span, |lowering| {
+                lowering.ramp(stops, code, ends, size)
+            });
+            self.masked_by(id, picture)
+        };
+        if stops.iter().all(|stop| stop.color[3] >= 1.0) {
+            return paint(stops);
+        }
+        let own = paint(&recolored(stops, |[.., a]| [0.0, 0.0, 0.0, a]));
+        let added = paint(&recolored(stops, |[r, g, b, _]| [r, g, b, 1.0]));
+        self.strong(id, own, added)
     }
 
     /// A gradient of `stops` between two points, of the type `code`.
@@ -175,24 +263,7 @@ impl Lowering<'_> {
             let y = y.scaled(-size[1], size[1] / 2.0);
             self.stream(&[&x, &y], Kind::Numbers, |v| Kept::Vector2([v[0], v[1]]))
         });
-        let colors = GradientStops {
-            colors: stops
-                .iter()
-                .map(|stop| ColorStop {
-                    offset: stop.offset.clamp(0.0, 1.0),
-                    midpoint: 0.5,
-                    color: stop.color.map(|c| c.clamp(0.0, 1.0)),
-                })
-                .collect(),
-            alphas: stops
-                .iter()
-                .map(|stop| AlphaStop {
-                    offset: stop.offset.clamp(0.0, 1.0),
-                    midpoint: 0.5,
-                    alpha: stop.color[3].clamp(0.0, 1.0),
-                })
-                .collect(),
-        };
+        let colors = gradient_of(stops);
         Group::new(
             "ADBE Vector Graphic - G-Fill",
             vec![
@@ -335,7 +406,16 @@ impl Lowering<'_> {
     pub(super) fn placeholder(&mut self, id: Id, name: &str) -> Picture {
         let size = self.frame;
         let seconds = self.span().end;
-        let item = self.footage(id, size, Media::Placeholder, seconds);
+        // Of a clip of several tracks it takes one.
+        let track = match self.choice(id, "Layer") {
+            Some(track) => track.parse().unwrap_or(0),
+            None => 0,
+        };
+        let media = match track {
+            0 => Media::Placeholder,
+            track => Media::Track(track),
+        };
+        let item = self.footage(id, size, media, seconds);
         if let Some(item) = self.items.iter_mut().find(|kept| kept.id == item) {
             name.clone_into(&mut item.name);
         }
@@ -377,8 +457,40 @@ fn lasts(clip: &Clip) -> f64 {
     }
 }
 
+/// The model's gradient of `stops`.
+pub(super) fn gradient_of(stops: &[Stop]) -> GradientStops {
+    let at = |stop: &Stop| stop.offset.clamp(0.0, 1.0);
+    GradientStops {
+        colors: stops
+            .iter()
+            .map(|stop| ColorStop {
+                offset: at(stop),
+                midpoint: 0.5,
+                color: stop.color.map(|c| c.clamp(0.0, 1.0)),
+            })
+            .collect(),
+        alphas: stops
+            .iter()
+            .map(|stop| AlphaStop {
+                offset: at(stop),
+                midpoint: 0.5,
+                alpha: stop.color[3].clamp(0.0, 1.0),
+            })
+            .collect(),
+    }
+}
+
+/// `stops` with each colour changed by `change`.
+pub(super) fn recolored(stops: &[Stop], change: impl Fn([f64; 4]) -> [f64; 4]) -> Vec<Stop> {
+    let stops = stops.iter().map(|stop| Stop {
+        offset: stop.offset,
+        color: change(stop.color),
+    });
+    stops.collect()
+}
+
 /// Black to white, what a gradient is by default.
-fn ends() -> Vec<Stop> {
+pub(super) fn ends() -> Vec<Stop> {
     [0.0, 1.0]
         .map(|offset| Stop {
             offset,

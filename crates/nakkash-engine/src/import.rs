@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use nakkash_format::{Diagnostic, Result};
 use nakkash_import::Project;
 use nakkash_import::format::{self, FORMATS, Layered, Opened};
-use nakkash_import::map::{Import, Options, Unmeasured};
+use nakkash_import::map::{Import, Line, Options, Unmeasured};
 use nakkash_text::{Face, FontSet, Typesetter};
 
 use crate::embedded;
@@ -314,7 +314,10 @@ pub fn substitute_fonts(import: &mut Import, fonts: &FontSet) -> Result<()> {
         }
         import.rename_fonts(&renames)?;
         import.substitute_fonts(&substitutes)?;
-        import.size_by_line(|name| fonts.named(name).and_then(Face::line_height))?;
+        import.size_by_line(|name| {
+            let [ascent, descent] = fonts.named(name).and_then(Face::line)?;
+            Some(Line { ascent, descent })
+        })?;
         let mut typesetter = Typesetter::new(fonts.clone());
         import.box_missing_glyphs(|document, address| {
             missing_glyphs(document.scene(), address, &mut typesetter).unwrap_or_default()

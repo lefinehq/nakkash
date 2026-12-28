@@ -119,6 +119,11 @@ impl<'a> Message<'a> {
         self.all(number).next()
     }
 
+    /// Whether every field has one of `numbers`.
+    pub(super) fn only(&self, numbers: &[u64]) -> bool {
+        self.0.iter().all(|(own, _)| numbers.contains(own))
+    }
+
     /// Every field `number`, in order.
     pub(super) fn all(&self, number: u64) -> impl Iterator<Item = Field<'a>> {
         let own = self.0.iter().filter(move |(own, _)| *own == number);

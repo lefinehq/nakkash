@@ -216,8 +216,8 @@ fn a_mask_on_a_transform_is_named() {
 }
 
 #[rstest]
-#[case::still("Input { Value = 0.03 }", Some(8.7))]
-#[case::keyed("Input { SourceOp = \"Grow\" }", Some(4.35))]
+#[case::still("Input { Value = 0.03 }", Some(2.61 / 0.37))]
+#[case::keyed("Input { SourceOp = \"Grow\" }", Some(1.305 / 0.37))]
 #[case::none("Input { Value = 0 }", None)]
 fn a_soft_edge_spreads_by_a_share_of_the_width(#[case] soft: &str, #[case] expected: Option<f64>) {
     let made = cut(&format!(
@@ -225,7 +225,7 @@ fn a_soft_edge_spreads_by_a_share_of_the_width(#[case] soft: &str, #[case] expec
          Grow = BezierSpline {{ KeyFrames = {{ [0] = {{ 0, Flags = {{ Linear = true }} }}, [10] = {{ 0.03 }} }} }},"
     ));
     let feather = value(&top(&made)[0], "ADBE Mask Feather", 0.5);
-    // 0.435 of 0.03 of 200 px, by the 0.3 px that a px of feather spreads.
+    // 0.435 of 0.03 of 200 px, by the 0.37 px that a px of feather spreads.
     match (feather, expected) {
         (Some(Kept::Vector2([x, y])), Some(feather)) => {
             assert!((x - feather).abs() < 1e-9 && x == y, "{x} {y}");
@@ -264,11 +264,12 @@ fn middle(made: &Lowered, time: f64) -> [f64; 2] {
     &[(0.0, [0.0, 0.0]), (1.0, [0.5, 0.5])],
     2
 )]
-// 100 px down one side, then 200 along the other: by its length.
+// 100 px down one side, then 200 along the other: by its length in shares
+// of the picture, of which either is one.
 #[case::round_a_corner(
     "{ X = -0.5, Y = 0.5 }, { X = -0.5, Y = -0.5 }, { X = 0.5, Y = -0.5 }",
-    &[(0.0, [0.0, 0.0]), (0.5, [0.25, 1.0]), (1.0, [1.0, 1.0])],
-    11
+    &[(0.0, [0.0, 0.0]), (0.5, [0.0, 1.0]), (1.0, [1.0, 1.0])],
+    3
 )]
 fn a_mask_goes_along_a_path(
     #[case] points: &str,
@@ -325,7 +326,7 @@ fn a_border_grows_a_mask_that_is_filled() {
     };
     let grown = value(layer, "ADBE Mask Offset", 0.0);
     assert_eq!(grown, Some(Kept::Number(2.0)));
-    assert_eq!(notes(&made), [format!("M: {BORDER_GUESSED}")]);
+    assert_eq!(notes(&made), [""; 0]);
 }
 
 /// Three corners, the last at `last`.

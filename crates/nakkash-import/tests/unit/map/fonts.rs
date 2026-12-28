@@ -222,8 +222,14 @@ fn a_size_given_by_the_line_is_made_the_fonts_em_once_the_font_is_known() {
         { "range": [2, 3], "font": "Unknown 60", "tracking": 40 },
     ]);
     let line = |name: &str| match name {
-        "Inter-Bold" => Some(1.1),
-        "Tall" => Some(1.5),
+        "Inter-Bold" => Some(Line {
+            ascent: 0.85,
+            descent: 0.25,
+        }),
+        "Tall" => Some(Line {
+            ascent: 1.0,
+            descent: 0.5,
+        }),
         _ => None,
     };
     import.size_by_line(line).expect("the scene stays valid");
@@ -247,6 +253,39 @@ fn a_size_given_by_the_line_is_made_the_fonts_em_once_the_font_is_known() {
 fn a_size_that_is_the_fonts_em_stays() {
     let mut import = imported();
     let before = import.json.clone();
-    import.size_by_line(|_| Some(2.0)).expect("nothing to do");
+    import
+        .size_by_line(|_| {
+            Some(Line {
+                ascent: 1.0,
+                descent: 1.0,
+            })
+        })
+        .expect("nothing to do");
     assert_eq!(import.json, before);
+}
+
+#[test]
+fn a_text_that_hangs_by_the_top_of_its_line_is_moved_as_its_font_says() {
+    let hung = |by: f64, line: fn(&str) -> Option<Line>| {
+        let mut import = imported();
+        import.text_size = TextSize::Line;
+        let title = import.json["layers"][1]["id"].as_str().expect("an id");
+        let title: Id = title.parse().expect("an id");
+        import.json["layers"][1]["font"] = json!("Inter-Bold 44");
+        import.json["layers"][1]["anchor"] = json!([3, 10]);
+        import.hung = [(Address::written(None, title), by)].into();
+        import.size_by_line(line).expect("the scene stays valid");
+        import.json["layers"][1]["anchor"].clone()
+    };
+    let known = |_: &str| {
+        Some(Line {
+            ascent: 0.85,
+            descent: 0.25,
+        })
+    };
+    // An em, 40 px, less the quarter of it below the foot.
+    assert_eq!(hung(1.0, known), json!([3, -20]));
+    assert_eq!(hung(0.5, known), json!([3, -5]));
+    // The same quarter in a line of 1.2 where the font is not at hand.
+    assert_eq!(hung(1.0, |_| None), json!([3, -17.5]));
 }

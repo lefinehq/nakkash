@@ -4,16 +4,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use kurbo::Rect;
 use nakkash_format::Result;
 
 use crate::animate::Parts;
 use nakkash_format::key::{ANIM, FONT, RUNS, TEXT};
 use nakkash_format::text::{
-    Align, Caps, CharacterStyle, Kerning, Leading, MissingGlyphs, Outlines, Script, TextContent,
-    TextFit,
+    Align, BoxAround, Caps, CharacterStyle, Kerning, Leading, MissingGlyphs, Outlines, Script,
+    TextContent, TextFit,
 };
 use nakkash_text::{
-    Fit, FontAsk, FontQuery, FontSet, Slant, StyledRun, StyledText, TextFrame, TextLayout,
+    Fit, FontAsk, FontQuery, FontSet, Line, Slant, StyledRun, StyledText, TextFrame, TextLayout,
     Typesetter,
 };
 
@@ -35,6 +36,94 @@ impl TextNode {
     /// The style of glyph run `run` of the layout.
     pub fn style_of(&self, run: usize) -> &CharacterStyle {
         &self.content.runs[self.layout.runs[run].style_run].style
+    }
+}
+
+impl TextNode {
+    /// The boxes behind the words (`TextBox`), in the layer's own
+    /// coordinates: none unless the style has one, and none along a path.
+    pub fn boxes(&self) -> Vec<Rect> {
+        match &self.content.whole.boxed {
+            Some(boxed) if self.content.whole.path.mask.is_none() => {
+                self.around(boxed.around, boxed.pad)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The box of each part `around` of the text, from the ascent of its
+    /// first line to the descent of its last, `pad` px past it across and
+    /// down, in the layer's own coordinates as the words are laid out.
+    pub fn around(&self, around: BoxAround, pad: [f64; 2]) -> Vec<Rect> {
+        let lines = self.layout.lines.iter();
+        // The tracking after each character is no part of what a box is
+        // around.
+        let after = |line: &Line| {
+            let runs = self.layout.runs.iter().enumerate();
+            let mut own = runs.filter(|(_, run)| std::ptr::eq(line, &self.layout.lines[run.line]));
+            own.next_back().map_or(0.0, |(at, run)| {
+                self.style_of(at).tracking / 1000.0 * run.size
+            })
+        };
+        // What lies from `x` for `width` px on `line`.
+        let on = |line: &Line, x: f64, width: f64| {
+            Rect::new(
+                x,
+                line.baseline - line.ascent,
+                x + width,
+                line.baseline + line.descent,
+            )
+        };
+        let parts = |line: &Line, by_word: bool| -> Vec<Rect> {
+            let words = &self.content.text[line.range.clone()];
+            let mut found: Vec<Rect> = Vec::new();
+            let mut joined = false;
+            let mut starts = 0.0;
+            for (character, ends) in words.chars().zip(&line.advances) {
+                let part = on(line, line.x + starts, ends - starts - after(line));
+                starts = *ends;
+                let space = character.is_whitespace();
+                match found.last_mut() {
+                    Some(last) if joined && by_word && !space => *last = last.union(part),
+                    _ if !space => found.push(part),
+                    _ => {}
+                }
+                joined = !space;
+            }
+            found
+        };
+        let around: Vec<Rect> = match around {
+            BoxAround::Text => lines
+                .map(|line| on(line, line.x, line.width - after(line)))
+                .reduce(|a, b| a.union(b))
+                .into_iter()
+                .collect(),
+            BoxAround::Line => lines
+                .map(|line| on(line, line.x, line.width - after(line)))
+                .collect(),
+            BoxAround::Word => lines.flat_map(|line| parts(line, true)).collect(),
+            BoxAround::Char => lines.flat_map(|line| parts(line, false)).collect(),
+        };
+        let [across, down] = pad;
+        around
+            .into_iter()
+            .map(|part| part.inflate(across, down))
+            .filter(|part| part.width() > 0.0 && part.height() > 0.0)
+            .collect()
+    }
+
+    /// `glyphs`, what the words cover, and the boxes behind them.
+    pub(crate) fn with_boxes(&self, glyphs: Rect) -> Rect {
+        let edge = self.content.whole.boxed.map_or(0.0, |boxed| {
+            if boxed.stroke[3] > 0.0 {
+                boxed.stroke_width / 2.0
+            } else {
+                0.0
+            }
+        });
+        self.boxes()
+            .into_iter()
+            .fold(glyphs, |all, part| all.union(part.inflate(edge, edge)))
     }
 }
 

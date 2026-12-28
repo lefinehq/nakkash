@@ -25,7 +25,7 @@
 //! A stroke follows the glyph's outline as it is drawn, after the vertical
 //! stretch and the faux italic slant, so it is as wide across a stem as
 //! along a bar. Its corners are mitred up to [`STROKE_MITER_LIMIT`] and
-//! bevelled past it (D326).
+//! bevelled past it (D326), unless `stroke-join` says otherwise.
 //!
 //! # Depth
 //!
@@ -59,11 +59,11 @@
 //!   tops lean right, the baseline stays put. The slant comes before the
 //!   horizontal and vertical scales, which change the angle seen.
 
-use nakkash_format::text::{CharacterStyle, PaintAcross, PaintOrder};
-use nakkash_raster::kurbo::Affine;
+use nakkash_format::text::{CharacterStyle, PaintAcross, PaintOrder, StrokeJoin, TextGradient};
+use nakkash_raster::kurbo::{Affine, Point, Rect, Shape, Vec2};
 use nakkash_raster::{
-    Color, DrawStyle, Effect, FillRule, Glyph, GlyphDraw, Layer, Node, Paint, ParamValue,
-    StrokeStyle,
+    Color, DrawStyle, Effect, FillRule, Glyph, GlyphDraw, Gradient, GradientShape, Join, Layer,
+    Node, Paint, ParamValue, PathDraw, Stop, StrokeStyle,
 };
 use nakkash_scene::space::View;
 use nakkash_scene::{GlyphState, TextNode};
@@ -76,6 +76,9 @@ use super::{color, moved, opaque_enough};
 /// corpus references (D326), which keep corners up to 2.29 and cut those
 /// from 2.53.
 pub(crate) const STROKE_MITER_LIMIT: f64 = 2.4;
+
+/// How far the outline of a box may be from its rounded corners, in px.
+const ROUNDED: f64 = 1e-3;
 
 /// The width of the stroke that thickens glyphs of `size` px for faux bold:
 /// 1/24 of the size at 9 px and below, 1/32 at 36 px and above, and linear
@@ -154,7 +157,8 @@ pub(super) fn draws(
         }
         _ => glyphs,
     };
-    match text.content.whole.paint_across {
+    let mut out = boxes(text);
+    out.extend(match text.content.whole.paint_across {
         PaintAcross::Each => pass(text, glyphs, None),
         PaintAcross::FillsOver => [
             pass(text, glyphs, Some(Paints::Stroke)),
@@ -166,7 +170,39 @@ pub(super) fn draws(
             pass(text, glyphs, Some(Paints::Stroke)),
         ]
         .concat(),
+    });
+    out
+}
+
+/// The boxes behind the words of `text`, each filled and then edged. An
+/// animator moves the letters and leaves them.
+fn boxes(text: &TextNode) -> Vec<Node> {
+    let Some(boxed) = text.content.whole.boxed else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for part in text.boxes() {
+        let round = boxed.round.min(part.width() / 2.0).min(part.height() / 2.0);
+        let path = match round > 0.0 {
+            true => part.to_rounded_rect(round).to_path(ROUNDED),
+            false => part.to_path(ROUNDED),
+        };
+        let mut draw = |rgba: [f64; 4], style: DrawStyle| {
+            if opaque_enough(rgba) {
+                out.push(Node::Path(PathDraw {
+                    path: path.clone(),
+                    paint: Paint::Solid(color(rgba)),
+                    style,
+                }));
+            }
+        };
+        draw(boxed.fill, DrawStyle::Fill(FillRule::NonZero));
+        if boxed.stroke_width > 0.0 {
+            let edge = StrokeStyle::new(boxed.stroke_width);
+            draw(boxed.stroke, DrawStyle::Stroke(edge));
+        }
     }
+    out
 }
 
 /// `glyphs` with each one moved in depth placed in its 3D layer's own
@@ -236,11 +272,32 @@ fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Nod
                     .map(|r| r.glyphs.len())
                     .sum::<usize>()
     );
+    let parts = text
+        .content
+        .whole
+        .gradient
+        .as_ref()
+        .map_or_else(Vec::new, |g| text.around(g.around, g.pad));
     let mut out = Vec::new();
     let mut first = 0;
     for (r, run) in text.layout.runs.iter().enumerate() {
         let style = text.style_of(r);
-        let face = Face::new(run, style, only);
+        let mut face = Face::new(run, style, only);
+        if let Some(gradient) = &text.content.whole.gradient {
+            // Each glyph has the gradient of its own part.
+            let resting = rest(style);
+            let states = glyphs.get(first..first + run.glyphs.len());
+            first += run.glyphs.len();
+            let baseline = text.layout.lines[run.line].baseline;
+            for (i, laid) in run.glyphs.iter().enumerate() {
+                let state = states.map_or(&resting, |states| &states[i]);
+                face.over = over(gradient, &parts, laid.x + laid.advance / 2.0, baseline);
+                let id = state.glyph.unwrap_or(laid.id);
+                let glyph = nakkash_text::Glyph { id, ..laid.clone() };
+                face.draw(&[glyph], state, &mut out);
+            }
+            continue;
+        }
         if glyphs.is_empty() {
             face.draw(&run.glyphs, &rest(style), &mut out);
             continue;
@@ -294,6 +351,39 @@ fn blurs([x, y]: [f64; 2]) -> Vec<Effect> {
     }
 }
 
+/// `gradient` over the part of `parts` that holds the point at `x` across on
+/// the line whose baseline is at `y`, and the paint it takes the place of.
+fn over(gradient: &TextGradient, parts: &[Rect], x: f64, y: f64) -> Option<(Paints, Gradient)> {
+    let part = parts.iter().find(|part| part.contains(Point::new(x, y)))?;
+    let (sin, cos) = gradient.angle.to_radians().sin_cos();
+    // How much of it one px across and one px down is, in the part's box
+    // drawn as a square.
+    let long = gradient.scale.max(1e-6);
+    let (across, down) = (cos / part.width() / long, sin / part.height() / long);
+    let half = 0.5 / (across * across + down * down);
+    let half = Vec2::new(across * half, down * half);
+    let paint = match gradient.stroke {
+        true => Paints::Stroke,
+        false => Paints::Fill,
+    };
+    let stops = gradient.stops.iter().map(|(offset, rgba)| Stop {
+        offset: *offset as f32,
+        color: color(*rgba),
+    });
+    Some((
+        paint,
+        Gradient {
+            shape: GradientShape::Linear {
+                start: part.center() - half,
+                end: part.center() + half,
+            },
+            stops: stops.collect(),
+            transform: Affine::IDENTITY,
+            straight: false,
+        },
+    ))
+}
+
 /// A glyph's state where no animator moves it: as its run's style sets it.
 fn rest(style: &CharacterStyle) -> GlyphState {
     GlyphState {
@@ -316,6 +406,8 @@ fn rest(style: &CharacterStyle) -> GlyphState {
 struct Face<'a> {
     run: &'a GlyphRun,
     order: PaintOrder,
+    /// The corners of its stroke.
+    join: Join,
     /// The faux bold stroke's width, zero without faux bold.
     bold: f64,
     /// How each glyph is drawn about its origin: stretched up by its run's
@@ -323,6 +415,8 @@ struct Face<'a> {
     shape: Option<Affine>,
     /// The one paint it draws, or both.
     only: Option<Paints>,
+    /// The gradient that takes the place of one of its paints.
+    over: Option<(Paints, Gradient)>,
 }
 
 /// One paint of a glyph, and the drawing operations it is made of.
@@ -337,7 +431,13 @@ impl<'a> Face<'a> {
         Face {
             run,
             only,
+            over: None,
             order: style.paint,
+            join: match style.stroke_join {
+                StrokeJoin::Miter => Join::Miter,
+                StrokeJoin::Round => Join::Round,
+                StrokeJoin::Bevel => Join::Bevel,
+            },
             bold: match style.faux_bold {
                 true => bold_width(run.size),
                 false => 0.0,
@@ -410,6 +510,7 @@ impl<'a> Face<'a> {
             paint: Paints::Stroke,
             color: state.stroke,
             styles: vec![DrawStyle::Stroke(StrokeStyle {
+                join: self.join,
                 miter_limit: STROKE_MITER_LIMIT,
                 ..StrokeStyle::new(state.stroke_width + self.bold)
             })],
@@ -428,22 +529,25 @@ impl<'a> Face<'a> {
     /// The leaves of one paint over `glyphs`, at `opacity`.
     fn ink(&self, ink: &Ink, glyphs: &[nakkash_text::Glyph], opacity: f64) -> Vec<Node> {
         let rgba = color(ink.color).with_opacity(opacity as f32);
+        let paint = match &self.over {
+            Some((of, gradient)) if *of == ink.paint => Paint::Gradient(Box::new(gradient.clone())),
+            _ => Paint::Solid(Color { a: 1.0, ..rgba }),
+        };
         if ink.styles.len() == 1 || rgba.a >= 1.0 {
             return ink
                 .styles
                 .iter()
-                .map(|style| self.leaf(glyphs, Paint::Solid(rgba), style.clone()))
+                .map(|style| self.leaf(glyphs, paint.with_opacity(rgba.a), style.clone()))
                 .collect();
         }
         // The fill and its faux bold stroke overlap along the outline; drawn
         // at full strength into one buffer, the union takes the alpha once.
-        let solid = Paint::Solid(Color { a: 1.0, ..rgba });
         vec![Node::Layer(Layer {
             opacity: rgba.a,
             ..Layer::new(
                 ink.styles
                     .iter()
-                    .map(|style| self.leaf(glyphs, solid.clone(), style.clone()))
+                    .map(|style| self.leaf(glyphs, paint.clone(), style.clone()))
                     .collect(),
             )
         })]

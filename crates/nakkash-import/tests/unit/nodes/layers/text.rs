@@ -8,10 +8,6 @@ use super::*;
 use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{lowered, notes, top, value};
 
-/// What a text is named for that does not hang from its bottom.
-const READING: &str =
-    "T: how high a text stands that hangs from its top or middle (by its capitals)";
-
 /// A text with `inputs`, and `more` tools.
 fn text(inputs: &str, more: &str) -> Lowered {
     lowered(&format!(
@@ -52,24 +48,26 @@ fn a_text_stays_text() {
         value(layer, "ADBE Position", 0.0),
         Some(Kept::Vector3([50.0, 25.0, 0.0]))
     );
-    // Half a capital above the foot of its one line.
+    // On the foot of its one line, less half of what its font says.
     assert_eq!(
         value(layer, "ADBE Anchor Point", 0.0),
-        Some(Kept::Vector3([0.0, -8.0 * CAPITAL, 0.0]))
+        Some(Kept::Vector3([0.0, 0.0, 0.0]))
     );
-    assert_eq!(notes(&made), [READING]);
+    assert_eq!(made_of.frame, TextFrame::Hung { by: 0.5 });
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[rstest]
-#[case::its_left(-1, 0, Justification::Left, (16.0 - 16.0 * CAPITAL) / 2.0)]
+#[case::its_left(-1, 0, Justification::Left, 8.0, 0.5)]
 // The foot of its last line, whatever the font.
-#[case::its_right_bottom(1, 1, Justification::Right, 16.0)]
-#[case::its_top(0, -1, Justification::Center, -16.0 * CAPITAL)]
+#[case::its_right_bottom(1, 1, Justification::Right, 16.0, 0.0)]
+#[case::its_top(0, -1, Justification::Center, 0.0, 1.0)]
 fn a_text_hangs_from_the_side_it_says(
     #[case] across: i8,
     #[case] up: i8,
     #[case] justification: Justification,
     #[case] anchor: f64,
+    #[case] by: f64,
 ) {
     let made = text(
         &format!(
@@ -87,6 +85,7 @@ fn a_text_hangs_from_the_side_it_says(
         panic!("an anchor");
     };
     assert!((y - anchor).abs() < 1e-9, "{y}");
+    assert_eq!(document(&made, 0.0).frame, TextFrame::Hung { by });
 }
 
 #[test]
@@ -136,31 +135,16 @@ fn a_modifier_on_the_words_gives_the_words_alone() {
         "Follow = StyledTextFollower { Inputs = { Text = Input { Value = \"Hello\" } } },",
     );
     assert_eq!(document(&made, 0.0).text, "Hello");
-    assert_eq!(
-        notes(&made),
-        [
-            "T: a `StyledTextFollower` modifier on its words (the words alone)",
-            READING,
-        ]
-    );
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[test]
-fn shading_elements_after_the_first_are_named_whole() {
+fn what_of_a_text_is_not_drawn_is_named() {
     let made = text(
-        "StyledText = Input { Value = \"Hello\" }, Enabled2 = Input { Value = 1 },
-         Thickness2 = Input { Value = 0.08 }, Red2 = Input { Value = 1 },
-         LayoutWidth = Input { Value = 1.2 }",
+        "StyledText = Input { Value = \"Hello\" }, LayoutWidth = Input { Value = 1.2 }",
         "",
     );
-    assert_eq!(
-        notes(&made),
-        [
-            "T: shading element 2, such as an outline or a shadow (left out)",
-            READING,
-            "T: `LayoutWidth` of a `TextPlus`",
-        ]
-    );
+    assert_eq!(notes(&made), ["T: `LayoutWidth` of a `TextPlus`"]);
 }
 
 #[test]
@@ -181,7 +165,7 @@ fn an_expression_may_count() {
         [at(0.0), at(4.0), at(5.0), at(19.0)],
         ["0%", "0%", "1%", "3%"]
     );
-    assert_eq!(notes(&made), [READING]);
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[test]
@@ -234,5 +218,21 @@ fn a_text_that_changes_its_font_is_one_for_each() {
             ("OpenSans-Bold".to_owned(), 0.4, end)
         ]
     );
-    assert_eq!(notes(&made), [READING]);
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_layout_that_grows_scales_the_text() {
+    let made = text(
+        "StyledText = Input { Value = \"Hello\" }, Size = Input { Value = 0.1 },
+         LayoutSize = Input { SourceOp = \"Grows\", Source = \"Value\" }",
+        "Grows = BezierSpline { KeyFrames = { [0] = { 0.5, Flags = { Linear = true } },
+             [10] = { 1, Flags = { Linear = true } } } },",
+    );
+    let scale = |frame: f64| {
+        let scale = value(&top(&made)[0], "ADBE Scale", frame / 10.0).expect("a scale");
+        scale.numbers().expect("numbers")[0]
+    };
+    let grown = scale(10.0) / scale(0.0);
+    assert!((grown - 2.0).abs() < 1e-6, "{grown}");
 }

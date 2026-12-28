@@ -1,0 +1,5 @@
+- A `.drp` clip moves by shares of its picture, not of the frame, and a dissolve is as far through in each frame as in the original.
+- A text of a composition of nodes that hangs from its top or middle stands where the original draws it, by its font's own measures.
+- `gaussian-blur`, `box-blur`, `cross-blur` and `channel-blur` with `edges` `repeat` repeat the edge of the layer's box; the edges of a picture that did not fill the canvas to the px faded ([D455](docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md)).
+- A key of a composition of nodes that is marked straight but has bent handles leaves by its handles, as in the original ([D455](docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md)).
+- Along a path of a composition of nodes, and with a colour of an alpha below 1, a picture stands and looks as in the original ([D455](docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md)).

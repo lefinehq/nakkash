@@ -176,29 +176,51 @@ fn a_point_with_keys_for_each_side_keeps_them() {
     assert_eq!(y, Kept::Number(75.0));
 }
 
-/// A merge whose centre goes along a path of two straight sides, 60 and 60
-/// px, keyed by `keys`.
-fn along(keys: &str) -> Lowered {
+/// A merge whose centre goes along the path through `points`, keyed by
+/// `keys`.
+fn along(points: &str, keys: &str) -> Lowered {
     merged(
         "Center = Input { SourceOp = \"Path1\", Source = \"Position\" }",
         &format!(
             "Path1 = PolyPath {{ Inputs = {{
                  Displacement = Input {{ SourceOp = \"Far\", Source = \"Value\" }},
-                 PolyLine = Input {{ Value = Polyline {{ Points = {{
-                     {{ X = -0.3, Y = 0 }}, {{ X = 0, Y = 0 }}, {{ X = 0, Y = 0.6 }} }} }} }} }} }},
+                 PolyLine = Input {{ Value = Polyline {{ Points = {{ {points} }} }} }} }} }},
              Far = BezierSpline {{ KeyFrames = {{ {keys} }} }},"
         ),
     )
 }
 
+/// Two sides of 60 px each, which are 0.3 of the width and 0.6 of the height.
+const CORNER: &str = "{ X = -0.3, Y = 0 }, { X = 0, Y = 0 }, { X = 0, Y = 0.6 }";
+
 #[rstest]
-#[case::a_key_at_each_point(
+// The corner is a third of the way, as its sides count in shares.
+#[case::by_the_corner(
+    CORNER,
     "[0] = { 0, Flags = { Linear = true } }, [10] = { 0.5, Flags = { Linear = true } }, [20] = { 1 }",
-    3
+    21,
+    [[40.0, 50.0], [85.0, 50.0], [100.0, 12.5]]
 )]
-#[case::from_end_to_end("[0] = { 0, Flags = { Linear = true } }, [20] = { 1 }", 21)]
-fn a_path_is_followed_by_length(#[case] keys: &str, #[case] count: usize) {
-    let made = along(keys);
+#[case::from_end_to_end(
+    CORNER,
+    "[0] = { 0, Flags = { Linear = true } }, [20] = { 1 }",
+    21,
+    [[40.0, 50.0], [85.0, 50.0], [100.0, 12.5]]
+)]
+// A side alone goes evenly in px as well, and needs no more than its keys.
+#[case::one_side(
+    "{ X = -0.3, Y = 0 }, { X = 0, Y = 0.6 }",
+    "[0] = { 0, Flags = { Linear = true } }, [20] = { 1 }",
+    2,
+    [[40.0, 50.0], [55.0, 35.0], [85.0, 5.0]]
+)]
+fn a_path_is_followed_by_its_length_in_shares(
+    #[case] points: &str,
+    #[case] keys: &str,
+    #[case] count: usize,
+    #[case] expected: [[f64; 2]; 3],
+) {
+    let made = along(points, keys);
     let layer = &top(&made)[0];
     let positions = layer
         .properties
@@ -206,11 +228,7 @@ fn a_path_is_followed_by_length(#[case] keys: &str, #[case] count: usize) {
         .find(|property| property.match_name == "ADBE Position")
         .expect("a position");
     assert!(matches!(&positions.value, Stream::Animated(keys) if keys.len() == count));
-    for (time, expected) in [
-        (0.0, [40.0, 50.0]),
-        (0.5, [70.0, 50.0]),
-        (1.5, [100.0, 20.0]),
-    ] {
+    for (time, expected) in [0.0, 0.5, 1.5].into_iter().zip(expected) {
         let at = first(&made, "ADBE Position", time);
         let off = (at[0] - expected[0]).hypot(at[1] - expected[1]);
         assert!(off < 1e-3, "at {time}: {at:?}");
@@ -305,4 +323,39 @@ fn what_a_layer_of_many_states_besides_is_named() {
             "All: `Layer1.Size` of a `MultiMerge`"
         ]
     );
+}
+
+#[test]
+fn a_path_lies_about_its_own_centre() {
+    let made = merged(
+        "Center = Input { SourceOp = \"Path1\", Source = \"Position\" }",
+        "Path1 = PolyPath { Inputs = { Center = Input { Value = { 0.6, 0.25 } },
+             PolyLine = Input { Value = Polyline { Points = { { X = -0.1, Y = 0 }, { X = 0.1, Y = 0 } } } } } },",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    assert_eq!(first(&made, "ADBE Position", 0.0), [100.0, 75.0, 0.0]);
+}
+
+#[test]
+fn a_vector_counts_in_widths_of_the_picture() {
+    let made = merged(
+        "Center = Input { SourceOp = \"V\", Source = \"Position\" }",
+        "V = Vector { Inputs = { Distance = Input { Value = 0.1 }, Angle = Input { Value = 90 } } },",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let at = first(&made, "ADBE Position", 0.0);
+    // 20 px up, in a picture 200 px wide.
+    assert!(
+        (at[0] - 100.0).abs() < 1e-9 && (at[1] - 30.0).abs() < 1e-9,
+        "{at:?}"
+    );
+}
+
+#[test]
+fn a_published_point_stands_for_its_own() {
+    let made = merged(
+        "Center = Input { SourceOp = \"P\", Source = \"Value\" }",
+        "P = PublishPoint { Inputs = { Value = Input { Value = { 0.25, 0.75 } } } },",
+    );
+    assert_eq!(first(&made, "ADBE Position", 0.0), [50.0, 25.0, 0.0]);
 }

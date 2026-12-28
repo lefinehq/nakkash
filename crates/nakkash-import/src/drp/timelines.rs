@@ -20,7 +20,7 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use roxmltree::{Node, NodeId};
 
 use super::kept::Left;
-use super::message::{Message, Unread, unpack};
+use super::message::{Field, Message, Unread, unpack};
 use super::model::{
     Media, Placed, Problem, Settings, Speed, Timeline, TimelineKind, Track, TrackKind, Transition,
 };
@@ -163,6 +163,7 @@ impl Reader {
             let kind = match node.tag_name().name() {
                 "Sm2MpCompoundClip" => TimelineKind::Compound,
                 "Sm2MpMulticamClip" => TimelineKind::Multicam,
+                "Sm2MpFusionClip" => TimelineKind::Worked,
                 _ => TimelineKind::Timeline,
             };
             let own = sequence.attribute("DbId").unwrap_or(id).to_owned();
@@ -321,7 +322,8 @@ impl Reader {
             name: node.text_of("UserDefinedName").map(str::to_owned),
             angle,
             kind,
-            switches: number(node, "Flags"),
+            off: number(node, "Flags") & OFF != 0,
+            switches: number(node, "Flags") & !OFF,
             clips: Vec::new(),
             transitions: Vec::new(),
         };
@@ -339,7 +341,10 @@ impl Reader {
                 .descendants()
                 .find_map(|inner| composed.get(&inner.id()).copied());
             match element.has_tag_name(TRANSITION) {
-                true => track.transitions.push(transition(element, composition)?),
+                true => {
+                    let transition = self.transition(element, of, composition, left)?;
+                    track.transitions.push(transition);
+                }
                 false => {
                     let clip = self.clip(element, of, composition, left)?;
                     track.clips.push(clip);
@@ -348,6 +353,39 @@ impl Reader {
         }
         self.tracks.entry(of.to_owned()).or_default().push(track);
         Ok(())
+    }
+
+    /// The transition `node`, on a track of the timeline `of`.
+    fn transition(
+        &mut self,
+        node: Node<'_, '_>,
+        of: &str,
+        composition: Option<usize>,
+        left: &mut Left,
+    ) -> Result<Transition> {
+        let name = node
+            .text_of("PrettyType")
+            .or_else(|| node.text_of("Name"))
+            .unwrap_or("transition");
+        let kept = bytes(node.text_of("EffectFiltersBA"));
+        let (kind, left_out) = match kept.map(|kept| settings::passing(&kept, left)) {
+            None => (None, Vec::new()),
+            Some(Ok(read)) => read,
+            Some(Err(Unread::Spent)) => return Err(spent()),
+            Some(Err(Unread::Damaged(why))) => {
+                let what = format!("what is changed of it, which does not read: {why}");
+                self.problem(Some(of), name, what);
+                (None, Vec::new())
+            }
+        };
+        Ok(Transition {
+            start: place(node, "Start", name)?,
+            duration: place(node, "Duration", name)?,
+            composition,
+            kind,
+            left_out,
+            name: name.to_owned(),
+        })
     }
 
     /// The clip `node`, on a track of the timeline `of`.
@@ -381,6 +419,7 @@ impl Reader {
         };
         let angle = Message::read(&fields).and_then(|fields| fields.inside(1)?.text(3));
         Ok(Placed {
+            off: number(node, "Flags") & OFF != 0,
             start: place(node, "Start", name)?,
             duration: place(node, "Duration", name)?,
             from: place(node, "In", name)?,
@@ -401,6 +440,9 @@ impl Reader {
     }
 }
 
+/// The switch of a clip and of a track that turns it off.
+const OFF: i64 = 2;
+
 /// Whether the clip or the timeline `node` has a grade: it keeps versions
 /// of one, of which one is active, and each says whether it corrects
 /// anything. Where none is said to be active, any that does counts.
@@ -415,20 +457,6 @@ fn graded(node: Node<'_, '_>) -> bool {
         Some(version) => corrects(version),
         None => versions().any(corrects),
     }
-}
-
-/// The transition `node`.
-fn transition(node: Node<'_, '_>, composition: Option<usize>) -> Result<Transition> {
-    let name = node
-        .text_of("PrettyType")
-        .or_else(|| node.text_of("Name"))
-        .unwrap_or("transition");
-    Ok(Transition {
-        start: place(node, "Start", name)?,
-        duration: place(node, "Duration", name)?,
-        composition,
-        name: name.to_owned(),
-    })
 }
 
 /// The number of frames the element `name` of `node` holds, 0 where it is
@@ -529,7 +557,10 @@ fn sounds(kept: Option<&[u8]>) -> f64 {
 ///
 /// It is a mark and numbers: the time of the last frame alone, for a source
 /// that plays as it is, or before the two ends of a line, each a time and
-/// the time of the source it shows. Else it is a table with keys.
+/// the time of the source it shows. Else it is a table, whose points are a
+/// message ([D455]).
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
 fn speed(map: &[u8], rate: Option<f64>) -> Speed {
     let numbers: Vec<f64> = match (map.split_first(), map.split_first_chunk::<8>()) {
         // The highest byte first, in files of version 18 and later.
@@ -542,7 +573,7 @@ fn speed(map: &[u8], rate: Option<f64>) -> Speed {
             .filter_map(|n| Some(f64::from_le_bytes(*n.first_chunk()?)))
             .collect(),
         (None, _) => return Speed::Own,
-        _ => return Speed::Curve,
+        _ => return points(map).map_or(Speed::Curve, Speed::Along),
     };
     match numbers.as_slice() {
         [_] => Speed::Own,
@@ -552,12 +583,42 @@ fn speed(map: &[u8], rate: Option<f64>) -> Speed {
             let frame = 2.0 / rate.filter(|rate| *rate > 0.0).unwrap_or(24.0);
             match lasts > 0.0 && plays.is_finite() {
                 true if (plays - lasts).abs() <= frame => Speed::Own,
-                true => Speed::Times(plays / lasts),
+                true => Speed::Along(vec![[*from, *shows], [*to, *last]]),
                 false => Speed::Curve,
             }
         }
         _ => Speed::Curve,
     }
+}
+
+/// The points of the table `map`, or `None` where it holds none, or what
+/// makes more than straight lines of them.
+fn points(map: &[u8]) -> Option<Vec<[f64; 2]>> {
+    /// The points, in the message; the two sides of one, in it.
+    const POINT: u64 = 1;
+    const CLOCK: u64 = 1;
+    const SOURCE: u64 = 2;
+    /// What stands before the message.
+    const MARK: u8 = 0x80;
+    let table = entries(map).ok()?;
+    let Some(Kept::Bytes([MARK, points @ ..])) = table.get("KeyframesBA") else {
+        return None;
+    };
+    let points: Vec<[f64; 2]> = Message::read(points)?
+        .all(POINT)
+        .map(|point| {
+            let point = point.message()?;
+            let side = |number: u64| match point.field(number) {
+                None => Some(0.0),
+                Some(Field::Real(n)) if n.is_finite() => Some(n),
+                Some(_) => None,
+            };
+            let known = point.only(&[CLOCK, SOURCE]);
+            known.then_some([side(CLOCK)?, side(SOURCE)?])
+        })
+        .collect::<Option<_>>()?;
+    let onwards = points.windows(2).all(|pair| pair[1][0] > pair[0][0]);
+    (points.len() >= 2 && onwards).then_some(points)
 }
 
 /// The error where what is packed is more than a project may hold.

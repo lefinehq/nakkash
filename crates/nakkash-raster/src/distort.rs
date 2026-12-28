@@ -491,7 +491,7 @@ fn remap_with(
                 let there = to * Point::new(f64::from(x), f64::from(y));
                 match edges {
                     Edges::Transparent => source.sample(there.x, there.y),
-                    Edges::Repeat => source.sample_repeating(there.x, there.y),
+                    Edges::Repeat | Edges::Mirror => source.sample_repeating(there.x, there.y),
                 }
             }
             None => [0.0; 4],

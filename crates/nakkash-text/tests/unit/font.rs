@@ -207,6 +207,9 @@ fn names_are_compared_without_case_spaces_or_punctuation(#[case] name: &str, #[c
 #[test]
 fn a_line_is_the_ascent_and_descent_the_font_states() {
     // Its `hhea` table: 1984 up and 494 down in an em of 2048.
-    let height = builtin(0)[3].line_height().expect("a line");
+    let height = builtin(0)[3]
+        .line()
+        .map(|[ascent, descent]| ascent + descent)
+        .expect("a line");
     assert!((height - 2478.0 / 2048.0).abs() < 1e-9, "{height}");
 }

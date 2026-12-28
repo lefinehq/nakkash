@@ -150,7 +150,7 @@ impl Rays {
         };
         let (inward, outward) = match edges {
             Edges::Transparent => (0.0, 0.0),
-            Edges::Repeat => reach(stretch),
+            Edges::Repeat | Edges::Mirror => reach(stretch),
         };
         let first = (view.near * (1.0 - inward).max(0.0)).floor();
         let last = view.far * (1.0 + outward);

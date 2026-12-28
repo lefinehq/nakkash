@@ -434,10 +434,12 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         NodeContent::Filter => ContentState::Filter,
     };
     let local_bounds = match &content {
-        ContentState::Text { text, glyphs } if !glyphs.is_empty() => animate::bounds(text, glyphs),
+        ContentState::Text { text, glyphs } if !glyphs.is_empty() => {
+            text.with_boxes(animate::bounds(text, glyphs))
+        }
         // Keyed words cover the lines shown now; a text's own
         // words cover its box.
-        ContentState::Text { text, .. } => text.layout.bounds(),
+        ContentState::Text { text, .. } => text.with_boxes(text.layout.bounds()),
         // A sphere's radius animates, and its box with it.
         ContentState::Sphere => {
             let r = values[Prop::RADIUS.index()]

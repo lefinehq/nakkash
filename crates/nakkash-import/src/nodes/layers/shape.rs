@@ -28,9 +28,45 @@ impl Lowering<'_> {
     pub(super) fn shapes(&mut self, id: Id) -> Picture {
         let size = self.size(id);
         let span = self.drawn_span(id);
+        let alone = self.sole_shape(id);
+        let before = std::mem::replace(&mut self.thin, alone);
         let contents = self.shape_on(id, "Input", size[0]);
+        self.thin = before;
         let picture = self.drawn(id, size, span, contents.into_iter().collect());
-        self.masked_by(id, picture)
+        let picture = self.masked_by(id, picture);
+        let Some(shape) = alone else {
+            return picture;
+        };
+        let alpha = self.number(shape, "Alpha", 1.0);
+        let black = self.is_black(shape);
+        self.thinned(id, picture, &alpha, "Alpha", black)
+    }
+
+    /// The shape that is all that `id` draws, past the tools that move it.
+    fn sole_shape(&mut self, id: Id) -> Option<Id> {
+        let mut at = id;
+        for _ in 0..MAX_INPUTS {
+            let Source::Tool(port) = self.read(at, "Input", Wants::Other) else {
+                return None;
+            };
+            at = port.tool;
+            let tool = self.graph.tool(at);
+            match (tool.kind.as_str(), tool.off) {
+                ("sTransform", false) | ("PipeRouter", _) => {}
+                ("sRectangle" | "sEllipse" | "sNGon" | "sStar" | "sPolygon", false) => {
+                    return Some(at);
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// Whether the shape `id` is black all along.
+    fn is_black(&mut self, id: Id) -> bool {
+        ["Red", "Green", "Blue"]
+            .iter()
+            .all(|name| self.number(id, name, 1.0).still() == Some(0.0))
     }
 
     /// The shape on the input `name` of `id`, in a picture `width` wide.
@@ -392,6 +428,7 @@ impl Lowering<'_> {
     /// What fills or outlines the shape `id`.
     fn paint(&mut self, id: Id, solid: bool, caps: f64, width: f64) -> Group {
         let color = ["Red", "Green", "Blue"].map(|name| self.number(id, name, 1.0));
+        let black = self.is_black(id);
         let color = self.stream(&[&color[0], &color[1], &color[2]], Kind::Straight, |v| {
             Kept::Color(Color {
                 r: v[0].clamp(0.0, 1.0),
@@ -400,7 +437,17 @@ impl Lowering<'_> {
                 a: 1.0,
             })
         });
-        let alpha = self.number(id, "Alpha", 1.0).scaled(100.0, 0.0);
+        let alpha = match self.thin == Some(id) {
+            true => Channel::Still(1.0),
+            false => self.number(id, "Alpha", 1.0),
+        };
+        if alpha.still() != Some(1.0) && !black {
+            self.note(
+                id,
+                "how much of its colour stays where its alpha is below 1 (as much as the alpha)",
+            );
+        }
+        let alpha = alpha.scaled(100.0, 0.0);
         let alpha = self.stream(&[&alpha], Kind::Numbers, number);
         if solid {
             self.unless(id, &[("BorderWidth", 0.0)]);

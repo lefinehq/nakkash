@@ -17,8 +17,14 @@ pub(super) fn lowered(tools: &str) -> Lowered {
 
 /// The composition [`lowered`] lowers.
 pub(super) fn composition(tools: &str) -> Composition {
+    composition_of(20, tools)
+}
+
+/// That of `frames` frames.
+pub(super) fn composition_of(frames: u32, tools: &str) -> Composition {
+    let last = frames - 1;
     let file = format!(
-        "Composition {{ GlobalRange = {{ 0, 19 }}, Tools = {{ {tools} }}, \
+        "Composition {{ GlobalRange = {{ 0, {last} }}, Tools = {{ {tools} }}, \
          Prefs = {{ Comp = {{ FrameFormat = {{ Width = 200, Height = 100, Rate = 10 }} }} }} }}"
     );
     read(file.as_bytes()).expect("reads")
@@ -251,10 +257,7 @@ fn a_picture_goes_through_the_tool_that_stretches_its_keys() {
         .concat(),
     );
     assert_eq!(top(&made).len(), 1);
-    assert_eq!(
-        notes(&made),
-        ["Keys: `KeyStretcher` (its input goes through as it is)"]
-    );
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[test]

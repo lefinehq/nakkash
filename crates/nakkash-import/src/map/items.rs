@@ -137,6 +137,9 @@ pub(super) struct Out {
     pub anim: Map<String, Json>,
     /// The lines the project laid its text out in, for a text layer.
     pub lines: Option<Vec<ComposedLine>>,
+    /// How much of the height of its line a text hangs by
+    /// ([`TextFrame::Hung`](crate::model::TextFrame::Hung)).
+    pub hung: Option<f64>,
     /// Where it holds values the project stores, for an export.
     pub marks: Marks,
     /// The items of the same kind that go before it, each a step of

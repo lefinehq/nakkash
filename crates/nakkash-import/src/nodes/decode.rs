@@ -196,6 +196,13 @@ impl Composition {
                 ("KeyFrames", Datum::Table(keys)) => {
                     tool.body = Body::Spline(self.keys(keys));
                 }
+                // A curve a number is looked up on: that of its first colour.
+                ("KeyColorSplines", Datum::Table(colors)) => {
+                    let keys = colors.entries.iter().find_map(|(_, keys)| keys.table());
+                    if let Some(keys) = keys {
+                        tool.body = Body::Spline(self.keys(keys));
+                    }
+                }
                 ("Clips", Datum::Table(clips)) => {
                     tool.body = Body::Clips(
                         clips

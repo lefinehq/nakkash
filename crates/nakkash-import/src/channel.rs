@@ -78,6 +78,23 @@ struct Repeats {
     onwards: bool,
 }
 
+/// Whether the handles between `key` and `next` lie on the line between
+/// them, or are not stated.
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+fn straight_to(key: &Key, next: &Key) -> bool {
+    /// How far off the line a handle may be, as a share of the way.
+    const OFF: f64 = 1e-4;
+    let [long, way] = [next.frame - key.frame, next.number - key.number];
+    let on = |handle: Option<[f64; 2]>| {
+        handle.is_none_or(|[frame, value]| {
+            let at = key.number + way * (frame - key.frame) / long;
+            (value - at).abs() <= OFF * way.abs().max(f64::MIN_POSITIVE)
+        })
+    };
+    long <= 0.0 || (on(key.right) && on(next.left))
+}
+
 impl Channel {
     /// The channel `keys` make over the frames of `clock`, and what of
     /// their flags it does not follow. `None` without a key.
@@ -108,7 +125,10 @@ impl Channel {
                 right,
                 leaves: match next {
                     Some(next) if next.steps_in => Side::Hold,
-                    _ if key.linear => Side::Line,
+                    // A key marked straight whose handles are bent leaves by
+                    // its handles ([D455]).
+                    Some(next) if key.linear && straight_to(key, next) => Side::Line,
+                    None if key.linear => Side::Line,
                     _ => Side::Curve,
                 },
             });
@@ -127,7 +147,7 @@ impl Channel {
             .collect();
         passed.sort_unstable();
         passed.dedup();
-        let knots = repeated(knots, repeats, clock);
+        let knots = repeated(reached(knots), repeats, clock);
         let still = knots.iter().all(|knot| {
             Some(knot.value) == knots.first().map(|first| first.value)
                 && (knot.left[1] == 0.0 && knot.right[1] == 0.0 || knots.len() == 1)
@@ -200,6 +220,42 @@ impl Channel {
             })
             .collect();
         (Channel::Keyed(Knots(knots)), error + shift)
+    }
+
+    /// The channel that goes straight from each of `points`, a frame and
+    /// its value there, to the next.
+    pub(crate) fn through(points: &[(f64, f64)]) -> Channel {
+        let still = |value: f64| points.iter().all(|(_, other)| *other == value);
+        match points.first() {
+            Some((_, value)) if !still(*value) => {}
+            first => return Channel::Still(first.map_or(0.0, |(_, value)| *value)),
+        }
+        let knots = points.iter().map(|(frame, value)| Knot {
+            frame: *frame,
+            value: *value,
+            left: [0.0; 2],
+            right: [0.0; 2],
+            leaves: Side::Line,
+        });
+        Channel::Keyed(Knots(knots.collect()))
+    }
+
+    /// The channel that is what `value` says at each frame of `clock`, in as
+    /// few keys as come within `close` of it as [`Channel::sampled`] has it.
+    pub(crate) fn each_frame(clock: Clock, close: f64, value: impl Fn(f64) -> f64) -> Channel {
+        let count = (clock.end - clock.start).max(0.0).ceil() as usize + 1;
+        let values: Vec<f64> = (0..count).map(|i| value(clock.start + i as f64)).collect();
+        Channel::sampled(clock.start, &values, close).0
+    }
+
+    /// Its value at each frame of `clock` at the frame `time` has there, in
+    /// as few keys as come within `close` of it as [`Channel::sampled`] has
+    /// that.
+    pub(crate) fn shown_at(&self, time: &Channel, clock: Clock, close: f64) -> Channel {
+        if self.still().is_some() {
+            return self.clone();
+        }
+        Channel::each_frame(clock, close, |frame| self.at(time.at(frame)))
     }
 
     /// Its value when it has one at all times.
@@ -293,8 +349,8 @@ fn between(from: &Knot, to: &Knot, frame: f64) -> f64 {
         Side::Hold => from.value,
         Side::Line => from.value + (to.value - from.value) * part,
         Side::Curve => {
-            let x1 = (from.right[0] / length).clamp(0.0, 1.0);
-            let x2 = (1.0 + to.left[0] / length).clamp(0.0, 1.0);
+            let x1 = from.right[0] / length;
+            let x2 = 1.0 + to.left[0] / length;
             let cubic = |a: f64, b: f64, c: f64, d: f64, t: f64| {
                 let u = 1.0 - t;
                 u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
@@ -316,6 +372,42 @@ fn between(from: &Knot, to: &Knot, frame: f64) -> f64 {
             )
         }
     }
+}
+
+/// `knots` with a key at every frame where a handle reaches past the other
+/// key of its segment. The original follows such a curve; an ease of the
+/// model has its handles between its keys ([D455]).
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+fn reached(knots: Vec<Knot>) -> Vec<Knot> {
+    let past = |from: &Knot, to: &Knot| {
+        let length = to.frame - from.frame;
+        let inside = -SHORTEST * length..=length * (1.0 + SHORTEST);
+        from.leaves == Side::Curve
+            && length > 0.0
+            && !(inside.contains(&from.right[0]) && inside.contains(&-to.left[0]))
+    };
+    let mut made: Vec<Knot> = Vec::with_capacity(knots.len());
+    for (i, knot) in knots.iter().enumerate() {
+        let Some(to) = knots.get(i + 1).filter(|to| past(knot, to)) else {
+            made.push(*knot);
+            continue;
+        };
+        made.push(Knot {
+            leaves: Side::Line,
+            ..*knot
+        });
+        let first = knot.frame.floor() + 1.0;
+        let count = (to.frame - first).ceil().clamp(0.0, MAX_REPEATED as f64) as usize;
+        made.extend((0..count).map(|i| first + i as f64).map(|frame| Knot {
+            frame,
+            value: between(knot, to, frame),
+            left: [0.0; 2],
+            right: [0.0; 2],
+            leaves: Side::Line,
+        }));
+    }
+    made
 }
 
 /// `knots` repeated over the frames of `clock`, as `repeats` asks.

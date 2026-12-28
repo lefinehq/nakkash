@@ -5,13 +5,21 @@ use rstest::rstest;
 
 use super::*;
 
-const NAMES: [&str; 7] = ["Linear", "Quad", "Cubic", "Quart", "Quint", "Sine", "Expo"];
+const NAMES: [&str; 11] = [
+    "Linear", "Quad", "Cubic", "Quart", "Quint", "Sine", "Expo", "Circ", "Back", "Elastic",
+    "Bounce",
+];
 
 #[rstest]
 #[case::straight("Linear", "Quad", "Quad", 0.25)]
 #[case::no_ease("Easing", "Linear", "Linear", 0.25)]
 #[case::enters("Easing", "Quad", "Linear", 0.0625)]
 #[case::leaves("Easing", "Linear", "Quad", 0.4375)]
+// What a recording of the original has a quarter of the way in.
+#[case::circle("Easing", "Circ", "Linear", 0.031_754)]
+#[case::back("Easing", "Back", "Linear", -0.064_137)]
+#[case::elastic("Easing", "Elastic", "Linear", -0.005_524)]
+#[case::bounce("Easing", "Bounce", "Linear", 0.027_344)]
 #[case::each_has_half("Easing", "Cubic", "Quad", 0.0625)]
 fn a_shape_is_a_quarter_of_its_way_at(
     #[case] curve: &str,
@@ -20,7 +28,7 @@ fn a_shape_is_a_quarter_of_its_way_at(
     #[case] expected: f64,
 ) {
     let shape = Shape::named(curve, enters, leaves).expect("a shape");
-    assert!((shape.at(0.25) - expected).abs() < 1e-12, "{shape:?}");
+    assert!((shape.at(0.25) - expected).abs() < 1e-6, "{shape:?}");
 }
 
 #[rstest]
@@ -48,7 +56,7 @@ fn an_operation_of_another_number_is_refused() {
 
 proptest! {
     #[test]
-    fn a_shape_goes_from_0_to_1_and_never_back(
+    fn a_shape_goes_from_0_to_1_and_back_only_where_it_swings(
         enters in proptest::sample::select(&NAMES[..]),
         leaves in proptest::sample::select(&NAMES[..]),
         part in 0.0..1.0_f64,
@@ -57,6 +65,9 @@ proptest! {
         let shape = Shape::named("Easing", enters, leaves).expect("a shape");
         prop_assert!(shape.at(0.0).abs() < 1e-9 && (shape.at(1.0) - 1.0).abs() < 1e-9);
         let later = part + (1.0 - part) * more;
-        prop_assert!(shape.at(part) <= shape.at(later) + 1e-9);
+        let swings = |name: &str| ["Back", "Elastic", "Bounce"].contains(&name);
+        prop_assert!(
+            swings(enters) || swings(leaves) || shape.at(part) <= shape.at(later) + 1e-9
+        );
     }
 }

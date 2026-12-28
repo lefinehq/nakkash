@@ -4,7 +4,7 @@
 //! behind the other cut one after the other, as their paint modes say.
 
 use super::computed::Wants;
-use super::effect::{affect, is_blurred, softened};
+use super::effect::{DEVIATION, FEATHERED, affect, is_blurred, softened};
 use super::motion::{moves, moves_in};
 use super::place::number;
 use super::shape::{Drawn, Lines};
@@ -83,7 +83,11 @@ impl<'c> Lowering<'c> {
             }
             _ => return picture,
         };
-        if !CUT.contains(&self.graph.tool(id).kind.as_str()) {
+        // A tool that does something to a picture does it where the mask is,
+        // or cuts all of it to the mask.
+        let cuts = CUT.contains(&self.graph.tool(id).kind.as_str())
+            || self.fixed(id, "MultiplyByMask", 0.0) != 0.0;
+        if !cuts {
             self.note(id, "a mask on what it does (done everywhere)");
             return picture;
         }
@@ -359,8 +363,7 @@ impl<'c> Lowering<'c> {
     }
 
     /// How far the edge of the mask `id` fades in a picture `width` px wide,
-    /// as the model's feather and blurriness; `None` where it is hard. The
-    /// file blurs the mask by a size in widths of the picture.
+    /// as the model's blurriness; `None` where it is hard. The file blurs the mask by a size in widths of the picture.
     fn softness(&mut self, id: Id, width: f64) -> Option<Channel> {
         let soft = self.number(id, "SoftEdge", 0.0);
         if soft.still().is_some_and(|soft| soft <= 0.0) {
@@ -403,14 +406,18 @@ impl<'c> Lowering<'c> {
                 atom.children
                     .push(lowering.driven(mask.id, "Level", "ADBE Mask Opacity", level));
                 let border = lowering.number(mask.id, "BorderWidth", 0.0);
+                // The border grows it by half its width, as that of a line does
+                // ([D455]).
+                //
+                // [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
                 if border.still() != Some(0.0) {
-                    lowering.note(mask.id, BORDER_GUESSED);
                     let grown = border.scaled(size[0] / 2.0, 0.0);
                     let grown = lowering.stream(&[&grown], Kind::Numbers, number);
                     atom.children
                         .push(Property::new("ADBE Mask Offset", grown).into());
                 }
                 if let Some(feather) = lowering.softness(mask.id, size[0]) {
+                    let feather = feather.scaled(DEVIATION / FEATHERED, 0.0);
                     let feather = lowering.stream(&[&feather], Kind::Numbers, |v| {
                         let fade = v.first().copied().unwrap_or_default().max(0.0);
                         Kept::Vector2([fade, fade])
@@ -722,10 +729,6 @@ pub(super) fn atom(at: usize, mode: u32, inverted: bool, outline: Property) -> G
     });
     atom
 }
-
-/// What of a border around a filled mask is a choice of ours.
-const BORDER_GUESSED: &str = "how far its border grows a mask that is filled, which no original \
-                              confirms (half its width, as that of a line does)";
 
 /// One mask of several.
 struct Cut {

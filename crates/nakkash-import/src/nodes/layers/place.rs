@@ -3,10 +3,12 @@
 //! with y up; the model's are px with y down, and it turns clockwise where
 //! the file turns the other way.
 
+use std::borrow::Cow;
+
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
 
 use super::computed::{CLOSE, Computed, Wants};
-use super::{Lowering, Picture, Single, transform_of};
+use super::{Lowering, Picture, STRETCHES, Single, transform_of};
 use crate::channel::{Channel, Kind, frames, straight};
 use crate::layered::groups;
 use crate::model::{BlendMode, Child, Layer, LayerKind, Property, Spatial, Stream, Value as Kept};
@@ -31,7 +33,7 @@ pub(super) enum Spot<'c> {
     /// Its two sides.
     Sides(Channel, Channel),
     /// On a path, as far along as the channel says, 0 to 1 of its length.
-    Path(&'c Polyline, Channel),
+    Path(Cow<'c, Polyline>, Channel),
 }
 
 impl Spot<'_> {
@@ -137,15 +139,44 @@ impl<'c> Lowering<'c> {
             ),
         }
         let moved = self.movement(id, false, to);
-        let mut above = self.whole(id, above, false);
-        above = self.beyond(id, above, &moved, to);
-        above = self.moved(id, above, &moved, to);
-        above = self.masked_by(id, above);
-        if above.single.is_none() {
-            // What it is matted by would fade and blend in its place.
-            above = self.whole(id, above, false);
+        if above.is_thinned() {
+            let plain = moved.is_rest()
+                && above.size == to
+                && opacity.still() == Some(1.0)
+                && !self.slots.sets(&(id, "Blend".to_owned()))
+                && self.graph.input(id, "EffectMask").is_none();
+            if matches!(blend(&mode), Some(BlendMode::Normal)) {
+                if plain {
+                    let mut above = above;
+                    above
+                        .layers
+                        .extend(below.into_iter().flat_map(|below| below.layers));
+                    return Some(above);
+                }
+                // What each of the two is done is done to their sum.
+                let size = above.size;
+                let [added, own] = [0, 1].map(|at| {
+                    let mut layer = above.layers[at].clone();
+                    layer.blend_mode = BlendMode::Normal;
+                    let one = Picture {
+                        size,
+                        layers: vec![layer],
+                        single: None,
+                    };
+                    self.laid(id, one, &moved, to, &opacity)
+                });
+                let mut both = self.strong(id, own, added);
+                both.size = to;
+                both.layers
+                    .extend(below.into_iter().flat_map(|below| below.layers));
+                return Some(both);
+            }
+            self.note(
+                id,
+                "a colour of an alpha below 1 that is blended (nothing of what is below it shows through)",
+            );
         }
-        above = self.faded(id, above, &opacity, "Blend");
+        let mut above = self.laid(id, above, &moved, to, &opacity);
         match blend(&mode) {
             Some(BlendMode::Normal) => {}
             Some(mode) => above.layers[0].blend_mode = mode,
@@ -161,6 +192,46 @@ impl<'c> Lowering<'c> {
             layers: above.layers,
             single,
         })
+    }
+
+    /// `picture` as one layer, moved, masked and faded as the merge `id` does
+    /// it to its foreground, on a picture of the size `to`.
+    fn laid(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        moved: &Move<'_>,
+        to: [f64; 2],
+        opacity: &Channel,
+    ) -> Picture {
+        let picture = self.whole(id, picture, false);
+        let picture = self.beyond(id, picture, moved, to);
+        let picture = self.moved(id, picture, moved, to);
+        let mut picture = self.masked_by(id, picture);
+        if picture.single.is_none() {
+            // What it is matted by would fade and blend in its place.
+            picture = self.whole(id, picture, false);
+        }
+        self.faded(id, picture, opacity, "Blend")
+    }
+
+    /// Two pictures that together are one of colours that keep their whole
+    /// strength where they are see-through ([D455]): `own` lies over what is
+    /// below as its alpha says, and `added` is added to that.
+    ///
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    pub(super) fn strong(&mut self, id: Id, own: Picture, added: Picture) -> Picture {
+        let size = own.size;
+        let [mut added, own] = [added, own].map(|picture| self.settled(id, picture));
+        if let Some(layer) = added.layers.first_mut() {
+            layer.blend_mode = BlendMode::Add;
+        }
+        added.layers.extend(own.layers);
+        Picture {
+            size,
+            layers: added.layers,
+            single: None,
+        }
     }
 
     /// The layers of `id` over its background, in the order it states them:
@@ -237,7 +308,11 @@ impl<'c> Lowering<'c> {
         if moved.is_rest() {
             self.seen(id, &["Edges"]);
             self.shutter(id);
-            return Some(picture);
+            // Moved nowhere it is still cut to its mask, where it says so.
+            return Some(match self.fixed(id, "MultiplyByMask", 0.0) != 0.0 {
+                true => self.masked_by(id, picture),
+                false => picture,
+            });
         }
         let to = picture.size;
         let mut picture = self.whole(id, picture, false);
@@ -370,8 +445,27 @@ impl<'c> Lowering<'c> {
                 self.unless(port.tool, &[("Angle", 0.0), ("Size", 1.0)]);
                 Spot::Sides(x, y)
             }
+            // A published point stands for its own.
+            "PublishPoint" => {
+                if !self.enter(port.tool) {
+                    return still(usual);
+                }
+                let spot = self.spot(port.tool, "Value", usual);
+                self.leave(port.tool);
+                spot
+            }
+            // So far from a point, in widths of the picture, against the clock.
+            "Vector" => {
+                let origin = self.spot(port.tool, "Origin", [0.5, 0.5]);
+                let size = self.size(id);
+                let [x, y] = self.sides_of(origin, size);
+                let far = self.number(port.tool, "Distance", 0.0);
+                let angle = self.number(port.tool, "Angle", 0.0);
+                self.on_ray([x, y], &far, &angle, size[0] / size[1])
+            }
             "PolyPath" | "Path" => match self.read(port.tool, "PolyLine", Wants::Other) {
                 Source::Value(Value::Polyline(line)) if !line.points.is_empty() => {
+                    let line = self.moved_path(port.tool, line);
                     Spot::Path(line, self.number(port.tool, "Displacement", 0.0))
                 }
                 _ => {
@@ -379,11 +473,68 @@ impl<'c> Lowering<'c> {
                     still(usual)
                 }
             },
+            _ if STRETCHES.contains(&kind) => {
+                if !self.enter(port.tool) {
+                    return still(usual);
+                }
+                let spot = self.spot(port.tool, "Keyframes", usual);
+                self.leave(port.tool);
+                match spot {
+                    Spot::Sides(x, y) => {
+                        let [x, y] = [x, y].map(|side| self.stretched_number(port.tool, &side));
+                        Spot::Sides(x, y)
+                    }
+                    Spot::Path(line, along) => {
+                        Spot::Path(line, self.stretched_number(port.tool, &along))
+                    }
+                }
+            }
             _ => {
                 self.modifier(id, name, kind);
                 still(usual)
             }
         }
+    }
+
+    /// The point `far` widths of a picture from `from` at `angle` degrees,
+    /// where the picture is `wide` times as wide as it is high.
+    fn on_ray(
+        &mut self,
+        from: [Channel; 2],
+        far: &Channel,
+        angle: &Channel,
+        wide: f64,
+    ) -> Spot<'c> {
+        let clock = self.clock;
+        let side = |from: &Channel, by: f64, turn: fn(f64) -> f64| match angle.still() {
+            Some(angle) if from.still().is_some() => {
+                let part = turn(angle.to_radians()) * by;
+                far.scaled(part, from.still().unwrap_or_default())
+            }
+            _ => Channel::each_frame(clock, CLOSE / 1e3, |frame| {
+                from.at(frame) + far.at(frame) * turn(angle.at(frame).to_radians()) * by
+            }),
+        };
+        let [x, y] = from;
+        Spot::Sides(side(&x, 1.0, libm::cos), side(&y, wide, libm::sin))
+    }
+
+    /// `line`, the path of the tool `id`, about the point the tool states.
+    fn moved_path(&mut self, id: Id, line: &'c Polyline) -> Cow<'c, Polyline> {
+        self.unless(id, &[("Size", 1.0), ("Angle", 0.0)]);
+        let middle = self.spot(id, "Center", [0.5, 0.5]);
+        let Spot::Sides(Channel::Still(x), Channel::Still(y)) = middle else {
+            self.note(id, "a path that moves as a whole (it stays)");
+            return Cow::Borrowed(line);
+        };
+        if [x, y] == [0.5, 0.5] {
+            return Cow::Borrowed(line);
+        }
+        let mut line = line.clone();
+        for point in &mut line.points {
+            point.at = [point.at[0] + x - 0.5, point.at[1] + y - 0.5];
+        }
+        Cow::Owned(line)
     }
 
     /// The two sides of `spot` in a picture of `size`, for what moves its
@@ -394,7 +545,7 @@ impl<'c> Lowering<'c> {
             Spot::Sides(x, y) => return [x, y],
             Spot::Path(line, along) => (line, along),
         };
-        let path = Track::new(line, size, [0.0; 2]);
+        let path = Track::new(&line, size, [0.0; 2]);
         let at = |part: f64| {
             let [x, y] = path.at(part);
             [x / size[0], 1.0 - y / size[1]]
@@ -579,9 +730,11 @@ impl<'c> Lowering<'c> {
         // The file keys how far along the picture is at the points of the
         // path, so each key is at the next point, and the model has the
         // same: points joined by curves, at a speed along them.
-        let px = along.scaled(path.length(), 0.0);
-        let speeds = self.stream(&[&px], Kind::Numbers, number);
-        if let Stream::Animated(keys) = &speeds
+        let speeds = path.even().map(|length| {
+            let px = along.scaled(length, 0.0);
+            self.stream(&[&px], Kind::Numbers, number)
+        });
+        if let Some(Stream::Animated(keys)) = &speeds
             && let Some(points) = path.points_at(along)
             && keys.len() == points.len()
         {
@@ -616,6 +769,45 @@ impl<'c> Lowering<'c> {
             .map(|frame| straight(clock.seconds(frame), at(along.at(frame))))
             .collect();
         Stream::Animated(keys)
+    }
+
+    /// `picture`, one layer whose colour has the alpha `alpha`, which the
+    /// input `name` of `id` gives. The application takes such a colour as it
+    /// is, not less for its alpha, so what the alpha does not cover of it is
+    /// added to what is below ([D455]). That is nothing where it is `black`.
+    ///
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    pub(super) fn thinned(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        alpha: &Channel,
+        name: &str,
+        black: bool,
+    ) -> Picture {
+        if alpha.still() == Some(1.0) || black {
+            return self.faded(id, picture, alpha, name);
+        }
+        let picture = self.whole(id, picture, false);
+        let mut picture = self.faded(id, picture, alpha, name);
+        let Some(layer) = picture.layers.first() else {
+            return picture;
+        };
+        let mut added = Layer {
+            id: self.numbers.next(),
+            blend_mode: BlendMode::Add,
+            ..layer.clone()
+        };
+        let rest = alpha.scaled(-1.0, 1.0);
+        let rest = self.stream(&[&rest], Kind::Numbers, |v| {
+            Kept::Number(v.first().copied().unwrap_or_default().clamp(0.0, 1.0))
+        });
+        if let Some(Child::Property(opacity)) = transform_of(&mut added).children.last_mut() {
+            opacity.value = rest;
+        }
+        picture.layers.insert(0, added);
+        picture.single = None;
+        picture
     }
 
     /// `picture`, one layer, as opaque as `opacity` says, which the input
@@ -690,16 +882,27 @@ pub(super) fn vector(v: &[f64]) -> Kept {
 }
 
 /// A path in px, with how long it is up to each of its points.
+///
+/// How far along it something is counts in shares of the picture, those of
+/// its width and of its height alike ([D455]), so not in px unless the
+/// picture is square.
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
 struct Track {
     /// The curves, `reach` times as small, so that how closely they are
     /// measured does not hang on their size.
     curves: Vec<CubicBez>,
     /// How far the path goes from the corner of the picture, in px.
     reach: f64,
-    /// The length up to each point, as small; the first is 0.
+    /// The same curves in shares of the picture, as small as their own reach.
+    shares: Vec<CubicBez>,
+    /// The length of those up to each point; the first is 0.
     lengths: Vec<f64>,
 }
 
+/// How far the model may be from where the file has something on a path, in
+/// px, for the path to stay one.
+const OFF: f64 = 0.5;
 /// How far from the corner of the picture a path may go, in px.
 const FARTHEST: f64 = 1e9;
 
@@ -741,23 +944,62 @@ impl Track {
             .fold(1.0, |reach: f64, point| {
                 reach.max(point.x.abs()).max(point.y.abs())
             });
+        let share = kurbo::Affine::scale_non_uniform(1.0 / to[0].max(1.0), 1.0 / to[1].max(1.0));
+        let mut shares: Vec<CubicBez> = curves.iter().map(|curve| share * *curve).collect();
+        let far = shares
+            .iter()
+            .flat_map(|curve| [curve.p0, curve.p1, curve.p2, curve.p3])
+            .fold(1.0, |far: f64, point| {
+                far.max(point.x.abs()).max(point.y.abs())
+            });
         let mut lengths = vec![0.0];
         let mut total = 0.0;
-        for curve in &mut curves {
+        for (curve, share) in curves.iter_mut().zip(&mut shares) {
             *curve = kurbo::Affine::scale(1.0 / reach) * *curve;
-            total += curve.arclen(ARC);
+            *share = kurbo::Affine::scale(1.0 / far) * *share;
+            total += share.arclen(ARC);
             lengths.push(total);
         }
         Track {
             curves,
             reach,
+            shares,
             lengths,
         }
     }
 
-    /// How long the path is, in px.
+    /// How long the path is, in shares.
     fn length(&self) -> f64 {
-        self.lengths.last().copied().unwrap_or_default() * self.reach
+        self.lengths.last().copied().unwrap_or_default()
+    }
+
+    /// How long the path is in px, where each part of it is as much of that
+    /// as it is of its length in shares, within [`OFF`] px; `None` where it
+    /// is not, so that going along it evenly is not the same in both.
+    fn even(&self) -> Option<f64> {
+        /// How many places of each curve are compared.
+        const PLACES: u32 = 8;
+        let px: Vec<f64> = self.curves.iter().map(|curve| curve.arclen(ARC)).collect();
+        let (whole, length) = (px.iter().sum::<f64>(), self.length());
+        let mut before = 0.0;
+        for (i, (curve, px)) in self.curves.iter().zip(&px).enumerate() {
+            for place in 1..=PLACES {
+                let part = f64::from(place) / f64::from(PLACES);
+                let shares = self.lengths[i] + (self.lengths[i + 1] - self.lengths[i]) * part;
+                let along = before + px * part;
+                if (along * length - shares * whole).abs() * self.reach > OFF * length {
+                    return None;
+                }
+                let here = curve.eval(curve.inv_arclen(px * part, ARC));
+                let there = self.at(shares / length.max(f64::MIN_POSITIVE));
+                let off = (here.x * self.reach - there[0]).hypot(here.y * self.reach - there[1]);
+                if off > OFF {
+                    return None;
+                }
+            }
+            before += px;
+        }
+        Some(whole * self.reach)
     }
 
     /// Whether it goes straight from its first point to its last.
@@ -775,7 +1017,7 @@ impl Track {
 
     /// The point `part` of the way along.
     fn at(&self, part: f64) -> [f64; 2] {
-        let length = part.clamp(0.0, 1.0) * self.length() / self.reach;
+        let length = part.clamp(0.0, 1.0) * self.length();
         let i = self
             .lengths
             .partition_point(|l| *l <= length)
@@ -787,7 +1029,7 @@ impl Track {
         let t = match rest <= 0.0 || whole <= 0.0 {
             true => 0.0,
             false if rest >= whole => 1.0,
-            false => curve.inv_arclen(rest, ARC),
+            false => self.shares[i].inv_arclen(rest, ARC),
         };
         let point = curve.eval(t);
         [point.x * self.reach, point.y * self.reach]
@@ -800,8 +1042,7 @@ impl Track {
         if whole <= 0.0 {
             return None;
         }
-        let near =
-            |i: usize, part: f64| (self.lengths[i] * self.reach / whole - part).abs() < ON_POINT;
+        let near = |i: usize, part: f64| (self.lengths[i] / whole - part).abs() < ON_POINT;
         let mut points: Vec<usize> = Vec::new();
         for (_, part) in along.keys() {
             let next = match points.last() {

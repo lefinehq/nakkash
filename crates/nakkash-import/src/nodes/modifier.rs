@@ -4,7 +4,7 @@
 //!
 //! [D414]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D414-modifiers-that-compute-a-number-are-run.md
 
-use std::f64::consts::FRAC_PI_2;
+use std::f64::consts::{FRAC_PI_2, TAU};
 
 use super::formula::Refusal;
 
@@ -22,7 +22,14 @@ enum Ease {
     Power(i32),
     Sine,
     Exponent,
+    Circle,
+    Back,
+    Elastic,
+    Bounce,
 }
+
+/// How far an ease goes back before it leaves.
+const BACK: f64 = 1.70158;
 
 impl Ease {
     /// The ease called `name`; `None` for none.
@@ -35,6 +42,10 @@ impl Ease {
             "Quint" => Ease::Power(5),
             "Sine" => Ease::Sine,
             "Expo" => Ease::Exponent,
+            "Circ" => Ease::Circle,
+            "Back" => Ease::Back,
+            "Elastic" => Ease::Elastic,
+            "Bounce" => Ease::Bounce,
             other => return Err(Refusal::new(format!("that eases by `{other}`"))),
         }))
     }
@@ -45,10 +56,34 @@ impl Ease {
             Ease::Power(power) => libm::pow(part, f64::from(power)),
             Ease::Sine => 1.0 - libm::cos(part * FRAC_PI_2),
             // The curve starts at a thousandth; its end is at rest.
-            Ease::Exponent if part <= 0.0 => 0.0,
+            Ease::Exponent | Ease::Elastic if part <= 0.0 => 0.0,
             Ease::Exponent => libm::exp2(10.0 * (part - 1.0)),
+            Ease::Circle => 1.0 - libm::sqrt((1.0 - part * part).max(0.0)),
+            Ease::Back => part * part * ((BACK + 1.0) * part - BACK),
+            Ease::Elastic if part >= 1.0 => 1.0,
+            Ease::Elastic => {
+                let turns = (10.0 * part - 10.75) / 3.0;
+                -libm::exp2(10.0 * (part - 1.0)) * libm::sin(turns * TAU)
+            }
+            Ease::Bounce => 1.0 - bounced(1.0 - part),
         }
     }
+}
+
+/// How high what falls from 1 to 0 and bounces there three times has come
+/// at `part` of its way, counted from the floor.
+fn bounced(part: f64) -> f64 {
+    // Each arc: the part it ends at, where its middle is, and how high that is.
+    const ARCS: [(f64, f64, f64); 4] = [
+        (1.0, 0.0, 0.0),
+        (2.0, 1.5, 0.75),
+        (2.5, 2.25, 0.9375),
+        (f64::INFINITY, 2.625, 0.984_375),
+    ];
+    let along = part * 2.75;
+    let arc = ARCS.iter().find(|(end, ..)| along < *end);
+    let (_, middle, height) = *arc.unwrap_or(&ARCS[3]);
+    (along - middle) * (along - middle) + height
 }
 
 /// The curve a number follows from 0 to 1.

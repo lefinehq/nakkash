@@ -60,7 +60,30 @@ impl Lowering<'_> {
     /// The picture `id` makes of the channels of two others.
     pub(super) fn recombined(&mut self, id: Id) -> Option<Picture> {
         let own = [Taken::Own(0), Taken::Own(1), Taken::Own(2)];
-        match self.channels(id) {
+        let from = self.channels(id);
+        let same = matches!(from, Some([r, g, b, Taken::Own(ALPHA)]) if [r, g, b] == own);
+        if self
+            .graph
+            .input(id, "EffectMask")
+            .is_some_and(|i| i.link.is_some())
+        {
+            if self.fixed(id, "MultiplyByMask", 0.0) != 0.0 {
+                let picture = self.taken_from(id, from)?;
+                return Some(self.masked_by(id, picture));
+            }
+            if !same {
+                return self.unlike(id);
+            }
+            // Where it does nothing it does not matter where.
+            self.seen(id, &["EffectMask", "ApplyMaskInverted"]);
+        }
+        self.taken_from(id, from)
+    }
+
+    /// The picture whose channels `id` takes as `from` says.
+    fn taken_from(&mut self, id: Id, from: Option<[Taken; 4]>) -> Option<Picture> {
+        let own = [Taken::Own(0), Taken::Own(1), Taken::Own(2)];
+        match from {
             Some([r, g, b, Taken::Own(ALPHA)]) if [r, g, b] == own => {
                 // What it has of others is in channels that are not seen.
                 self.seen(id, &["Foreground", "Matte"]);
@@ -86,11 +109,7 @@ impl Lowering<'_> {
     fn channels(&mut self, id: Id) -> Option<[Taken; 4]> {
         let two = matches!(self.graph.source(id, "Foreground"), Source::Tool(_));
         let plain = self.fixed(id, "Operation", 0.0) == 0.0
-            && self.number(id, "Blend", 1.0).still() == Some(1.0)
-            && self
-                .graph
-                .input(id, "EffectMask")
-                .is_none_or(|i| i.link.is_none());
+            && self.number(id, "Blend", 1.0).still() == Some(1.0);
         if !plain {
             return None;
         }

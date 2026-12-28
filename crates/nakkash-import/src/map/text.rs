@@ -15,10 +15,12 @@ use super::keys::{color_json, num};
 use super::report::Fate;
 use super::slots::{Held, address};
 use crate::bake::{Sampled, Samples};
+use crate::layered::groups::OWN_TEXT;
+use crate::layered::own_text;
 use crate::model::{
-    BaselineOption, Caps, CharacterStyle, Child, ComposedLine, Group, Justification, Kerning,
-    Keyframe, LeadingType, Outlines, ParagraphStyle, Platform, Property, Stream, TextDocument,
-    TextFrame, Value,
+    BaselineOption, Caps, CharacterStyle, Child, Color, ComposedLine, GradientStops, Group,
+    Justification, Kerning, Keyframe, LeadingType, Outlines, ParagraphStyle, Platform, Property,
+    Stream, TextDocument, TextFrame, Value,
 };
 
 /// The match names of a text layer's document and its animators.
@@ -60,6 +62,7 @@ impl Walk<'_> {
             Child::Group(more) if more.match_name == MORE => {
                 self.whole_text(more, out, &place.inside(MORE));
             }
+            Child::Group(own) if own.match_name == OWN_TEXT => self.own_text(own, out),
             Child::Group(path) if path.match_name == PATH_OPTIONS => {
                 self.text_path(path, out, &place.inside(PATH_OPTIONS));
             }
@@ -143,6 +146,67 @@ impl Walk<'_> {
                         .unsupported(&at.at, format!("an `{key}` the scene does not have"));
                 }
             }
+        }
+        merge_style(out, keys);
+    }
+
+    /// What `group` has of the scene's own: how the corners of the outline
+    /// are joined, and the boxes behind the words.
+    fn own_text(&mut self, group: &Group, out: &mut Out) {
+        self.mapping.count(OWN_TEXT, Fate::Mapped);
+        let mut keys = Map::new();
+        let mut boxed = Map::new();
+        let mut gradient = Map::new();
+        for property in group.properties() {
+            self.mapping.count(&property.match_name, Fate::Mapped);
+            let code = |names: &[&'static str]| match &property.value {
+                Stream::Static(Value::Number(n)) => names.get(*n as usize).copied(),
+                _ => None,
+            };
+            let json = match &property.value {
+                Stream::Static(Value::Number(n)) => json!(num(*n)),
+                Stream::Static(Value::Vector2([x, y])) => json!([num(*x), num(*y)]),
+                Stream::Static(Value::Color(paint)) => color_json(paint),
+                Stream::Static(Value::Gradient(stops)) => stops_json(stops),
+                _ => continue,
+            };
+            match property.match_name.as_str() {
+                own_text::JOIN => {
+                    let join = json!(code(&["miter", "round", "bevel"]));
+                    if !is_default("stroke-join", &join) {
+                        keys.insert("stroke-join".into(), join);
+                    }
+                }
+                own_text::AROUND => {
+                    let around = code(&["text", "line", "word", "char"]);
+                    boxed.insert("around".into(), json!(around));
+                }
+                own_text::GRADIENT_AROUND => {
+                    let around = code(&["text", "line", "word", "char"]);
+                    gradient.insert("around".into(), json!(around));
+                }
+                own_text::GRADIENT_OF => {
+                    gradient.insert("of".into(), json!(code(&["fill", "stroke"])));
+                }
+                own_text::GRADIENT_ANGLE => drop(gradient.insert("angle".into(), json)),
+                own_text::GRADIENT_SCALE => drop(gradient.insert("scale".into(), json)),
+                own_text::GRADIENT => drop(gradient.insert("stops".into(), json)),
+                own_text::PAD => drop(boxed.insert("pad".into(), json)),
+                own_text::ROUND => drop(boxed.insert("round".into(), json)),
+                own_text::FILL => drop(boxed.insert("fill".into(), json)),
+                own_text::EDGE => drop(boxed.insert("stroke".into(), json)),
+                own_text::EDGE_WIDTH => drop(boxed.insert("stroke-width".into(), json)),
+                _ => {}
+            }
+        }
+        if !boxed.is_empty() {
+            keys.insert("box".into(), Json::Object(boxed));
+        }
+        if !gradient.is_empty() {
+            // A box around more than a character goes past it as far as the
+            // font does ([`size_layer_by_line`](super::fonts)).
+            gradient.insert("pad".into(), json!([0, 0]));
+            keys.insert("gradient".into(), Json::Object(gradient));
         }
         merge_style(out, keys);
     }
@@ -366,7 +430,7 @@ impl Walk<'_> {
         // ([evidence B4](https://github.com/lefinehq/nakkash/blob/main/docs/design/aep-evidence.md#the-composed-line-cache)).
         let (dx, dy) = match document.frame {
             TextFrame::Box { left, top, .. } => (left, top),
-            TextFrame::Point => (0.0, 0.0),
+            TextFrame::Point | TextFrame::Hung { .. } => (0.0, 0.0),
         };
         out.lines = Some(
             document
@@ -427,6 +491,9 @@ impl Walk<'_> {
                 false => json!([num(left), num(top), num(width), num(height)]),
             };
             out.keys.insert("box".into(), frame);
+        }
+        if let TextFrame::Hung { by } = document.frame {
+            out.hung = Some(by);
         }
         self.unsupported_style(document, place);
     }
@@ -639,6 +706,21 @@ fn fill(style: &CharacterStyle) -> Json {
         .fill
         .as_ref()
         .map_or_else(|| json!([0, 0, 0, 0]), color_json)
+}
+
+/// The colours of `gradient` as a text's gradient has them, each with its
+/// offset. Those the file states carry one alpha each.
+fn stops_json(gradient: &GradientStops) -> Json {
+    let alphas = gradient.alphas.iter().map(|stop| stop.alpha);
+    let stops = gradient
+        .colors
+        .iter()
+        .zip(alphas.chain(std::iter::repeat(1.0)));
+    let written = stops.map(|(stop, a)| {
+        let [r, g, b, _] = stop.color;
+        json!([num(stop.offset), color_json(&Color { r, g, b, a })])
+    });
+    written.collect()
 }
 
 /// Whether the scene's style leaves `name` at `value` when it is not

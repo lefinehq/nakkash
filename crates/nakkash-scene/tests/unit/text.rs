@@ -264,3 +264,28 @@ fn a_style_asks_for_its_font_name_weight_and_slant() {
         }
     );
 }
+
+/// The text node of a layer whose keys are `keys`.
+fn node(keys: &str) -> Arc<TextNode> {
+    set(&content(keys), &mut Typesetter::new(FontSet::builtin())).expect("it lays out")
+}
+
+#[test]
+fn boxes_go_around_what_they_are_told() {
+    let count = |around: &str| {
+        let style = format!(r#""box":{{"around":"{around}"}},"tracking":100"#);
+        node(&format!(
+            r#""text":"Hi yo\nme","font":"InterVariable 20","style":{{{style}}}"#
+        ))
+        .boxes()
+    };
+    assert_eq!(count("text").len(), 1);
+    assert_eq!(count("line").len(), 2);
+    assert_eq!(count("word").len(), 3);
+    assert_eq!(count("char").len(), 6);
+    // The space after the last letter is no part of a word: its box ends
+    // where that of its last letter does.
+    let (words, letters) = (count("word"), count("char"));
+    assert!((words[0].x1 - letters[1].x1).abs() < 1e-9);
+    assert!((words[0].y0 - letters[0].y0).abs() < 1e-9);
+}

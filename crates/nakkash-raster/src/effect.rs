@@ -591,9 +591,9 @@ pub const EFFECTS: &[EffectSpec] = &[
             ParamSpec {
                 name: "amount",
                 default: ParamValue::Number(1.0),
-                range: Some((0.0, 1.0)),
+                range: Some((-3.0, 1.0)),
                 choices: &[],
-                doc: "how much of the tint replaces the colours",
+                doc: "how much of the tint replaces the colours; below 0 they move away from it",
             },
         ],
         doc: "maps each colour's luma from black to white",
@@ -5500,7 +5500,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 name: "edges",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["transparent", "repeat"],
+                choices: &["transparent", "repeat", "mirror"],
                 doc: "what lies beyond the edges",
             },
             ParamSpec {

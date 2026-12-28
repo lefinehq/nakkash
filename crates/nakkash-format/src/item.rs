@@ -939,8 +939,8 @@ pub static TINT: Registry = Registry {
         number(
             "amount",
             1.0,
-            Some((0.0, 1.0)),
-            "how much of the tint replaces the colours, 0 to 1",
+            Some((-3.0, 1.0)),
+            "how much of the tint replaces the colours, 1 all; below 0 they move away from it",
         ),
     ],
 };
@@ -7709,9 +7709,9 @@ pub static EFFECTS: [ItemKind; 111] = [
             },
             SettingSpec {
                 name: "edges",
-                choices: &["transparent", "repeat"],
+                choices: &["transparent", "repeat", "mirror"],
                 default: "transparent",
-                doc: "what lies beyond the frame's edges while blurring: nothing, or the edge pixels repeated",
+                doc: "what lies beyond the frame's edges while blurring: nothing, the edge pixels repeated, or the pixels before them mirrored",
             },
             SettingSpec {
                 name: "space",

@@ -1,0 +1,106 @@
+---
+source: crates/nakkash-import/src/../tests/unit/drp.rs
+expression: "serde_json::to_string_pretty(&made.json).expect(\"writes\")"
+---
+{
+  "nakkash": 1,
+  "size": "200x100",
+  "fps": 10,
+  "dur": "$duration",
+  "bg": "$background",
+  "comps": {
+    "clip": {
+      "size": "200x100",
+      "dur": "4.6s",
+      "layers": [
+        {
+          "id": "in",
+          "comp": "clip-picture",
+          "anchor": [
+            100,
+            50
+          ],
+          "position": [
+            100,
+            50
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotate": -90
+        }
+      ]
+    },
+    "clip-picture": {
+      "size": "200x100",
+      "dur": "4.6s",
+      "layers": [
+        {
+          "id": "clip",
+          "video": "$video",
+          "box": [
+            200,
+            100
+          ],
+          "position": [
+            100,
+            50
+          ],
+          "anchor": [
+            100,
+            50
+          ],
+          "fit": "contain"
+        }
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "clip",
+      "comp": "clip",
+      "anchor": [
+        100,
+        50
+      ],
+      "position": [
+        100,
+        50
+      ],
+      "span": "1s-3s",
+      "offset": "0.5s"
+    }
+  ],
+  "slots": {
+    "video": {
+      "video": null,
+      "label": "a in Clip picture, video footage it cannot find",
+      "role": "video",
+      "uid": "footage:5",
+      "kind": "video",
+      "aspect": "2:1",
+      "min-px": [
+        200.0,
+        100.0
+      ]
+    },
+    "background": {
+      "color": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "label": "black #000000",
+      "role": "background",
+      "uid": "color:#000000FF"
+    },
+    "duration": {
+      "number": 5,
+      "label": "Duration in seconds",
+      "role": "duration",
+      "uid": "duration"
+    }
+  }
+}

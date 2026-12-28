@@ -951,6 +951,17 @@ coded! {
         Subtract = 37,
         /// Divide.
         Divide = 38,
+        /// The colour whose luma is the higher. This and the next four are of
+        /// timelines: no layered project stores their numbers.
+        LighterLuma = 250,
+        /// Hue, whose channels stop at their ends.
+        HueClamped = 251,
+        /// Saturation, the same way.
+        SaturationClamped = 252,
+        /// Colour, the same way.
+        ColorClamped = 253,
+        /// Luminosity, the same way.
+        LuminosityClamped = 254,
     }
 }
 
@@ -1029,6 +1040,9 @@ pub enum Source {
     },
     /// A stand-in for missing media.
     Placeholder,
+    /// A stand-in for the track of this number of a clip that has several,
+    /// counted from 0 at the bottom, which whoever plays the clip gives.
+    Track(u32),
 }
 
 /// A colour, each channel a fraction from 0 to 1.

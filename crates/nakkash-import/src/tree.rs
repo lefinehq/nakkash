@@ -110,6 +110,7 @@ impl fmt::Display for Footage {
             Source::File { path } => write!(f, "file {:?}", path.as_deref().unwrap_or("?")),
             Source::Sequence { path } => write!(f, "sequence {path:?}"),
             Source::Placeholder => write!(f, "placeholder"),
+            Source::Track(track) => write!(f, "placeholder of track {track}"),
         }?;
         write!(
             f,

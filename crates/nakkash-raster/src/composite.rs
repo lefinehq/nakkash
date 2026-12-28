@@ -93,6 +93,18 @@ pub const OPERATIONS: &[OperationSpec] = &[
     op("dissolve", Operation::Dissolve),
     blend("linear-light", BlendMode::LinearLight),
     blend("subtract", BlendMode::Subtract),
+    blend("divide", BlendMode::Divide),
+    blend("linear-burn", BlendMode::LinearBurn),
+    blend("vivid-light", BlendMode::VividLight),
+    blend("pin-light", BlendMode::PinLight),
+    blend("hard-mix", BlendMode::HardMix),
+    blend("lighter-color", BlendMode::LighterColor),
+    blend("darker-color", BlendMode::DarkerColor),
+    blend("lighter-luma", BlendMode::LighterLuma),
+    blend("hue-clamped", BlendMode::HueClamped),
+    blend("saturation-clamped", BlendMode::SaturationClamped),
+    blend("color-clamped", BlendMode::ColorClamped),
+    blend("luminosity-clamped", BlendMode::LuminosityClamped),
     // The stencils and silhouettes keep what is under the result by its
     // alpha or its luma, or cut it out by them, as the layer modes do.
     blend("stencil-alpha", BlendMode::StencilAlpha),
@@ -468,11 +480,11 @@ fn blend_over(below: Pixel, source: Pixel, mix: fn(f32, f32) -> f32) -> Pixel {
     ]
 }
 
-fn linear_burn(b: f32, s: f32) -> f32 {
+pub(crate) fn linear_burn(b: f32, s: f32) -> f32 {
     (b + s - 1.0).max(0.0)
 }
 
-fn vivid_light(b: f32, s: f32) -> f32 {
+pub(crate) fn vivid_light(b: f32, s: f32) -> f32 {
     if s <= 0.5 {
         let s2 = 2.0 * s;
         if b >= 1.0 {
@@ -494,7 +506,7 @@ fn vivid_light(b: f32, s: f32) -> f32 {
     }
 }
 
-fn pin_light(b: f32, s: f32) -> f32 {
+pub(crate) fn pin_light(b: f32, s: f32) -> f32 {
     if s <= 0.5 {
         b.min(2.0 * s)
     } else {

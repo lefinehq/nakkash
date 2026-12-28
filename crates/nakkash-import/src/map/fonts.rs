@@ -116,21 +116,30 @@ impl Import {
     /// and descent of a font, by PostScript name, in ems. Letters are as
     /// much smaller as their line is higher than an em, and their tracking,
     /// which a scene states in ems, stays as wide as it was. A font `line`
-    /// gives none for keeps its size. Done once, after the fonts are those
-    /// the scene is set in; doing it again changes nothing.
+    /// gives none for keeps its size. A text that hangs by the top of its
+    /// lines ([`Import::hung`]) then moves down to it: an em above the foot
+    /// of its first line, less the font's descent ([D455]). Done once, after
+    /// the fonts are those the scene is set in; doing it again changes
+    /// nothing.
     ///
     /// # Errors
     /// An invalid diagnostic, as a bug in the import, when the scene with
     /// the new sizes is not a valid scene.
     ///
     /// [D388]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D388-a-text-of-a-composition-of-nodes-is-sized-by-its-line.md
-    pub fn size_by_line(&mut self, line: impl Fn(&str) -> Option<f64>) -> Result<()> {
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    pub fn size_by_line(&mut self, line: impl Fn(&str) -> Option<Line>) -> Result<()> {
         if std::mem::take(&mut self.text_size) == TextSize::Em {
             return Ok(());
         }
-        for (_, layers) in layer_lists(&mut self.json) {
+        let hung = std::mem::take(&mut self.hung);
+        for (comp, layers) in layer_lists(&mut self.json) {
             for layer in layers.as_array_mut().into_iter().flatten() {
-                size_layer_by_line(layer, &line);
+                let id = layer.get("id").and_then(Json::as_str);
+                let by = id
+                    .and_then(|id| id.parse::<Id>().ok())
+                    .and_then(|id| hung.get(&Address::written(comp.as_deref(), id)));
+                size_layer_by_line(layer, by.copied().unwrap_or(0.0), &line);
             }
         }
         self.document = read_back(&self.json)?;
@@ -193,16 +202,53 @@ const MISSING_GLYPHS: &str = "missing-glyphs";
 /// The most characters a finding shows of those a text has no glyph for.
 const MAX_SHOWN: usize = 16;
 
-/// Makes the sizes of one layer's `font` and those of its `runs` ems, as
+/// The ascent and descent of a font, in ems, both from the foot of a line and
+/// away from it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Line {
+    /// How high above it the line goes.
+    pub ascent: f64,
+    /// How far below it.
+    pub descent: f64,
+}
+
+/// How high the top a text hangs by is above the foot of its line, in
+/// heights of the line, where its font is not at hand: that of a line of
+/// 1.2 ems, a quarter of them below.
+const TOP: f64 = 0.75 / 1.2;
+
+/// Makes the sizes of one layer's `font` and those of its `runs` ems, and
+/// moves its anchor up by `hung` of the top its lines hang by, as
 /// [`Import::size_by_line`] does.
-fn size_layer_by_line(layer: &mut Json, line: &impl Fn(&str) -> Option<f64>) {
+fn size_layer_by_line(layer: &mut Json, hung: f64, line: &impl Fn(&str) -> Option<Line>) {
     let Some(layer) = layer.as_object_mut() else {
         return;
     };
+    if hung != 0.0
+        && let Some((name, size)) = layer
+            .get(key::FONT)
+            .and_then(Json::as_str)
+            .and_then(|font| font.split_once(' '))
+        && let Ok(size) = size.parse::<f64>()
+    {
+        let top = line(name)
+            .map(|line| (1.0 - line.descent) / (line.ascent + line.descent))
+            .filter(|top| top.is_finite())
+            .unwrap_or(TOP);
+        let anchor = layer.entry("anchor").or_insert_with(|| json!([0, 0]));
+        if let Some(down) = anchor.get_mut(1)
+            && let Some(before) = down.as_f64()
+        {
+            *down = num(before - top * size * hung);
+        }
+    }
     // The height of the line of `font`, once it is resized by it.
     let resize = |font: &mut Json| -> Option<f64> {
         let (name, size) = font.as_str()?.split_once(' ')?;
-        let height = line(name).filter(|height| height.is_finite() && *height > 0.0)?;
+        let height = line(name).map(|line| line.ascent + line.descent)?;
+        if !height.is_finite() || height <= 0.0 {
+            return None;
+        }
         let size: f64 = size.parse().ok()?;
         *font = Json::String(format!("{name} {}", num(size / height)));
         Some(height)
@@ -214,6 +260,25 @@ fn size_layer_by_line(layer: &mut Json, line: &impl Fn(&str) -> Option<f64>) {
             *tracking = num(value * height);
         }
     };
+    // A box around more than a character goes as far past it on both sides
+    // as the font goes below its lines ([D455]).
+    let past = layer
+        .get(key::FONT)
+        .and_then(Json::as_str)
+        .and_then(|font| font.split_once(' '))
+        .and_then(|(name, size)| Some((line(name)?, size.parse::<f64>().ok()?)))
+        .map(|(line, size)| line.descent * size / (line.ascent + line.descent))
+        .filter(|past| past.is_finite());
+    for name in ["box", "gradient"] {
+        if let Some(boxed) = layer.get_mut(key::STYLE).and_then(|s| s.get_mut(name))
+            && boxed.get("around").and_then(Json::as_str) != Some("char")
+            && let Some(past) = past
+            && let Some(across) = boxed.get_mut("pad").and_then(|pad| pad.get_mut(0))
+            && let Some(before) = across.as_f64()
+        {
+            *across = num(before + past);
+        }
+    }
     let base = layer.get_mut(key::FONT).and_then(resize);
     track(
         layer

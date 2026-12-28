@@ -361,7 +361,7 @@ pub enum AutoOrient {
 }
 
 /// The blend modes a layer takes, `normal` first, which is the default.
-pub const BLEND_MODES: [&str; 23] = [
+pub const BLEND_MODES: [&str; 35] = [
     "normal",
     "multiply",
     "screen",
@@ -381,6 +381,18 @@ pub const BLEND_MODES: [&str; 23] = [
     "add",
     "linear-light",
     "subtract",
+    "divide",
+    "linear-burn",
+    "vivid-light",
+    "pin-light",
+    "hard-mix",
+    "lighter-color",
+    "darker-color",
+    "lighter-luma",
+    "hue-clamped",
+    "saturation-clamped",
+    "color-clamped",
+    "luminosity-clamped",
     "stencil-alpha",
     "stencil-luma",
     "silhouette-alpha",

@@ -283,3 +283,29 @@ fn a_sampled_channel_takes_as_few_keys_as_come_close() {
     );
     assert!(error <= 0.2);
 }
+
+#[test]
+fn a_key_marked_straight_leaves_by_bent_handles() {
+    let straight = |right: [f64; 2]| Key {
+        linear: true,
+        ..key(10.0, 0.0, None, Some(right))
+    };
+    let to = key(40.0, 3.0, Some([30.0, 2.0]), None);
+    let line = channel(&[straight([20.0, 1.0]), to.clone()]);
+    assert!((line.at(17.5) - 0.75).abs() < 1e-9);
+    // Flat at both ends.
+    let to = key(40.0, 3.0, Some([30.0, 3.0]), None);
+    let bent = channel(&[straight([20.0, 0.0]), to]);
+    assert!((bent.at(17.5) - 0.468_75).abs() < 1e-6);
+}
+
+#[test]
+fn a_handle_past_the_other_key_is_followed_as_it_is() {
+    // As a title of the original states it, which is 0.7535 of its way at 4.
+    let made = channel(&[
+        key(0.0, 0.0, None, Some([5.0, 1.0 / 3.0])),
+        key(15.0, 1.0, Some([-1.8, 1.0]), None),
+    ]);
+    assert!((made.at(4.0) - 0.7535).abs() < 1e-3, "{}", made.at(4.0));
+    assert!(made.keys().count() > 10);
+}

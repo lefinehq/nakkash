@@ -77,6 +77,8 @@ pub(super) enum Set<'a> {
     Choice(u64),
     Text(&'a str),
     Plugin(&'a str),
+    Switch(bool),
+    Pair([f64; 2]),
     /// By keys.
     Keys,
     /// Not at all: it is at its usual value.
@@ -95,6 +97,11 @@ pub(super) fn filters(filters: &[(u64, &[(u64, Set<'_>)])]) -> Vec<u8> {
             let set = match set {
                 Set::Real(n) => Some(value(2, Value::Real(*n))),
                 Set::Choice(n) => Some(value(4, Value::Number(*n))),
+                Set::Switch(on) => Some(value(5, Value::Number(u64::from(*on)))),
+                Set::Pair(pair) => {
+                    let pair = pair.iter().flat_map(|n| n.to_be_bytes()).collect();
+                    Some(value(7, Value::Bytes(pair)))
+                }
                 Set::Text(text) => Some(value(3, Value::Bytes(text.as_bytes().to_vec()))),
                 Set::Plugin(name) => {
                     let state = message(&[(2, Value::Bytes(name.as_bytes().to_vec()))]);
@@ -220,6 +227,13 @@ pub(super) fn transition(name: &str, [start, frames]: [i64; 2]) -> String {
         "<Element><Sm2TiTransition><PrettyType>{name}</PrettyType><Start>{start}</Start>\
          <Duration>{frames}</Duration></Sm2TiTransition></Element>"
     )
+}
+
+/// The element of a transition over `[start, frames]` whose filter has the
+/// number `kind` and `parameters`.
+pub(super) fn passing(kind: u64, over: [i64; 2], parameters: &[(u64, Set<'_>)]) -> String {
+    let more = format!("{}</Sm2TiTransition>", set(&[(kind, parameters)]));
+    transition("Transition", over).replace("</Sm2TiTransition>", &more)
 }
 
 /// A track of pictures, 0, or of sounds, 1, of the timeline `of`.

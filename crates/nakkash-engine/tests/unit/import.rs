@@ -347,6 +347,7 @@ fn import_of(json: &str) -> Import {
         sources: nakkash_import::map::Sources::default(),
         unmeasured: Vec::new(),
         embedded: Vec::new(),
+        hung: std::collections::BTreeMap::new(),
     }
 }
 
@@ -524,10 +525,8 @@ fn a_text_of_a_composition_of_nodes_is_sized_by_the_font_it_gets() {
         .and_then(|font| font.split_once(' '))
         .expect("a font");
     let size: f64 = size.parse().expect("a size");
-    let line = fonts
-        .named(name)
-        .and_then(Face::line_height)
-        .expect("a line");
+    let [ascent, descent] = fonts.named(name).and_then(Face::line).expect("a line");
+    let line = ascent + descent;
     assert!((size * line - 153.6).abs() < 1e-3, "{size} by {line}");
     let tracking = layer["style"]["tracking"].as_f64().expect("a tracking");
     assert!((tracking * size / 1000.0 - 19.2).abs() < 1e-3, "{tracking}");

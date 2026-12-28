@@ -118,6 +118,90 @@ fn repeated_edges_keep_a_solid_solid() {
     assert!(faded.get(0, 0)[3] < 0.6);
 }
 
+/// A picture of 8 px a side with a white column on its left, 3 px and 2 px
+/// from the corner of a grid with room all round.
+fn in_a_grid() -> (Pixels, Space) {
+    let mut pixels = Pixels::transparent(14, 12);
+    for y in 2..10 {
+        for x in 3..11 {
+            let level = if x == 3 { 1.0 } else { 0.25 };
+            pixels.data_mut()[y * 14 + x] = [level, level, level, 1.0];
+        }
+    }
+    let space = Space {
+        transform: Affine::translate((3.0, 2.0)),
+        bounds: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+        ..Space::default()
+    };
+    (pixels, space)
+}
+
+#[test]
+fn repeated_edges_are_those_of_the_layer_s_box() {
+    let values = [
+        ParamValue::Number(10.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(0),
+    ];
+    let (mut pixels, space) = in_a_grid();
+    gaussian_blur(&mut pixels, &values, &space);
+    // The same picture on a grid of its own.
+    let (whole, _) = in_a_grid();
+    let own: Vec<Pixel> = (2..10)
+        .flat_map(|y| (3..11).map(move |x| (x, y)))
+        .map(|(x, y)| whole.get(x, y))
+        .collect();
+    let mut own = Pixels::from_data(8, 8, own);
+    gaussian(&mut own, [3.0, 3.0], Edges::Repeat);
+    for y in 0..12 {
+        for x in 0..14 {
+            let (at, expected) = (pixels.get(x, y), own.get(x - 3, y - 2));
+            let inside = (3..11).contains(&x) && (2..10).contains(&y);
+            let expected = if inside { expected } else { [0.0; 4] };
+            let off = at.iter().zip(expected).map(|(a, b)| (a - b).abs());
+            assert!(
+                off.fold(0.0, f32::max) < 1e-4,
+                "{x},{y}: {at:?} {expected:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mirrored_edges_are_the_picture_turned_over_on_them() {
+    // Three of the picture side by side, those beside it turned over.
+    let level = |x: usize| [x as f32 / 8.0, (x * x) as f32 / 64.0, 0.5, 1.0];
+    let own: Vec<Pixel> = (0..8).map(level).collect();
+    let turned = || own.iter().rev();
+    let wide: Vec<Pixel> = turned().chain(&own).chain(turned()).copied().collect();
+    let mut wide = Pixels::from_data(24, 1, wide);
+    let mut pixels = Pixels::from_data(8, 1, own.clone());
+    gaussian(&mut pixels, [1.5, 0.0], Edges::Mirror);
+    gaussian(&mut wide, [1.5, 0.0], Edges::Mirror);
+    for x in 0..8 {
+        let (at, expected) = (pixels.get(x, 0), wide.get(x + 8, 0));
+        let off = at.iter().zip(expected).map(|(a, b)| (a - b).abs());
+        assert!(off.fold(0.0, f32::max) < 1e-5, "{x}: {at:?} {expected:?}");
+    }
+}
+
+#[test]
+fn what_is_drawn_past_the_box_is_not_cut_to_it() {
+    let values = [
+        ParamValue::Number(10.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(0),
+    ];
+    let (mut pixels, space) = in_a_grid();
+    pixels.data_mut()[0] = [1.0; 4];
+    let mut grid = pixels.clone();
+    gaussian_blur(&mut pixels, &values, &space);
+    gaussian(&mut grid, [3.0, 3.0], Edges::Repeat);
+    assert_eq!(pixels.data(), grid.data());
+}
+
 #[test]
 fn box_blur_runs_its_iterations() {
     let values = |iterations: f32| {
@@ -1099,12 +1183,12 @@ fn naive_morph_line(line: &[f32], radius: f32, op: fn(f32, f32) -> f32, edges: E
         if idx < 0 {
             match edges {
                 Edges::Transparent => 0.0,
-                Edges::Repeat => line[0],
+                Edges::Repeat | Edges::Mirror => line[0],
             }
         } else if idx >= n as isize {
             match edges {
                 Edges::Transparent => 0.0,
-                Edges::Repeat => line[n - 1],
+                Edges::Repeat | Edges::Mirror => line[n - 1],
             }
         } else {
             line[idx as usize]

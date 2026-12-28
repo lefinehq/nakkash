@@ -46,6 +46,7 @@ pub(crate) mod sources;
 mod text;
 mod variable;
 
+pub use fonts::Line;
 pub(crate) use footage::holds_one_picture;
 pub use footage::{STILL_EXTENSIONS, file_name};
 pub use report::{
@@ -155,6 +156,10 @@ pub struct Import {
     /// The layout the project stored for each text layer it wrote, to hold
     /// the scene's own layout against.
     pub texts: Vec<StoredText>,
+    /// The texts that hang by the top of their lines, by where each is
+    /// written in the scene, with how much of that height is above its
+    /// anchor: [`Import::size_by_line`] moves them there.
+    pub hung: BTreeMap<Address, f64>,
     /// Every font the scene's text is set in, by PostScript name, with where
     /// each is used: what [`Import::substitute_fonts`] may replace.
     pub fonts: BTreeMap<String, Vec<String>>,
@@ -331,6 +336,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             true => walk.texts,
             false => Vec::new(),
         },
+        hung: walk.hung,
         fonts: walk.fonts,
         text_size: layered.text_size,
         sources,
@@ -540,6 +546,7 @@ struct Walk<'p> {
     scope: Option<String>,
     /// The stored layout of each text layer written so far.
     texts: Vec<StoredText>,
+    hung: BTreeMap<Address, f64>,
     /// What each expression selector of the text layers met counts, by its
     /// amount's address, or why that cannot be known.
     part_counts: HashMap<usize, std::result::Result<crate::parts::Counted, String>>,
@@ -610,6 +617,7 @@ impl<'p> Walk<'p> {
             mapping: Mapping::default(),
             scope: None,
             texts: Vec::new(),
+            hung: BTreeMap::new(),
             part_counts: HashMap::new(),
             places: HashMap::new(),
             fonts: BTreeMap::new(),

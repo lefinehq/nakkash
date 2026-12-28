@@ -238,14 +238,41 @@ fn map(numbers: &[f64], later: bool) -> Vec<u8> {
 #[case::its_length_alone(&[4.0], Speed::Own)]
 #[case::a_line_as_fast(&[4.0, 0.0, 4.0, 1.0, 5.0], Speed::Own)]
 #[case::within_a_frame(&[4.0, 0.0, 4.0, 0.0, 4.04], Speed::Own)]
-#[case::twice(&[8.0, 0.0, 4.0, 0.0, 8.0], Speed::Times(2.0))]
-#[case::backwards(&[4.0, 0.0, 4.0, 4.0, 0.0], Speed::Times(-1.0))]
+#[case::twice(&[8.0, 0.0, 4.0, 0.0, 8.0], Speed::Along(vec![[0.0, 0.0], [4.0, 8.0]]))]
+#[case::backwards(&[4.0, 0.0, 4.0, 4.0, 0.0], Speed::Along(vec![[0.0, 4.0], [4.0, 0.0]]))]
 #[case::no_time_at_all(&[4.0, 2.0, 2.0, 0.0, 4.0], Speed::Curve)]
 #[case::more_points(&[4.0, 1.0], Speed::Curve)]
 fn a_speed_is_how_far_a_line_goes(#[case] numbers: &[f64], #[case] read: Speed) {
     for later in [true, false] {
         assert_eq!(speed(&map(numbers, later), Some(24.0)), read, "{later}");
     }
+}
+
+#[test]
+fn a_speed_kept_in_a_table_is_its_points() {
+    use super::super::test_support::{Value, message};
+    use super::super::tests::{Entry, table};
+    let points = |points: &[&[(u64, f64)]]| {
+        let point = |sides: &&[(u64, f64)]| {
+            let sides: Vec<(u64, Value)> = sides
+                .iter()
+                .map(|(side, seconds)| (*side, Value::Real(*seconds)))
+                .collect();
+            (1, Value::Bytes(message(&sides)))
+        };
+        let points: Vec<(u64, Value)> = points.iter().map(point).collect();
+        let kept = [&[0x80][..], &message(&points)].concat();
+        speed(&table(&[("KeyframesBA", Entry::Bytes(&kept))]), Some(24.0))
+    };
+    // A side that is not there is at 0.
+    assert_eq!(
+        points(&[&[], &[(1, 2.0), (2, 1.0)], &[(1, 3.0), (2, 4.0)]]),
+        Speed::Along(vec![[0.0, 0.0], [2.0, 1.0], [3.0, 4.0]])
+    );
+    // What is more than two sides is no straight line.
+    assert_eq!(points(&[&[], &[(1, 2.0), (3, 1.0)]]), Speed::Curve);
+    assert_eq!(points(&[&[(1, 2.0)], &[(1, 1.0)]]), Speed::Curve);
+    assert_eq!(points(&[&[]]), Speed::Curve);
 }
 
 #[test]

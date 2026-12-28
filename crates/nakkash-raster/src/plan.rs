@@ -589,10 +589,16 @@ impl Effect {
         {
             return None;
         }
-        PLANS
-            .iter()
-            .find(|row| row.name == name)
-            .map(|row| (row.plan)(self.values(), space))
+        let row = PLANS.iter().find(|row| row.name == name)?;
+        let plan = (row.plan)(self.values(), space);
+        // Edges that repeat are those of the layer's box, not of the grid,
+        // which takes more than the passes ([D455]). That is so in any
+        // space: whether an effect has a plan comes from its values alone.
+        //
+        // [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+        let repeats = matches!(&plan, Plan::Blur(blur) | Plan::LightBlur(blur)
+            if blur.edges != Edges::Transparent && (blur.rows.any() || blur.columns.any()));
+        (!repeats).then_some(plan)
     }
 
     /// Whether it has a row in [`PLANS`].

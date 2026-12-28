@@ -13,7 +13,7 @@
 use nakkash_format::shorthand::MATTE_MODES;
 use nakkash_format::text::{
     ALIGNS, ANCHORS_BY, CAPS, KERNINGS, MISSING_GLYPHS, OUTLINES, PAINT_ORDERS, PAINTS_ACROSS,
-    SCRIPTS,
+    SCRIPTS, STROKE_JOINS,
 };
 use nakkash_format::{BLEND_MODES, key};
 
@@ -361,12 +361,13 @@ pub fn matte_modes() -> Vec<&'static str> {
 const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
 
 /// The text style keys, in `STYLE_KEYS` order.
-pub const STYLE: [Row; 35] = [
+pub const STYLE: [Row; 38] = [
     draw("font", Form::Font, 0.3),
     draw("italic", Form::Flag, 0.2),
     draw("fill", Form::Colour, 0.4),
     draw("stroke", Form::Colour, 0.2),
     draw("stroke-width", Form::Number(0.0, 12.0), 0.2),
+    draw("stroke-join", Form::Choice(|| names(&STROKE_JOINS)), 0.1),
     draw("paint", Form::Choice(|| names(&PAINT_ORDERS)), 0.1),
     draw("tracking", Form::Number(-200.0, 800.0), 0.3),
     draw("kerning", Form::Choice(|| names(&KERNINGS)), 0.1),
@@ -407,6 +408,8 @@ pub const STYLE: [Row; 35] = [
         "does nothing without `path`, which is never drawn",
     ),
     draw("paint-across", Form::Choice(|| names(&PAINTS_ACROSS)), 0.1),
+    left("box", "is an object, which no form here draws"),
+    left("gradient", "is an object, which no form here draws"),
 ];
 
 /// The row of `key` in `table`.

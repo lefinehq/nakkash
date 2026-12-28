@@ -44,6 +44,16 @@ pub struct Run<S> {
 pub enum TextFrame {
     /// Point text: each paragraph is one line, starting at the layer's origin.
     Point,
+    /// Point text that hangs by the top of its lines, which stands as high
+    /// as its font says: known, as the size of its letters is, once the
+    /// import has the font ([D455]).
+    ///
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    Hung {
+        /// How much of that height is above the layer's anchor: 1 for a text
+        /// that hangs from its top, a half for one about its middle.
+        by: f64,
+    },
     /// Box text: lines wrap inside a box, in layer pixels.
     Box {
         /// The left edge.
