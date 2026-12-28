@@ -1,0 +1,1 @@
+- Project import now resolves text fit bounds and stored-break box widths before each `sourceRectAtTime` layout measurement pass so baked anchors and dependent shapes match the final rendered text (D445).

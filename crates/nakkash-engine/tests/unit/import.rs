@@ -413,6 +413,107 @@ fn rectangles_are_measured_in_the_scene_the_import_wrote() {
 }
 
 #[test]
+fn measure_pass_updates_provisional_fit_before_measuring_content_rect() {
+    let fonts = FontSet::builtin();
+    let ask_item = unmeasured(1, 0.5, Some("title"), true);
+    let ask = ask_item.ask;
+    let unfitted = import_of(
+        r#"{"nakkash":1,"size":"400x200","dur":"1s","fps":10,
+            "comps":{"card":{"size":"400x200","dur":"1s","layers":[
+              {"id":"title","text":"free","font":"InterVariable 100"}]}},
+            "layers":[{"id":"c","comp":"card"}]}"#,
+    );
+    let mut expected_layouts = nakkash_import::bake::Layouts::default();
+    measure(&unfitted, &[&ask_item], &fonts, &mut expected_layouts);
+    let expected = expected_layouts.get(&ask).unwrap().clone().unwrap();
+
+    let mut import = import_of(
+        r#"{"nakkash":1,"size":"400x200","dur":"1s","fps":10,
+            "comps":{"card":{"size":"400x200","dur":"1s","layers":[
+              {"id":"title","text":"free","font":"InterVariable 100","fit":"shrink 100x120"}]}},
+            "layers":[{"id":"c","comp":"card"}]}"#,
+    );
+    let mut shrunk_layouts = nakkash_import::bake::Layouts::default();
+    measure(&import, &[&ask_item], &fonts, &mut shrunk_layouts);
+    let shrunk = shrunk_layouts.get(&ask).unwrap().clone().unwrap();
+    assert!(
+        shrunk[2] < expected[2] && shrunk[3] < expected[3],
+        "provisional fit shrinks text: shrunk={shrunk:?}, expected={expected:?}"
+    );
+
+    import.unmeasured = vec![ask_item];
+    let mut layouts = nakkash_import::bake::Layouts::default();
+    assert!(measure_pass(&mut import, &fonts, &mut layouts).unwrap());
+    let actual = layouts.get(&ask).unwrap().clone().unwrap();
+    for (a, e) in actual.iter().zip(expected) {
+        assert!(
+            (a - e).abs() < 1e-6,
+            "actual={actual:?}, expected={expected:?}"
+        );
+    }
+    assert_ne!(
+        import.json["comps"]["card"]["layers"][0]["fit"],
+        "shrink 100x120"
+    );
+}
+
+#[test]
+fn measure_pass_widens_box_for_stored_breaks_before_measuring_content_rect() {
+    use nakkash_import::{ComposedLine, ComposedSegment};
+    let fonts = FontSet::builtin();
+    let ask_item = unmeasured(1, 0.0, Some("label"), true);
+    let ask = ask_item.ask;
+    let mut import = import_of(
+        r#"{"nakkash":1,"size":"400x200","dur":"1s","fps":10,
+            "comps":{"card":{"size":"400x200","dur":"1s","layers":[
+              {"id":"label","text":"Let’s in Touch","font":"InterVariable-Medium 32",
+               "style":{"align":"center"},"box":[-102.5,-30,205,120],"fit":"shrink"}]}},
+            "layers":[{"id":"c","comp":"card"}]}"#,
+    );
+    import.texts = vec![nakkash_import::map::StoredText {
+        layer: nakkash_format::Address::written(Some("card"), "label".parse().unwrap()),
+        lines: vec![ComposedLine {
+            origin: [0.0, 0.0],
+            baseline: 0.0,
+            segments: vec![ComposedSegment {
+                characters: 15,
+                origin: [-102.5, 0.0],
+                advances: Vec::new(),
+                width: 205.0,
+                glyphs: Vec::new(),
+            }],
+        }],
+    }];
+    let mut unwidened_layouts = nakkash_import::bake::Layouts::default();
+    measure(&import, &[&ask_item], &fonts, &mut unwidened_layouts);
+    let unwidened = unwidened_layouts.get(&ask).unwrap().clone().unwrap();
+    assert!(
+        unwidened[3] > 40.0,
+        "expected wrapped 2-line box: {unwidened:?}"
+    );
+
+    import.unmeasured = vec![ask_item.clone()];
+    let mut layouts = nakkash_import::bake::Layouts::default();
+    assert!(measure_pass(&mut import, &fonts, &mut layouts).unwrap());
+    let actual = layouts.get(&ask).unwrap().clone().unwrap();
+    assert!(
+        actual[3] < 40.0 && actual[3] < unwidened[3],
+        "expected single-line rect after widening: actual={actual:?}, unwidened={unwidened:?}"
+    );
+    let mut check_layouts = nakkash_import::bake::Layouts::default();
+    measure(&import, &[&ask_item], &fonts, &mut check_layouts);
+    assert_eq!(Some(&Ok(actual)), check_layouts.get(&ask));
+}
+
+#[test]
+fn measure_pass_returns_false_when_nothing_is_unmeasured() {
+    let mut import = import_of(r#"{"nakkash":1,"dur":"1s","layers":[]}"#);
+    let mut layouts = nakkash_import::bake::Layouts::default();
+    assert!(!measure_pass(&mut import, &FontSet::builtin(), &mut layouts).unwrap());
+    assert!(layouts.is_empty());
+}
+
+#[test]
 fn nothing_unmeasured_imports_nothing_again() {
     let mut import = import_of(r#"{"nakkash":1,"dur":"1s","layers":[]}"#);
     let before = import.json.clone();
