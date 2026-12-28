@@ -329,9 +329,14 @@ impl Gpu {
     /// Records `lines` on `grid`. A line's edges are a pixel soft, so a
     /// turned layer gives every point.
     pub(crate) fn grid_lines(&self, batch: &mut Batch<'_>, grid: &Grid, lines: &GridLines) {
+        if !lines.back.is_finite() {
+            return;
+        }
         let (layer, points) = layer(lines.back, grid.width, grid.height, true);
         let [ax, ay] = lines.anchor;
         let [cx, cy] = lines.cell;
+        let [px_x, px_y] = lines.pixel_step();
+        let width = lines.line_width();
         let mut colours = [[0.0; 4]; 4];
         colours[0] = rgba(lines.color, 1.0);
         self.generator(
@@ -345,7 +350,7 @@ impl Gpu {
                 flag: lines.cells,
                 spots: [[ax, ay, cx, cy], [0.0; 4]],
                 colours,
-                k: [lines.border, lines.opacity, 0.0, 0.0],
+                k: [width, lines.opacity, px_x, px_y],
                 ..Generator::default()
             },
         );

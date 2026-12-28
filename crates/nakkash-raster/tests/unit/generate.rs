@@ -235,6 +235,122 @@ fn a_grid_draws_its_lines_or_its_cells() {
     close(cells.get(10, 5), [0.0; 4]);
 }
 
+#[test]
+fn a_grid_centres_lines_on_anchor_pixels_and_matches_border_widths() {
+    let run = |w: u16,
+               h: u16,
+               anchor: [f32; 2],
+               corner: [f32; 2],
+               width: f32,
+               height: f32,
+               border: f32,
+               size: u8| {
+        let values = [
+            At(anchor),
+            At(corner),
+            Number(width),
+            Number(height),
+            Number(border),
+            color(1.0, 0.0, 0.0),
+            Number(1.0),
+            Choice(size),
+            Choice(0),
+            Choice(0),
+        ];
+        let mut pixels = solid(w, h);
+        grid(&mut pixels, &values, &ONE);
+        pixels
+    };
+
+    // Border 0 draws nothing.
+    let zero = run(20, 20, [0.0, 0.0], [0.0, 0.0], 10.0, 10.0, 0.0, 1);
+    for y in 0..20 {
+        for x in 0..20 {
+            close(zero.get(x, y), [0.0; 4]);
+        }
+    }
+
+    // Border 1 draws a half-alpha line centred on x = 10.
+    let one = run(20, 20, [0.0, 0.0], [0.0, 0.0], 10.0, 10.0, 1.0, 1);
+    close(one.get(10, 5), [0.5, 0.0, 0.0, 0.5]);
+    close(one.get(9, 5), [0.0; 4]);
+    close(one.get(11, 5), [0.0; 4]);
+
+    // Border 2 with step 2 (stripes-map-04): odd rows lit, even rows empty.
+    let two = run(10, 10, [-4.625, 1.0], [1960.0, 3.0], 1.0, 1.0, 2.0, 0);
+    for y in 0..10 {
+        let want = if y % 2 == 1 {
+            [1.0, 0.0, 0.0, 1.0]
+        } else {
+            [0.0; 4]
+        };
+        close(two.get(5, y), want);
+    }
+
+    // Border 4 with step 6 (stripes-map-05): 3 px lit around y ≡ 1 mod 6, 3 px empty.
+    let four = run(10, 10, [-4.625, 1.0], [1960.0, 7.0], 1.0, 1.0, 4.0, 0);
+    for y in 0..10 {
+        let want = if [0, 1, 2, 6, 7, 8].contains(&y) {
+            [1.0, 0.0, 0.0, 1.0]
+        } else {
+            [0.0; 4]
+        };
+        close(four.get(5, y), want);
+    }
+
+    // Border 12 with step 192: 11 rows (15..=25) centred on anchor y = 20.
+    let twelve = run(10, 40, [-100.0, 20.0], [1000.0, 212.0], 1.0, 1.0, 12.0, 0);
+    for y in 15..=25 {
+        close(twelve.get(5, y), [1.0, 0.0, 0.0, 1.0]);
+    }
+    close(twelve.get(5, 14), [0.0; 4]);
+    close(twelve.get(5, 26), [0.0; 4]);
+}
+
+#[test]
+fn a_grid_matches_its_2x_supersampled_average() {
+    let double = Space {
+        transform: Affine::scale(2.0),
+        ..ONE
+    };
+    for border in [1.0f32, 2.0, 2.8, 5.0] {
+        let values = [
+            At([1.3, 2.7]),
+            At([0.0, 0.0]),
+            Number(7.3),
+            Number(5.5),
+            Number(border),
+            color(1.0, 0.0, 0.0),
+            Number(1.0),
+            Choice(2),
+            Choice(0),
+            Choice(0),
+        ];
+        let mut base = solid(32, 32);
+        grid(&mut base, &values, &ONE);
+        let mut hi = solid(64, 64);
+        grid(&mut hi, &values, &double);
+        for y in 0..32i64 {
+            for x in 0..32i64 {
+                let got = base.get(x, y);
+                let mut avg = [0.0f32; 4];
+                for dy in 0..2i64 {
+                    for dx in 0..2i64 {
+                        let p = hi.get(2 * x + dx, 2 * y + dy);
+                        for c in 0..4 {
+                            avg[c] += 0.25 * p[c];
+                        }
+                    }
+                }
+                assert!(
+                    got.iter().zip(&avg).all(|(g, a)| (g - a).abs() < 1e-4),
+                    "border {border} at ({x}, {y}): {got:?} != {avg:?}"
+                );
+            }
+        }
+    }
+}
+
 /// The alphas of a `width` by `height` grey layer cut by blinds 10 px wide,
 /// half hidden, turned `direction` degrees, its box `bounds` (the frame's
 /// when `None`).

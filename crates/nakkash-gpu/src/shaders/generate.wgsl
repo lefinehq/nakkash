@@ -173,16 +173,28 @@ fn four_color(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[p.i] = painted(composite(params.op, params.mode, w, p.under, c, params.k.y, p.i), p.coverage);
 }
 
-// `grid`'s share of a line at `at` along a way whose cells are `step`
-// long, for lines `border` wide.
-fn line(at: f32, step: f32, border: f32) -> f32 {
-    let off = product(rem_euclid(divided(at, step), 1.0), step);
-    let distance = min(off, step - off);
-    return clamp(then(border / 2.0 - distance, 0.5), 0.0, 1.0);
+// `grid`'s share of a pixel `px` wide at `at` covered by lines `width`
+// wide repeating every `step`, averaged over the pixel's interval.
+fn line(at: f32, step: f32, width: f32, px: f32) -> f32 {
+    let w = min(width, step);
+    if w <= 0.0 {
+        return 0.0;
+    }
+    if w >= step {
+        return 1.0;
+    }
+    let periods = floor(divided(px, step));
+    let rem = max(px - product(periods, step), 0.0);
+    let a = rem_euclid(then(at + product(0.5, w), -product(0.5, rem)), step);
+    let b = a + rem;
+    let o1 = max(min(b, w) - a, 0.0);
+    let o2 = max(min(b, step + w) - max(a, step), 0.0);
+    return clamp(divided(product(periods, w) + o1 + o2, px), 0.0, 1.0);
 }
 
 // `grid`: spots[0] = anchor, cell; colours[0] = the lines' colour; k =
-// border, opacity; flag = the cells rather than the lines.
+// line width, opacity, pixel step x, pixel step y; flag = the cells
+// rather than the lines.
 @compute @workgroup_size(256)
 fn grid(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = place(gid);
@@ -191,8 +203,11 @@ fn grid(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let anchor = params.spots[0].xy;
     let cell = params.spots[0].zw;
-    let border = params.k.x;
-    var on = max(line(p.at.x - anchor.x, cell.x, border), line(p.at.y - anchor.y, cell.y, border));
+    let width = params.k.x;
+    let px = params.k.zw;
+    let lx = line((p.at.x - 0.5) - anchor.x, cell.x, width, px.x);
+    let ly = line((p.at.y - 0.5) - anchor.y, cell.y, width, px.y);
+    var on = then(lx + ly, -product(lx, ly));
     if params.flag != 0u {
         on = 1.0 - on;
     }

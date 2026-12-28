@@ -457,6 +457,14 @@ Other things we take without evidence:
 Other things we take without evidence:
 - **The modes no sample uses** blend as compositing inside an effect describes them, the generator's colour at its opacity over the layer's: no local sample sets another mode than none, normal and m771's screen.
 
+## Grid
+
+The project's grid generator becomes the `grid` effect ([scene format](scene-format.md#shapes-masks-effects-and-compositions)); its match names are in the import's rows (`ADBE Grid`).
+
+| Belief | Evidence | Held, 2026-12-28 |
+|---|---|---|
+| G1. Grid lines centre on integer `anchor` pixels (evaluating `(at - 0.5) - anchor` at pixel centres) with effective width `border - 1` for `border >= 2` (`border / 2` below 2, 0 at 0), box-filtered over each pixel's layer footprint and combined by union at intersections. | `m750` `stripes-map-04` and `m751` `stripes-map-04` (`anchor = [-4.625, 1]`, `corner = [1960, 3]`, `border = 2`) alternate 1 px stripes on odd and even rows in the references (`f0004` in `m750`, `f0001` and `f0011` in `m751`) rather than filling solid white. `m750` `stripes-map-05` (`step.y = 6`, `border = 4`) gives 3 px white / 3 px black bands. `m788` `white-solid-2` (`anchor.y = 960`, `step.y = 192`, `border = 12`) has horizontal luma-channel centroids at the integer anchor rows (`y0 + 0.005` mean across six clean lines in `f0007`) and integrated widths of `10.7–11.1 px` (`border - 1 = 11`). | 3 samples, 4 grids |
+
 ## Wipes
 
 The project's linear wipe becomes the `linear-wipe` effect and its iris wipe the `iris-wipe` effect ([scene format](scene-format.md#shapes-masks-effects-and-compositions)); their match names are in the import's rows. The linear wipe's parameters, by the suffix of their match names: `-0001` completion, a slider from 0 to 100 (percent, default 0); `-0002` the angle in degrees (default 90); `-0003` the feather in px (0 to 32,000). The iris wipe's: `-0001` its centre (an effect point, default the layer's middle); `-0002` its count of points, a slider from 6 to 32 whose stored default (3) lies below its own least; `-0003` the outer radius and `-0005` the inner radius in px (0 to 2,000); `-0004` a checkbox, off by default, that turns the inner radius on; `-0006` the rotation in degrees; `-0007` the feather in px (0 to 1,000). Four local samples hold 43 linear wipes; none holds an iris wipe. The beliefs were measured once, by hand, against the references; the sweep does not check them.

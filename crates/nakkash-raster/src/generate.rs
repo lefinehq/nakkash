@@ -338,6 +338,23 @@ pub struct GridLines {
     pub operation: Operation,
 }
 
+impl GridLines {
+    /// The geometric width of a grid line in the layer's coordinates:
+    /// `border - 1` for `border >= 2` (matching `(border / 2 - d).clamp(0, 1)`
+    /// at 1× pixel pitch) and `border / 2` below 2, clamped at 0.
+    pub fn line_width(&self) -> f32 {
+        (self.border - 1.0).max(0.5 * self.border).max(0.0)
+    }
+
+    /// The footprint of one output pixel in the layer's coordinates along
+    /// each axis, floored above zero for exact periodic box integration.
+    pub fn pixel_step(&self) -> [f32; 2] {
+        let [ia, ib, ic, id] = self.back.linear();
+        [ia.hypot(ic) as f32, ib.hypot(id) as f32]
+            .map(|p| if p.is_finite() { p.max(1e-6) } else { 1.0 })
+    }
+}
+
 /// [`GridLines`] from `grid`'s values in `space`.
 pub(crate) fn grid_plan(values: &[ParamValue], space: &Space) -> GridLines {
     let (anchor, corner) = (point(values, 0), point(values, 1));
@@ -364,24 +381,41 @@ pub(crate) fn grid_plan(values: &[ParamValue], space: &Space) -> GridLines {
 /// reaching to `corner`, or `width` square, or `width` by `height`; with
 /// `invert`, the cells instead of the lines. See [`GridLines`].
 pub(crate) fn grid(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = grid_plan(values, space);
+    let width = plan.line_width();
+    let pixel_step = plan.pixel_step();
     let GridLines {
         back,
         anchor,
         cell,
-        border,
         color,
         opacity,
         cells,
         operation,
-    } = grid_plan(values, space);
-    // A pixel's share of a line, in px of the layer's own units.
-    let line = |at: f32, step: f32| {
-        let off = (at / step).rem_euclid(1.0) * step;
-        let distance = off.min(step - off);
-        (border / 2.0 - distance + 0.5).clamp(0.0, 1.0)
+        ..
+    } = plan;
+    // Share of a pixel interval `px` wide around `at` covered by stripes
+    // `width` wide repeating every `step`, centred at multiples of `step`.
+    let line = |at: f32, step: f32, px: f32| -> f32 {
+        let w = width.min(step);
+        if w <= 0.0 {
+            return 0.0;
+        }
+        if w >= step {
+            return 1.0;
+        }
+        let periods = (px / step).floor();
+        let rem = (px - periods * step).max(0.0);
+        let a = (at + 0.5 * w - 0.5 * rem).rem_euclid(step);
+        let b = a + rem;
+        let o1 = (b.min(w) - a).max(0.0);
+        let o2 = (b.min(step + w) - a.max(step)).max(0.0);
+        ((periods * w + o1 + o2) / px).clamp(0.0, 1.0)
     };
     each_in_layer(pixels, back, |[x, y], under, at| {
-        let on = line(x - anchor[0], cell[0]).max(line(y - anchor[1], cell[1]));
+        let lx = line((x - 0.5) - anchor[0], cell[0], pixel_step[0]);
+        let ly = line((y - 0.5) - anchor[1], cell[1], pixel_step[1]);
+        let on = lx + ly - lx * ly;
         let on = if cells { 1.0 - on } else { on };
         composite(operation, under, color, on * opacity, at)
     });
