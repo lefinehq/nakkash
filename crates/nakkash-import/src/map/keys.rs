@@ -29,6 +29,12 @@ pub(crate) enum Convert {
     /// against the layer's width. The walk makes it [`Convert::Times`]
     /// with the width; until then it converts as a number.
     OfWidth(f64),
+    /// A number in an effect's own units, times this share of the diagonal
+    /// (`hypot(width, height)`) of the layer's effect space, in px: a size
+    /// the original measures against the layer's diagonal. The walk makes it
+    /// [`Convert::Times`] with the diagonal; until then it converts as a
+    /// number.
+    OfDiagonal(f64),
     /// A 2D or 3D vector, to a point; a 3D vector's depth is dropped.
     Point,
     /// The third number of a 3D vector, times this scale: `1.0` for a point

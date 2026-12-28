@@ -841,46 +841,35 @@ pub(crate) fn page_turn(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     remap(pixels, space, |at| plan.source(at));
 }
 
-/// `lens`' plan: the disc of `radius` about `center` seen as a ball the
-/// layer is wrapped round: its middle drawn at the layer's own size, more
-/// and more of the layer gathered towards its rim (`convergence` above 0),
-/// or the other way (below 0); nothing shows outside the disc ([D156]).
+/// `lens`' plan: the disc of `radius` about `center` bent radially by a
+/// quadratic curve in normalized radius (`convergence` above 0 swells the
+/// middle outward, below 0 gathers more of the layer inward); nothing shows
+/// outside the disc ([D156], [D447]).
 ///
 /// [D156]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md
+/// [D447]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D447-lens-diagonal-radius-quadratic-convergence-and-bulge-bezier-warp.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RoundLens {
     /// The lens' centre, in px of the layer.
     pub center: [f32; 2],
     /// The lens' radius, in px of the layer.
     pub radius: f32,
-    /// How strongly it bends, -2 to 1: 1 the ball, 0 none, -1 the ball
-    /// turned the other way, -2 that twice over.
+    /// How strongly it bends, -2 to 1: 1 swells the middle outward and
+    /// converges the rim to the centre, 0 bends nothing, -2 gathers up to
+    /// three radii into the disc.
     pub convergence: f32,
 }
 
 impl RoundLens {
     /// How far from the centre the layer shows, in radii, for a point
-    /// `share` of the radius out (0 to 1), bent by `convergence`. At 1 it
-    /// is `asin(share)`: the layer laid round a ball of the lens' radius
-    /// by arc length from its front, so the middle keeps the layer's size
-    /// and the rim shows the layer π/2 radii out. Below 0 it bends towards
-    /// the inverse, `sin(share)`, taken once for every whole unit; between
-    /// whole values it is that share of the way to the next bend. Every
-    /// bend keeps the centre, its size there and its order, so no ring of
-    /// the layer shows twice.
+    /// `share` of the radius out (0 to 1), bent by `convergence`:
+    /// `s * (1 - convergence * s * s)`. At 0 nothing bends; near the centre
+    /// every bend keeps the layer's own size (slope 1). Below 0 it gathers
+    /// more of the layer inward (up to 3 radii at the rim for `-2`); above
+    /// 0 it swells the middle outward (reaching 0 at the rim for `1`).
     pub fn source_share(share: f32, convergence: f32) -> f32 {
         let share = share.clamp(0.0, 1.0);
-        let bend: fn(f32) -> f32 = match convergence >= 0.0 {
-            true => |s| s.min(1.0).asin(),
-            false => f32::sin,
-        };
-        let strength = convergence.abs();
-        let whole = strength.floor();
-        let mut from = share;
-        for _ in 0..whole as usize {
-            from = bend(from);
-        }
-        from + (bend(from) - from) * (strength - whole)
+        share * (1.0 - convergence * share * share)
     }
 
     /// The point of the layer that shows at `at`: inside the disc, the
@@ -2481,6 +2470,32 @@ pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     });
 }
 
+/// Inverts the cubic Bezier axial bulge mapping
+/// `u_dst = u_src * (1 + 0.5 * bend * (1 - u_src^2))` for `bend` in `[-1, 1]`.
+fn invert_bulge_axis(u_dst: f32, bend: f32) -> f32 {
+    let k = 0.5 * f64::from(bend);
+    if k.abs() < 1e-6 {
+        return u_dst;
+    }
+    let y = f64::from(u_dst);
+    if k > 0.0 {
+        if y.abs() > 1.0 {
+            return u_dst;
+        }
+        let p = (1.0 + k) / k;
+        let q = y / k;
+        let r = 2.0 * (p / 3.0).sqrt();
+        let arg = (3.0 * q / (p * r)).clamp(-1.0, 1.0);
+        (r * (arg.asin() / 3.0).sin()) as f32
+    } else {
+        let m = -k;
+        let p = (1.0 - m) / m;
+        let q = y / m;
+        let r = 2.0 * (p / 3.0).sqrt();
+        (r * ((3.0 * q / (p * r)).asinh() / 3.0).sinh()) as f32
+    }
+}
+
 /// `shape-warp`: parametric envelope distortion (`arc`, `arch`, `bulge`,
 /// `flag`, `wave`, `fish`, `rise`, `fisheye`, `inflate`, `squeeze`, `twist`)
 /// along horizontal or vertical axes with perspective distortion.
@@ -2538,11 +2553,12 @@ pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
                 let w_top = ((1.0 - v) * 0.5).clamp(0.0, 1.0);
                 sv += bend * 0.35 * (1.0 - u * u) * w_top;
             }
-            // bulge: positive bend bows the middle outward and pinches the ends inward to fit the box
+            // bulge: cubic Bezier envelope expanding (bend > 0) or pinching (bend < 0)
+            // along and across the warp axis while keeping the box corners fixed (D447).
             4 => {
-                let norm = 1.0 + 0.5 * bend.max(0.0);
-                let s = ((1.0 + bend * 0.5 * (1.0 - u * u)) / norm).max(0.2);
-                sv /= s;
+                su = invert_bulge_axis(u, bend);
+                let lateral = (1.0 + 0.5625 * bend * (1.0 - su * su)).max(0.2);
+                sv = v / lateral;
             }
             // flag
             7 => {

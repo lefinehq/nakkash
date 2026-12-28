@@ -315,6 +315,7 @@ fn project_value(
         | Convert::Level
         | Convert::Times(_)
         | Convert::OfWidth(_)
+        | Convert::OfDiagonal(_)
         | Convert::Depth(_) => (ValueType::Number, false),
         Convert::Angles => (ValueType::Orientation, false),
         Convert::Point | Convert::FromRest | Convert::PointPercent | Convert::Sized { .. } => {

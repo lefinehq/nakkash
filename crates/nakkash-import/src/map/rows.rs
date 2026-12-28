@@ -1277,9 +1277,9 @@ const STREAK_TYPES: &[Choices] = &[
         &[("type", "spin"), ("stretch", "behind"), ("fade", "linear")],
     ),
 ];
-/// CC Lens' radius per unit of its Size, as a share of the width of the
-/// layer's effect space: Size 100 spans that width, so its radius is half
-/// of it (D156). The effect space is the layer's source, else its
+/// CC Lens' radius per unit of its Size, as a share of the diagonal of the
+/// layer's effect space: Size 100 spans that diagonal, so its radius is half
+/// of it (D156, D447). The effect space is the layer's source, else its
 /// composition, so a shape layer's lens is sized by its composition
 /// whatever the shape's own extent.
 const LENS_RADIUS_PER_SIZE: f64 = 0.01 / 2.0;
@@ -1527,7 +1527,7 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
 ];
 
 use Convert::{
-    Angles, Color, FromRest, Level, LightAngle, Number, OfWidth, Path, Percent, Point,
+    Angles, Color, FromRest, Level, LightAngle, Number, OfDiagonal, OfWidth, Path, Percent, Point,
     PointPercent, Times,
 };
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
@@ -7188,7 +7188,7 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "CC Lens-0002",
                 To::Prop("radius"),
-                OfWidth(LENS_RADIUS_PER_SIZE),
+                OfDiagonal(LENS_RADIUS_PER_SIZE),
                 Parameter,
             ),
             row("CC Lens-0003", To::Prop("convergence"), Percent, Parameter),

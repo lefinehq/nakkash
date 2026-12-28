@@ -872,16 +872,17 @@ fn a_warp_bends_a_side_through_its_handles() {
 }
 
 #[test]
-fn round_lens_share_at_full_convergence_wraps_a_ball_by_arc_length() {
+fn round_lens_share_follows_quadratic_convergence_curve() {
     for i in 0..=20 {
         let s = i as f32 / 20.0;
-        assert!((RoundLens::source_share(s, 1.0) - s.asin()).abs() < 1e-6);
+        assert!((RoundLens::source_share(s, 1.0) - s * (1.0 - s * s)).abs() < 1e-6);
+        assert!((RoundLens::source_share(s, -2.0) - s * (1.0 + 2.0 * s * s)).abs() < 1e-6);
         // None bends nothing.
         assert_eq!(RoundLens::source_share(s, 0.0), s);
     }
-    // The rim shows the layer a quarter turn of the ball out.
-    let rim = RoundLens::source_share(1.0, 1.0);
-    assert!((rim - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+    // At convergence 1 the rim converges to the centre; at -2 it gathers three radii in.
+    assert_eq!(RoundLens::source_share(1.0, 1.0), 0.0);
+    assert!((RoundLens::source_share(1.0, -2.0) - 3.0).abs() < 1e-6);
 }
 
 #[test]
@@ -898,8 +899,8 @@ fn round_lens_keeps_the_middle_at_the_layers_size_whatever_its_convergence() {
 }
 
 #[test]
-fn round_lens_share_never_folds() {
-    for convergence in [-2.0, -1.7, -1.0, -0.4, 0.0, 0.3, 0.5, 1.0] {
+fn round_lens_share_is_monotonic_for_gathering_and_clamps_input_share() {
+    for convergence in [-2.0, -1.0, -0.4, 0.0, 0.3] {
         let shares: Vec<f32> = (0..=200)
             .map(|i| RoundLens::source_share(i as f32 / 200.0, convergence))
             .collect();
@@ -907,6 +908,8 @@ fn round_lens_share_never_folds() {
             shares.windows(2).all(|w| w[1] > w[0]),
             "{convergence} folds"
         );
+    }
+    for convergence in [-2.0, -1.0, 0.0, 0.5, 1.0] {
         // Out of range shares hold at the ends.
         assert_eq!(RoundLens::source_share(-1.0, convergence), 0.0);
         assert_eq!(
@@ -914,20 +917,21 @@ fn round_lens_share_never_folds() {
             RoundLens::source_share(1.0, convergence)
         );
     }
+    // Positive convergence 1 peaks inside the disc and returns to 0 at the rim.
+    assert_eq!(RoundLens::source_share(1.0, 1.0), 0.0);
 }
 
 #[test]
-fn round_lens_gathers_above_zero_and_spreads_below_by_its_strength() {
+fn round_lens_gathers_below_zero_and_swells_above_by_its_strength() {
     let half = |c: f32| RoundLens::source_share(0.5, c);
-    // Above 0 a point reads the layer farther out: more of it is gathered
-    // into the disc; below, nearer.
-    assert!(half(1.0) > half(0.5) && half(0.5) > half(0.0));
-    assert!(half(-2.0) < half(-1.0) && half(-1.0) < half(-0.5) && half(-0.5) < half(0.0));
-    assert!((half(1.0) - 0.5f32.asin()).abs() < 1e-6);
-    assert!((half(-1.0) - 0.5f32.sin()).abs() < 1e-6);
-    assert!((half(-2.0) - 0.5f32.sin().sin()).abs() < 1e-6);
-    // Half way to 1 is half way between none and the ball.
-    assert!((half(0.5) - (0.5 + 0.5f32.asin()) / 2.0).abs() < 1e-6);
+    // Below 0 a point reads farther out (more of the layer gathered into the
+    // disc); above 0 it reads nearer (middle swelled outward).
+    assert!(half(-2.0) > half(-1.0) && half(-1.0) > half(-0.5) && half(-0.5) > half(0.0));
+    assert!(half(1.0) < half(0.5) && half(0.5) < half(0.0));
+    assert!((half(1.0) - 0.375).abs() < 1e-6);
+    assert!((half(0.5) - 0.4375).abs() < 1e-6);
+    assert!((half(-1.0) - 0.625).abs() < 1e-6);
+    assert!((half(-2.0) - 0.75).abs() < 1e-6);
 }
 
 #[test]
@@ -937,18 +941,25 @@ fn round_lens_reads_along_each_ray_and_nothing_outside_its_disc() {
         radius: 20.0,
         convergence: 1.0,
     };
-    // 10 px right, half the radius: asin(½) = π/6 radii right.
+    // 10 px right, half the radius: 0.5 * (1 - 0.25) = 0.375 radii right.
     let [x, y] = plan.source([42.0, 32.0]).unwrap();
-    let want = 32.0 + 20.0 * std::f32::consts::FRAC_PI_6;
+    let want = 32.0 + 20.0 * 0.375;
     assert!(
         (x - want).abs() < 1e-4 && (y - 32.0).abs() < 1e-6,
         "{x} {y}"
     );
     // Up and left by 6 and 8, along the same ray.
     let [x, y] = plan.source([26.0, 24.0]).unwrap();
-    let scale = 0.5f32.asin() / 0.5;
+    let scale = 0.375 / 0.5;
     assert!((x - (32.0 - 6.0 * scale)).abs() < 1e-4, "{x}");
     assert!((y - (32.0 - 8.0 * scale)).abs() < 1e-4, "{y}");
+    // Negative convergence -2 gathers 0.5 * (1 + 2 * 0.25) = 0.75 radii out.
+    let gather = RoundLens {
+        convergence: -2.0,
+        ..plan
+    };
+    let [gx, gy] = gather.source([42.0, 32.0]).unwrap();
+    assert!((gx - (32.0 + 20.0 * 0.75)).abs() < 1e-4 && (gy - 32.0).abs() < 1e-6);
     assert_eq!(plan.source([32.0, 32.0]), Some([32.0, 32.0]));
     // On and beyond the rim, nothing.
     assert_eq!(plan.source([52.0, 32.0]), None);
@@ -1627,15 +1638,16 @@ fn sphere_map_projects_inside_radius_and_clears_outside() {
 }
 
 #[test]
-fn shape_warp_bulge_pinches_corners_inward_inside_layer_box() {
-    let base = Pixels::made(64, 64, |_| [0.8, 0.4, 0.2, 1.0]);
+fn shape_warp_bulge_expands_positive_pinches_negative_and_keeps_corners_fixed() {
     let space = Space {
         bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
         ..Space::default()
     };
-    let mut bulged = base.clone();
+    // Positive bend keeps corners fixed and bows mid-edges outward beyond the box.
+    let solid = Pixels::made(64, 64, |_| [0.8, 0.4, 0.2, 1.0]);
+    let mut positive = solid.clone();
     shape_warp(
-        &mut bulged,
+        &mut positive,
         &[
             ParamValue::Number(1.0),
             ParamValue::Number(0.0),
@@ -1645,9 +1657,140 @@ fn shape_warp_bulge_pinches_corners_inward_inside_layer_box() {
         ],
         &space,
     );
-    // Corner (0, 0) pinches inward and becomes transparent; middle of top edge (32, 0) stays opaque.
-    assert_eq!(bulged.data()[0][3], 0.0);
-    assert!(bulged.data()[32][3] > 0.99);
+    assert!(positive.get(0, 0)[3] > 0.99);
+    assert!(positive.get(32, 32)[3] > 0.99);
+    // Negative bend keeps corners fixed and pinches mid-edges inward (transparent at top middle).
+    let mut negative = solid.clone();
+    shape_warp(
+        &mut negative,
+        &[
+            ParamValue::Number(-1.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(4), // bulge
+            ParamValue::Choice(0), // horizontal
+        ],
+        &space,
+    );
+    // Negative bend keeps corners fixed (pixel centre 0.5 px in maps 0.22 px in,
+    // softly covered by the box edge; pixel (1, 1) stays fully opaque) and
+    // pinches mid-edges inward (transparent at top middle).
+    assert!(
+        negative.get(0, 0)[3] > 0.4,
+        "corner alpha={}",
+        negative.get(0, 0)[3]
+    );
+    assert!(
+        negative.get(1, 1)[3] > 0.99,
+        "inner corner alpha={}",
+        negative.get(1, 1)[3]
+    );
+    assert_eq!(negative.get(32, 0)[3], 0.0);
+    // Zero bend leaves pixels unchanged.
+    let mut flat = solid.clone();
+    shape_warp(
+        &mut flat,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(4),
+            ParamValue::Choice(0),
+        ],
+        &space,
+    );
+    assert_eq!(flat, solid);
+}
+
+#[test]
+fn shape_warp_bulge_scales_center_axially_and_laterally_for_both_axes() {
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 200.0, 200.0)),
+        ..Space::default()
+    };
+    let make_ramp = || {
+        Pixels::made(200, 200, |i| {
+            let x = ((i % 200) as f32 + 0.5) / 200.0;
+            let y = ((i / 200) as f32 + 0.5) / 200.0;
+            [x, y, 0.0, 1.0]
+        })
+    };
+    let mut horiz = make_ramp();
+    let mut vert = make_ramp();
+    // Horizontal bulge bend=1.0: pixel (115, 100) has centre (115.5, 100.5) => u=0.155, v=0.005.
+    // Axial scale is ≈ 1.4946 (u_src ≈ 0.10371), lateral scale is ≈ 1.55645 (v_src ≈ 0.00321).
+    shape_warp(
+        &mut horiz,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(4),
+            ParamValue::Choice(0),
+        ],
+        &space,
+    );
+    let [hx, hy, _, ha] = horiz.get(115, 100);
+    let src_hx = (hx / ha) * 200.0 - 100.0;
+    let src_hy = (hy / ha) * 200.0 - 100.0;
+    let want_u = invert_bulge_axis(0.155, 1.0) * 100.0;
+    let want_v = 0.5 / (1.0 + 0.5625 * (1.0 - (want_u / 100.0).powi(2)));
+    assert!((src_hx - want_u).abs() < 0.05, "hx={src_hx} want={want_u}");
+    assert!((src_hy - want_v).abs() < 0.05, "hy={src_hy} want={want_v}");
+    // Vertical bulge bend=1.0 swaps warp axis (u=y, v=x).
+    shape_warp(
+        &mut vert,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(4),
+            ParamValue::Choice(1),
+        ],
+        &space,
+    );
+    let [vx, vy, _, va] = vert.get(100, 115);
+    let src_vx = (vx / va) * 200.0 - 100.0;
+    let src_vy = (vy / va) * 200.0 - 100.0;
+    assert!((src_vy - want_u).abs() < 0.05, "vy={src_vy} want={want_u}");
+    assert!((src_vx - want_v).abs() < 0.05, "vx={src_vx} want={want_v}");
+    // Negative bend=-1.0 shrinks centre axially (0.5) and laterally (0.4375).
+    let mut pinched = make_ramp();
+    shape_warp(
+        &mut pinched,
+        &[
+            ParamValue::Number(-1.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(4),
+            ParamValue::Choice(0),
+        ],
+        &space,
+    );
+    let [px, py, _, pa] = pinched.get(105, 100);
+    let src_px = (px / pa) * 200.0 - 100.0;
+    let src_py = (py / pa) * 200.0 - 100.0;
+    let want_pu = invert_bulge_axis(0.055, -1.0) * 100.0;
+    let want_pv = 0.5 / (1.0 - 0.5625 * (1.0 - (want_pu / 100.0).powi(2)));
+    assert!(
+        (src_px - want_pu).abs() < 0.05,
+        "px={src_px} want={want_pu}"
+    );
+    assert!(
+        (src_py - want_pv).abs() < 0.05,
+        "py={src_py} want={want_pv}"
+    );
+    // Boundary round-trip across bend in [-1, 1].
+    for bend in [-1.0_f32, -0.5, 0.0, 0.5, 1.0] {
+        for i in -10..=10 {
+            let u_s = i as f32 / 10.0;
+            let u_d = u_s * (1.0 + 0.5 * bend * (1.0 - u_s * u_s));
+            assert!(
+                (invert_bulge_axis(u_d, bend) - u_s).abs() < 1e-5,
+                "bend={bend} u_s={u_s}"
+            );
+        }
+    }
 }
 
 #[test]
