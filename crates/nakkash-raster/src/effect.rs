@@ -2334,7 +2334,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(20.0),
                 range: Some((0.0, 100.0)),
                 choices: &[],
-                doc: "twirl extent as a percentage of the layer's half-diagonal",
+                doc: "twirl extent as a percentage of the layer's longer side",
             },
             ParamSpec {
                 name: "center",

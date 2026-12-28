@@ -1966,10 +1966,12 @@ pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     });
 }
 
-/// `twirl`: rotates pixels around `center` by `angle` degrees with quadratic
-/// radial falloff to zero at `radius` % of the layer's half-diagonal ([D248]).
+/// `twirl`: rotates pixels around `center` by `angle` degrees with
+/// raised-cosine radial falloff `0.5 * (1 + cos(pi * dist / max_r))` to
+/// zero at `radius` % of the layer's longer side ([D248], [D444]).
 ///
 /// [D248]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D248-twirl-rotates-pixels-around-a-centre-with-radial-falloff.md
+/// [D444]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D444-twirl-uses-longer-side-radius-and-raised-cosine-falloff.md
 pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let angle = number(values, 0);
     let radius = number(values, 1);
@@ -1978,8 +1980,8 @@ pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     }
     let center = point(values, 2);
     let bounds = layer_box(pixels, space);
-    let max_r = (radius / 100.0) * 0.5 * (bounds.width().hypot(bounds.height()) as f32);
-    if max_r <= 0.0 {
+    let max_r = (radius / 100.0) * (bounds.width().max(bounds.height()) as f32);
+    if !max_r.is_finite() || max_r <= 0.0 {
         return;
     }
     let angle_rad = angle.to_radians();
@@ -1990,8 +1992,9 @@ pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         if dist >= max_r {
             return Some(p);
         }
-        let t = 1.0 - dist / max_r;
-        let theta = -angle_rad * t * t;
+        let u = dist / max_r;
+        let falloff = 0.5 * (1.0 + (std::f32::consts::PI * u).cos());
+        let theta = -angle_rad * falloff;
         let (s, c) = theta.sin_cos();
         Some([center[0] + dx * c - dy * s, center[1] + dx * s + dy * c])
     });

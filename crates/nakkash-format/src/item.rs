@@ -4560,7 +4560,7 @@ pub static TWIRL: Registry = Registry {
             "radius",
             20.0,
             Some((0.0, 100.0)),
-            "twirl extent as a percentage of the layer's half-diagonal",
+            "twirl extent as a percentage of the layer's longer side",
         ),
         point(
             "center",

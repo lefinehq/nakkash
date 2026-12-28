@@ -668,6 +668,57 @@ fn transform_effects_apply_in_order_each_moving_what_the_last_moved() {
     );
 }
 
+#[test]
+fn twirl_after_transform_uses_layer_own_bounds() {
+    let top = Node::Path(PathDraw {
+        path: Rect::new(0.0, 0.0, 200.0, 70.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let bottom = Node::Path(PathDraw {
+        path: Rect::new(0.0, 70.0, 200.0, 140.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let bounds = Rect::new(50.0, 40.0, 150.0, 100.0);
+    let scale = transform([100.0, 70.0], [100.0, 70.0], [2.0, 2.0], 1.0);
+    let twist = Effect::new(
+        "twirl",
+        &[
+            ("angle", ParamValue::Number(90.0)),
+            ("radius", ParamValue::Number(30.0)),
+            ("center", ParamValue::Point([100.0, 70.0])),
+        ],
+    )
+    .unwrap();
+    let without_twirl = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![scale.clone()],
+            bounds: Some(bounds),
+            clip: Some(Clip::Rect(bounds)),
+            ..Layer::new(vec![top.clone(), bottom.clone()])
+        })],
+        ..Frame::default()
+    };
+    let with_twirl = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![scale, twist],
+            bounds: Some(bounds),
+            clip: Some(Clip::Rect(bounds)),
+            ..Layer::new(vec![top, bottom])
+        })],
+        ..Frame::default()
+    };
+    let base = render_with(&without_twirl, 200, 140, RenderOptions::GOLDEN).unwrap();
+    let twisted = render_with(&with_twirl, 200, 140, RenderOptions::GOLDEN).unwrap();
+    // Layer's own bounds are 100x60 so radius 30% gives max_r = 30 px.
+    // Grown bounds after 2x scale would be 200x120 (max_r = 60 px).
+    // Pixel (135, 70) lies at dx = 35.5 (outside 30 px, inside 60 px).
+    assert_eq!(twisted.pixel(135, 70), base.pixel(135, 70));
+    // Pixel (120, 70) lies at dx = 20.5 (inside 30 px) and must be twisted.
+    assert_ne!(twisted.pixel(120, 70), base.pixel(120, 70));
+}
+
 /// A filter layer applying `effects` at `opacity`.
 fn filter(effects: Vec<Effect>, opacity: f32) -> Node {
     Node::Layer(Layer {

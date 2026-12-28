@@ -1036,3 +1036,11 @@ When `displacement-map` tiles its map (`behaviour: "tile"`), repeats start from 
 |---|---|---|
 | DM1. `behaviour: "tile"` starts tiling at `target.origin()` (`map.origin() + (x - target.origin()) mod map.size()`). | `m574` (`3840x2160`) and `m779` (`2160x3840`) both tile the `1920x1080` `glitch-map-h-1` composition whose solids end at `x = 1908` and (when its taller layer is inactive) `y = 920`. In `m574 f0002`, the reference seam lies at `x = 1907/1908` (`1939` with stereo offset) instead of centred tiling's `960` and `2867`. In `m779 f0002`, the seam lies at `x = 1907/1908` instead of `2028`. In `m779 f0012`, the `y = 920` edge lies at `y = 2000` (`1080 + 920`) and `f0002`/`f0003`/`f0011` show the `y = 1080` edge at `y = 2160` (`1080 + 1080`) instead of `2300` and `2460`. Switching to top-left tiling improves all six active frames across `m574` and `m779` (`m574 f0002` `0.0912 -> 0.0861`, `f0003` `0.5088 -> 0.4040`; `m779 f0002` `0.3808 -> 0.3772`, `f0003` `0.3305 -> 0.2625`, `f0011` `0.4603 -> 0.4445`, `f0012` `0.4414 -> 0.4077`). | measured |
 
+## Twirl
+
+`twirl` measures `radius` as a percentage of the layer's own un-grown longer side (`max(width, height)`), with circular raised-cosine falloff `0.5 · (1 + cos(π · r / max_r))` inside `max_r` ([D444](decisions/D444-twirl-uses-longer-side-radius-and-raised-cosine-falloff.md)).
+
+| Belief | Evidence | Held, 2026-12-28 |
+|---|---|---|
+| TW1. `twirl` uses `max_r = (radius / 100) · max(width, height)` of the layer's own box (not grown by earlier effects) and circular raised-cosine falloff `0.5 · (1 + cos(π · r / max_r))`. | On `m566` `f0009` (`text-3/distortion-3`, `1920x1080`, `radius = 50%`, `center = [960, 540]` after `transform` scale `~1.12`), a 442-point subpixel edge fit gives free `R = 963.5 px` (matching `0.5 · 1920 = 960 px`, `rmse = 0.274 px`) vs `0.875 px` on grown `1073 px`, `0.709 px` elliptical, and `3.163 px` quadratic. With the rebuilt binary, `m566` content error drops `0.20154 -> 0.03090` on `f0009` and `0.02701 -> 0.02192` on `f0010` (`m573`: `f0008` `0.008304 -> 0.008365`, `f0012` `0.008938 -> 0.008771`, `f0016` `0.009321 -> 0.009181`). | measured |
+

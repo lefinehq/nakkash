@@ -1351,6 +1351,12 @@ impl<'a> Painter<'a> {
                 })
             })
             .transpose()?;
+        // `twirl`'s radius is a percentage of the layer's own longer side, not
+        // the box grown by earlier effects such as `transform` or blurs (D444).
+        let bounds = match effect.spec().name {
+            "twirl" => layer.bounds,
+            _ => bounds,
+        };
         Ok(Space {
             transform,
             bounds,

@@ -1388,6 +1388,122 @@ fn twirl_zero_angle_is_noop_and_positive_angle_twists_interior_only() {
 }
 
 #[test]
+fn twirl_radius_uses_longer_side_and_raised_cosine_falloff() {
+    // Non-square wide layer (100x40): radius 40% gives max_r = 40 px from the
+    // longer side (whereas half-diagonal was 0.40 * 0.5 * hypot(100, 40) = 21.54 px).
+    let wide_base = Pixels::made(100, 40, |i| {
+        let (x, y) = (i % 100, i / 100);
+        [(x as f32 + 0.5) / 100.0, (y as f32 + 0.5) / 40.0, 0.5, 1.0]
+    });
+    let wide_space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 100.0, 40.0)),
+        ..Space::default()
+    };
+    let mut wide = wide_base.clone();
+    twirl(
+        &mut wide,
+        &[
+            ParamValue::Number(90.0),
+            ParamValue::Number(40.0),
+            ParamValue::Point([50.5, 20.5]),
+        ],
+        &wide_space,
+    );
+    // Pixel (80, 20) sits at dx = 30.0 (< 40.0, > 21.54) and must be rotated.
+    assert_ne!(wide.data()[20 * 100 + 80], wide_base.data()[20 * 100 + 80]);
+    // Pixel (92, 20) sits at dx = 42.0 (>= 40.0) and must stay unchanged.
+    assert_eq!(wide.data()[20 * 100 + 92], wide_base.data()[20 * 100 + 92]);
+
+    // Tall layer (40x100): radius 40% gives max_r = 40 px from height.
+    let tall_base = Pixels::made(40, 100, |i| {
+        let (x, y) = (i % 40, i / 40);
+        [(x as f32 + 0.5) / 40.0, (y as f32 + 0.5) / 100.0, 0.5, 1.0]
+    });
+    let tall_space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 40.0, 100.0)),
+        ..Space::default()
+    };
+    let mut tall = tall_base.clone();
+    twirl(
+        &mut tall,
+        &[
+            ParamValue::Number(90.0),
+            ParamValue::Number(40.0),
+            ParamValue::Point([20.5, 50.5]),
+        ],
+        &tall_space,
+    );
+    assert_ne!(tall.data()[80 * 40 + 20], tall_base.data()[80 * 40 + 20]);
+    assert_eq!(tall.data()[92 * 40 + 20], tall_base.data()[92 * 40 + 20]);
+
+    // Raised-cosine falloff check on 128x128, radius 50% (max_r = 64 px), angle 90°.
+    let sq_base = Pixels::made(128, 128, |i| {
+        let (x, y) = (i % 128, i / 128);
+        [(x as f32 + 0.5) / 128.0, (y as f32 + 0.5) / 128.0, 0.0, 1.0]
+    });
+    let sq_space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 128.0, 128.0)),
+        ..Space::default()
+    };
+    let mut pos = sq_base.clone();
+    twirl(
+        &mut pos,
+        &[
+            ParamValue::Number(90.0),
+            ParamValue::Number(50.0),
+            ParamValue::Point([64.5, 64.5]),
+        ],
+        &sq_space,
+    );
+    for (dx, u) in [(32.0_f32, 0.5_f32), (16.0_f32, 0.25_f32)] {
+        let falloff = 0.5 * (1.0 + (std::f32::consts::PI * u).cos());
+        let theta = -90.0_f32.to_radians() * falloff;
+        let (s, c) = theta.sin_cos();
+        let expected = sq_base.sample(64.5 + f64::from(dx * c), 64.5 + f64::from(dx * s));
+        let got = pos.data()[64 * 128 + (64 + dx as usize)];
+        for ch in 0..4 {
+            assert!(
+                (got[ch] - expected[ch]).abs() < 1e-3,
+                "u={u} ch={ch}: got {} expected {}",
+                got[ch],
+                expected[ch]
+            );
+        }
+    }
+
+    // Opposite sign rotates symmetrically in the opposite direction.
+    let mut neg = sq_base.clone();
+    twirl(
+        &mut neg,
+        &[
+            ParamValue::Number(-90.0),
+            ParamValue::Number(50.0),
+            ParamValue::Point([64.5, 64.5]),
+        ],
+        &sq_space,
+    );
+    let p_pos = pos.data()[64 * 128 + 96];
+    let p_neg = neg.data()[64 * 128 + 96];
+    assert!((p_pos[0] - p_neg[0]).abs() < 1e-3);
+    assert!(p_pos[1] < 0.5 && p_neg[1] > 0.5);
+
+    // Non-positive radius is a no-op.
+    for r in [0.0_f32, -10.0_f32] {
+        let mut noop = sq_base.clone();
+        twirl(
+            &mut noop,
+            &[
+                ParamValue::Number(90.0),
+                ParamValue::Number(r),
+                ParamValue::Point([64.5, 64.5]),
+            ],
+            &sq_space,
+        );
+        assert_eq!(noop, sq_base);
+    }
+}
+
+#[test]
 fn scale_wipe_zero_is_noop_and_positive_stretch_leaves_behind_half_unchanged() {
     let base = Pixels::made(64, 64, |i| {
         let (x, y) = (i % 64, i / 64);

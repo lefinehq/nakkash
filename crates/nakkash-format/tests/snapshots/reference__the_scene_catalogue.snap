@@ -6569,7 +6569,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "twirl extent as a percentage of the layer's half-diagonal"
+          "doc": "twirl extent as a percentage of the layer's longer side"
         },
         {
           "name": "center",
