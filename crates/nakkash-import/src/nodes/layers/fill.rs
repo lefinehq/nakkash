@@ -208,14 +208,7 @@ impl Lowering<'_> {
             }
         };
         self.unless(id, &[("Offset", 0.0)]);
-        if let Some(repeat) = self.choice(id, "Repeat")
-            && repeat != "Once"
-        {
-            self.note(
-                id,
-                format!("a gradient that repeats, `{repeat}` (drawn once)"),
-            );
-        }
+        let repeat = self.choice(id, "Repeat").filter(|repeat| repeat != "Once");
         let stops: Vec<Stop> = match self.read(id, "Gradient", Wants::Other) {
             Source::Value(Value::Gradient(stops)) if !stops.is_empty() => stops.clone(),
             Source::Nothing => ends(),
@@ -226,7 +219,92 @@ impl Lowering<'_> {
         };
         let start = self.spot(id, "Start", [0.0, 0.5]);
         let end = self.spot(id, "End", [1.0, 0.5]);
-        self.graded_all(id, size, span, &stops, code, [&start, &end])
+        let Some(repeat) = repeat else {
+            return self.graded_all(id, size, span, &stops, code, [&start, &end]);
+        };
+        let turns = repeat == "Ping-Pong";
+        match self.repeated_ramp(&stops, [&start, &end], size, code == 2.0, turns) {
+            Some((stops, [start, end])) => {
+                self.graded_all(id, size, span, &stops, code, [&start, &end])
+            }
+            None => {
+                let what = format!("a gradient that repeats, `{repeat}` (drawn once)");
+                self.note(id, what);
+                self.graded_all(id, size, span, &stops, code, [&start, &end])
+            }
+        }
+    }
+
+    /// The gradient of `stops` between two still points, as often behind and
+    /// before itself as a picture of `size` holds, each other one backwards
+    /// where it `turns`: its stops and where they start and end. `None`
+    /// where it moves or that is too often.
+    fn repeated_ramp(
+        &mut self,
+        stops: &[Stop],
+        ends: [&Spot<'_>; 2],
+        size: [f64; 2],
+        round: bool,
+        turns: bool,
+    ) -> Option<(Vec<Stop>, [Spot<'static>; 2])> {
+        /// The most times it is drawn.
+        const MOST: f64 = 2000.0;
+        let mut at = |spot: &Spot<'_>| {
+            let sides = self.sides_of(spot.clone(), size);
+            Some([sides[0].still()?, sides[1].still()?])
+        };
+        let (start, end) = (at(ends[0])?, at(ends[1])?);
+        // In px, since a gradient runs across them.
+        let along = [0, 1].map(|axis| (end[axis] - start[axis]) * size[axis]);
+        let long = along[0] * along[0] + along[1] * along[1];
+        if long <= 0.0 {
+            return None;
+        }
+        let corners = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]].map(|corner| {
+            let to = [0, 1].map(|axis| (corner[axis] - start[axis]) * size[axis]);
+            match round {
+                true => ((to[0] * to[0] + to[1] * to[1]) / long).sqrt(),
+                false => (to[0] * along[0] + to[1] * along[1]) / long,
+            }
+        });
+        let first = match round {
+            true => 0.0,
+            false => corners.iter().fold(0.0_f64, |low, at| low.min(*at)).floor(),
+        };
+        let last = corners
+            .iter()
+            .fold(1.0_f64, |high, at| high.max(*at))
+            .ceil();
+        let times = last - first;
+        if times > MOST {
+            return None;
+        }
+        let mut repeated = Vec::new();
+        for turn in 0..times as usize {
+            let back = turns && (turn as f64 + first).rem_euclid(2.0) == 1.0;
+            let own = stops.iter().map(|stop| Stop {
+                offset: match back {
+                    true => 1.0 - stop.offset,
+                    false => stop.offset,
+                },
+                color: stop.color,
+            });
+            let mut own: Vec<Stop> = own.collect();
+            if back {
+                own.reverse();
+            }
+            for stop in own {
+                repeated.push(Stop {
+                    offset: (turn as f64 + stop.offset) / times,
+                    color: stop.color,
+                });
+            }
+        }
+        let side = |share: f64| {
+            let [x, y] = [0, 1].map(|axis| start[axis] + (end[axis] - start[axis]) * share);
+            Spot::Sides(Channel::Still(x), Channel::Still(y))
+        };
+        Some((repeated, [side(first), side(last)]))
     }
 
     /// The background `id`, a gradient of `stops` as [`ramp`](Self::ramp)

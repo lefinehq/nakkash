@@ -93,6 +93,8 @@ pub enum NodeContent {
         keys: Vec<TextKeyNode>,
         /// Its animators, in order; hidden ones are left out.
         animators: Vec<ItemNode>,
+        /// The colours of its gradient, where they move.
+        gradient: Option<Box<ItemNode>>,
         /// The mask of its layer whose outline it stands along, if its
         /// `path` names one ([D302]), kept even when hidden, since a guide
         /// need not cut.

@@ -278,7 +278,9 @@ fn a_text_that_hangs_by_the_top_of_its_line_is_moved_as_its_font_says() {
             Hang {
                 by,
                 whole,
+                moves: false,
                 round: false,
+                aside: 0.0,
             },
         )]
         .into();
@@ -318,4 +320,18 @@ fn a_circle_is_as_much_smaller_as_the_text_hangs_inside_it() {
     assert!(!drawn_in(layer, 30.0));
     layer.remove("mask");
     assert!(!drawn_in(layer, 1.0));
+}
+
+#[test]
+fn what_a_text_hangs_by_moves_it_as_its_font_says() {
+    let keys = |down: f64| json!([{"t": 0, "v": [0, 0]}, {"t": "1s", "v": [0, down]}]);
+    let mut layer = json!({"animate": [
+        {"animator": [], "anim": {"position": keys(7.0)}},
+        {"animator": [], "anim": {"position": keys(50.0)}},
+    ]});
+    let layer = layer.as_object_mut().expect("a layer");
+    hang_by(layer, 0.8);
+    // Only the last of what moves it.
+    assert_eq!(layer["animate"][0]["anim"]["position"], keys(7.0));
+    assert_eq!(layer["animate"][1]["anim"]["position"][1]["v"][1], 40.0);
 }

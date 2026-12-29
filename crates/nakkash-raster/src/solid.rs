@@ -40,6 +40,7 @@ use vello_cpu::kurbo::{
     self, Affine, BezPath, CubicBez, ParamCurve, ParamCurveDeriv, PathEl, Point, Rect,
 };
 
+use crate::cells::Cells;
 use crate::homography::Homography;
 use crate::list::Node;
 use crate::pixels::{Pixel, Pixels};
@@ -63,6 +64,18 @@ const MARCH: usize = 64;
 /// How close a marched ray comes to the bevel to have met it, as a share
 /// of a canvas px there.
 const MET: f64 = 0.01;
+
+/// How near to an end of a piece of an outline, as a share of it, what meets
+/// it there meets its end.
+const WHERE: f64 = 1e-9;
+
+/// How many times as far as its sides the point of a widened corner may be
+/// before it is cut off.
+pub(crate) const MITER: f64 = 4.0;
+
+/// How many times as far as its sides a widened corner is looked for: past
+/// its point by one.
+const REACH: f64 = MITER + 1.0;
 
 /// Coverage at which a cap's laid px counts as whole.
 const WHOLE: f32 = 0.999;
@@ -96,13 +109,30 @@ pub struct SolidDraw {
     /// How deep the outline is pushed back, in px of the layer's space;
     /// above 0.
     pub extrude: f64,
-    /// How far the front edge is bevelled, in px, within `extrude`.
+    /// How far in from the outline the front edge is bevelled, in px.
     pub bevel: f64,
+    /// How far out from the outline the walls stand, the bevel going on to
+    /// them past it, in px: the front keeps the outline, and its corners
+    /// stay sharp on the way.
+    pub bevel_out: f64,
+    /// How far back into its depth the bevel goes, in px, within `extrude`.
+    pub bevel_depth: f64,
+    /// How far forward from the back the back edge is bevelled, as far
+    /// across as the front's, in px, within `extrude`; 0 for a sharp one.
+    pub bevel_back: f64,
     /// The bevel's profile: a row of [`PROFILES`].
     pub profile: usize,
     /// The colour of the walls and back, straight RGBA from 0 to 1, laid
     /// by its alpha over the colour the front shows at the edge.
     pub side: [f64; 4],
+    /// The colour of the highlights there, laid by its alpha over the
+    /// front's.
+    pub side_specular: [f64; 4],
+    /// How tight they are; 0 is as tight as on the front.
+    pub side_shininess: f64,
+    /// How far in front of the camera it starts to show, in px along the
+    /// way it looks: cut there, it shows its inside.
+    pub near: f64,
 }
 
 /// One profile a bevel follows from the front face to the wall: the
@@ -219,7 +249,30 @@ pub(crate) fn outline(nodes: &[Node], transform: Affine, tolerance: f64) -> Vec<
                     tolerance,
                 ));
             }
-            Node::Glyphs(_) | Node::Image(_) | Node::Sphere(_) => {}
+            Node::Glyphs(draw) => {
+                // A font that draws its glyphs in colours has no outline.
+                for path in crate::glyph::outlines(draw).unwrap_or_default() {
+                    let stroke = match &draw.style {
+                        DrawStyle::Fill(_) => None,
+                        DrawStyle::Stroke(stroke) => Some(stroke.to_vello()),
+                    };
+                    let path = match stroke {
+                        None => path,
+                        Some(stroke) => kurbo::stroke(
+                            path.iter(),
+                            &stroke,
+                            &kurbo::StrokeOpts::default(),
+                            tolerance.max(1e-3),
+                        ),
+                    };
+                    let edges = pieces(&(transform * path), tolerance);
+                    if !edges.is_empty() {
+                        let rule = FillRule::NonZero;
+                        regions.push(Region { rule, edges });
+                    }
+                }
+            }
+            Node::Image(_) | Node::Sphere(_) => {}
         }
     }
     regions
@@ -297,25 +350,36 @@ fn curve(edges: &mut Vec<Edge>, c: CubicBez, tolerance: f64) {
     }
 }
 
+/// The way along `edge`, of unit length.
+fn way(edge: &Edge) -> [f64; 2] {
+    let v = [edge.b[0] - edge.a[0], edge.b[1] - edge.a[1]];
+    let l = v[0].hypot(v[1]);
+    v.map(|side| side / l)
+}
+
 /// The unit normal to the right of `v`; `None` for no length.
 fn right(v: kurbo::Vec2) -> Option<[f64; 2]> {
     let l = v.hypot();
     (l > 1e-12 && l.is_finite()).then(|| [v.y / l, -v.x / l])
 }
 
-/// The winding number of `edges` round `p`.
-fn winding(edges: &[Edge], p: [f64; 2]) -> i32 {
-    let mut w = 0;
-    for e in edges {
-        let (a, b) = (e.a, e.b);
-        if (a[1] <= p[1]) != (b[1] <= p[1]) {
-            let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
-            if x > p[0] {
-                w += if b[1] > a[1] { 1 } else { -1 };
-            }
-        }
+/// How often `e` winds round `p`, as one piece of an outline.
+fn winds(e: &Edge, p: [f64; 2]) -> i32 {
+    let (a, b) = (e.a, e.b);
+    if (a[1] <= p[1]) == (b[1] <= p[1]) {
+        return 0;
     }
-    w
+    let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+    match (x > p[0], b[1] > a[1]) {
+        (false, _) => 0,
+        (true, true) => 1,
+        (true, false) => -1,
+    }
+}
+
+/// The box of `e`.
+fn boxed(e: &Edge) -> Rect {
+    Rect::from_points((e.a[0], e.a[1]), (e.b[0], e.b[1]))
 }
 
 /// Which face of a solid a ray meets first.
@@ -340,90 +404,219 @@ pub(crate) struct Hit {
     pub(crate) point: Vec3,
     /// The outward normal there, in the layer's own space.
     pub(crate) normal: Vec3,
+    /// It is met from within, through an open cap.
+    pub(crate) within: bool,
+}
+
+/// What an outline holds: the union of what is filled.
+#[derive(Debug, Clone, PartialEq)]
+struct Outline {
+    regions: Vec<Region>,
+    /// Which region each piece of all of them is of, and its place there,
+    /// by how high it is.
+    pieces: Vec<(u32, u32)>,
+    rows: Cells,
+    /// The pieces of the outlines that bound the union, inside on one side
+    /// and outside on the other: an outline within another bounds nothing.
+    boundary: Vec<Edge>,
+    /// Those by where they are.
+    cells: Cells,
+}
+
+/// The walls as they are met from inside: every piece of every outline, those
+/// within another or within its own bends too, moved out as far as the walls
+/// stand.
+#[derive(Debug, Clone, PartialEq)]
+struct Lining {
+    /// Its pieces, their normals outward.
+    pieces: Vec<Edge>,
+    /// Those by where they are.
+    cells: Cells,
+}
+
+impl Lining {
+    /// That of `outline`, moved `out` px: each point as far as keeps both of
+    /// its sides that far out. Where that turns a short side round, those
+    /// beside it cross and go on past each other.
+    fn of(outline: &Outline, tolerance: f64, out: f64) -> Lining {
+        let mut pieces = Vec::new();
+        for region in &outline.regions {
+            let edges = &region.edges;
+            // The outlines of one region wind alike, so all have their out
+            // where most of what bounds the union has it.
+            let most: f64 = edges.iter().filter_map(|e| outline.out(e, tolerance)).sum();
+            let side = if most < 0.0 { -1.0 } else { 1.0 };
+            // Where each outline of it starts.
+            let mut start = 0;
+            while start < edges.len() {
+                let joined = |k: usize| edges.get(k + 1).is_some_and(|e| e.a == edges[k].b);
+                let mut last = start;
+                while edges[last].b != edges[start].a && joined(last) {
+                    last += 1;
+                }
+                let run = &edges[start..=last];
+                let closed = run[run.len() - 1].b == run[0].a;
+                let moved = |at: [f64; 2], one: [f64; 2], other: [f64; 2]| {
+                    let half = 1.0 + one[0] * other[0] + one[1] * other[1];
+                    let far = side * out / half.max(2.0 / (MITER * MITER));
+                    [
+                        at[0] + (one[0] + other[0]) * far,
+                        at[1] + (one[1] + other[1]) * far,
+                    ]
+                };
+                for (k, e) in run.iter().enumerate() {
+                    let before = match k {
+                        0 if closed => run[run.len() - 1].nb,
+                        0 => e.na,
+                        _ => run[k - 1].nb,
+                    };
+                    let after = match run.get(k + 1) {
+                        Some(next) => next.na,
+                        None if closed => run[0].na,
+                        None => e.nb,
+                    };
+                    pieces.push(Edge {
+                        a: moved(e.a, before, e.na),
+                        b: moved(e.b, e.nb, after),
+                        na: e.na.map(|n| n * side),
+                        nb: e.nb.map(|n| n * side),
+                    });
+                }
+                start = last + 1;
+            }
+        }
+        let boxes: Vec<Rect> = pieces.iter().map(boxed).collect();
+        let cells = Cells::of(&boxes, false);
+        Lining { pieces, cells }
+    }
+}
+
+/// A corner an outline sticks out with: where it is, and the outward
+/// normals and the ways along the outline of the pieces before and after.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Corner {
+    at: [f64; 2],
+    before: ([f64; 2], [f64; 2]),
+    after: ([f64; 2], [f64; 2]),
+}
+
+/// The outline of a drawing whose walls stand out from it.
+#[derive(Debug, Clone, PartialEq)]
+struct Drawn {
+    outline: Outline,
+    corners: Vec<Corner>,
+    /// Those by where their points widened by `out` may reach.
+    reach: Cells,
+    out: f64,
 }
 
 /// A solid with its outline, ready to cast rays at.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Caster {
+    /// Its `bevel` all the way from the front's edge to the walls.
     draw: SolidDraw,
-    regions: Vec<Region>,
-    /// The pieces of the outlines that bound the union, inside on one side
-    /// and outside on the other: an outline within another bounds nothing.
-    boundary: Vec<Edge>,
+    /// The outline of its walls.
+    walls: Outline,
+    /// They as they are met from inside.
+    lining: Lining,
+    /// The drawing's own, where the walls stand out from it.
+    drawn: Option<Drawn>,
+    /// Its drawing is clear, so its caps are open and what shows through
+    /// them is the inside of its walls.
+    open: bool,
     /// The box of the outline, in the layer's own coordinates.
     bounds: Rect,
     /// From the painter's grid to the canvas the camera sees.
     to_view: Affine,
 }
 
-impl Caster {
-    /// `draw` with the outline of `children`, the layer's drawing, cut to
-    /// `tolerance` in its own coordinates; cast from a grid `to_view` maps
-    /// to the camera's canvas. `None` when nothing is drawn.
-    pub(crate) fn new(
-        draw: SolidDraw,
-        children: &[Node],
-        tolerance: f64,
-        to_view: Affine,
-    ) -> Option<Caster> {
-        let regions = outline(children, Affine::IDENTITY, tolerance);
-        let bounds = regions
+impl Outline {
+    /// The outline of what `regions` fill, cut to `tolerance`.
+    fn of(regions: Vec<Region>, tolerance: f64) -> Outline {
+        let pieces: Vec<(u32, u32)> = regions
             .iter()
-            .flat_map(|r| &r.edges)
-            .map(|e| Rect::from_points((e.a[0], e.a[1]), (e.b[0], e.b[1])))
-            .reduce(|a, b| a.union(b))?;
-        let mut caster = Caster {
-            draw: SolidDraw {
-                bevel: draw.bevel.clamp(0.0, draw.extrude),
-                ..draw
-            },
+            .enumerate()
+            .flat_map(|(r, region)| (0..region.edges.len()).map(move |e| (r as u32, e as u32)))
+            .collect();
+        let boxes: Vec<Rect> = regions.iter().flat_map(|r| &r.edges).map(boxed).collect();
+        let mut outline = Outline {
             regions,
+            pieces,
+            rows: Cells::of(&boxes, true),
             boundary: Vec::new(),
-            bounds,
-            to_view,
+            cells: Cells::of(&[], false),
         };
-        // Probed a hundredth of the tolerance off each piece's middle.
-        let off = tolerance.max(1e-9) * 0.01;
-        caster.boundary = caster
+        // A piece may bound the union on one side of where another crosses it
+        // and lie within it on the other, so it is cut there first.
+        let all: Vec<Edge> = outline
             .regions
             .iter()
             .flat_map(|r| &r.edges)
-            .filter(|e| {
-                let mid = [(e.a[0] + e.b[0]) / 2.0, (e.a[1] + e.b[1]) / 2.0];
-                let n = lerp_normal(e, 0.5);
-                let probe = |k: f64| [mid[0] + n[0] * k, mid[1] + n[1] * k];
-                caster.inside(probe(off)) != caster.inside(probe(-off))
-            })
             .copied()
             .collect();
-        Some(caster)
+        let boxes: Vec<Rect> = all.iter().map(boxed).collect();
+        let cells = Cells::of(&boxes, false);
+        let mut met = Vec::new();
+        for edge in &all {
+            cells.along(edge.a, edge.b, &mut met);
+            let mut cuts: Vec<f64> = met
+                .iter()
+                .filter_map(|&k| crossing(edge.a, edge.b, &all[k as usize]))
+                .map(|(s, _)| s)
+                .filter(|s| (WHERE..=1.0 - WHERE).contains(s))
+                .chain([1.0])
+                .collect();
+            cuts.sort_by(f64::total_cmp);
+            cuts.dedup_by(|a, b| *a - *b < WHERE);
+            let mut from = 0.0;
+            for to in cuts {
+                let part = part(edge, from, to);
+                if outline.out(&part, tolerance).is_some() {
+                    outline.boundary.push(part);
+                }
+                from = to;
+            }
+        }
+        outline.sort();
+        outline
     }
 
-    /// The ray through canvas point `(x, y)` in the layer's own space: its
-    /// start, the camera, and its direction, whose step is a unit of depth.
-    fn ray(&self, x: f64, y: f64) -> (Vec3, Vec3) {
-        let m = &self.draw.from_camera;
-        let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
-        let (u, v) = (
-            (x - self.draw.centre[0]) / self.draw.zoom,
-            (y - self.draw.centre[1]) / self.draw.zoom,
-        );
-        let (a, b, c) = (column(0), column(1), column(2));
-        (
-            column(3),
-            std::array::from_fn(|r| a[r] * u + b[r] * v + c[r]),
-        )
+    /// Sorts the pieces of its boundary by where they are.
+    fn sort(&mut self) {
+        let boxes: Vec<Rect> = self.boundary.iter().map(boxed).collect();
+        self.cells = Cells::of(&boxes, false);
+    }
+
+    /// Whether what lies along the normal of `e` is outside it, 1, or what
+    /// lies the other way, -1; `None` where both are or neither is.
+    fn out(&self, e: &Edge, tolerance: f64) -> Option<f64> {
+        // Probed a hundredth of the tolerance off the piece's middle.
+        let off = tolerance.max(1e-9) * 0.01;
+        let mid = [(e.a[0] + e.b[0]) / 2.0, (e.a[1] + e.b[1]) / 2.0];
+        let n = lerp_normal(e, 0.5);
+        let probe = |k: f64| [mid[0] + n[0] * k, mid[1] + n[1] * k];
+        let ahead = self.inside(probe(off));
+        (ahead != self.inside(probe(-off))).then_some(if ahead { -1.0 } else { 1.0 })
     }
 
     /// Whether `p` is inside the outline.
     fn inside(&self, p: [f64; 2]) -> bool {
-        self.regions.iter().any(|r| {
-            let w = winding(&r.edges, p);
-            match r.rule {
-                FillRule::NonZero => w != 0,
-                FillRule::EvenOdd => w % 2 != 0,
-            }
-        })
+        // The pieces of one region follow one another.
+        let filled = |region: u32, winds: i32| match self.regions[region as usize].rule {
+            FillRule::NonZero => winds != 0,
+            FillRule::EvenOdd => winds % 2 != 0,
+        };
+        let mut now: Option<(u32, i32)> = None;
+        for &k in self.rows.at(p) {
+            let (region, piece) = self.pieces[k as usize];
+            let winds = winds(&self.regions[region as usize].edges[piece as usize], p);
+            now = match now {
+                Some((same, sum)) if same == region => Some((same, sum + winds)),
+                Some((before, sum)) if filled(before, sum) => return true,
+                _ => Some((region, winds)),
+            };
+        }
+        now.is_some_and(|(region, winds)| filled(region, winds))
     }
 
     /// The signed distance of `p` from the outline, below 0 inside, and
@@ -431,21 +624,25 @@ impl Caster {
     /// nearest point is inside a piece, else the way from the corner.
     fn distance(&self, p: [f64; 2]) -> (f64, [f64; 2]) {
         let mut best = (f64::INFINITY, [0.0; 2], [0.0; 2]);
-        for e in &self.boundary {
+        let mut which = usize::MAX;
+        self.cells.around(p, |k| {
+            let e = &self.boundary[k];
             let ab = [e.b[0] - e.a[0], e.b[1] - e.a[1]];
             let ap = [p[0] - e.a[0], p[1] - e.a[1]];
             let u =
                 ((ap[0] * ab[0] + ap[1] * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1])).clamp(0.0, 1.0);
             let q = [e.a[0] + u * ab[0], e.a[1] + u * ab[1]];
             let d = (p[0] - q[0]).hypot(p[1] - q[1]);
-            if d < best.0 {
+            // Of two as near the first.
+            if d < best.0 || (d == best.0 && k < which) {
                 let n = match u > 0.0 && u < 1.0 {
                     true => lerp_normal(e, u),
                     false => [0.0; 2],
                 };
-                best = (d, q, n);
+                (best, which) = ((d, q, n), k);
             }
-        }
+            best.0
+        });
         let (d, q, curve) = best;
         let inside = self.inside(p);
         let away = [p[0] - q[0], p[1] - q[1]];
@@ -470,14 +667,259 @@ impl Caster {
         };
         (sign * d, normal)
     }
+}
+
+impl Drawn {
+    /// `outline` with every piece that bounds it turned so its normal is
+    /// the way out, and the corners it sticks out with.
+    fn of(mut outline: Outline, out: f64) -> Drawn {
+        let turned: Vec<Edge> = outline
+            .boundary
+            .iter()
+            .map(|e| {
+                let n = lerp_normal(e, 0.5);
+                let mid = [(e.a[0] + e.b[0]) / 2.0, (e.a[1] + e.b[1]) / 2.0];
+                let off = 1e-3 * (e.b[0] - e.a[0]).hypot(e.b[1] - e.a[1]);
+                match outline.inside([mid[0] + n[0] * off, mid[1] + n[1] * off]) {
+                    true => Edge {
+                        a: e.b,
+                        b: e.a,
+                        na: e.nb.map(|v| -v),
+                        nb: e.na.map(|v| -v),
+                    },
+                    false => *e,
+                }
+            })
+            .collect();
+        outline.boundary = turned;
+        outline.sort();
+        let mut starts: Vec<&Edge> = outline.boundary.iter().collect();
+        let order =
+            |a: &[f64; 2], b: &[f64; 2]| a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1]));
+        starts.sort_by(|a, b| order(&a.a, &b.a));
+        let mut corners = Vec::new();
+        for before in &outline.boundary {
+            let first = starts.partition_point(|e| order(&e.a, &before.b).is_lt());
+            let same = starts[first..].iter().take_while(|e| e.a == before.b);
+            for after in same {
+                let (ways, normals) = ([before, *after].map(way), [before.nb, after.na]);
+                // The way out is to the right: it sticks out where it turns
+                // to the left.
+                if ways[0][0] * ways[1][1] - ways[0][1] * ways[1][0] > 0.0 {
+                    corners.push(Corner {
+                        at: before.b,
+                        before: (normals[0], ways[0]),
+                        after: (normals[1], ways[1]),
+                    });
+                }
+            }
+        }
+        let far = REACH * out;
+        let boxes: Vec<Rect> = corners
+            .iter()
+            .map(|corner| {
+                let [x, y] = corner.at;
+                Rect::new(x - far, y - far, x + far, y + far)
+            })
+            .collect();
+        let reach = Cells::of(&boxes, false);
+        Drawn {
+            outline,
+            corners,
+            reach,
+            out,
+        }
+    }
+
+    /// How far `p` is out from the outline, below 0 inside, and the way
+    /// that grows: past a corner that sticks out it counts from the lines
+    /// of its two sides, so what is as far out all round has corners as
+    /// sharp.
+    fn around(&self, p: [f64; 2]) -> (f64, [f64; 2]) {
+        let nearest = self.outline.distance(p);
+        if nearest.0 <= 0.0 {
+            return nearest;
+        }
+        // Far out only how far it is at the least is asked for: the point
+        // of a corner may have come as near.
+        let far = REACH * self.out;
+        if nearest.0 > far {
+            return (nearest.0 - MITER * self.out + self.out, nearest.1);
+        }
+        let mut best = nearest;
+        for &k in self.reach.at(p) {
+            let corner = &self.corners[k as usize];
+            let along = |v: [f64; 2]| v[0] * (p[0] - corner.at[0]) + v[1] * (p[1] - corner.at[1]);
+            let ((n0, w0), (n1, w1)) = (corner.before, corner.after);
+            if along(w0) >= 0.0 && along(w1) <= 0.0 {
+                let (d0, d1) = (along(n0), along(n1));
+                let (d, n) = if d0 >= d1 { (d0, n0) } else { (d1, n1) };
+                if (0.0..best.0).contains(&d) {
+                    best = (d, n);
+                }
+            }
+        }
+        best
+    }
+
+    /// What it fills with all that is within its `out` of it.
+    fn widened(&self, tolerance: f64) -> Vec<Region> {
+        let stroke = kurbo::Stroke::new(2.0 * self.out)
+            .with_join(kurbo::Join::Miter)
+            .with_miter_limit(MITER);
+        let options = kurbo::StrokeOpts::default();
+        let mut regions = self.outline.regions.clone();
+        for region in &self.outline.regions {
+            let mut path = BezPath::new();
+            let mut at = None;
+            let mut start = [0.0; 2];
+            for e in &region.edges {
+                if at != Some(e.a) {
+                    path.move_to((e.a[0], e.a[1]));
+                    start = e.a;
+                }
+                match e.b == start {
+                    true => path.close_path(),
+                    false => path.line_to((e.b[0], e.b[1])),
+                }
+                at = (e.b != start).then_some(e.b);
+            }
+            let wide = kurbo::stroke(path.iter(), &stroke, &options, tolerance.max(1e-3));
+            let edges = pieces(&wide, tolerance);
+            if !edges.is_empty() {
+                let rule = FillRule::NonZero;
+                regions.push(Region { rule, edges });
+            }
+        }
+        regions
+    }
+}
+
+impl Caster {
+    /// `draw` with the outline of `children`, the layer's drawing, cut to
+    /// `tolerance` in its own coordinates; cast from a grid `to_view` maps
+    /// to the camera's canvas. `None` when nothing is drawn.
+    pub(crate) fn new(
+        draw: SolidDraw,
+        children: &[Node],
+        tolerance: f64,
+        to_view: Affine,
+    ) -> Option<Caster> {
+        let regions = outline(children, Affine::IDENTITY, tolerance);
+        let has_bevel = draw.bevel_depth > 0.0;
+        let out = match has_bevel {
+            true => draw.bevel_out.max(0.0),
+            false => 0.0,
+        };
+        let (walls, drawn) = match out > 0.0 {
+            true => {
+                let drawn = Drawn::of(Outline::of(regions, tolerance), out);
+                let walls = Outline::of(drawn.widened(tolerance), tolerance);
+                (walls, Some(drawn))
+            }
+            false => (Outline::of(regions, tolerance), None),
+        };
+        let lining = match &drawn {
+            Some(drawn) => Lining::of(&drawn.outline, tolerance, out),
+            None => Lining::of(&walls, tolerance, 0.0),
+        };
+        let bounds = walls
+            .regions
+            .iter()
+            .flat_map(|r| &r.edges)
+            .map(|e| Rect::from_points((e.a[0], e.a[1]), (e.b[0], e.b[1])))
+            .reduce(|a, b| a.union(b))?;
+        Some(Caster {
+            draw: SolidDraw {
+                bevel: match has_bevel {
+                    true => draw.bevel.max(0.0) + out,
+                    false => 0.0,
+                },
+                bevel_out: out,
+                bevel_depth: draw.bevel_depth.clamp(0.0, draw.extrude),
+                bevel_back: match has_bevel {
+                    true => draw.bevel_back.clamp(0.0, draw.extrude),
+                    false => 0.0,
+                },
+                ..draw
+            },
+            lining,
+            walls,
+            drawn,
+            open: false,
+            bounds,
+            to_view,
+        })
+    }
+
+    /// It with its caps open where `cap`, its drawing, shows nothing.
+    pub(crate) fn opened(mut self, cap: &Pixels) -> Caster {
+        self.open = cap.data().iter().all(|p| p[3] <= 0.0);
+        self
+    }
+
+    /// The ray through canvas point `(x, y)` in the layer's own space: its
+    /// start, the camera, and its direction, whose step is a unit of depth.
+    fn ray(&self, x: f64, y: f64) -> (Vec3, Vec3) {
+        let m = &self.draw.from_camera;
+        let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
+        let (u, v) = (
+            (x - self.draw.centre[0]) / self.draw.zoom,
+            (y - self.draw.centre[1]) / self.draw.zoom,
+        );
+        let (a, b, c) = (column(0), column(1), column(2));
+        (
+            column(3),
+            std::array::from_fn(|r| a[r] * u + b[r] * v + c[r]),
+        )
+    }
+
+    /// The outline of the drawing itself.
+    fn drawn(&self) -> &Outline {
+        match &self.drawn {
+            Some(drawn) => &drawn.outline,
+            None => &self.walls,
+        }
+    }
+
+    /// How far `p` is out from the walls' outline as the bevel counts it,
+    /// below 0 inside, and the way it falls off there.
+    fn inset(&self, p: [f64; 2]) -> (f64, [f64; 2]) {
+        match &self.drawn {
+            Some(drawn) => {
+                let (s, n) = drawn.around(p);
+                (s - self.draw.bevel_out, n)
+            }
+            None => self.walls.distance(p),
+        }
+    }
 
     /// The distance bound of the bevelled solid at `q`, in the layer's own
     /// space, and its outward normal.
     fn sdf(&self, q: Vec3) -> (f64, Vec3) {
-        let (s, n) = self.distance([q[0], q[1]]);
+        let (s, n) = self.inset([q[0], q[1]]);
         let profile = &PROFILES[self.draw.profile.min(PROFILES.len() - 1)];
-        let (d, g) = (profile.corner)(s, q[2], self.draw.bevel);
+        let edge = |z: f64, deep: f64| {
+            // A bevel deeper than it is wide is one as deep as wide,
+            // stretched: no point is nearer to it than the smaller of the
+            // two says.
+            let stretch = match deep > 0.0 && self.draw.bevel > 0.0 {
+                true => self.draw.bevel / deep,
+                false => 1.0,
+            };
+            let (d, g) = (profile.corner)(s, z * stretch, self.draw.bevel);
+            let g = [g[0], g[1] * stretch];
+            let steep = g[0].hypot(g[1]).max(1e-12);
+            (d / steep.max(1.0), [g[0] / steep, g[1] / steep])
+        };
+        let (mut d, mut g) = edge(q[2], self.draw.bevel_depth);
         let back = q[2] - self.draw.extrude;
+        if self.draw.bevel_back > 0.0 {
+            let (behind, slope) = edge(-back, self.draw.bevel_back);
+            if behind > d {
+                (d, g) = (behind, [slope[0], -slope[1]]);
+            }
+        }
         match back > d {
             true => (back, [0.0, 0.0, 1.0]),
             false => (d, [g[0] * n[0], g[0] * n[1], g[1]]),
@@ -485,9 +927,155 @@ impl Caster {
     }
 
     /// The solid cast at canvas point `(x, y)`: the face the ray meets
-    /// first; `None` when it meets none, or the camera is inside it.
+    /// first, or the inside of the one it meets through an open cap;
+    /// `None` when it meets none, or the camera is inside it.
     pub(crate) fn cast(&self, x: f64, y: f64) -> Option<Hit> {
         let (e, d) = self.ray(x, y);
+        let near = self.draw.near;
+        if near <= 0.0 {
+            return self.shown(e, d);
+        }
+        // Cast from where it starts to show.
+        let from: Vec3 = std::array::from_fn(|c| e[c] + near * d[c]);
+        let within = (0.0..=self.draw.extrude).contains(&from[2])
+            && self.walls.inside([from[0], from[1]])
+            && (self.draw.bevel <= 0.0 || self.sdf(from).0 <= 0.0);
+        if within {
+            return self.left(e, d, near, true);
+        }
+        let hit = self.shown(from, d)?;
+        Some(Hit {
+            depth: hit.depth + near,
+            ..hit
+        })
+    }
+
+    /// The face the ray from `e` along `d` shows, through an open cap too.
+    fn shown(&self, e: Vec3, d: Vec3) -> Option<Hit> {
+        let hit = self.met(e, d)?;
+        match self.open && hit.face != Face::Side {
+            true => self.left(e, d, hit.depth, true),
+            false => Some(hit),
+        }
+    }
+
+    /// Where the ray from `e` along `d`, inside the solid at `t`, leaves it
+    /// through a wall or the bevel; `None` where it does through a cap.
+    fn left(&self, e: Vec3, d: Vec3, mut t: f64, whole: bool) -> Option<Hit> {
+        // Past the cap it came in by.
+        t += MET * self.px() * t;
+        let meets = |z: f64| match d[2].abs() > 1e-12 {
+            true => (z - e[2]) / d[2],
+            false => f64::INFINITY,
+        };
+        let far = meets(0.0).max(meets(self.draw.extrude));
+        if self.draw.bevel <= 0.0 {
+            return self.through_wall(e, d, [t, far], whole);
+        }
+        // Up to the bevel's depth a bevel is what it leaves through, and
+        // past where the back's starts, and between them a wall.
+        let deep = self.draw.bevel_depth;
+        let ends = (self.draw.extrude - self.draw.bevel_back).max(deep);
+        let mut turns = [deep, ends].map(meets);
+        turns.sort_by(f64::total_cmp);
+        for next in turns.into_iter().chain([far]) {
+            let next = next.min(far);
+            if next <= t {
+                continue;
+            }
+            let mid = e[2] + (t + next.min(t + 1e6)) / 2.0 * d[2];
+            let hit = match (deep..=ends).contains(&mid) {
+                true => self.through_wall(e, d, [t, next], whole),
+                false => self.through_bevel(e, d, t, next),
+            };
+            if hit.is_some() {
+                return hit;
+            }
+            t = next;
+        }
+        None
+    }
+
+    /// The wall the ray from `e` along `d` leaves through between `from`,
+    /// where it is inside the walls, and `to`: with `whole` also one of
+    /// another outline or bend that it meets from before.
+    fn through_wall(&self, e: Vec3, d: Vec3, [from, to]: [f64; 2], whole: bool) -> Option<Hit> {
+        let (_, hi) = slab_2d([e[0], e[1]], [d[0], d[1]], self.bounds.inflate(1.0, 1.0))?;
+        let to = to.min(hi);
+        if to <= from {
+            return None;
+        }
+        let at = |t: f64| [e[0] + t * d[0], e[1] + t * d[1]];
+        let (p0, p1) = (at(from), at(to));
+        let mut met = Vec::new();
+        self.lining.cells.along(p0, p1, &mut met);
+        let (s, edge) = met
+            .iter()
+            .map(|&k| &self.lining.pieces[k as usize])
+            .filter(|e| {
+                whole || lerp_normal(e, 0.5)[0] * d[0] + lerp_normal(e, 0.5)[1] * d[1] > 0.0
+            })
+            .filter_map(|edge| crossing(p0, p1, edge).map(|(s, u)| (s, lerp(edge, u))))
+            .min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let t = from + s * (to - from);
+        Some(Hit {
+            face: Face::Side,
+            depth: t,
+            point: std::array::from_fn(|c| e[c] + t * d[c]),
+            normal: [edge.na[0], edge.na[1], 0.0],
+            within: true,
+        })
+    }
+
+    /// Where the ray from `e` along `d` leaves through the bevel between
+    /// `t`, where it is inside the solid, and `to`.
+    fn through_bevel(&self, e: Vec3, d: Vec3, mut t: f64, to: f64) -> Option<Hit> {
+        let speed = length(d);
+        let near = MET * self.px();
+        let bevel = self.draw.bevel;
+        for _ in 0..4 * MARCH {
+            let q: Vec3 = std::array::from_fn(|c| e[c] + t * d[c]);
+            if t > to || !(0.0..=self.draw.extrude).contains(&q[2]) {
+                return None;
+            }
+            // How far in it is of the bevel: by the flat of a cap, of where
+            // the bevel starts from.
+            let (s, n) = self.inset([q[0], q[1]]);
+            let (dist, normal) = self.sdf(q);
+            let (dist, normal) = match normal[0] == 0.0 && normal[1] == 0.0 {
+                true => {
+                    let share = |z: f64, deep: f64| match deep > 0.0 {
+                        true => (1.0 - z / deep).max(0.0),
+                        false => 0.0,
+                    };
+                    let front = share(q[2], self.draw.bevel_depth);
+                    let back = share(self.draw.extrude - q[2], self.draw.bevel_back);
+                    (s + bevel * front.max(back), [n[0], n[1], 0.0])
+                }
+                false => (dist, normal),
+            };
+            if dist >= -near * t {
+                return Some(Hit {
+                    face: Face::Side,
+                    depth: t,
+                    point: q,
+                    normal,
+                    within: true,
+                });
+            }
+            t -= dist / speed;
+        }
+        None
+    }
+
+    /// A canvas px at depth 1, in the layer's own units.
+    fn px(&self) -> f64 {
+        let m = &self.draw.from_camera;
+        length([m[0][0], m[0][1], m[0][2]]) / self.draw.zoom
+    }
+
+    /// The face the ray from `e` along `d` meets first.
+    fn met(&self, e: Vec3, d: Vec3) -> Option<Hit> {
         let depth = self.draw.extrude;
         let bevel = self.draw.bevel;
         // The part of the ray within the slab's depth, and the cap it
@@ -518,6 +1106,7 @@ impl Caster {
                 Face::Back => [0.0, 0.0, 1.0],
                 _ => [0.0, 0.0, -1.0],
             },
+            within: false,
         };
         let (lo, hi) = slab_2d([e[0], e[1]], [d[0], d[1]], self.bounds.inflate(1e-6, 1e-6))?;
         let entered_at_cap = t0 >= lo;
@@ -528,23 +1117,28 @@ impl Caster {
         }
         let at = |t: f64| [e[0] + t * d[0], e[1] + t * d[1]];
         let point = |t: f64| [e[0] + t * d[0], e[1] + t * d[1], e[2] + t * d[2]];
-        let start_inside = self.inside(at(t0));
+        let start_inside = self.walls.inside(at(t0));
         match (entry.filter(|_| entered_at_cap), start_inside) {
             (Some(Face::Back), true) => {
+                if self.draw.bevel_back > 0.0 && self.inset(at(t0)).0 > -bevel {
+                    return self.traced(e, d, t0, t1);
+                }
                 return Some(Hit {
                     face: Face::Back,
                     depth: t0,
                     point: point(t0),
                     normal: [0.0, 0.0, 1.0],
+                    within: false,
                 });
             }
             (Some(Face::Front), true) => {
-                if bevel <= 0.0 || self.distance(at(t0)).0 <= -bevel {
+                if bevel <= 0.0 || self.inset(at(t0)).0 <= -bevel {
                     return Some(Hit {
                         face: Face::Front,
                         depth: t0,
                         point: point(t0),
                         normal: [0.0, 0.0, -1.0],
+                        within: false,
                     });
                 }
                 return self.traced(e, d, t0, t1);
@@ -556,9 +1150,11 @@ impl Caster {
         // Where the track crosses the outline, nearest first; the first
         // crossing into it is a wall.
         let (p0, p1) = (at(t0), at(t1));
-        let mut crossings: Vec<(f64, Edge)> = self
-            .boundary
+        let mut met = Vec::new();
+        self.walls.cells.along(p0, p1, &mut met);
+        let mut crossings: Vec<(f64, Edge)> = met
             .iter()
+            .map(|&k| &self.walls.boundary[k as usize])
             .filter_map(|edge| crossing(p0, p1, edge).map(|(s, u)| (s, lerp(edge, u))))
             .collect();
         crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -566,7 +1162,10 @@ impl Caster {
         for (k, &(s, ref edge)) in crossings.iter().enumerate() {
             let next = crossings.get(k + 1).map_or(1.0, |c| c.0);
             let mid = (s + next) / 2.0;
-            if !self.inside([p0[0] + mid * (p1[0] - p0[0]), p0[1] + mid * (p1[1] - p0[1])]) {
+            if !self
+                .walls
+                .inside([p0[0] + mid * (p1[0] - p0[0]), p0[1] + mid * (p1[1] - p0[1])])
+            {
                 continue;
             }
             let t = t0 + s * (t1 - t0);
@@ -574,13 +1173,18 @@ impl Caster {
             if s == 0.0
                 && let Some(face) = entry.filter(|_| entered_at_cap)
             {
-                return match (face, bevel > 0.0) {
-                    (Face::Front, true) => self.traced(e, d, t, t1),
-                    _ => Some(cap_entry(t, face)),
+                let cut = match face {
+                    Face::Front => bevel,
+                    _ => self.draw.bevel_back,
+                };
+                return match cut > 0.0 {
+                    true => self.traced(e, d, t, t1),
+                    false => Some(cap_entry(t, face)),
                 };
             }
             let hit = point(t);
-            if bevel > 0.0 && hit[2] < bevel {
+            let ends = self.draw.extrude - self.draw.bevel_back;
+            if bevel > 0.0 && (hit[2] < self.draw.bevel_depth || hit[2] > ends) {
                 return self.traced(e, d, t, t1);
             }
             let n = match edge.na[0] * track[0] + edge.na[1] * track[1] > 0.0 {
@@ -592,6 +1196,7 @@ impl Caster {
                 depth: t,
                 point: hit,
                 normal: [n[0], n[1], 0.0],
+                within: false,
             });
         }
         None
@@ -602,9 +1207,7 @@ impl Caster {
     /// `None` when it leaves the slab's depth at `t1` first.
     fn traced(&self, e: Vec3, d: Vec3, mut t: f64, t1: f64) -> Option<Hit> {
         let speed = length(d);
-        let m = &self.draw.from_camera;
-        // A canvas px at depth 1, in the layer's own units.
-        let px = length([m[0][0], m[0][1], m[0][2]]) / self.draw.zoom;
+        let px = self.px();
         for _ in 0..MARCH {
             if t > t1 {
                 return None;
@@ -617,6 +1220,7 @@ impl Caster {
                     depth: t,
                     point: q,
                     normal,
+                    within: false,
                 });
             }
             t += dist / speed;
@@ -693,9 +1297,11 @@ impl Caster {
             back
         });
         // Each laid as a plane is; the front cut to the bevel's inset.
-        if let (Some(front), Some(landing)) = (&front, plan.landing(maps, 0)) {
-            let mut cut = front.clone();
-            if self.draw.bevel > 0.0 {
+        let cut = |cap: &Pixels| {
+            let mut cut = cap.clone();
+            // Where nothing is cut in from the outline the drawing's own
+            // edge is the cap's.
+            if self.draw.bevel > self.draw.bevel_out {
                 let w = usize::from(cut.width());
                 let bevel = self.draw.bevel;
                 crate::par::each(cut.data_mut(), |i, p| {
@@ -703,17 +1309,28 @@ impl Caster {
                         return;
                     }
                     let at = back_local * Point::new((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
-                    let s = self.distance([at.x, at.y]).0;
+                    let s = self.inset([at.x, at.y]).0;
                     let keep = (1.0 + (-s - bevel) * density).clamp(0.0, 1.0) as f32;
                     *p = p.map(|c| c * keep);
                 });
             }
-            let laid = projected::lay(Buffer::Floats(&cut), &[landing], 1.0, width, height);
+            cut
+        };
+        let mut lay = |cap: &Pixels, landing| {
+            let laid = projected::lay(Buffer::Floats(cap), &[landing], 1.0, width, height);
             add(&mut out, &laid);
+        };
+        if let (Some(front), Some(landing)) = (&front, plan.landing(maps, 0)) {
+            lay(&cut(front), landing);
         }
-        if let (Some(back), Some(landing)) = (&back, plan.landing(maps, 1)) {
-            let laid = projected::lay(Buffer::Floats(back), &[landing], 1.0, width, height);
-            add(&mut out, &laid);
+        // A back wider than the drawing is cast px by px below.
+        let bevelled = self.draw.bevel_back > 0.0;
+        let wide = self.drawn.is_some() && !bevelled;
+        if let (Some(back), Some(landing), false) = (&back, plan.landing(maps, 1), wide) {
+            match bevelled {
+                true => lay(&cut(back), landing),
+                false => lay(back, landing),
+            }
         }
         // The walls and the bevel, where the grid sees the slab. A px whose
         // centre and corners meet a wall or the bevel, or meet faces that
@@ -742,10 +1359,29 @@ impl Caster {
             let at = plan.local * Point::new(at[0], at[1]);
             drawing.sample(at.x, at.y)
         };
+        let along = lighting.map(|lighting| self.along_sides(lighting));
         let colour = |hit: &Hit| match hit.face {
-            Face::Side => self.colour(hit, cap, plan.local, inward, lighting),
+            Face::Side => self.colour(hit, cap, plan.local, inward, along.as_ref()),
             Face::Front => read(&front, hit),
             Face::Back => read(&back, hit),
+        };
+        // What fades with its depth shows the inside of the walls behind it.
+        let fades = lighting
+            .and_then(|lighting| lighting.depths)
+            .is_some_and(|depths| depths.opaque != depths.clear);
+        let seen = |x: f64, y: f64, hit: &Hit| {
+            let near = colour(hit);
+            // The bevel shows nothing behind it, as in the originals.
+            let beveled = hit.face == Face::Side && hit.point[2] < self.draw.bevel_depth;
+            if !fades || hit.within || beveled || near[3] >= WHOLE {
+                return near;
+            }
+            let at = self.to_view * Point::new(x, y);
+            let (e, d) = self.ray(at.x, at.y);
+            let Some(behind) = self.left(e, d, hit.depth, false).map(|hit| colour(&hit)) else {
+                return near;
+            };
+            std::array::from_fn(|c| near[c] + behind[c] * (1.0 - near[3]))
         };
         let w = usize::from(width);
         crate::par::each(out.data_mut(), |i, p| {
@@ -760,7 +1396,8 @@ impl Caster {
                 corners[k + cols],
                 corners[k + cols + 1],
             ];
-            let (face, hit) = self.face_at(gx as f64 + 0.5, gy as f64 + 0.5);
+            let (mx, my) = (gx as f64 + 0.5, gy as f64 + 0.5);
+            let (face, hit) = self.face_at(mx, my);
             const SIDE: u8 = 3;
             let one = around.iter().all(|&f| f == face);
             // Wholly on a cap the caps' own laying stands, but where the
@@ -770,18 +1407,17 @@ impl Caster {
                 return;
             }
             *p = match (one, hit) {
-                (true, Some(hit)) => colour(&hit),
+                (true, Some(hit)) => seen(mx, my, &hit),
                 _ => {
                     let step = 1.0 / SUBSAMPLES as f64;
                     let mut sum = [0.0_f32; 4];
                     for sy in 0..SUBSAMPLES {
                         for sx in 0..SUBSAMPLES {
-                            let (_, hit) = self.face_at(
-                                gx as f64 + (sx as f64 + 0.5) * step,
-                                gy as f64 + (sy as f64 + 0.5) * step,
-                            );
+                            let x = gx as f64 + (sx as f64 + 0.5) * step;
+                            let y = gy as f64 + (sy as f64 + 0.5) * step;
+                            let (_, hit) = self.face_at(x, y);
                             if let Some(hit) = hit {
-                                for (s, c) in sum.iter_mut().zip(colour(&hit)) {
+                                for (s, c) in sum.iter_mut().zip(seen(x, y, &hit)) {
                                     *s += c;
                                 }
                             }
@@ -823,19 +1459,20 @@ impl Caster {
             return [0.0; 4];
         }
         let straight: Vec3 = std::array::from_fn(|c| f64::from(p[c] / a));
-        let rgb = match lighting {
-            Some(lighting) => shade::shade_local(lighting, hit.point, n, straight),
-            None => straight,
+        let (rgb, shown) = match lighting {
+            Some(lighting) => shade::shade_local(lighting, hit.point, n, straight, hit.within),
+            None => (straight, 1.0),
         };
+        let a = a * shown as f32;
         [rgb[0] as f32 * a, rgb[1] as f32 * a, rgb[2] as f32 * a, a]
     }
 
     /// `p`, or where it is pulled to along the outline's normal to lie at
-    /// least `inward` inside it: past the drawing's smoothed edge, where its
+    /// least `inward` inside the drawing's: past the drawing's smoothed edge, where its
     /// colour is whole. Pulled twice, so a corner's two edges both let go.
     fn pulled(&self, mut p: [f64; 2], inward: f64) -> [f64; 2] {
         for _ in 0..2 {
-            let (s, n) = self.distance(p);
+            let (s, n) = self.drawn().distance(p);
             if s <= -inward {
                 break;
             }
@@ -843,6 +1480,24 @@ impl Caster {
             p = [p[0] - n[0] * pull, p[1] - n[1] * pull];
         }
         p
+    }
+
+    /// `lighting` with the highlights of the walls and the bevel.
+    fn along_sides(&self, lighting: &Lighting) -> Lighting {
+        let mut lighting = lighting.clone();
+        let [.., over] = self.draw.side_specular;
+        for (own, side) in lighting
+            .material
+            .specular_color
+            .iter_mut()
+            .zip(self.draw.side_specular)
+        {
+            *own += (side - *own) * over;
+        }
+        if self.draw.side_shininess > 0.0 {
+            lighting.material.shininess = self.draw.side_shininess;
+        }
+        lighting
     }
 
     /// `lighting` with its matrix moved to the back cap's plane.
@@ -940,6 +1595,24 @@ fn lerp_normal(edge: &Edge, u: f64) -> [f64; 2] {
     }
 }
 
+/// `edge` from the share `from` of its way to the share `to`.
+fn part(edge: &Edge, from: f64, to: f64) -> Edge {
+    if from <= 0.0 && to >= 1.0 {
+        return *edge;
+    }
+    let at = |u: f64| match u {
+        u if u <= 0.0 => edge.a,
+        u if u >= 1.0 => edge.b,
+        u => std::array::from_fn(|c| edge.a[c] + u * (edge.b[c] - edge.a[c])),
+    };
+    Edge {
+        a: at(from),
+        b: at(to),
+        na: lerp_normal(edge, from),
+        nb: lerp_normal(edge, to),
+    }
+}
+
 /// `edge` with its normal at a share `u` along it, as its first.
 fn lerp(edge: &Edge, u: f64) -> Edge {
     Edge {
@@ -995,16 +1668,31 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, solid: &SolidDraw) {
         back,
         extrude,
         bevel,
+        bevel_out,
+        bevel_back,
+        bevel_depth,
         profile,
         side,
+        side_specular,
+        side_shininess,
+        near,
     } = solid;
     from_camera.iter().flatten().for_each(|&x| h.f64(x));
     h.f64(*zoom);
-    centre.iter().chain(side).for_each(|&x| h.f64(x));
+    centre
+        .iter()
+        .chain(side)
+        .chain(side_specular)
+        .for_each(|&x| h.f64(x));
     h.affine(*from_parent);
     h.homography(back);
     h.f64(*extrude);
     h.f64(*bevel);
+    h.f64(*bevel_out);
+    h.f64(*bevel_back);
+    h.f64(*side_shininess);
+    h.f64(*near);
+    h.f64(*bevel_depth);
     h.f64(*profile as f64);
 }
 

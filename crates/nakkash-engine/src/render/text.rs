@@ -119,11 +119,13 @@ fn shape_of(grown: f64, stretch: f64, slant: f64) -> Option<Affine> {
 /// Every glyph run of `text`, back to front. `glyphs` holds one state per
 /// glyph in the layout's run order, or none when no animator moves them.
 /// `space` is the view and the matrix of a 3D layer, which place the glyphs
-/// moved in depth; `None` on a flat layer, which has no depth.
+/// moved in depth; `None` on a flat layer, which has no depth. The letters
+/// of a `solid` are its outline even where they show no paint.
 pub(super) fn draws(
     text: &TextNode,
     glyphs: &[GlyphState],
     space: Option<(&View, glam::DMat4)>,
+    solid: bool,
 ) -> Vec<Node> {
     let placed;
     let glyphs = match space {
@@ -161,18 +163,11 @@ pub(super) fn draws(
         _ => glyphs,
     };
     let mut out = boxes(text);
+    let pass = |only: Option<Paints>| pass(text, glyphs, only, solid);
     out.extend(match text.content.whole.paint_across {
-        PaintAcross::Each => pass(text, glyphs, None),
-        PaintAcross::FillsOver => [
-            pass(text, glyphs, Some(Paints::Stroke)),
-            pass(text, glyphs, Some(Paints::Fill)),
-        ]
-        .concat(),
-        PaintAcross::StrokesOver => [
-            pass(text, glyphs, Some(Paints::Fill)),
-            pass(text, glyphs, Some(Paints::Stroke)),
-        ]
-        .concat(),
+        PaintAcross::Each => pass(None),
+        PaintAcross::FillsOver => [pass(Some(Paints::Stroke)), pass(Some(Paints::Fill))].concat(),
+        PaintAcross::StrokesOver => [pass(Some(Paints::Fill)), pass(Some(Paints::Stroke))].concat(),
     });
     out
 }
@@ -278,7 +273,7 @@ enum Paints {
 
 /// Every glyph run of `text` with only the paint `only`, or both in each
 /// glyph's own order.
-fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Node> {
+fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>, solid: bool) -> Vec<Node> {
     debug_assert!(
         glyphs.is_empty()
             || glyphs.len()
@@ -303,6 +298,7 @@ fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Nod
     for (r, run) in text.layout.runs.iter().enumerate() {
         let style = text.style_of(r);
         let mut face = Face::new(run, style, only);
+        face.solid = solid;
         if let Some((gradient, paint, parts)) = &graded {
             // Each glyph has the gradient of its own part.
             let resting = rest(style);
@@ -453,6 +449,8 @@ struct Face<'a> {
     only: Option<Paints>,
     /// The gradient that takes the place of one of its paints.
     over: Option<(Paints, Gradient)>,
+    /// They are the outline of a solid.
+    solid: bool,
 }
 
 /// One paint of a glyph, and the drawing operations it is made of.
@@ -468,6 +466,7 @@ impl<'a> Face<'a> {
             run,
             only,
             over: None,
+            solid: false,
             order: style.paint,
             join: match style.stroke_join {
                 StrokeJoin::Miter => Join::Miter,
@@ -533,13 +532,15 @@ impl<'a> Face<'a> {
         }
     }
 
-    /// The paints `state` draws, bottom first; a clear paint is left out.
+    /// The paints `state` draws, bottom first; a clear paint is left out,
+    /// but for the fill of a solid that has no other.
     fn inks(&self, state: &GlyphState) -> Vec<Ink> {
         let mut fill = vec![DrawStyle::Fill(FillRule::NonZero)];
         if self.bold > 0.0 {
             fill.push(DrawStyle::Stroke(StrokeStyle::new(self.bold)));
         }
-        let fill = opaque_enough(state.fill).then_some(Ink {
+        let bare = self.solid && !(opaque_enough(state.stroke) && state.stroke_width > 0.0);
+        let fill = (opaque_enough(state.fill) || bare).then_some(Ink {
             paint: Paints::Fill,
             color: state.fill,
             styles: fill,

@@ -18,7 +18,7 @@ use crate::shape::{self, ShapeDraw};
 use crate::space::{self, View};
 use crate::{
     CompGraph, ContentState, FrameState, ItemNode, ItemState, Light, Node, NodeContent, NodeState,
-    PropertyTrack, SceneGraph, Timing,
+    PropertyTrack, SceneGraph, TextNode, Timing,
 };
 use nakkash_format::item::props;
 
@@ -362,6 +362,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             text,
             keys,
             animators,
+            gradient,
             path,
         } => {
             // Animators count the parts of the words shown now.
@@ -377,7 +378,10 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
                 crate::along::Along::new(&outline, text.content.whole.path.reverse)
             });
             ContentState::Text {
-                text: text.clone(),
+                text: match gradient {
+                    Some(gradient) => Arc::new(recolored(text, gradient, local)),
+                    None => text.clone(),
+                },
                 glyphs: match animators.is_empty() && along.is_none() {
                     true => Vec::new(),
                     false => {
@@ -507,11 +511,17 @@ fn view_of(
             let space = world[i]
                 .and_then(|placed| placed.space)
                 .expect("a camera is placed in space");
-            View::camera(space, zoom, comp.width, comp.height).with_dof(space::Dof {
-                focus_distance: number(Prop::FOCUS_DISTANCE),
-                aperture: number(Prop::APERTURE),
-                blur_level: number(Prop::BLUR_LEVEL),
-            })
+            View::camera(space, zoom, comp.width, comp.height)
+                .with_dof(space::Dof {
+                    focus_distance: number(Prop::FOCUS_DISTANCE),
+                    aperture: number(Prop::APERTURE),
+                    blur_level: number(Prop::BLUR_LEVEL),
+                })
+                .with_depths(space::Depths {
+                    near: number(Prop::NEAR),
+                    opaque: number(Prop::OPAQUE_AT),
+                    clear: number(Prop::CLEAR_AT),
+                })
         },
     )
 }
@@ -544,6 +554,29 @@ fn lights_of(
             shows.then(|| Light::placed(light.kind, light.falloff, &values[i], space))
         })
         .collect()
+}
+
+/// `text` with the colours its gradient has at `local`: those of the `stop`
+/// items of `gradient`, in order of where they are then ([D457]).
+///
+/// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+fn recolored(text: &TextNode, gradient: &ItemNode, local: Moment) -> TextNode {
+    let stops = items_at(&gradient.items, local);
+    let mut stops: Vec<(f64, [f64; 4])> = stops
+        .iter()
+        .map(|stop| {
+            let [r, g, b, a] = stop.color(props::STOP_COLOR);
+            let offset = stop.number(props::STOP_OFFSET).clamp(0.0, 1.0);
+            let opacity = stop.number(props::STOP_OPACITY).clamp(0.0, 1.0);
+            (offset, [r, g, b, a * opacity])
+        })
+        .collect();
+    stops.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+    let mut text = text.clone();
+    if let Some(gradient) = &mut text.content.whole.gradient {
+        gradient.stops = stops;
+    }
+    text
 }
 
 /// Items at a moment `local` of a node's own clock.

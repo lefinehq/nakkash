@@ -12,14 +12,17 @@ use super::fill::{clamped, ends, gradient_of, recolored};
 use super::letters::THICK;
 use super::place::{Move, Spot};
 use super::{Lowering, Picture};
-use crate::channel::Channel;
+use crate::channel::{Channel, straight};
 use crate::layered::{groups, own_text};
 use crate::model::{
-    BlendMode, Child, Color, Group, Layer, LineJoin, Property, Stream, Value as Kept,
+    BlendMode, Child, Color, Group, Keyframe, Layer, LineJoin, Property, Stream, Value as Kept,
 };
 use crate::nodes::graph::{Id, Source};
-use crate::nodes::model::{Stop, Value};
+use crate::nodes::model::{Key, Stop, Value};
 
+/// How far, as a share of the way from one gradient to the next, the
+/// straight lines between the keys of one that moves may be from its curve.
+const STRAIGHT: f64 = 1.0 / 1024.0;
 /// How many elements a text has.
 const ELEMENTS: usize = 8;
 /// The colours of those that state none; the rest are white.
@@ -128,8 +131,8 @@ impl Lowering<'_> {
                 .shade(id, at)
                 .iter()
                 .all(|channel| channel.still() == Some(0.0));
-            let sheer = self.fixed(id, &named("Type"), 0.0) == GRADIENT
-                && self.stops(id, at).iter().any(|stop| stop.color[3] < 1.0);
+            let sheer =
+                self.fixed(id, &named("Type"), 0.0) == GRADIENT && self.sees_through(id, at);
             let element = Element {
                 at,
                 shape,
@@ -314,6 +317,8 @@ impl Lowering<'_> {
                 );
                 0.0
             }
+            // Along an outline every letter stands by itself, as a word does.
+            3.0 if self.fixed(id, "LayoutType", 0.0) >= 2.0 => 3.0,
             _ => (level - 1.0).clamp(1.0, 3.0),
         };
         let angle = self.fixed(id, &named("ShadingMappingAngle"), 0.0);
@@ -333,12 +338,90 @@ impl Lowering<'_> {
             ),
         ];
         let still = |name: &str, value: Kept| Property::new(name, Stream::Static(value)).into();
-        std::iter::once(still(
+        let first = still(
             own_text::GRADIENT,
             Kept::Gradient(Box::new(gradient_of(&stops))),
-        ))
-        .chain(numbers.map(|(name, n)| still(name, Kept::Number(n))))
-        .collect()
+        );
+        let moves = self
+            .moving_stops(id, element.at, full)
+            .map(|moves| Property::new(own_text::GRADIENT_MOVES, Stream::Animated(moves)).into());
+        std::iter::once(first)
+            .chain(moves)
+            .chain(numbers.map(|(name, n)| still(name, Kept::Number(n))))
+            .collect()
+    }
+
+    /// The colours of the gradient of element `at` of `id` over time, where
+    /// they move: between two keys each colour goes straight from where and
+    /// what it is in the one to where and what it is in the other, as far as
+    /// the curve of their row says ([D457]). With `full`, see-through
+    /// nowhere.
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+    fn moving_stops(&mut self, id: Id, at: usize, full: bool) -> Option<Vec<Keyframe>> {
+        let source = self.read(id, &format!("ShadingGradient{at}"), Wants::Other);
+        let Source::Keys(keys) = source else {
+            return None;
+        };
+        let held: Vec<&[Stop]> = keys
+            .iter()
+            .filter_map(|key| match &key.value {
+                Some(Value::Gradient(stops)) if !stops.is_empty() => Some(stops.as_slice()),
+                _ => None,
+            })
+            .collect();
+        if held.len() < 2 || held.len() != keys.len() {
+            return None;
+        }
+        // How far along the row of keys each frame is.
+        let clock = self.clock;
+        let places: Vec<Key> = keys
+            .iter()
+            .enumerate()
+            .map(|(place, key)| Key {
+                number: place as f64,
+                value: None,
+                left: key
+                    .left
+                    .map(|[frame, way]| [frame, way - key.number + place as f64]),
+                right: key
+                    .right
+                    .map(|[frame, way]| [frame, way - key.number + place as f64]),
+                ..key.clone()
+            })
+            .collect();
+        let (row, _) = Channel::of(&places, clock)?;
+        let last = held.len() - 1;
+        let mut frames = bends(clock.start, clock.end, |frame| row.at(frame));
+        frames.extend(keys.iter().map(|key| key.frame));
+        frames.retain(|frame| (clock.start..=clock.end).contains(frame));
+        frames.sort_by(f64::total_cmp);
+        frames.dedup();
+        let moves = frames.into_iter().map(|frame| {
+            let place = row.at(frame).clamp(0.0, last as f64);
+            let from = (place as usize).min(last - 1);
+            let mut stops = between(held[from], held[from + 1], place - from as f64);
+            if full {
+                stops = recolored(&stops, |[r, g, b, _]| [r, g, b, 1.0]);
+            }
+            let value = Kept::Gradient(Box::new(gradient_of(&stops)));
+            straight(clock.seconds(frame), value)
+        });
+        let moves: Vec<Keyframe> = moves.collect();
+        (moves.len() > 1).then_some(moves)
+    }
+
+    /// Whether the gradient of element `at` of `id` is see-through anywhere,
+    /// at any time.
+    fn sees_through(&mut self, id: Id, at: usize) -> bool {
+        let clear = |stops: &[Stop]| stops.iter().any(|stop| stop.color[3] < 1.0);
+        if let Source::Keys(keys) = self.read(id, &format!("ShadingGradient{at}"), Wants::Other) {
+            return keys.iter().any(|key| match &key.value {
+                Some(Value::Gradient(stops)) => clear(stops),
+                _ => false,
+            });
+        }
+        clear(&self.stops(id, at))
     }
 
     /// The colours of the gradient of element `at` of `id`.
@@ -346,13 +429,10 @@ impl Lowering<'_> {
         match self.read(id, &format!("ShadingGradient{at}"), Wants::Other) {
             Source::Value(Value::Gradient(stops)) if !stops.is_empty() => stops.clone(),
             Source::Nothing => ends(),
-            Source::Keys(keys) => {
-                self.note(id, "a gradient on letters that moves (its first)");
-                match keys.first().and_then(|key| key.value.as_ref()) {
-                    Some(Value::Gradient(stops)) if !stops.is_empty() => stops.clone(),
-                    _ => ends(),
-                }
-            }
+            Source::Keys(keys) => match keys.first().and_then(|key| key.value.as_ref()) {
+                Some(Value::Gradient(stops)) if !stops.is_empty() => stops.clone(),
+                _ => ends(),
+            },
             _ => {
                 self.note(
                     id,
@@ -433,7 +513,7 @@ impl Lowering<'_> {
     /// stop at 1 ([D456]).
     ///
     /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
-    fn glowing(&mut self, id: Id, mut picture: Picture, glow: &Channel, at: usize) -> Picture {
+    fn glowing(&mut self, id: Id, picture: Picture, glow: &Channel, at: usize) -> Picture {
         /// The strongest glow that is still counted.
         const MOST: f64 = 0.99;
         let Some(glow) = glow.still() else {
@@ -443,14 +523,26 @@ impl Lowering<'_> {
         if glow > MOST {
             self.note(id, "a glow of soft letters without an end (almost)");
         }
-        let mut left = 1.0 / (1.0 - glow.clamp(0.0, MOST));
+        let times = 1.0 / (1.0 - glow.clamp(0.0, MOST));
+        self.strengthened(id, picture, times, &format!("SoftnessGlow{at}"))
+    }
+
+    /// `picture` with its colours and its alpha `times` as strong, 1 or
+    /// more, which the input `name` of `id` says; each stops at 1.
+    pub(super) fn strengthened(
+        &mut self,
+        id: Id,
+        mut picture: Picture,
+        times: f64,
+        name: &str,
+    ) -> Picture {
+        let mut left = times;
         while left > 1.0 {
             // A layer over itself is at most twice as strong.
             let once = left.min(2.0);
             picture = self.single(id, picture);
             let more = self.twin(&picture);
-            let name = format!("SoftnessGlow{at}");
-            let more = self.faded(id, more, &Channel::Still(once - 1.0), &name);
+            let more = self.faded(id, more, &Channel::Still(once - 1.0), name);
             picture = self.summed(id, picture, more, Sum::Blended(BlendMode::Add));
             left /= once;
         }
@@ -483,13 +575,25 @@ impl Lowering<'_> {
     /// layer, is drawn.
     pub(super) fn hidden_by(&mut self, id: Id, behind: Picture, front: &Picture) -> Picture {
         let mut matte = front.clone();
+        let mut ids: Vec<(u32, u32)> = Vec::new();
         for layer in &mut matte.layers {
             let blur = self.blurs.get(&layer.id).copied();
-            layer.id = self.numbers.next();
+            let new = self.numbers.next();
+            ids.push((std::mem::replace(&mut layer.id, new), new));
             if let Some(blur) = blur {
-                self.blurs.insert(layer.id, blur);
+                self.blurs.insert(new, blur);
             }
         }
+        for parent in matte.layers.iter_mut().filter_map(|l| l.parent.as_mut()) {
+            if let Some((_, new)) = ids.iter().find(|(old, _)| old == parent) {
+                *parent = *new;
+            }
+        }
+        // A matte is one layer, and one that hangs from others is not.
+        let matte = match matte.layers.len() {
+            0 | 1 => matte,
+            _ => self.whole(id, matte, true),
+        };
         let picture = self.matted_with(id, behind, matte, true);
         self.whole(id, picture, false)
     }
@@ -563,6 +667,52 @@ fn filled(layer: &mut Layer) {
             }
         }
     }
+}
+
+/// The frames from `start` to `end` between which straight lines come within
+/// [`STRAIGHT`] of `value`, as few as one pass over them finds.
+fn bends(start: f64, end: f64, value: impl Fn(f64) -> f64) -> Vec<f64> {
+    let mut kept = vec![start];
+    let (mut from, mut before) = ((start, value(start)), start);
+    let mut ways = (f64::NEG_INFINITY, f64::INFINITY);
+    let count = (end - start).max(0.0).ceil() as usize;
+    for frame in (1..=count).map(|i| start + i as f64) {
+        let at = value(frame);
+        let way = |from: (f64, f64), off: f64| (at + off - from.1) / (frame - from.0);
+        let here = way(from, 0.0);
+        if here < ways.0 || here > ways.1 {
+            // No line from there passes near all of them: one starts at the
+            // frame before.
+            kept.push(before);
+            from = (before, value(before));
+            ways = (f64::NEG_INFINITY, f64::INFINITY);
+        }
+        ways = (
+            ways.0.max(way(from, -STRAIGHT)),
+            ways.1.min(way(from, STRAIGHT)),
+        );
+        before = frame;
+    }
+    kept.push(before);
+    kept
+}
+
+/// The colours a `share` of the way from those of `from` to those of `to`,
+/// each on its own; the nearer ones where there are not as many.
+fn between(from: &[Stop], to: &[Stop], share: f64) -> Vec<Stop> {
+    if from.len() != to.len() {
+        return match share < 0.5 {
+            true => from.to_vec(),
+            false => to.to_vec(),
+        };
+    }
+    let mix = |a: f64, b: f64| a + (b - a) * share;
+    let pairs = from.iter().zip(to);
+    let mixed = pairs.map(|(a, b)| Stop {
+        offset: mix(a.offset, b.offset),
+        color: std::array::from_fn(|i| mix(a.color[i], b.color[i])),
+    });
+    mixed.collect()
 }
 
 #[cfg(test)]

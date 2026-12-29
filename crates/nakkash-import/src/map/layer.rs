@@ -350,6 +350,9 @@ impl<'p> Walk<'p> {
             self.mapping
                 .ignore(STYLES, "a finish on a layer that draws nothing of its own");
         }
+        if layer.switches.three_d && !draws_nothing {
+            self.solid_options(layer, sink, &mut out, &place);
+        }
         // In compositions with enabled lights, imported 3D layers default to
         // 50 % diffuse reflectance (whereas the scene format defaults to 100 %).
         if layer.switches.three_d
@@ -370,7 +373,11 @@ impl<'p> Walk<'p> {
         self.switches(layer, composition, ids, &mut out, &place);
         self.audio_switch(layer, source, plays, &mut out);
         self.timing(layer, composition, source, &mut out, &place);
-        if let Some(by) = out.hung.take().filter(|hang| hang.by != 0.0 || hang.whole) {
+        if let Some(by) = out
+            .hung
+            .take()
+            .filter(|hang| hang.by != 0.0 || hang.whole || hang.aside != 0.0)
+        {
             let id = ids[&layer.id].parse().expect("the import writes valid ids");
             self.hung
                 .insert(Address::written(self.scope.as_deref(), id), by);

@@ -160,6 +160,9 @@ pub struct Import {
     /// written in the scene, with how much of that height is above its
     /// anchor: [`Import::size_by_line`] moves them there.
     pub hung: BTreeMap<Address, Hang>,
+    /// How much of its width each text that stands between two ways to align
+    /// is moved by, once it is sized: [`Import::stand_aside`] moves them.
+    pub aside: BTreeMap<Address, f64>,
     /// Every font the scene's text is set in, by PostScript name, with where
     /// each is used: what [`Import::substitute_fonts`] may replace.
     pub fonts: BTreeMap<String, Vec<String>>,
@@ -318,6 +321,11 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             layer: walk.places.get(&(ask.comp, ask.layer)).cloned(),
             settled: !bakes.unsettled.contains(&(ask.comp, ask.layer)),
         })
+        .chain(layered.texts.iter().map(|text| Unmeasured {
+            ask: text.ask,
+            layer: walk.places.get(&(text.ask.comp, text.ask.layer)).cloned(),
+            settled: true,
+        }))
         .collect();
     walk.mapping.roles = roles::propose(&document, &walk.named_roles, &offered);
     // A template's logo, palette and type are what its user replaces, so
@@ -337,6 +345,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             false => Vec::new(),
         },
         hung: walk.hung,
+        aside: BTreeMap::new(),
         fonts: walk.fonts,
         text_size: layered.text_size,
         sources,

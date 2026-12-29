@@ -74,8 +74,8 @@ const PANEL: [&str; 21] = [
 struct Spread {
     /// How much further each is from the one before.
     apart: Channel,
-    /// How far up all of them go, so that they hang by what they did.
-    up: Channel,
+    /// How far down all of them go, so that they hang by what they do.
+    down: Channel,
 }
 
 /// How a text is set, whatever its elements draw of it.
@@ -94,8 +94,13 @@ struct Setting {
     /// By how much of its height it hangs, and whether by all of it.
     hung: f64,
     whole: bool,
+    /// How far what it hangs by moves its letters down, in px as if the
+    /// height it hangs by were that of a line, where that changes.
+    hangs: Option<Channel>,
     /// Whether it is set around a circle.
     round: bool,
+    /// How much of its lines is left of where `justification` starts them.
+    aside: f64,
     justification: Justification,
     style: CharacterStyle,
     /// Its words, each with the frame they start at.
@@ -129,7 +134,9 @@ impl Setting {
             frame: TextFrame::Hung {
                 by: self.hung,
                 whole: self.whole,
+                moves: self.hangs.is_some(),
                 round: self.round,
+                aside: self.aside,
             },
             lines: Vec::new(),
         }))
@@ -176,6 +183,11 @@ impl Lowering<'_> {
         })
     }
 
+    /// The size of a text that states none: a unit in a scene.
+    pub(super) fn usual_size(&self) -> f64 {
+        if self.unit.is_some() { 1.0 } else { SIZE }
+    }
+
     /// The words of the text `id`.
     fn lettered(&mut self, id: Id) -> Option<Picture> {
         let size = self.size(id);
@@ -188,7 +200,7 @@ impl Lowering<'_> {
             self.asked.remove(&id);
             return None;
         }
-        let tall = self.number(id, "Size", SIZE);
+        let tall = self.number(id, "Size", self.usual_size());
         let tall = tall.scaled(size[0] * LINE, 0.0);
         // Letters are set once, as large as they start, and scaled.
         let base = tall
@@ -204,13 +216,16 @@ impl Lowering<'_> {
         let spacing = apart.at(self.clock.start);
         let fonts = self.fonts(id);
         let across = self.fixed(id, "HorizontalLeftCenterRight", 0.0);
-        let up = self.fixed(id, "VerticalTopCenterBottom", 0.0);
-        let hung = (1.0 - up.clamp(-1.0, 1.0)) / 2.0;
-        let justification = match across {
-            side if side < -0.5 => Justification::Left,
-            side if side > 0.5 => Justification::Right,
-            _ => Justification::Center,
+        let hangs = self.number(id, "VerticalTopCenterBottom", 0.0);
+        let (up, moves) = (hangs.at(self.clock.start), hangs.still().is_none());
+        let hangs = |frame: f64| (1.0 - hangs.at(frame).clamp(-1.0, 1.0)) / 2.0;
+        let hung = hangs(self.clock.start);
+        let (justification, aligned) = match across {
+            side if side < -0.5 => (Justification::Left, -1.0),
+            side if side > 0.5 => (Justification::Right, 1.0),
+            _ => (Justification::Center, 0.0),
         };
+        let aside = (across.clamp(-1.0, 1.0) - aligned) / 2.0;
         let style = CharacterStyle {
             auto_leading: false,
             leading: base * spacing,
@@ -242,12 +257,20 @@ impl Lowering<'_> {
             .collect();
         // Down from the first line's foot: a text that hangs from its bottom
         // stands on its last line's. The rest is as its font says.
-        let above = (lines - 1) as f64 * base * (1.0 - hung);
+        let between = (lines - 1) as f64 * base;
+        let above = between * (1.0 - hung);
         let anchor = above * spacing;
-        let spread = (lines > 1 && apart.still().is_none()).then(|| Spread {
+        let spread = (lines > 1 && (moves || apart.still().is_none())).then(|| Spread {
             apart: apart.scaled(base, -spacing * base),
-            up: apart.scaled(-above, spacing * above),
+            down: match moves {
+                true => Channel::each_frame(self.clock, CLOSE, |frame| {
+                    anchor - between * (1.0 - hangs(frame)) * apart.at(frame)
+                }),
+                false => apart.scaled(-above, spacing * above),
+            },
         });
+        let hangs = moves
+            .then(|| Channel::each_frame(self.clock, CLOSE, |frame| (hangs(frame) - hung) * base));
         let spot = self.spot(id, "Center", [0.5, 0.5]);
         let spot = self.framed(id, spot, [across, up]);
         let high = lines as f64 * base * spacing;
@@ -272,9 +295,11 @@ impl Lowering<'_> {
             anchor,
             spread,
             hung,
+            hangs,
             whole: self.fixed(id, "LayoutType", 0.0) == 1.0
                 && self.fixed(id, OF_SEVERAL, 0.0) != 0.0,
             round: self.fixed(id, "LayoutType", 0.0) == 2.0,
+            aside,
             justification,
             style,
             texts,
@@ -283,15 +308,31 @@ impl Lowering<'_> {
             along,
             margins,
         };
+        // In a scene each stands by itself, the solid of it with it.
+        if self.unit.is_some() {
+            let parts = elements.iter().flat_map(|element| {
+                let name = format!("Opacity{}", element.at);
+                let opacity = self.unfollowed(id, &name, 1.0);
+                let picture = self.element(id, &setting, element, false);
+                self.faded(id, picture, &opacity, &name).layers
+            });
+            return Some(Picture {
+                size,
+                layers: parts.collect(),
+                single: None,
+            });
+        }
         // Colours that keep their strength where they are see-through are
         // added to what shows there: the text is drawn once more for it, as
         // if nothing were see-through.
         let several = elements.len() > 1;
-        let adds = elements
-            .iter()
-            .any(|element| element.adds() && (several || element.sheer));
+        let adds = self.masking != Some(id)
+            && elements
+                .iter()
+                .any(|element| element.adds() && (several || element.sheer));
         if let ([element], false) = (elements.as_slice(), adds) {
             let picture = self.element(id, &setting, element, false);
+            self.keep_place(id, &picture);
             let picture = self.masked_by(id, picture);
             let picture = self.dimmed(id, picture, element);
             return Some(self.thin_shade(id, picture, element));
@@ -302,6 +343,31 @@ impl Lowering<'_> {
             Some(full) => Some(self.with_added(id, drawn, full)),
             None => Some(drawn),
         }
+    }
+
+    /// Keeps how the one layer of `picture`, the text `id`, lies in it, for
+    /// expressions that read how large it is; where it moves they cannot.
+    fn keep_place(&mut self, id: Id, picture: &Picture) {
+        let [layer] = picture.layers.as_slice() else {
+            return;
+        };
+        if layer.kind != LayerKind::Text || moves(layer) {
+            return;
+        }
+        let side = |name: &str, usual: [f64; 2]| {
+            let mut all = layer.properties.properties();
+            let found = all.find(|property| property.match_name == name);
+            let value = found.map(|property| property.value.value_at(0.0));
+            let numbers = value.as_ref().and_then(Kept::numbers);
+            numbers.map_or(usual, |n| [n[0], n[1]])
+        };
+        let scale = side("ADBE Scale", [1.0; 2]);
+        let (place, anchor) = (
+            side("ADBE Position", [0.0; 2]),
+            side("ADBE Anchor Point", [0.0; 2]),
+        );
+        let from = std::array::from_fn(|axis| place[axis] - anchor[axis] * scale[axis]);
+        self.lettered.insert(id, (layer.id, from, scale));
     }
 
     /// The `elements` of the text `id` over one another; with `full`, only
@@ -332,6 +398,8 @@ impl Lowering<'_> {
 
     /// What `element` of the text `id` draws, as soft and as far aside as it
     /// is; with `full`, with nothing of its gradient see-through.
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
     fn element(&mut self, id: Id, setting: &Setting, element: &Element, full: bool) -> Picture {
         let (size, base) = (setting.size, setting.base);
         let outlined = element.shape == Shape::Outline;
@@ -350,6 +418,14 @@ impl Lowering<'_> {
         let own = self.own_text(id, element, base / LINE, full);
         let deep = self.is_deep(id, element.at);
         let nearer = self.fixed(id, &format!("OffsetZ{}", element.at), 0.0) * base / LINE;
+        // What moves the letters aside is in px of the text as it is set, so
+        // it grows with it. Letters along an outline are each moved the way
+        // they face there ([D457]).
+        let [right, up] = element.aside.unwrap_or_default();
+        let aside = [-right * base / LINE, up * base / LINE];
+        let turns = setting.along.is_some() && !boxed && aside != [0.0; 2];
+        let turned = turns.then_some([-aside[0], -aside[1], 0.0]);
+        let aside = if turns { [0.0; 2] } else { aside };
         let mut layers = Vec::with_capacity(setting.sets.len());
         for (set, font) in &setting.sets {
             let mut layer = self.layer(&setting.name, LayerKind::Text, *set);
@@ -358,17 +434,27 @@ impl Lowering<'_> {
             let mut text = Group::new(groups::TEXT, vec![words]);
             text.children.extend(own.clone().map(Child::from));
             let spread = setting.spread.iter().flat_map(|spread| {
-                let ways = [
+                [
                     ("ADBE Text Line Spacing", &spread.apart),
-                    ("ADBE Text Position 3D", &spread.up),
-                ];
-                ways.map(|(name, way)| {
-                    let way = [&Channel::Still(0.0), way];
+                    ("ADBE Text Position 3D", &spread.down),
+                ]
+            });
+            // Last, where the import looks for it once it has the font.
+            let hangs = setting.hangs.iter();
+            let hangs = hangs.map(|down| ("ADBE Text Position 3D", down));
+            let ways: Vec<Child> = spread
+                .chain(hangs)
+                .map(|(name, down)| {
+                    let way = [&Channel::Still(0.0), down];
                     animator(None, name, self.stream(&way, Kind::Numbers, vector))
                 })
-            });
+                .collect();
             let own = letters.animators.iter().filter(|_| !boxed).cloned();
-            let animators: Vec<Child> = own.chain(spread).collect();
+            let turned = turned.map(|by| {
+                let rests = Stream::Static(Kept::Vector3(by));
+                animator(None, "ADBE Text Position 3D", rests)
+            });
+            let animators: Vec<Child> = own.chain(turned).chain(ways).collect();
             if !animators.is_empty() {
                 let animators = Group::new(ANIMATORS, animators);
                 text.children.push(animators.into());
@@ -392,14 +478,7 @@ impl Lowering<'_> {
                 layer.properties.children.push(masks.into());
             }
             layer.properties.children.push(text.into());
-            // What moves the letters aside is in px of the text as it is
-            // set, so it grows with it.
-            let [right, up] = element.aside.unwrap_or_default();
-            let aside = [
-                -right * base / LINE,
-                setting.anchor + up * base / LINE,
-                -nearer,
-            ];
+            let aside = [aside[0], setting.anchor + aside[1], -nearer];
             let rests = Stream::Static(Kept::Vector3(aside));
             let children = &mut transform_of(&mut layer).children;
             *children = vec![Property::new("ADBE Anchor Point", rests).into()];

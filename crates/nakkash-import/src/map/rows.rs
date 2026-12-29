@@ -7,7 +7,7 @@
 use nakkash_format::item::{ANIMATORS, EFFECTS, FINISH, ItemKind, MASKS, SELECTORS, SHAPES};
 
 use super::keys::Convert;
-use crate::layered::own_text;
+use crate::layered::{own_camera, own_text};
 
 /// Where a property goes.
 #[derive(Debug, Clone, Copy)]
@@ -2269,8 +2269,11 @@ const DEPTH_OF_FIELD_OFF: &str = "a setting of depth of field, which is off on t
 const IRIS_SHAPE: &str = "iris aperture shape, drawn as a Gaussian blur";
 
 /// A camera's options when depth of field is off (`ADBE Camera Options Group`).
-pub(super) static CAMERA_OPTIONS: [Row; 12] = [
+pub(super) static CAMERA_OPTIONS: [Row; 15] = [
     row("ADBE Camera Zoom", To::Prop("zoom"), Number, CameraZoom),
+    row(own_camera::NEAR, To::Prop("near"), Number, Absent),
+    row(own_camera::OPAQUE, To::Prop("opaque-at"), Number, Absent),
+    row(own_camera::CLEAR, To::Prop("clear-at"), Number, Absent),
     row(
         "ADBE Camera Depth of Field",
         To::OnlyDefault("depth of field (drawn sharp)"),
@@ -2330,8 +2333,11 @@ pub(super) static CAMERA_OPTIONS: [Row; 12] = [
 ];
 
 /// A camera's options when depth of field is on (`ADBE Camera Options Group`).
-pub(super) static CAMERA_OPTIONS_DOF: [Row; 12] = [
+pub(super) static CAMERA_OPTIONS_DOF: [Row; 15] = [
     row("ADBE Camera Zoom", To::Prop("zoom"), Number, CameraZoom),
+    row(own_camera::NEAR, To::Prop("near"), Number, Absent),
+    row(own_camera::OPAQUE, To::Prop("opaque-at"), Number, Absent),
+    row(own_camera::CLEAR, To::Prop("clear-at"), Number, Absent),
     row(
         "ADBE Camera Depth of Field",
         To::Ignore("enables camera depth of field"),
@@ -9839,6 +9845,44 @@ pub(super) static KINDS: &[Kind] = &[
                 Parameter,
             ),
         ],
+        parts: &[],
+        switch: None,
+    },
+    // Of a composition of nodes: one that throws light, and one of blocks
+    // of a size (D460).
+    Kind {
+        match_name: "PrismBlur",
+        item: "prism",
+        table: &EFFECTS,
+        rows: &[
+            row("PrismBlur-Distance", To::Prop("distance"), Number, Absent),
+            row("PrismBlur-Strength", To::Prop("strength"), Number, Absent),
+            row("PrismBlur-Center", To::Prop("center"), Point, Absent),
+            row("PrismBlur-Softness", To::Prop("softness"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "RowSlip",
+        item: "row-slip",
+        table: &EFFECTS,
+        rows: &[
+            row("RowSlip-Across", To::Prop("across"), Number, Absent),
+            row("RowSlip-Drop", To::Prop("drop"), Number, Absent),
+            row("RowSlip-Skew", To::Prop("skew"), Number, Absent),
+            row("RowSlip-Amplitude", To::Prop("amplitude"), Number, Absent),
+            row("RowSlip-Waves", To::Prop("waves"), Number, Absent),
+            row("RowSlip-Phase", To::Prop("phase"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "MosaicBlur",
+        item: "mosaic",
+        table: &EFFECTS,
+        rows: &[row("MosaicBlur-Block", To::Prop("block"), Number, Absent)],
         parts: &[],
         switch: None,
     },

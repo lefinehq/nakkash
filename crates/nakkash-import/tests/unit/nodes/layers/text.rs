@@ -58,7 +58,9 @@ fn a_text_stays_text() {
         TextFrame::Hung {
             by: 0.5,
             whole: false,
-            round: false
+            moves: false,
+            round: false,
+            aside: 0.0,
         }
     );
     assert_eq!(notes(&made), Vec::<String>::new());
@@ -97,7 +99,9 @@ fn a_text_hangs_from_the_side_it_says(
         TextFrame::Hung {
             by,
             whole: false,
-            round: false
+            moves: false,
+            round: false,
+            aside: 0.0,
         }
     );
 }

@@ -13,6 +13,7 @@ use std::borrow::Cow;
 use nakkash_format::Result;
 use serde_json::Value as Json;
 
+use crate::bake::Layouts;
 use crate::format::{EffectSpace, Format, Layered, Opened, TextSize};
 use crate::report::Report;
 
@@ -129,13 +130,18 @@ impl Opened for Composition {
     }
 
     fn layered(&self) -> Layered<'_> {
+        self.measured(&Layouts::default())
+    }
+
+    fn measured(&self, layouts: &Layouts) -> Layered<'_> {
         let layers::Lowered {
             project,
             panel,
             notes,
             expressions,
             shown: _,
-        } = lower(self, &mut Allowance::default());
+            texts,
+        } = lower(self, &mut Allowance::measured(layouts));
         Layered {
             project: Cow::Owned(project),
             panel: Cow::Owned(panel),
@@ -146,6 +152,7 @@ impl Opened for Composition {
             text_size: TextSize::Line,
             embedded: Cow::Borrowed(&[]),
             effects: EffectSpace::Placed,
+            texts,
         }
     }
 }

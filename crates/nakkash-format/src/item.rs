@@ -37,6 +37,10 @@ pub enum Role {
     Animator,
     /// Chooses how much of each character, word or line an animator applies to.
     Selector,
+    /// Moves the colours of its text's `gradient` ([D457]).
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+    Gradient,
     /// Cuts what the layer it is on draws, before its effects.
     Mask,
     /// One colour of the gradient a paint draws with.
@@ -2489,6 +2493,81 @@ pub static RADIAL_BLUR: Registry = Registry {
     ],
 };
 
+/// The properties of `prism`.
+pub static PRISM: Registry = Registry {
+    kind: "prism",
+    rows: &[
+        number(
+            "distance",
+            0.0,
+            Some((0.0, 100.0)),
+            "how far the light is thrown: a percentage of each pixel's distance from `center`",
+        ),
+        number(
+            "strength",
+            1.0,
+            Some((0.0, 1.0)),
+            "how much of each colour is thrown, 0 to 1",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the point the light is thrown away from, in px of the layer",
+        ),
+        number(
+            "softness",
+            0.0,
+            Some((0.0, 1_000.0)),
+            "how soft the colours are, not the alpha: the standard deviation of a Gaussian, in px",
+        ),
+    ],
+};
+
+/// The properties of the rows a television slides.
+pub static ROW_SLIP: Registry = Registry {
+    kind: "row-slip",
+    rows: &[
+        number(
+            "across",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far every row slides to the right, in px",
+        ),
+        number(
+            "drop",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far the layer rolls down, in px",
+        ),
+        number(
+            "skew",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how much further to the right the lowest row slides than the topmost, in px",
+        ),
+        number(
+            "amplitude",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far a wave slides the rows, to either side, in px",
+        ),
+        number(
+            "waves",
+            1.0,
+            Some((0.0, 1_000.0)),
+            "how many waves there are from the top to the bottom",
+        ),
+        number(
+            "phase",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far down the waves have run, in waves",
+        ),
+    ],
+};
+
 /// The properties of the fast radial blur.
 pub static RADIAL_FAST_BLUR: Registry = Registry {
     kind: "radial-fast-blur",
@@ -4735,6 +4814,13 @@ pub static MOSAIC: Registry = Registry {
             Some((1.0, 4000.0)),
             "how many blocks down the layer's box, rounded to a whole number",
         ),
+        number(
+            "block",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "the side of each block in px, from the box's top left corner, the last ones cut by \
+             its edges; 0 counts them by `columns` and `rows`",
+        ),
     ],
 };
 
@@ -5656,7 +5742,7 @@ pub static SHAPES: [ItemKind; 19] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 111] = [
+pub static EFFECTS: [ItemKind; 113] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -7821,6 +7907,32 @@ pub static EFFECTS: [ItemKind; 111] = [
         doc: "streaks the layer along rays out from a point, or rings round it",
     },
     ItemKind {
+        name: "row-slip",
+        role: Role::Effect,
+        registry: &ROW_SLIP,
+        primary: Primary::Property("across"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "slides the layer's rows sideways, by a slant and a wave down it, each by whole px, \
+              and brings in at one side what leaves at the other, as a television without hold",
+    },
+    ItemKind {
+        name: "prism",
+        role: Role::Effect,
+        registry: &PRISM,
+        primary: Primary::Property("distance"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "throws the layer's colours out along rays from `center`, each as far as a prism \
+              does, so its edges fringe in the colours of the rainbow",
+    },
+    ItemKind {
         name: "radial-fast-blur",
         role: Role::Effect,
         registry: &RADIAL_FAST_BLUR,
@@ -8886,73 +8998,95 @@ pub static WIGGLY: Registry = Registry {
     ],
 };
 
-/// Every kind of text animator.
-pub static ANIMATORS: [ItemKind; 1] = [ItemKind {
-    name: "animator",
-    role: Role::Animator,
-    registry: &ANIMATOR,
-    primary: Primary::Items(&SELECTORS),
-    settings: &[
-        SettingSpec {
-            name: "by",
-            choices: &["char", "char-no-space", "word", "line"],
-            default: "char",
-            doc: "which parts take turns when it staggers",
-        },
-        SettingSpec {
-            name: "order",
-            choices: &ORDERS,
-            default: "first",
-            doc: "which part goes first when it staggers: in reading order, the reverse, \
+/// The properties of what moves a text's gradient: none of its own. Its
+/// colours are its `stop` items.
+pub static TEXT_GRADIENT: Registry = Registry {
+    kind: "text gradient",
+    rows: &[],
+};
+
+/// Every kind of text animator, and what moves the colours of a text's
+/// gradient.
+pub static ANIMATORS: [ItemKind; 2] = [
+    ItemKind {
+        name: "animator",
+        role: Role::Animator,
+        registry: &ANIMATOR,
+        primary: Primary::Items(&SELECTORS),
+        settings: &[
+            SettingSpec {
+                name: "by",
+                choices: &["char", "char-no-space", "word", "line"],
+                default: "char",
+                doc: "which parts take turns when it staggers",
+            },
+            SettingSpec {
+                name: "order",
+                choices: &ORDERS,
+                default: "first",
+                doc: "which part goes first when it staggers: in reading order, the reverse, \
                   outward from the middle, inward from both ends, shuffled by `seed`, \
                   `drawn` one after another in a shuffle that is always the same, or \
                   `scattered`, each at a turn of its own that others may share",
-        },
-        SettingSpec {
-            name: "about",
-            choices: &["own", "word", "line", "all"],
-            default: "own",
-            doc: "what a part turns, slants and scales about: what the text's `anchor-by` \
+            },
+            SettingSpec {
+                name: "about",
+                choices: &["own", "word", "line", "all"],
+                default: "own",
+                doc: "what a part turns, slants and scales about: what the text's `anchor-by` \
                   says, or the middle of the foot of its word, its line or the whole text, \
                   each of which then moves as one, after what is done to its characters",
-        },
-        SettingSpec {
-            name: "track",
-            choices: &["after", "around", "before"],
-            default: "after",
-            doc: "where a part's `tracking` goes: after it, half towards each neighbour it \
+            },
+            SettingSpec {
+                name: "track",
+                choices: &["after", "around", "before"],
+                default: "after",
+                doc: "where a part's `tracking` goes: after it, half towards each neighbour it \
                   has on its line, or before it",
-        },
-        SettingSpec {
-            name: "tracking-units",
-            choices: &["em", "px"],
-            default: "em",
-            doc: "what `tracking` counts: thousandths of an em of each part's size, or px",
-        },
-        SettingSpec {
-            name: "char-range",
-            choices: &["case-and-digits", "unicode"],
-            default: "case-and-digits",
-            doc: "where `char-offset` may take a character: round within its group (capitals, \
+            },
+            SettingSpec {
+                name: "tracking-units",
+                choices: &["em", "px"],
+                default: "em",
+                doc: "what `tracking` counts: thousandths of an em of each part's size, or px",
+            },
+            SettingSpec {
+                name: "char-range",
+                choices: &["case-and-digits", "unicode"],
+                default: "case-and-digits",
+                doc: "where `char-offset` may take a character: round within its group (capitals, \
                   small letters, digits, each run of symbols, kana, Hangul, Hebrew), leaving \
                   characters of no group as they are, or anywhere in Unicode",
-        },
-        SettingSpec {
-            name: "char-align",
-            choices: &CHAR_ALIGNS,
-            default: "left",
-            doc: "where a changed character sits in the room its own took: at its start, its \
+            },
+            SettingSpec {
+                name: "char-align",
+                choices: &CHAR_ALIGNS,
+                default: "left",
+                doc: "where a changed character sits in the room its own took: at its start, its \
                   middle or its end, or with the room changed to its own advance so the \
                   characters after it on its line move along",
-        },
-    ],
-    input: None,
-    outline: None,
-    pivots: None,
-    timed: false,
-    doc: "applies its properties to the parts of the text its selectors choose, each part in \
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "applies its properties to the parts of the text its selectors choose, each part in \
           its turn when it staggers",
-}];
+    },
+    ItemKind {
+        name: "gradient",
+        role: Role::Gradient,
+        registry: &TEXT_GRADIENT,
+        primary: Primary::Items(&STOPS),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "the colours of the text's `gradient` as they move, in place of its `stops`",
+    },
+];
 
 /// The properties of a `parts` selector: none of its own; each of its parts
 /// holds its amount.

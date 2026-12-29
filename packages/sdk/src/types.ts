@@ -318,6 +318,8 @@ export interface EffectItem {
   "box-blur"?: number;
   "directional-blur"?: number;
   "radial-blur"?: number;
+  prism?: number;
+  "row-slip"?: number;
   "lens-distortion"?: number;
   grain?: number;
   "drop-shadow"?: ColorValue;

@@ -318,6 +318,7 @@ impl Walk {
                 | Role::Effect
                 | Role::Animator
                 | Role::Selector
+                | Role::Gradient
                 | Role::Mask
                 | Role::Stop
                 | Role::Pin

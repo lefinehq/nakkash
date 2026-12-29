@@ -33,6 +33,9 @@ struct Names {
     size: [String; 2],
     shear: [String; 2],
     angle: [String; 3],
+    /// Where they stand about, from the middle of their foot, in widths of
+    /// the picture.
+    pivot: Option<String>,
 }
 
 impl Names {
@@ -42,6 +45,7 @@ impl Names {
             size: ["X", "Y"].map(|axis| format!("{part}Size{axis}")),
             shear: ["X", "Y"].map(|axis| format!("{part}Shear{axis}")),
             angle: ["X", "Y", "Z"].map(|axis| format!("{part}Angle{axis}")),
+            pivot: Some(format!("{part}Pivot")),
         }
     }
 
@@ -51,6 +55,7 @@ impl Names {
             size: ["X", "Y"].map(|axis| format!("Size{axis}{element}")),
             shear: ["X", "Y"].map(|axis| format!("Shear{axis}{element}")),
             angle: ["X", "Y", "Z"].map(|axis| format!("Angle{axis}{element}")),
+            pivot: None,
         }
     }
 }
@@ -200,12 +205,41 @@ impl Lowering<'_> {
                 found.push(Property::new(name, turn).into());
             }
         }
-        if !found.is_empty() && middle.still() != Some(0.0) {
+        let [across, down] = match &names.pivot {
+            Some(name) if !found.is_empty() => self.pivot(id, name, middle),
+            _ => [middle.clone(), Channel::Still(0.0)],
+        };
+        let moved = [&across, &down]
+            .iter()
+            .any(|side| side.still() != Some(0.0));
+        if !found.is_empty() && moved {
             let still = Channel::Still(0.0);
-            let anchor = self.stream(&[middle, &still, &still], Kind::Numbers, vector);
+            let anchor = self.stream(&[&across, &down, &still], Kind::Numbers, vector);
             found.push(Property::new("ADBE Text Anchor Point 3D", anchor).into());
         }
         found
+    }
+
+    /// Where the letters of `id` stand about, right of and below the middle
+    /// of their room's foot, in px: `middle` right of it, and what the input
+    /// `name` says, both sides of which are widths of the picture ([D457]).
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+    fn pivot(&mut self, id: Id, name: &str, middle: &Channel) -> [Channel; 2] {
+        if self.follows(id, name) || self.graph.input(id, name).is_none() {
+            return [middle.clone(), Channel::Still(0.0)];
+        }
+        let size = self.size(id);
+        let spot = self.spot(id, name, [0.0; 2]);
+        let [x, y] = self.sides_of(spot, size);
+        let x = match (middle.still(), x.still()) {
+            (Some(middle), _) => x.scaled(size[0], middle),
+            (None, Some(x)) => middle.scaled(1.0, x * size[0]),
+            (None, None) => Channel::each_frame(self.clock, super::computed::CLOSE, |frame| {
+                middle.at(frame) + x.at(frame) * size[0]
+            }),
+        };
+        [x, y.scaled(-size[0], 0.0)]
     }
 
     /// What the follower `id` does to the letters drawn as the element
@@ -306,7 +340,12 @@ impl Lowering<'_> {
             animators.push(animator(None, name, moving));
         }
         let [r, g, b] = parts.map(|part| part.at(self.clock.start));
-        clamped(Color { r, g, b, a: 1.0 })
+        // In a scene only the front of the letters is as see-through.
+        let a = match self.unit {
+            Some(_) => self.fixed(id, &format!("Alpha{element}"), 1.0),
+            None => 1.0,
+        };
+        clamped(Color { r, g, b, a })
     }
 
     /// How wide the outline of `element` of `id` is, in px of a text whose

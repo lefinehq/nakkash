@@ -15,7 +15,8 @@ fn text_draws(layer: &str, frame: f64) -> Vec<Node> {
     let state = session.frame(frame).unwrap();
     match &state.nodes[0].content {
         ContentState::Text { text, glyphs } => {
-            draws(text, glyphs, state.nodes[0].space.map(|w| (&state.view, w)))
+            let space = state.nodes[0].space.map(|w| (&state.view, w));
+            draws(text, glyphs, space, false)
         }
         other => panic!("not text: {other:?}"),
     }

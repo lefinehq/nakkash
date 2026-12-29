@@ -130,11 +130,12 @@ impl SphereDraw {
         })
     }
 
-    /// Its colour where `cast` meets it, straight RGB.
-    fn colour(&self, cast: &Cast) -> Vec3 {
+    /// Its colour where `cast` meets it, straight RGB, and how much of it
+    /// shows there.
+    fn colour(&self, cast: &Cast) -> (Vec3, f64) {
         let colour = [self.color[0], self.color[1], self.color[2]];
         let Some(lighting) = &self.lighting else {
-            return colour;
+            return (colour, 1.0);
         };
         let m = &lighting.world;
         let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
@@ -155,14 +156,18 @@ impl SphereDraw {
             true => scale(normal, -1.0),
             false => normal,
         };
-        shade::shade(
+        let colour = shade::lit(
             &lighting.material,
             &lighting.lights,
             point,
             normal,
             lighting.eye,
             colour,
-        )
+        );
+        let shown = lighting
+            .depths
+            .map_or(1.0, |depths| depths.share(sub(point, lighting.eye)));
+        shade::faded(colour, shown)
     }
 
     /// The premultiplied px of the sphere at canvas point `(x, y)`, the
@@ -175,8 +180,8 @@ impl SphereDraw {
         if alpha <= 0.0 {
             return None;
         }
-        let rgb = self.colour(&cast);
-        let a = alpha as f32;
+        let (rgb, shown) = self.colour(&cast);
+        let a = (alpha * shown) as f32;
         Some((
             [rgb[0] as f32 * a, rgb[1] as f32 * a, rgb[2] as f32 * a, a],
             cast.depth,

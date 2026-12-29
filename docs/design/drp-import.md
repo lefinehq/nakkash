@@ -1,4 +1,4 @@
-Status: Draft · 2026-12-28
+Status: Draft · 2026-12-29
 
 # `.drp` import
 
@@ -55,7 +55,7 @@ Several timelines are a choice: the import lists them, and `--comp` takes one by
 - **Effects** and plug-ins, by their names.
 - **Colour grades**, of a clip or of a whole timeline: that there is one, not what it does ([D411](decisions/D411-a-drp-import-says-where-it-leaves-out-a-grade.md)). Those of groups of clips, and of a generator in the media, are not looked at.
 - **Adjustment clips**.
-- **Parts of a composition of nodes** that have no counterpart, each by its name: three-dimensional scenes, noise, displacement, glows made by a tool, plug-ins ([`.comp` import](comp-import.md)).
+- **Parts of a composition of nodes** that have no counterpart, each by its name: noise and what it displaces, what shakes or jitters at random, shadows thrown in a scene, plug-ins ([`.comp` import](comp-import.md)).
 - **Transitions** made of nodes or by a plug-in, which are cuts, and what is changed of any: its angle, border or curve. A wipe between pictures of which one leans is a cut too.
 - **Composite modes** that make a matte.
 - **Subtitles**, clips in further layers of a track and a second sound of a file.
@@ -85,8 +85,8 @@ A case is the same where in none of its compared frames more than 0.3 % of the p
 | Gradients, dashes, sizes and slants of letters | 47 | 41 | Gradients on boxes, a glow without an end, the dots of one dotted line |
 | Alignment, frames, vectors, lean of texts | 32 | 31 | Lines a frame wraps |
 | Fades and offsets of what has a hole or an alpha | 44 | 44 | |
-| One setting each of a text, a follower, a merge, a shape or a filter ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) | 312 | 246 | Noise, glow, shadow, displacement and edges as tools (40); a gradient on a box (11); own pivots, keys on how a text hangs, and others |
-| The titles the application comes with, as they are | 111 | 80 | Solid letters and lights, tools without a counterpart and others, each named in the report |
+| One setting each of a text, a follower, a merge, a shape or a filter ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) | 312 | 267 | Noise and displacement as tools; a gradient on a box (11); and others |
+| The titles the application comes with, as they are | 111 | 101 | Seven that draw at random or by a noise; a scene whose light throws shadows; an outline as thick on the frame as in the text, of a text turned in depth; lines that lead to a place on the picture |
 
 Not compared, since the application's interface for scripts makes none or the free version draws none: adjustment clips, keys on a clip's own settings, changed transitions, subtitles, colour grades, sound, a lens correction, and titles of the application that nobody changed, of which a file holds the name alone.
 

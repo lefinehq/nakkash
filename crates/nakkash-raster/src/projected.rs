@@ -34,8 +34,16 @@ use crate::par;
 use crate::pixels::{Pixel, Pixels};
 use crate::style::DrawStyle;
 
-/// The most a projected layer's buffer magnifies its own units.
+/// The most a projected layer's buffer magnifies its own units, however
+/// large that makes it. A layer that lands larger is drawn as large as it
+/// lands while its buffer has no more px than [`MAX_FRAMES`] frames ([D459]).
+///
+/// [D459]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D459-a-layer-close-to-the-camera-is-drawn-as-large-as-it-lands.md
 pub(crate) const MAX_SCALE: f64 = 4.0;
+
+/// How many frames' px the buffer of a layer magnified past [`MAX_SCALE`]
+/// has at the most.
+const MAX_FRAMES: f64 = 2.0;
 
 /// The longest side of a projected layer's buffer, in px.
 pub(crate) const MAX_SIDE: f64 = 8192.0;
@@ -145,7 +153,7 @@ impl Extent {
     }
 
     /// Where it draws once expanded by `by` units on every side.
-    fn inflate(self, by: f64) -> Extent {
+    pub(crate) fn inflate(self, by: f64) -> Extent {
         match self {
             Extent::Box(b) => Extent::Box(b.inflate(by, by)),
             e => e,
@@ -738,8 +746,14 @@ impl Plan {
             Density::AtLeast(least) => (least, (most * over).max(least)),
             Density::Exactly(scale) => (scale, scale),
         };
+        let roomy = match (density, filter) {
+            (Density::AtLeast(_), Filter::Footprint) => {
+                (MAX_FRAMES * w * h / region.width() / region.height()).sqrt()
+            }
+            _ => 0.0,
+        };
         let scale = scale
-            .min(MAX_SCALE)
+            .min(roomy.max(MAX_SCALE))
             .min(room / region.width())
             .min(room / region.height());
         if !(scale.is_finite() && scale > 0.0) {

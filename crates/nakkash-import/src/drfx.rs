@@ -11,6 +11,7 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use serde::Serialize;
 use serde_json::Value as Json;
 
+use crate::bake::Layouts;
 use crate::format::{Format, Layered, Opened};
 use crate::nodes::{self, Composition, Part};
 use crate::report::Report;
@@ -124,12 +125,16 @@ impl Opened for Bundle {
     }
 
     fn layered(&self) -> Layered<'_> {
+        self.measured(&Layouts::default())
+    }
+
+    fn measured(&self, layouts: &Layouts) -> Layered<'_> {
         let parts = self.settings.iter().map(|setting| Part {
             name: &setting.name,
             composition: &setting.composition,
             left_out: None,
         });
-        nodes::layered(parts, Vec::new())
+        nodes::layered(parts, Vec::new(), layouts)
     }
 }
 

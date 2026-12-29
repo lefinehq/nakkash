@@ -12,7 +12,43 @@ use crate::model::{
     ParagraphStyle, Platform, Project, Property, Span, Stream, Switches, TrackMatte, Version,
 };
 
-/// The match names of the groups a layer's properties are in.
+/// What makes a solid of a layer in space, which only a scene's layer is.
+pub(crate) mod own_solid {
+    /// The group they are in.
+    pub(crate) const SOLID: &str = "nakkash Solid";
+    pub(crate) const EXTRUDE: &str = "nakkash Extrude";
+    /// How far its walls stand out from its outline, how deep the bevel out
+    /// to them is, and the colour of both.
+    pub(crate) const OUT: &str = "nakkash Bevel Out";
+    pub(crate) const BEVEL_DEPTH: &str = "nakkash Bevel Depth";
+    /// How deep the bevel of its back edge is.
+    pub(crate) const BEVEL_BACK: &str = "nakkash Bevel Back";
+    pub(crate) const SIDE: &str = "nakkash Side";
+    /// The colour of the highlights on both, and how tight they are.
+    pub(crate) const SIDE_SHINE: &str = "nakkash Side Specular Color";
+    pub(crate) const SIDE_SHARP: &str = "nakkash Side Shininess";
+    /// How many degrees round a cylinder its width goes.
+    pub(crate) const ROLL: &str = "nakkash Roll";
+}
+
+/// Which depths before a camera show, which only a scene's camera says.
+pub(crate) mod own_camera {
+    /// Where they start to, where all is whole and where it is gone.
+    pub(crate) const NEAR: &str = "nakkash Camera Near";
+    pub(crate) const OPAQUE: &str = "nakkash Camera Opaque At";
+    pub(crate) const CLEAR: &str = "nakkash Camera Clear At";
+}
+
+/// The properties of a light and of what it lights that only a scene's have.
+pub(crate) mod own_light {
+    /// How many degrees past its cone's edge it fades out over.
+    pub(crate) const SPILL: &str = "nakkash Light Cone Spill";
+    /// The colour of the highlights of what it lights.
+    pub(crate) const SHINE: &str = "nakkash Specular Color";
+    /// The falloffs only a scene has, as the original numbers its own.
+    pub(crate) const FALLOFFS: [(f64, &str); 2] = [(101.0, "inverse"), (102.0, "square-law")];
+}
+
 /// The properties of [`groups::OWN_TEXT`], and those an animator of a text
 /// has beside the ones of a project.
 pub(crate) mod own_text {
@@ -34,6 +70,8 @@ pub(crate) mod own_text {
     /// the box it is laid over, what that is around, as `AROUND`, and
     /// whether it paints the outline.
     pub(crate) const GRADIENT: &str = "nakkash Text Gradient";
+    /// Its colours as they move, in place of those.
+    pub(crate) const GRADIENT_MOVES: &str = "nakkash Text Gradient Moves";
     pub(crate) const GRADIENT_ANGLE: &str = "nakkash Text Gradient Angle";
     pub(crate) const GRADIENT_SCALE: &str = "nakkash Text Gradient Scale";
     pub(crate) const GRADIENT_AROUND: &str = "nakkash Text Gradient Around";

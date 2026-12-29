@@ -241,11 +241,21 @@ impl Channel {
     }
 
     /// The channel that is what `value` says at each frame of `clock`, in as
-    /// few keys as come within `close` of it as [`Channel::sampled`] has it.
+    /// few keys as come within `close` of it at each.
     pub(crate) fn each_frame(clock: Clock, close: f64, value: impl Fn(f64) -> f64) -> Channel {
+        let values = Channel::values(clock, value);
+        let (low, high) = values
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), value| {
+                (low.min(*value), high.max(*value))
+            });
+        Channel::sampled(clock.start, &values, close / (high - low).max(1.0)).0
+    }
+
+    /// What `value` says at each frame of `clock`.
+    fn values(clock: Clock, value: impl Fn(f64) -> f64) -> Vec<f64> {
         let count = (clock.end - clock.start).max(0.0).ceil() as usize + 1;
-        let values: Vec<f64> = (0..count).map(|i| value(clock.start + i as f64)).collect();
-        Channel::sampled(clock.start, &values, close).0
+        (0..count).map(|i| value(clock.start + i as f64)).collect()
     }
 
     /// Its value at each frame of `clock` at the frame `time` has there, in
@@ -255,7 +265,8 @@ impl Channel {
         if self.still().is_some() {
             return self.clone();
         }
-        Channel::each_frame(clock, close, |frame| self.at(time.at(frame)))
+        let values = Channel::values(clock, |frame| self.at(time.at(frame)));
+        Channel::sampled(clock.start, &values, close).0
     }
 
     /// Its value when it has one at all times.

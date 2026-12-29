@@ -70,9 +70,16 @@ impl Lowering<'_> {
         let alphas = alphas.map(|picture| self.picked(id, picture, [Taken::Own(ALPHA); 3]));
         let colors = self.blended(id, [first, second], sum);
         let alpha = self.blended(id, alphas, sum);
-        if !sum.is_strong() {
-            return self.parted(id, colors, alpha);
+        match sum.is_strong() {
+            true => self.rejoined(id, colors, alpha),
+            false => self.parted(id, colors, alpha),
         }
+    }
+
+    /// The opaque `colors`, which may be more than the alpha that goes with
+    /// them, with that: as much as `alpha`, opaque too, is bright.
+    pub(super) fn rejoined(&mut self, id: Id, colors: Picture, alpha: Picture) -> Picture {
+        let size = colors.size;
         let [spare, shade] = [&colors, &alpha].map(|picture| self.twin(picture));
         let own = self.parted(id, colors, alpha);
         // What is left over of each colour, as see-through as its strongest.
@@ -115,7 +122,7 @@ impl Lowering<'_> {
     }
 
     /// `sum` of two pictures, each over black, as an opaque one.
-    fn blended(&mut self, id: Id, [first, second]: [Picture; 2], sum: Sum) -> Picture {
+    pub(super) fn blended(&mut self, id: Id, [first, second]: [Picture; 2], sum: Sum) -> Picture {
         let size = first.size;
         let second = self.blackened(id, second);
         let (below, mode) = match sum {

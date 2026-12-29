@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use nakkash_raster::kurbo::{Affine, Rect, Shape};
 use nakkash_raster::shade::{
-    self, FALLOFFS, LIGHTS, Light, Lighting, Material, Vec3, falloff_index, light_index,
+    self, Depths, FALLOFFS, LIGHTS, Light, Lighting, Material, Vec3, falloff_index, light_index,
 };
 use nakkash_raster::{
     Accelerator, Color, DrawStyle, Effect, FillRule, Frame, Homography, Layer, Node, Paint,
@@ -36,6 +36,7 @@ const MATTE: Material = Material {
     rim_power: 2.0,
     bands: 0,
     band_softness: 0.0,
+    specular_color: [1.0; 3],
 };
 
 fn light(kind: &str, falloff: &str, color: Vec3, position: Vec3, direction: Vec3) -> Light {
@@ -50,6 +51,7 @@ fn light(kind: &str, falloff: &str, color: Vec3, position: Vec3, direction: Vec3
         radius: 400.0,
         cone: 60.0,
         cone_feather: 12.0,
+        cone_spill: 0.0,
     }
 }
 
@@ -86,6 +88,7 @@ fn cases() -> Vec<(&'static str, Lighting)> {
         eye,
         lights: Arc::from(lights),
         material,
+        depths: None,
     };
     let glossy = Material {
         specular: 0.8,
@@ -101,6 +104,7 @@ fn cases() -> Vec<(&'static str, Lighting)> {
     let banded = Material {
         bands: 3,
         band_softness: 0.3,
+        specular_color: [1.0; 3],
         ..MATTE
     };
     vec![
@@ -202,6 +206,58 @@ fn cases() -> Vec<(&'static str, Lighting)> {
                 ],
                 glossy,
             ),
+        ),
+        (
+            "falloffs of a scene, a cone that spills, coloured highlights",
+            lit(
+                world(-20.0, 25.0, middle),
+                eye,
+                vec![
+                    light(
+                        "point",
+                        "inverse",
+                        warm,
+                        [1000.0, 300.0, -350.0],
+                        [0.0, 0.0, 1.0],
+                    ),
+                    Light {
+                        cone: 20.0,
+                        cone_feather: 0.0,
+                        cone_spill: 15.0,
+                        ..light(
+                            "spot",
+                            "square-law",
+                            white,
+                            [850.0, 450.0, -450.0],
+                            [0.2, 0.2, 1.0],
+                        )
+                    },
+                ],
+                Material {
+                    specular_color: [1.0, 0.4, 0.1],
+                    ..glossy
+                },
+            ),
+        ),
+        (
+            "cut near the eye and faded behind that",
+            Lighting {
+                depths: Some(Depths {
+                    way: [0.0, 0.0, 1.0],
+                    near: 2580.0,
+                    opaque: 2760.0,
+                    clear: 2560.0,
+                }),
+                ..lit(
+                    world(50.0, 0.0, middle),
+                    eye,
+                    vec![
+                        light("ambient", "none", [0.9; 3], [0.0; 3], [0.0, 0.0, 1.0]),
+                        light("directional", "none", white, [0.0; 3], [0.4, 0.3, 1.0]),
+                    ],
+                    glossy,
+                )
+            },
         ),
     ]
 }
@@ -377,6 +433,7 @@ fn lit_planes_are_shaded_where_their_buffers_are() {
             specular: 0.6,
             ..MATTE
         },
+        depths: None,
     };
     let blur =
         Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))]).expect("a blur");

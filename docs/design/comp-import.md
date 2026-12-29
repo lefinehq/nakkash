@@ -1,4 +1,4 @@
-Status: Draft · 2026-12-23
+Status: Draft · 2026-12-29
 
 # `.comp`, `.setting` and `.drfx` import
 
@@ -75,12 +75,22 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `ChannelBoolean` that takes channels as they are | `shift-channels`; with an opaque alpha, its pictures added over black |
 | `AlphaMultiply` after a `ChannelBoolean` that set another alpha | The picture over black, cut to that alpha |
 | `MatteControl`: a garbage matte, a cleared or solid matte, the foreground's alpha | A matte or a mask, or the picture over black |
-| `BrightnessContrast`, `ColorCorrector` | Gain, brightness and tone, as `levels` and `tint`; with its alpha, `opacity`, or a matte of the alpha between its limits ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) |
+| `BrightnessContrast`, `ColorCorrector` | Gain, brightness, tone and the tint of its wheel, as `levels`, `tint` and `tritone`; with its alpha, `opacity`, or a matte of the alpha between its limits ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) |
 | `Blur` | `gaussian-blur` of the picture ([D389](decisions/D389-blurs-and-soft-edges-of-a-composition-of-nodes.md)) |
 | `DirectionalBlur` | `directional-blur`, over what is behind or on both sides ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) |
 | `DVE` | A 3D layer before a `camera` ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) |
 | `Merge` with an operator | A matte of one by the other, or both added ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) |
 | `Paint` with a `PolylineStroke` | A shape layer over the picture ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) |
+| `Renderer3D` over `Merge3D`, `Transform3D` and `Camera3D` | A composition of 3D layers, nulls and a `camera` ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)) |
+| `Text3D` | A 3D text layer, a solid where it has a depth or a bevel, with its materials ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)) |
+| `Shape3D` that is a cylinder | A 3D layer with a `roll` ([D462](decisions/D462-a-3d-layer-may-be-rolled-round-a-cylinder.md)) |
+| `LightAmbient`, `LightDirectional`, `LightPoint`, `LightSpot` | Light layers ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)) |
+| `SoftClip` | The camera's `opaque-at` and `clear-at` ([D461](decisions/D461-a-camera-cuts-what-is-too-near-and-fades-what-is-far.md)) |
+| `Glow`, `SoftGlow`, `Shadow` | Blurred copies of the picture over or under it ([D463](decisions/D463-glows-a-key-of-light-and-the-tint-of-a-wheel.md)) |
+| `LumaKeyer` | A matte by the light of the picture ([D463](decisions/D463-glows-a-key-of-light-and-the-tint-of-a-wheel.md)) |
+| `ErodeDilate` | `minimax` ([D460](decisions/D460-a-prism-and-blocks-of-a-size.md)) |
+| `TV` | `row-slip` ([D464](decisions/D464-rows-slip-as-a-television-shows-them.md)) |
+| `Duplicate` | The picture once for each copy ([D457](decisions/D457-the-rest-of-the-titles-of-a-drp.md)) |
 | `FilmGrain` | `grain`, new at every frame ([D404](decisions/D404-the-film-grain-of-a-composition-of-nodes.md)) |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
 | `MediaIn`, a picture a macro takes from outside, a `Loader` without a file, the first of the loose tools of a `.setting` | A placeholder ([D420](decisions/D420-what-loose-tools-are-put-after-is-a-placeholder.md)) |
@@ -98,11 +108,13 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 - **Expressions that are not evaluated**, each with its input and why; the value stored beside it is used. The report counts those that are.
 - **Tools without a counterpart.** Their input goes through as it is; one that draws from nothing draws nothing.
 - **Inputs a drawn tool states that the import does not read**, by name.
-- **Of a text**: styles of single characters, lines broken by a frame, the own pivots of letters, words and lines, and keys on how it hangs. A gradient on a box is laid over the box, which the original does not do.
+- **Of a text**: styles of single characters, lines broken by a frame, the own pivots of words and lines, keys on how it hangs, and the size of one that moves or has several parts where an expression reads it. A gradient on a box is laid over the box, which the original does not do.
 - **Channels and mattes** in any other form: an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
 - **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
 - **Of a mask**: masks made of a B-spline; the soft edge of one made of a picture.
-- **Glows and shadows made by a tool**, a blur of some channels alone, and what a `ColorCorrector` does besides gain and brightness.
+- **A blur of some channels alone**, and what a `ColorCorrector` does besides gain, brightness and one wheel for all of the picture.
+- **Of a scene**: shadows, reflections, textures of letters, shapes other than letters and cylinders, and turns in another order than about X, Y and Z ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)).
+- **What is drawn by a noise or at random**: `FastNoise`, what it displaces, `Perturb` and shapes that jitter ([D457](decisions/D457-the-rest-of-the-titles-of-a-drp.md)).
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
 

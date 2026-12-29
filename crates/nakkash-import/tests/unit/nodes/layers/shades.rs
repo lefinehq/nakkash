@@ -142,6 +142,45 @@ fn a_gradient_runs_up_each_letter_unless_it_is_turned() {
 }
 
 #[test]
+fn a_gradient_goes_straight_from_key_to_key_along_its_row() {
+    let made = lowered(
+        r#"T = TextPlus { Inputs = { StyledText = Input { Value = "Hello" }, Type1 = Input { Value = 2 },
+             ShadingGradient1 = Input { SourceOp = "Colours", Source = "Value" } } },
+           Colours = BezierSpline { KeyFrames = {
+             [0] = { 0, Flags = { Linear = true }, Value = Gradient { Colors = {
+                 [0] = { 1, 0, 0, 1 }, [1] = { 0, 0, 1, 1 } } } },
+             [10] = { 1, Flags = { Linear = true }, Value = Gradient { Colors = {
+                 [0.5] = { 0, 0, 0, 1 }, [1] = { 0, 1, 1, 1 } } } } } },"#,
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let layer = &top(&made)[0];
+    let stops = |name: &str, seconds: f64| match value(layer, name, seconds) {
+        Some(Kept::Gradient(stops)) => {
+            let round = |n: f64| (n * 1e9).round() / 1e9;
+            let stops = stops.colors.iter();
+            stops
+                .map(|stop| (round(stop.offset), stop.color.map(round)))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    let first = [(0.0, [1.0, 0.0, 0.0, 1.0]), (1.0, [0.0, 0.0, 1.0, 1.0])];
+    assert_eq!(stops(own_text::GRADIENT, 0.0), first);
+    assert_eq!(stops(own_text::GRADIENT_MOVES, 0.0), first);
+    let last = [(0.5, [0.0, 0.0, 0.0, 1.0]), (1.0, [0.0, 1.0, 1.0, 1.0])];
+    assert_eq!(stops(own_text::GRADIENT_MOVES, 1.0), last);
+
+    let stop = |(offset, color): (f64, [f64; 4])| Stop { offset, color };
+    let half = between(&first.map(stop), &last.map(stop), 0.5);
+    let half: Vec<_> = half.iter().map(|stop| (stop.offset, stop.color)).collect();
+    let expected = [(0.25, [0.5, 0.0, 0.0, 1.0]), (1.0, [0.0, 0.5, 1.0, 1.0])];
+    assert_eq!(half, expected);
+    // With more colours in the one than in the other, the nearer ones.
+    assert_eq!(between(&first.map(stop), &[stop(last[0])], 0.4).len(), 2);
+    assert_eq!(between(&first.map(stop), &[stop(last[0])], 0.6).len(), 1);
+}
+
+#[test]
 fn a_glow_without_an_end_is_named() {
     let made = text(&(is("SoftnessX1", 2.0) + &is("SoftnessY1", 2.0) + &is("SoftnessGlow1", 1.0)));
     assert_eq!(
@@ -299,4 +338,38 @@ fn letters_mixed_with_soft_ones_are_both_there() {
         opacities.contains(&0.25) && opacities.contains(&0.75),
         "{opacities:?}"
     );
+}
+
+#[test]
+fn a_text_that_is_a_mask_adds_no_colours() {
+    let made = lowered(
+        r#"B = Background { Inputs = { EffectMask = Input { SourceOp = "T", Source = "Output" } } },
+           T = TextPlus { Inputs = { StyledText = Input { Value = "Hello" }, Type1 = Input { Value = 2 },
+             ShadingGradient1 = Input { Value = Gradient { Colors = {
+                 [0] = { 0, 0, 0, 0 }, [1] = { 1, 1, 1, 1 } } } } } },"#,
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let all = crate::nodes::layers::tests::stacks(&made);
+    let mut layers = all.iter().flat_map(|(_, stack)| &stack.layers);
+    assert!(layers.all(|layer| layer.blend_mode != BlendMode::Add));
+}
+
+#[test]
+fn few_straight_lines_follow_a_curve_closely() {
+    let curve = |frame: f64| (frame / 400.0).powi(3);
+    let frames = bends(0.0, 400.0, curve);
+    assert_eq!((frames[0], frames.last()), (0.0, Some(&400.0)));
+    assert!(frames.len() < 40, "{frames:?}");
+    for pair in frames.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        for frame in from as usize..to as usize {
+            let share = (frame as f64 - from) / (to - from);
+            let line = curve(from) + (curve(to) - curve(from)) * share;
+            let off = (line - curve(frame as f64)).abs();
+            assert!(off <= 1.01 * STRAIGHT, "{off} at {frame}");
+        }
+    }
+    // One straight line has two ends.
+    assert_eq!(bends(3.0, 9.0, |frame| 2.0 * frame), [3.0, 9.0]);
+    assert_eq!(bends(3.0, 3.0, |_| 1.0), [3.0, 3.0]);
 }

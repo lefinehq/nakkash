@@ -110,11 +110,11 @@ fn a_crop_without_a_size_is_named() {
 #[test]
 fn a_tool_without_a_picture_has_nothing_more_to_name() {
     let made = lowered(
-        "R = Renderer3D { },
+        "R = pRender { },
          T = Crop { Inputs = { Input = Input { SourceOp = \"R\" }, XSize = Input { Value = 50 },
              ClippingMode = Input { Value = FuID { \"None\" } } } },",
     );
-    assert_eq!(notes(&made), ["R: `Renderer3D` (drawn as nothing)"]);
+    assert_eq!(notes(&made), ["R: `pRender` (drawn as nothing)"]);
 }
 
 /// The corners of the first mask of `layer` at `time`.
