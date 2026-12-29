@@ -20,6 +20,7 @@ use vello_cpu::kurbo::{Affine, Point};
 
 use crate::par;
 use crate::pixels::Pixels;
+use crate::shadow::{self, Caster, Receiver};
 
 /// A vector of space, `[x, y, z]`.
 pub type Vec3 = [f64; 3];
@@ -203,6 +204,13 @@ pub struct Light {
     pub cone_feather: f64,
     /// How far past that edge it fades out, in degrees.
     pub cone_spill: f64,
+    /// How much of its light a shadow takes, 0 to 1; 0 casts none.
+    pub shadow: f64,
+    /// How wide the soft edge of its shadows is, as a share of the side of
+    /// what it sees.
+    pub shadow_softness: f64,
+    /// How much of that side a surface is let off its own shadow by.
+    pub shadow_bias: f64,
 }
 
 /// How lights shade a surface.
@@ -228,6 +236,9 @@ pub struct Material {
     pub band_softness: f64,
     /// The colour of its highlights under white light.
     pub specular_color: Vec3,
+    /// How far a surface seen from behind is lit as it would be from before
+    /// it, 0 to 1; at 0 its back has the light of its front.
+    pub two_sided: f64,
 }
 
 /// Which depths in front of the camera a surface shows at ([D461]).
@@ -275,6 +286,35 @@ pub struct Lighting {
     pub material: Material,
     /// The depths it shows at; `None` shows it at all of them.
     pub depths: Option<Depths>,
+    /// What keeps the light of those that cast shadows from it ([D488]).
+    ///
+    /// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+    pub casters: Arc<[Caster]>,
+    /// Which of those it is itself.
+    pub own: Option<usize>,
+}
+
+/// What lights a point of a surface.
+#[derive(Clone, Copy)]
+pub(crate) struct Under<'a> {
+    material: &'a Material,
+    lights: &'a [Light],
+    casters: &'a [Caster],
+    own: Option<usize>,
+    eye: Vec3,
+}
+
+impl<'a> Under<'a> {
+    /// What `lighting` lights a surface by.
+    pub(crate) fn of(lighting: &'a Lighting) -> Under<'a> {
+        Under {
+            material: &lighting.material,
+            lights: &lighting.lights,
+            casters: &lighting.casters,
+            own: lighting.own,
+            eye: lighting.eye,
+        }
+    }
 }
 
 /// The colour `colour` of a surface of `material` at `point`, whose normal
@@ -303,36 +343,41 @@ pub fn shade(
     eye: Vec3,
     colour: Vec3,
 ) -> Vec3 {
-    lit(material, lights, point, normal, eye, colour).map(|c| c.min(1.0))
+    let under = Under {
+        material,
+        lights,
+        casters: &[],
+        own: None,
+        eye,
+    };
+    lit(&under, point, normal, colour).map(|c| c.min(1.0))
 }
 
 /// [`shade`] before what is brighter than white is cut to it.
-pub(crate) fn lit(
-    material: &Material,
-    lights: &[Light],
-    point: Vec3,
-    normal: Vec3,
-    eye: Vec3,
-    colour: Vec3,
-) -> Vec3 {
-    let towards = sub(eye, point);
-    let faced = match dot(normal, towards) < 0.0 {
-        true => scale(normal, -1.0),
-        false => normal,
-    };
-    shade_faced(material, lights, point, faced, eye, colour)
+pub(crate) fn lit(under: &Under<'_>, point: Vec3, normal: Vec3, colour: Vec3) -> Vec3 {
+    let turned = under.material.two_sided;
+    let before = dot(normal, sub(under.eye, point)) >= 0.0;
+    if before || turned <= 0.0 {
+        return shade_faced(under, point, normal, colour);
+    }
+    let faced = shade_faced(under, point, scale(normal, -1.0), colour);
+    if turned >= 1.0 {
+        return faced;
+    }
+    let unturned = shade_faced(under, point, normal, colour);
+    std::array::from_fn(|c| unturned[c] + (faced[c] - unturned[c]) * turned)
 }
 
 /// [`lit`] with the normal `n` as it is, though the eye may be behind it:
 /// the inside of a wall is as bright as its outside.
-fn shade_faced(
-    material: &Material,
-    lights: &[Light],
-    point: Vec3,
-    n: Vec3,
-    eye: Vec3,
-    colour: Vec3,
-) -> Vec3 {
+fn shade_faced(under: &Under<'_>, point: Vec3, n: Vec3, colour: Vec3) -> Vec3 {
+    let Under {
+        material,
+        lights,
+        casters,
+        own,
+        eye,
+    } = *under;
     if lights.is_empty() {
         return colour;
     }
@@ -345,12 +390,20 @@ fn shade_faced(
     let mut rim = [0.0; 3];
     for light in lights {
         let incident = (LIGHTS[light.kind].incident)(light, point, n);
-        let k = light.intensity * incident.amount;
+        let mut k = light.intensity * incident.amount;
         let Some(l) = incident.direction else {
             add(&mut ambient, scale(light.color, k));
             continue;
         };
         let lit = dot(n, l);
+        if light.shadow > 0.0 && k != 0.0 && (lit > 0.0 || material.rim > 0.0) {
+            let at = Receiver {
+                point,
+                normal: n,
+                own,
+            };
+            k *= 1.0 - light.shadow.min(1.0) * shadow::dark(light, casters, &at);
+        }
         let d = banded(lit.max(0.0), material.bands, material.band_softness);
         add(&mut diffuse, scale(light.color, k * d));
         if lit > 0.0
@@ -422,12 +475,12 @@ pub fn shade_pixels(pixels: &mut Pixels, lighting: &Lighting, local: Affine) {
     let back = local.inverse();
     let m = lighting.world;
     let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
-    // The plane's normal is the cross of its axes; which side it faces,
-    // the shading turns to the eye.
-    let Some(normal) = unit(cross(column(0), column(1))) else {
+    // The plane's normal is the cross of its axes, on the side a viewer
+    // who has not moved sees.
+    let Some(normal) = unit(cross(column(1), column(0))) else {
         return;
     };
-    let (lights, material, eye) = (&lighting.lights, &lighting.material, lighting.eye);
+    let (under, eye) = (Under::of(lighting), lighting.eye);
     par::each(pixels.data_mut(), |i, p| {
         let alpha = p[3];
         if alpha.is_nan() || alpha <= 0.0 {
@@ -436,7 +489,7 @@ pub fn shade_pixels(pixels: &mut Pixels, lighting: &Lighting, local: Affine) {
         let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
         let point = std::array::from_fn(|r| m[0][r] * at.x + m[1][r] * at.y + m[3][r]);
         let straight = std::array::from_fn(|c| f64::from(p[c] / alpha));
-        let bright = lit(material, lights, point, normal, eye, straight);
+        let bright = lit(&under, point, normal, straight);
         let shown = lighting
             .depths
             .map_or(1.0, |depths| depths.share(sub(point, eye)));
@@ -478,6 +531,14 @@ pub struct ShadePlan {
 }
 
 impl ShadePlan {
+    /// Whether a plan says all of what `lighting` does: it leaves out
+    /// shadows, and backs that are not lit as fronts, which only
+    /// [`shade_pixels`] draws.
+    pub fn says(lighting: &Lighting) -> bool {
+        let casts = lighting.lights.iter().any(|light| light.shadow > 0.0);
+        (!casts || lighting.casters.is_empty()) && lighting.material.two_sided >= 1.0
+    }
+
     /// The plan of a buffer whose px `local` maps the layer's own
     /// coordinates to, lit by `lighting`; `None` for a plane with no
     /// normal (seen edge on, or of no size), which [`shade_pixels`] leaves
@@ -548,14 +609,7 @@ pub(crate) fn shade_local(
         false => n,
     };
     let shaded = if behind { shade_faced } else { lit };
-    let colour = shaded(
-        &lighting.material,
-        &lighting.lights,
-        at,
-        n,
-        lighting.eye,
-        colour,
-    );
+    let colour = shaded(&Under::of(lighting), at, n, colour);
     let shown = lighting
         .depths
         .map_or(1.0, |depths| depths.share(sub(at, lighting.eye)));
@@ -571,6 +625,8 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {
         lights,
         material,
         depths,
+        casters,
+        own,
     } = lighting;
     world.iter().flatten().for_each(|&x| h.f64(x));
     eye.iter().for_each(|&x| h.f64(x));
@@ -586,16 +642,21 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {
             cone,
             cone_feather,
             cone_spill,
+            shadow,
+            shadow_softness,
+            shadow_bias,
         } = *light;
         h.text(LIGHTS[kind].name);
         h.text(FALLOFFS[falloff].name);
         for x in color.into_iter().chain(position).chain(direction) {
             h.f64(x);
         }
-        for x in [intensity, radius, cone, cone_feather, cone_spill] {
-            h.f64(x);
-        }
+        let shadows = [shadow, shadow_softness, shadow_bias];
+        let own = [intensity, radius, cone, cone_feather, cone_spill];
+        own.into_iter().chain(shadows).for_each(|x| h.f64(x));
     });
+    h.all(casters, shadow::ident);
+    h.option(own.as_ref(), |h, &own| h.u32(own as u32));
     let Material {
         ambient,
         diffuse,
@@ -607,6 +668,7 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {
         bands,
         band_softness,
         specular_color,
+        two_sided,
     } = *material;
     for x in [
         ambient,
@@ -617,6 +679,7 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {
         rim,
         rim_power,
         band_softness,
+        two_sided,
     ] {
         h.f64(x);
     }

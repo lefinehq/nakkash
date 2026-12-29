@@ -31,6 +31,19 @@ pub(crate) mod own_solid {
     pub(crate) const ROLL: &str = "nakkash Roll";
 }
 
+/// What makes a layer without a source a ball in space, which only a scene's
+/// is.
+pub(crate) mod own_ball {
+    /// The group they are in.
+    pub(crate) const BALL: &str = "nakkash Ball";
+    /// How far its surface is from its middle, at all times.
+    pub(crate) const RADIUS: &str = "nakkash Ball Radius";
+    pub(crate) const COLOR: &str = "nakkash Ball Color";
+    /// From where to where round its height there is any of it, in degrees.
+    pub(crate) const START: &str = "nakkash Ball Start";
+    pub(crate) const END: &str = "nakkash Ball End";
+}
+
 /// Which depths before a camera show, which only a scene's camera says.
 pub(crate) mod own_camera {
     /// Where they start to, where all is whole and where it is gone.
@@ -43,10 +56,37 @@ pub(crate) mod own_camera {
 pub(crate) mod own_light {
     /// How many degrees past its cone's edge it fades out over.
     pub(crate) const SPILL: &str = "nakkash Light Cone Spill";
+    /// How much of its light its shadows take, how wide their soft edge is
+    /// and how far a surface is let off its own, both as shares of how wide it
+    /// shines.
+    pub(crate) const SHADOW: &str = "nakkash Light Shadow";
+    pub(crate) const SOFTNESS: &str = "nakkash Light Shadow Softness";
+    pub(crate) const BIAS: &str = "nakkash Light Shadow Bias";
+    /// How far what it lights is lit from behind as from before, 0 to 1.
+    pub(crate) const TWO_SIDED: &str = "nakkash Two-Sided";
     /// The colour of the highlights of what it lights.
     pub(crate) const SHINE: &str = "nakkash Specular Color";
     /// The falloffs only a scene has, as the original numbers its own.
     pub(crate) const FALLOFFS: [(f64, &str); 2] = [(101.0, "inverse"), (102.0, "square-law")];
+}
+
+/// The property only a scene's gradients have.
+pub(crate) mod own_gradient {
+    /// What shows past its ends: 1 their colours, 2 the gradient again, 3
+    /// again and every other time backwards.
+    pub(crate) const PAST_ENDS: &str = "nakkash Gradient Past Ends";
+}
+
+/// What moving an outline out has beside the properties of a project's.
+pub(crate) mod own_offset {
+    /// What becomes of the loops it makes: 1 they stay, 2 they are cut.
+    pub(crate) const LOOPS: &str = "nakkash Offset Loops";
+}
+
+/// What a merge of outlines has beside the properties of a project's.
+pub(crate) mod own_merge {
+    /// Where its outlines start: 1 as they come, 2 at their foot.
+    pub(crate) const START: &str = "nakkash Merge Start";
 }
 
 /// The properties of [`groups::OWN_TEXT`], and those an animator of a text
@@ -63,6 +103,9 @@ pub(crate) mod own_text {
     pub(crate) const TURNS: &str = "nakkash Text Turns";
     /// The corners of the outline: 0 sharp, 1 round, 2 cut off.
     pub(crate) const JOIN: &str = "nakkash Text Join";
+    /// What the width of its outline is measured in: 0 its own px, 1 those
+    /// of the frame, 2 those of the composition it stands in.
+    pub(crate) const SPACE: &str = "nakkash Text Stroke Space";
     /// What a box is around: 0 the text, 1 a line, 2 a word, 3 a character.
     pub(crate) const AROUND: &str = "nakkash Text Box Around";
     /// The colours of a gradient the letters are painted with, where it

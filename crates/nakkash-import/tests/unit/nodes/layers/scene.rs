@@ -4,7 +4,7 @@ use pretty_assertions::assert_eq;
 
 use super::*;
 use crate::nodes::layers::Lowered;
-use crate::nodes::layers::tests::{lowered, notes, stacks};
+use crate::nodes::layers::tests::{lowered, notes, numbers, stacks};
 
 /// How many px a unit of the file is in a picture 100 px high whose camera
 /// is the usual one.
@@ -29,20 +29,6 @@ fn letters(name: &str, inputs: &str) -> String {
 
 fn is(name: &str, value: f64) -> String {
     format!("[\"{name}\"] = Input {{ Value = {value} }}, ")
-}
-
-/// The numbers the property `name` has anywhere in `layer`, at the start.
-fn numbers(layer: &Layer, name: &str) -> Option<Vec<f64>> {
-    fn find(group: &Group, name: &str) -> Option<Vec<f64>> {
-        group.children.iter().find_map(|child| match child {
-            Child::Group(group) => find(group, name),
-            Child::Property(property) if property.match_name == name => {
-                Some(property.value.value_at(0.0).numbers()?.to_vec())
-            }
-            _ => None,
-        })
-    }
-    find(&layer.properties, name)
 }
 
 fn number_of(layer: &Layer, name: &str) -> Option<f64> {
@@ -172,13 +158,127 @@ fn a_cylinder_is_a_picture_rolled_all_the_way() {
     near(scale[0], UNIT / (200.0 / std::f64::consts::TAU));
     near(scale[1], 2.0 * UNIT / 100.0);
 
-    let made = scene("C", &shape("SurfaceSphereInputs"));
+    let made = scene("C", &shape("SurfaceTorusInputs"));
     assert!(
         notes(&made)
             .iter()
-            .any(|note| note.ends_with("a `Sphere` in a scene (left out)")),
+            .any(|note| note.ends_with("a `Torus` in a scene (left out)")),
         "{:?}",
         notes(&made)
+    );
+}
+
+/// A shape of `kind` with `inputs`.
+fn shape(name: &str, kind: &str, inputs: &str) -> String {
+    format!(
+        "{name} = Shape3D {{ Inputs = {{ Shape = Input {{ Value = FuID {{ \"{kind}\" }} }},
+             {inputs} }} }}, "
+    )
+}
+
+#[test]
+fn a_ball_keeps_the_part_of_it_that_is_swept() {
+    let inputs = is("SurfaceSphereInputs.Radius", 0.4)
+        + &is("SurfaceSphereInputs.StartSweep", 180.0)
+        + &is("SurfaceSphereInputs.SubdivisionLevelBase", 100.0)
+        + &is("MtlStdInputs.Diffuse.Color.Green", 0.5);
+    let made = scene("S", &shape("S", "SurfaceSphereInputs", &inputs));
+    let ball = top(&made)
+        .iter()
+        .find(|layer| number_of(layer, own_ball::RADIUS).is_some())
+        .expect("a ball");
+    near(number_of(ball, own_ball::RADIUS).unwrap(), 0.4 * UNIT);
+    assert_eq!(number_of(ball, own_ball::START), Some(180.0));
+    assert_eq!(number_of(ball, own_ball::END), None);
+    assert_eq!(
+        numbers(ball, own_ball::COLOR).unwrap()[..3],
+        [1.0, 0.5, 1.0]
+    );
+    // Its inside is as bright as its outside there.
+    assert_eq!(number_of(ball, own_light::TWO_SIDED), Some(0.0));
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_flat_sheet_is_as_large_as_it_says() {
+    let inputs = is("SurfacePlaneInputs.SizeLock", 0.0)
+        + &is("SurfacePlaneInputs.Width", 3.0)
+        + &is("SurfacePlaneInputs.Height", 0.5);
+    let made = scene("P", &shape("P", "SurfacePlaneInputs", &inputs));
+    let sheet = only(&made, LayerKind::Av);
+    let scale = numbers(sheet, "ADBE Scale").unwrap();
+    // A solid of whole px, stretched to the size it has.
+    near(scale[0], 3.0 * UNIT / (3.0 * UNIT).round());
+    near(scale[1], 0.5 * UNIT / (0.5 * UNIT).round());
+}
+
+#[test]
+fn what_a_camera_holds_up_fills_what_it_sees_and_lies_behind() {
+    let camera = "P = Background { }, C = Camera3D { Inputs = { ImageInput = Input {
+         SourceOp = \"P\" }, IDepth = Input { Value = 4 }, AoV = Input { Value = 90 } } }, ";
+    let merge = "M = Merge3D { Inputs = { SceneInput1 = Input { SourceOp = \"C\" },
+         SceneInput2 = Input { SourceOp = \"T\" } } }, ";
+    let made = scene("M", &(letters("T", "") + camera + merge));
+    let layers = top(&made);
+    let at = |kind| {
+        layers
+            .iter()
+            .position(|layer| layer.kind == kind && !layer.switches.null)
+    };
+    let (sheet, text) = (at(LayerKind::Av).unwrap(), at(LayerKind::Text).unwrap());
+    assert!(sheet > text, "{sheet} is over {text}");
+    near(
+        numbers(&layers[sheet], "ADBE Position").unwrap()[2],
+        4.0 * UNIT,
+    );
+    // It sees as high as twice that far away; the picture is 100 px high.
+    near(
+        numbers(&layers[sheet], "ADBE Scale").unwrap()[0],
+        8.0 * UNIT / 100.0,
+    );
+}
+
+#[test]
+fn a_spot_light_casts_the_shadows_the_scene_shows() {
+    let lamp = |more: &str| {
+        let on = is("ShadowLightInputs3D.ShadowsEnabled", 1.0);
+        format!("L = LightSpot {{ Inputs = {{ {on} {more} }} }}, ")
+    };
+    let soft = "[\"ShadowLightInputs3D.SoftnessType\"] = Input { Value = FuID { \"Constant\" } }, "
+        .to_owned()
+        + &is("ShadowLightInputs3D.ConstantSoftness", 0.01)
+        + &is("ShadowLightInputs3D.ShadowMapSize", 2000.0);
+    let merge = "M = Merge3D { Inputs = { SceneInput1 = Input { SourceOp = \"L\" },
+         SceneInput2 = Input { SourceOp = \"T\" } } }, ";
+    let tools = |light: &str| {
+        format!(
+            "{light} {} {merge} Out = Renderer3D {{ Inputs = {{ SceneInput = Input {{
+                 SourceOp = \"M\" }}, RendererType = Input {{ Value = FuID {{
+                 \"RendererOpenGL\" }} }}, {} {} }} }},",
+            letters("T", ""),
+            is("RendererOpenGL.LightingEnabled", 1.0),
+            is("RendererOpenGL.ShadowsEnabled", 1.0),
+        )
+    };
+    let made = lowered(&tools(&lamp(&soft)));
+    let light = only(&made, LayerKind::Light);
+    assert_eq!(number_of(light, own_light::SHADOW), Some(0.5));
+    assert_eq!(number_of(light, own_light::SOFTNESS), Some(0.01));
+    assert_eq!(number_of(light, own_light::BIAS), Some(0.005));
+    assert_eq!(
+        notes(&made),
+        ["Out: the shadows of letters and of cylinders in a scene (left out)"]
+    );
+    // One that casts none, and a scene that shows none.
+    let none = lowered(&tools("L = LightSpot { }, "));
+    assert_eq!(
+        number_of(only(&none, LayerKind::Light), own_light::SHADOW),
+        None
+    );
+    let hidden = scene("M", &(lamp(&soft) + &letters("T", "") + merge));
+    assert_eq!(
+        number_of(only(&hidden, LayerKind::Light), own_light::SHADOW),
+        None
     );
 }
 

@@ -59,12 +59,15 @@ impl Named for LightKind {
 }
 
 /// The keys and rows a spot light takes beyond every light's.
-const SPOT: [&str; 7] = [
+const SPOT: [&str; 10] = [
     "radius",
     key::FALLOFF,
     "cone",
     "cone-feather",
     "cone-spill",
+    "shadow",
+    "shadow-softness",
+    "shadow-bias",
     "target",
     "target-z",
 ];
@@ -92,8 +95,9 @@ pub static LIGHT_KINDS: [LightKind; 4] = [
         name: "spot",
         takes: &SPOT,
         doc: "a point light within a cone of `cone` degrees about the light's Z axis, its edge \
-              softened over `cone-feather` inside it and `cone-spill` past it; it turns to shine towards its `target` when it \
-              sets or animates one",
+              softened over `cone-feather` inside it and `cone-spill` past it; it turns to \
+              shine towards its `target` when it sets or animates one, and casts shadows where \
+              `shadow` is above 0",
     },
 ];
 

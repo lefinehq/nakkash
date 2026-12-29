@@ -208,6 +208,12 @@ impl<'c> Graph<'c> {
         used
     }
 
+    /// Whether something is wired to the input `name` of `id`.
+    pub(super) fn wired(&self, id: Id, name: &str) -> bool {
+        let mut inputs = self.tool(id).inputs.iter();
+        inputs.any(|input| input.name == name && input.link.is_some())
+    }
+
     /// Whether a group around `id` publishes the input `name` of it.
     pub(super) fn publishes(&self, id: Id, name: &str) -> bool {
         self.groups(id).any(|group| {

@@ -483,8 +483,18 @@ fn choice(name: &str, value: &str) -> String {
     5.0,
     20.0
 )]
-#[case::done("TimeScale = Input { Value = 4 },", 15.0, 1.0)]
-#[case::later("TimeOffset = Input { Value = 0.5 },", 5.0, 0.0)]
+#[case::past_its_end("TimeScale = Input { Value = 4 },", 15.0, 60.0 / 19.0)]
+#[case::before_its_start("TimeOffset = Input { Value = 0.5 },", 5.0, -5.0 / 19.0)]
+#[case::an_ease_ends(
+    "Curve = Input { Value = FuID { \"Easing\" } }, TimeScale = Input { Value = 4 },",
+    15.0,
+    1.0
+)]
+#[case::an_ease_starts(
+    "Curve = Input { Value = FuID { \"Easing\" } }, TimeOffset = Input { Value = 0.5 },",
+    5.0,
+    0.0
+)]
 #[case::from_its_end(
     "Invert = Input { Value = 1 }, Offset = Input { Value = 3 },",
     5.0,
@@ -668,4 +678,47 @@ fn the_size_of_a_text_is_not_read(
             "Move: an expression on `Angle` {why} (the value stored with it is used)"
         )]
     );
+}
+
+/// The `Expression` modifier has a language of its own ([D483]): `if` takes
+/// commas, its angles are in degrees, and what it cannot be is refused.
+///
+/// [D483]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D483-points-an-input-places-and-an-expression-that-computes-one.md
+#[rstest]
+#[case::of_its_numbers("n1 * 10 + n2", Some(43.0))]
+#[case::of_a_side_of_a_point("p1y * 8", Some(6.0))]
+#[case::a_choice("if(n1 > 2, 20, 60)", Some(20.0))]
+#[case::in_degrees("sin(30) * 90", Some(45.0))]
+#[case::the_other_language("iif(n1 > 2, 20, 60)", None)]
+fn an_expression_of_its_own_makes_a_number(#[case] text: &str, #[case] expected: Option<f64>) {
+    let made = moved(
+        "Angle = Input { SourceOp = \"Made\", Source = \"NumberResult\" },",
+        &format!(
+            "Made = Expression {{ Inputs = {{ n1 = Input {{ Value = 4 }}, n2 = Input {{ Value = 3 }},
+                 p1 = Input {{ Value = {{ 0.25, 0.75 }} }},
+                 NumberExpression = Input {{ Value = \"{text}\" }} }} }},"
+        ),
+    );
+    match expected {
+        Some(expected) => {
+            assert!((angle(&made, 0.0) - expected).abs() < 1e-9, "{text}");
+            assert_eq!(notes(&made), Vec::<String>::new());
+        }
+        None => assert_eq!(notes(&made).len(), 1, "{:?}", notes(&made)),
+    }
+}
+
+#[test]
+fn an_expression_of_its_own_places_a_point() {
+    let made = moved(
+        "Center = Input { SourceOp = \"Made\", Source = \"PointResult\" },",
+        "Made = Expression { Inputs = { n1 = Input { Value = 0.25 },
+             p1 = Input { Value = { 0.5, 0.25 } },
+             PointExpressionX = Input { Value = \"p1x + n1\" },
+             PointExpressionY = Input { Value = \"p1y * 2\" } } },",
+    );
+    let place = value(&top(&made)[0], "ADBE Position", 0.0);
+    let place = place.as_ref().and_then(Kept::numbers).expect("a place");
+    assert_eq!(place[..2], [75.0, 25.0]);
+    assert_eq!(notes(&made), Vec::<String>::new());
 }

@@ -298,6 +298,11 @@ pub struct FrameState {
     ///
     /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
     pub lights: Vec<crate::Light>,
+    /// What casts shadows in the light of those that cast any ([D488]);
+    /// empty where none does.
+    ///
+    /// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+    pub casters: Vec<crate::shadow::Caster>,
 }
 
 /// The axis-aligned box `rect` covers through `transform`, with trig dust

@@ -92,6 +92,9 @@ impl<'c> Lowering<'c> {
             return self.where_masked(id, picture);
         }
         let inverted = self.fixed(id, "ApplyMaskInverted", 0.0) != 0.0;
+        if let Some(matte) = self.mask_channel(id, port.tool, picture.size) {
+            return self.matted_with(id, picture, matte, inverted);
+        }
         self.cut_to(id, picture, port.tool, inverted)
     }
 
@@ -177,7 +180,7 @@ impl<'c> Lowering<'c> {
     }
 
     /// Whether `id` makes a mask, not a picture.
-    fn is_mask(&self, id: Id) -> bool {
+    pub(super) fn is_mask(&self, id: Id) -> bool {
         let kind = self.graph.tool(id).kind.as_str();
         kind == "BitmapMask" || OUTLINES.contains(&kind)
     }
@@ -563,25 +566,22 @@ impl<'c> Lowering<'c> {
                 let lines = self.mask_lines(id)?;
                 let scale = self.number(id, "Size", 1.0);
                 let turn = self.number(id, "ZRotation", 0.0);
-                let straight = turn.still().is_some()
-                    && (scale.still().is_some() || lines.at.still().is_some());
-                self.stream(
-                    &[&lines.at, &scale, &turn, &cx, &cy],
-                    kind_of(straight),
-                    |v| {
-                        let mut vertices = lines.between(v[0], v[1]);
-                        for vertex in &mut vertices {
-                            for point in [
-                                &mut vertex.point,
-                                &mut vertex.in_tangent,
-                                &mut vertex.out_tangent,
-                            ] {
-                                *point = [point[0] * size[0], point[1] * size[1]];
-                            }
+                let straight = turn.still().is_some() && (scale.still().is_some() || lines.still());
+                let mut channels = vec![&scale, &turn, &cx, &cy];
+                channels.extend(lines.channels());
+                self.stream(&channels, kind_of(straight), |v| {
+                    let mut vertices = lines.between(&v[4..], v[0]);
+                    for vertex in &mut vertices {
+                        for point in [
+                            &mut vertex.point,
+                            &mut vertex.in_tangent,
+                            &mut vertex.out_tangent,
+                        ] {
+                            *point = [point[0] * size[0], point[1] * size[1]];
                         }
-                        placed(vertices, v[2], v[3], v[4])
-                    },
-                )
+                    }
+                    placed(vertices, v[1], v[2], v[3])
+                })
             }
             kind => {
                 let [w, h] = self.mask_sides(id, size);

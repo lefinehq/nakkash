@@ -89,7 +89,7 @@ impl Ask {
 pub struct Layouts {
     measured: BTreeMap<AskKey, Result<[f64; 4], String>>,
     /// The texts a format's own expressions read the size of.
-    texts: BTreeMap<(u32, u32), TextAt>,
+    texts: BTreeMap<((u32, u32), bool), TextAt>,
 }
 
 /// A text whose size an expression of the format's own reads, before its
@@ -121,14 +121,18 @@ impl Layouts {
 
     /// Keeps which layers `texts` became.
     pub fn know(&mut self, texts: &[TextAt]) {
-        self.texts
-            .extend(texts.iter().map(|text| (text.of, text.clone())));
+        self.texts.extend(
+            texts
+                .iter()
+                .map(|text| ((text.of, text.ask.extents), text.clone())),
+        );
     }
 
     /// The left, top, right and bottom of the text `of` in its picture, in
-    /// px, if it was measured, or why it could not be.
-    pub(crate) fn text(&self, of: (u32, u32)) -> Option<Result<[f64; 4], &str>> {
-        let text = self.texts.get(&of)?;
+    /// px, if it was measured, or why it could not be; with `boxes`, those of
+    /// the boxes behind its words.
+    pub(crate) fn text(&self, of: (u32, u32), boxes: bool) -> Option<Result<[f64; 4], &str>> {
+        let text = self.texts.get(&(of, boxes))?;
         let rect = match self.get(&text.ask)? {
             Ok(rect) => rect,
             Err(why) => return Some(Err(why)),

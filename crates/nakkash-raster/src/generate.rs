@@ -16,7 +16,7 @@ use crate::pen::Pen;
 use crate::pixels::Pixels;
 
 /// The point in `values[i]`.
-fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
+pub(crate) fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
     match values[i] {
         ParamValue::Point(p) => p,
         _ => unreachable!("`Effect::new` checks the parameter types"),
@@ -24,7 +24,7 @@ fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
 }
 
 /// The alpha of colour `values[i]`.
-fn alpha(values: &[ParamValue], i: usize) -> f32 {
+pub(crate) fn alpha(values: &[ParamValue], i: usize) -> f32 {
     match values[i] {
         ParamValue::Color(c) => c.a,
         _ => unreachable!("`Effect::new` checks the parameter types"),
@@ -36,7 +36,7 @@ fn alpha(values: &[ParamValue], i: usize) -> f32 {
 /// straight colour and its place in the grid (column, row); `paint` gives
 /// the straight colour and alpha the pixel takes, the alpha as a share of
 /// the layer's there.
-fn each_in_layer(
+pub(crate) fn each_in_layer(
     pixels: &mut Pixels,
     back: Affine,
     paint: impl Fn([f32; 2], [f32; 4], [u32; 2]) -> [f32; 4] + Sync,

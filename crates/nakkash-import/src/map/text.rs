@@ -206,6 +206,12 @@ impl Walk<'_> {
                         keys.insert("stroke-join".into(), join);
                     }
                 }
+                own_text::SPACE => {
+                    let space = json!(code(&["layer", "screen", "canvas"]));
+                    if !is_default("stroke-space", &space) {
+                        keys.insert("stroke-space".into(), space);
+                    }
+                }
                 own_text::AROUND => {
                     let around = code(&["text", "line", "word", "char"]);
                     boxed.insert("around".into(), json!(around));

@@ -284,6 +284,7 @@ impl Composition {
             Some("Text") => Value::Text(table.text("Value").unwrap_or_default().to_owned()),
             Some("StyledText") => Value::Styled(styled(table)),
             Some("Polyline") => Value::Polyline(polyline(table)),
+            Some("BSplinePolyline") if through(table) => Value::Polyline(smoothed(polyline(table))),
             Some("Gradient") => Value::Gradient(gradient(table)),
             // A value of the scripting language; only a list of numbers,
             // such as `{ [0] = 1, 2, 3 }`, says something here.
@@ -374,13 +375,56 @@ fn styled(table: &Table) -> Styled {
     }
 }
 
+/// Whether `table` is a spline that is read: a closed one whose pieces are of
+/// the third degree.
+fn through(table: &Table) -> bool {
+    let order = table.get("Order").and_then(Datum::number).unwrap_or(4.0);
+    order == 4.0 && polyline(table).closed
+}
+
+/// The outline a closed uniform cubic spline draws from `line`, the points
+/// that pull it ([D471]): it goes by each, a sixth of the way to the two
+/// beside it.
+///
+/// [D471]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D471-a-smooth-outline-goes-by-its-points.md
+fn smoothed(line: Polyline) -> Polyline {
+    let count = line.points.len();
+    let at = |i: usize| line.points[i % count].at;
+    let points = (0..count)
+        .map(|i| {
+            let (before, own, after) = (at(i + count - 1), at(i), at(i + 1));
+            let on = |axis: usize| (before[axis] + 4.0 * own[axis] + after[axis]) / 6.0;
+            let toward = |other: [f64; 2]| {
+                [0, 1].map(|axis| (2.0 * own[axis] + other[axis]) / 3.0 - on(axis))
+            };
+            PathPoint {
+                at: [on(0), on(1)],
+                left: toward(before),
+                right: toward(after),
+            }
+        })
+        .collect();
+    Polyline {
+        closed: line.closed,
+        points,
+        // Where it goes by, not what pulls it, is what a line holds.
+        published: Vec::new(),
+    }
+}
+
 /// The points of `table`.
 fn polyline(table: &Table) -> Polyline {
-    let points = table.table("Points").into_iter().flat_map(Table::listed);
+    let points = || {
+        let points = table.table("Points").into_iter().flat_map(Table::listed);
+        points.filter_map(Datum::table)
+    };
     Polyline {
         closed: table.is_on("Closed"),
-        points: points
-            .filter_map(Datum::table)
+        published: points()
+            .enumerate()
+            .filter_map(|(at, point)| Some((at, point.text("PublishID")?.to_owned())))
+            .collect(),
+        points: points()
             .map(|point| {
                 let pair = |x, y| [x, y].map(|side| point.number(side).unwrap_or_default());
                 PathPoint {

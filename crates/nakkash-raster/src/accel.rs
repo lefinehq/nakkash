@@ -436,13 +436,7 @@ pub trait Accelerator: Send + Sync {
         local: Affine,
         bytes: bool,
     ) -> Result<()> {
-        let mut on_cpu = self.download(pixels)?;
-        match bytes {
-            true => shade::shade_levels(&mut on_cpu, lighting, local),
-            false => shade::shade_pixels(&mut on_cpu, lighting, local),
-        }
-        *pixels = self.upload(&on_cpu)?;
-        Ok(())
+        shade_on_cpu(self, pixels, lighting, local, bytes)
     }
 
     /// Whether it has a kernel for `effect` with its values. An effect
@@ -467,6 +461,28 @@ impl fmt::Debug for dyn Accelerator {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Accelerator")
     }
+}
+
+/// What [`Accelerator::shade`] does, worked out on the CPU and copied each
+/// way: the reference, and what an accelerator does for a lighting its
+/// kernel does not have ([`ShadePlan::says`](shade::ShadePlan::says)).
+///
+/// # Errors
+/// When a copy fails.
+pub fn shade_on_cpu(
+    accel: &(impl Accelerator + ?Sized),
+    pixels: &mut Resident,
+    lighting: &Lighting,
+    local: Affine,
+    bytes: bool,
+) -> Result<()> {
+    let mut on_cpu = accel.download(pixels)?;
+    match bytes {
+        true => shade::shade_levels(&mut on_cpu, lighting, local),
+        false => shade::shade_pixels(&mut on_cpu, lighting, local),
+    }
+    *pixels = accel.upload(&on_cpu)?;
+    Ok(())
 }
 
 /// What [`Accelerator::project`] gives, worked out on the CPU and copied

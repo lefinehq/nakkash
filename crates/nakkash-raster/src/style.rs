@@ -61,8 +61,8 @@ pub enum Paint {
 }
 
 /// A gradient: colour stops laid along a line or between two circles, in
-/// coordinates of its own that [`Gradient::transform`] places. Before its
-/// first stop and after its last the end colours carry on. Colours mix in
+/// coordinates of its own that [`Gradient::transform`] places, and past its
+/// ends as [`Gradient::past`] says. Colours mix in
 /// gamma-encoded sRGB between stops, so a smooth ramp in another space is
 /// written as enough stops to follow it.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,6 +81,44 @@ pub struct Gradient {
     ///
     /// [D447]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D447-a-gradient-may-mix-colour-and-opacity-apart.md
     pub straight: bool,
+    /// What it shows before its start and after its end ([D480]).
+    ///
+    /// [D480]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D480-a-gradient-may-go-on-past-its-ends.md
+    pub past: PastEnds,
+}
+
+/// What a gradient shows before its start and after its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum PastEnds {
+    /// The colour of its first stop and of its last.
+    #[default]
+    Hold,
+    /// Itself again, from its start.
+    Repeat,
+    /// Itself again, every other time backwards, so its ends meet.
+    Mirror,
+}
+
+/// What a gradient shows past its ends, by name.
+pub const PAST_ENDS: &[(&str, PastEnds, peniko::Extend)] = &[
+    ("hold", PastEnds::Hold, peniko::Extend::Pad),
+    ("repeat", PastEnds::Repeat, peniko::Extend::Repeat),
+    ("mirror", PastEnds::Mirror, peniko::Extend::Reflect),
+];
+
+impl PastEnds {
+    /// The choice called `name` in [`PAST_ENDS`].
+    ///
+    /// # Errors
+    /// An unknown-name diagnostic listing the choices.
+    pub fn named(name: &str) -> Result<PastEnds> {
+        named(PAST_ENDS, "`past-ends`", name)
+    }
+
+    /// The choice's name.
+    pub fn name(self) -> &'static str {
+        row(PAST_ENDS, &self).0
+    }
 }
 
 /// Where a gradient's colours run.
@@ -162,7 +200,7 @@ impl Gradient {
             })
             .collect();
         gradient
-            .with_extend(peniko::Extend::Pad)
+            .with_extend(row(PAST_ENDS, &self.past).2)
             .with_stops(stops.as_slice())
             .with_interpolation_alpha_space(match self.straight {
                 true => peniko::InterpolationAlphaSpace::Unpremultiplied,
@@ -235,12 +273,19 @@ pub enum WidthSpace {
     /// as wide on the screen at any scale or distance, and its dashes and
     /// taper lengths are measured along it there.
     Screen,
+    /// Px of the canvas its layer sits on, as the camera sees it ([D481]):
+    /// on a layer in space the line is as wide near as far, and grows with
+    /// the canvas. On a flat layer it is as [`WidthSpace::Layer`].
+    ///
+    /// [D481]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D481-a-stroke-may-be-measured-on-its-canvas.md
+    Canvas,
 }
 
 /// The width spaces by the scene's names.
 pub const WIDTH_SPACES: &[(&str, WidthSpace, ())] = &[
     ("layer", WidthSpace::Layer, ()),
     ("screen", WidthSpace::Screen, ()),
+    ("canvas", WidthSpace::Canvas, ()),
 ];
 
 impl WidthSpace {

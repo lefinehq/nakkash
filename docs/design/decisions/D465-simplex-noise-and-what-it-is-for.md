@@ -1,0 +1,7 @@
+### D465. Simplex noise, and what it is for
+
+- **Context:** a composition of nodes makes smoke, lava, paper and shaking letters out of one tool, `FastNoise`. The noises here, `fractal-noise` and `turbulent-noise`, follow another application: their cells lie elsewhere, so a picture made from them looks alike and matches nowhere.
+- **Decision:** the effect `simplex-noise` draws the simplex noise Ken Perlin described, in three dimensions, with his permutation table. `scale-x` and `scale-y` say how many cells there are across the picture's width, `depth` goes through the third dimension, `detail` adds layers, each twice as fine and half as strong as the one before, a fraction weighing the last. `contrast` and `brightness` stretch the sum about its middle and `low` and `high` are the colours at 0 and 1. The setting `layers` folds each layer about its middle and `polarity` turns the result round.
+- **How the numbers were found:** from frames the original rendered of the tool alone, at 16 bits: the reach of a corner is `(0.3·√3 − d²)`, to the fourth power, and layer `o` is moved by `50.3·o`.
+- **Measured:** the noises of four titles are within 2 of 255 levels of the original everywhere, 1 on average, which is how its 8-bit frames round.
+- **Alternatives considered:** settings on `fractal-noise` that move its cells. The two share neither lattice nor kernel, so nothing but the name would have been shared.

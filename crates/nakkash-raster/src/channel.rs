@@ -166,7 +166,8 @@ impl LayerBox {
 /// stretched over the layer's or centred on it. Inverted, the level is
 /// turned into its opposite. Composited, it multiplies the layer's own
 /// alpha; otherwise it replaces it inside the layer's box, over the
-/// layer's straight colour, black where the layer drew nothing.
+/// layer's straight colour, black where the layer drew nothing, or over the
+/// colour as it was multiplied by the alpha it had.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SetMatte {
     /// The level of the matte read.
@@ -182,6 +183,9 @@ pub struct SetMatte {
     /// How the matte's colour is read: laid over black with `premultiply`
     /// on.
     pub reading: Reading,
+    /// Whether what a replaced alpha multiplied stays as it was, up to the
+    /// new one, rather than the straight colour.
+    pub light: bool,
     /// The layer's box.
     pub area: LayerBox,
     /// The box of the matte layer, when the effect reads one that has a
@@ -200,6 +204,7 @@ pub(crate) fn set_matte_plan(values: &[ParamValue], space: &Space) -> SetMatte {
             0 => Reading::OverBlack,
             _ => Reading::Straight,
         },
+        light: choice(values, 5) == 1,
         area: LayerBox::of(space),
         matte_bounds: space.input.as_ref().and_then(|input| input.bounds),
     }
@@ -214,6 +219,7 @@ pub(crate) fn set_matte(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         stretch,
         composite,
         reading,
+        light,
         area,
         matte_bounds,
     } = set_matte_plan(values, space);
@@ -260,6 +266,10 @@ pub(crate) fn set_matte(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         let m = if inverted { 1.0 - m } else { m };
         *pixel = match composite {
             true => pixel.map(|c| c * m),
+            false if light => {
+                let [r, g, b, _] = *pixel;
+                [r.min(m), g.min(m), b.min(m), m]
+            }
             false => {
                 let a = pixel[3];
                 let straight = |c: f32| if a > 0.0 { c / a } else { 0.0 };

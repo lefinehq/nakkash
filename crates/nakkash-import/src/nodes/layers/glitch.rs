@@ -3,11 +3,13 @@
 //!
 //! [D460]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D460-a-prism-and-blocks-of-a-size.md
 
-use super::effect::{affect, blackness};
+use super::effect::{WIDTH, affect, blackness};
+use super::matte::Taken;
 use super::place::{Move, Spot, number, vector};
 use super::{Lowering, Picture};
 use crate::channel::{Channel, Kind};
-use crate::model::{Group, Property, Stream};
+use crate::model::{Group, Property, Stream, Value as Kept};
+use crate::nodes::chance::Tausworthe;
 use crate::nodes::graph::Id;
 
 /// The model's thrown colours, and its blocks.
@@ -24,8 +26,12 @@ const WAVES: f64 = 8.0;
 const SOFTNESS: f64 = 40.0 / 1920.0;
 /// The largest side of a block, in px.
 const LARGEST_BLOCK: f64 = 30_000.0;
+/// How many copies there are where the file states none.
+const COPIES: f64 = 2.0;
 /// The most copies that are drawn.
 const MOST_COPIES: f64 = 200.0;
+/// The model's alpha of another picture.
+const ALPHA_OF: &str = "AlphaOf";
 /// How far what is computed at each frame may stray.
 const CLOSE: f64 = 1e-5;
 /// What a plugin's filter states of how it is run, which changes nothing at
@@ -198,7 +204,7 @@ impl Lowering<'_> {
     /// whole the last one shows as far as the rest of it says.
     pub(super) fn copied(&mut self, id: Id) -> Option<Picture> {
         let picture = self.taken(id)?;
-        let copies = self.number(id, "Copies", 1.0);
+        let copies = self.number(id, "Copies", COPIES);
         let most = copies
             .still()
             .into_iter()
@@ -222,11 +228,13 @@ impl Lowering<'_> {
         };
         let turn = self.number(id, "Angle", 0.0);
         let fade = self.number(id, "LayerBlend", 1.0);
-        // What nothing is drawn at random with.
-        self.seen(id, &["RandomSeed", "Polyline"]);
+        self.seen(id, &["Polyline"]);
+        let jitter = self.jitter(id);
+        let later = self.number(id, "TimeOffset", 0.0);
         let picture = self.single(id, picture);
         let mut layers = Vec::new();
-        for k in 0..most.min(MOST_COPIES).ceil() as i32 {
+        let drawn = most.min(MOST_COPIES).ceil() as i32;
+        for k in 0..drawn {
             let step = f64::from(k);
             let clock = self.clock;
             let powered = |side: &Channel| match side.still() {
@@ -242,30 +250,236 @@ impl Lowering<'_> {
                     (copies.at(frame) - step).clamp(0.0, 1.0) * fade.at(frame).powi(k)
                 }),
             };
+            // The first is no copy, and stays as it is.
+            let stray = match (k, &jitter) {
+                (1.., Some(jitter)) => jitter.of(k as usize - 1, drawn as usize - 1),
+                _ => Stray::NONE,
+            };
+            let shown = match stray.shown == 0.0 {
+                true => shown,
+                false => Channel::each_frame(clock, CLOSE, |frame| {
+                    (shown.at(frame) * (1.0 + stray.shown)).clamp(0.0, 1.0)
+                }),
+            };
             let by = Move {
                 pivot: pivot.clone(),
                 spot: Spot::Sides(
-                    x.scaled(step, 0.5 - 0.5 * step),
-                    y.scaled(step, 0.5 - 0.5 * step),
+                    x.scaled(step, 0.5 - 0.5 * step + stray.across),
+                    y.scaled(step, 0.5 - 0.5 * step + stray.up),
                 ),
-                size: [powered(&wide), powered(&high)],
-                turn: turn.scaled(step, 0.0),
+                size: [
+                    powered(&wide).scaled(1.0 + stray.wide, 0.0),
+                    powered(&high).scaled(1.0 + stray.high, 0.0),
+                ],
+                turn: turn.scaled(step, stray.turn),
             };
             let copy = self.twin(&picture);
+            let copy = self.later(id, copy, &later, step);
             let copy = self.moved(id, copy, &by, size);
+            let copy = self.softer(id, copy, stray.soft);
             let copy = self.faded(id, copy, &shown, "Copies");
             layers.splice(0..0, copy.layers);
         }
-        Some(Picture {
+        let all = Picture {
             size,
             layers,
             single: None,
+        };
+        Some(self.of_channels(id, all, picture))
+    }
+
+    /// `picture`, a copy of what `id` takes `step` steps on, as that is
+    /// `later` frames further on for each step.
+    pub(super) fn later(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        later: &Channel,
+        step: f64,
+    ) -> Picture {
+        let clock = self.clock;
+        let source = match later.still() {
+            Some(later) if later * step == 0.0 => return picture,
+            Some(later) => {
+                let ends = [clock.start, clock.end];
+                Channel::through(&ends.map(|at| (at, at + later * step)))
+            }
+            None if step == 0.0 => return picture,
+            None => Channel::each_frame(clock, CLOSE, |frame| frame + later.at(frame) * step),
+        };
+        self.shown_at(id, picture, &source)
+    }
+
+    /// `picture` blurred along its rows and its columns by so many widths of
+    /// it.
+    fn softer(&mut self, id: Id, mut picture: Picture, soft: [f64; 2]) -> Picture {
+        let width = picture.size[0];
+        for (soft, along) in soft.into_iter().zip([2.0, 3.0]) {
+            if soft > 0.0 {
+                // Rows and columns are the frame's.
+                picture = self.whole(id, picture, true);
+                picture = self.settled(id, picture);
+                let size = Channel::Still(soft * WIDTH);
+                let blur = self.framed_blur(&size, width, along);
+                affect(&mut picture, blur);
+            }
+        }
+        picture
+    }
+
+    /// `new` with the colours that `id` says it leaves alone as they are in
+    /// `old`: colours multiplied by their alpha, which is that of `new`.
+    fn of_channels(&mut self, id: Id, new: Picture, old: Picture) -> Picture {
+        let names = ["ProcessRed", "ProcessGreen", "ProcessBlue"];
+        let made = names.map(|name| self.fixed(id, name, 1.0) != 0.0);
+        self.unless(id, &[("ProcessAlpha", 1.0)]);
+        if made == [true; 3] {
+            return new;
+        }
+        let which = |own: bool| {
+            [0, 1, 2].map(|at| match made[at] == own {
+                true => Taken::Own(at),
+                false => Taken::None,
+            })
+        };
+        let new = self.single(id, new);
+        let kept = self.picked(id, old, which(false));
+        let mut own = self.twin(&new);
+        let alpha = self.twin(&new);
+        let new = self.picked(id, new, which(true));
+        affect(&mut own, blackness());
+        let own = self.strong(id, own, new);
+        let all = self.strong(id, own, kept);
+        self.lit_within(id, all, alpha)
+    }
+
+    /// `picture` with the alpha of `alpha` and no less light than it gave:
+    /// parts that were added up cover an edge once for each of them
+    /// ([D490]).
+    ///
+    /// [D490]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D490-a-matte-may-keep-the-light-of-a-layer.md
+    fn lit_within(&mut self, id: Id, picture: Picture, alpha: Picture) -> Picture {
+        let alpha = self.settled(id, alpha);
+        let Some(mut matte) = self.single(id, alpha).layers.pop() else {
+            return picture;
+        };
+        // It is only read.
+        matte.switches.enabled = false;
+        let mut picture = self.single(id, picture);
+        let still = |n: f64| Stream::Static(Kept::Number(n));
+        let parts = [
+            ("Picture", Stream::Static(Kept::Layer(matte.id))),
+            ("Times", still(0.0)),
+            ("Keeps", still(1.0)),
+        ];
+        affect(
+            &mut picture,
+            Group::new(ALPHA_OF, parameters(ALPHA_OF, parts)),
+        );
+        picture.layers.insert(1.min(picture.layers.len()), matte);
+        picture.single = None;
+        self.whole(id, picture, true)
+    }
+}
+
+/// How far the copies of a picture stray from their places, by chance.
+struct Jitter {
+    /// The most each number of [`Stray`] may be, in its order.
+    most: [f64; 6],
+    /// The most a copy may be blurred across and up, in widths.
+    soft: [f64; 2],
+    /// Both sides stray as one.
+    locked: bool,
+    seed: f64,
+}
+
+/// How far one copy strays: across and up in shares of the picture, how
+/// much larger it is, how far it is turned, how much more it shows and how
+/// far it is blurred, in widths.
+struct Stray {
+    across: f64,
+    up: f64,
+    wide: f64,
+    high: f64,
+    turn: f64,
+    shown: f64,
+    soft: [f64; 2],
+}
+
+impl Stray {
+    const NONE: Stray = Stray {
+        across: 0.0,
+        up: 0.0,
+        wide: 0.0,
+        high: 0.0,
+        turn: 0.0,
+        shown: 0.0,
+        soft: [0.0; 2],
+    };
+}
+
+impl Jitter {
+    /// How many numbers are drawn for each copy.
+    const EACH: usize = 12;
+
+    /// How far the copy with `before` others before it, of `all`, strays
+    /// ([D467]). How far each is blurred is drawn after all of the rest.
+    ///
+    /// [D467]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D467-what-a-composition-draws-by-chance-is-known.md
+    fn of(&self, before: usize, all: usize) -> Stray {
+        let mut chance = Tausworthe::new(self.seed);
+        let soft = all * Jitter::EACH + before * 2;
+        let chances: Vec<f64> = (0..soft + 2).map(|_| 2.0 * chance.draw() - 1.0).collect();
+        let drawn = &chances[before * Jitter::EACH..][..Jitter::EACH];
+        let [across, up, wide, high, turn, shown] = self.most;
+        let wide = wide * drawn[4];
+        Stray {
+            across: across * drawn[0],
+            up: up * drawn[1],
+            wide,
+            high: match self.locked {
+                true => wide,
+                false => high * drawn[5],
+            },
+            turn: turn * drawn[6],
+            shown: shown * drawn[11],
+            soft: [0, 1].map(|axis| (self.soft[axis] * chances[soft + axis]).max(0.0)),
+        }
+    }
+}
+
+impl Lowering<'_> {
+    /// How far the copies of `id` stray; `None` where they do not.
+    fn jitter(&mut self, id: Id) -> Option<Jitter> {
+        self.seen(id, &["JitterGainNest", "JitterBlurNest"]);
+        let centre = self.spot(id, "JitterCenter", [0.0, 0.0]);
+        let size = self.frame;
+        let [across, up] = self
+            .sides_of(centre, size)
+            .map(|side| side.at(self.clock.start));
+        let [wide, high, turn, shown] = [
+            "JitterXSize",
+            "JitterYSize",
+            "JitterAngle",
+            "JitterLayerBlend",
+        ]
+        .map(|name| self.fixed(id, name, 0.0));
+        let locked = self.fixed(id, "JitterLockSize", 1.0) != 0.0;
+        let seed = self.fixed(id, "RandomSeed", 0.0);
+        let most = [across, up, wide, high, turn, shown];
+        let soft = ["JitterXBlur", "JitterYBlur"].map(|name| self.fixed(id, name, 0.0));
+        let any = most.iter().chain(&soft).any(|most| *most != 0.0);
+        any.then_some(Jitter {
+            most,
+            soft,
+            locked,
+            seed,
         })
     }
 }
 
 /// The parameters of the effect `of`.
-fn parameters<'s>(
+pub(super) fn parameters<'s>(
     of: &str,
     parts: impl IntoIterator<Item = (&'s str, Stream)>,
 ) -> Vec<crate::model::Child> {

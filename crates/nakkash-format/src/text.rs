@@ -152,6 +152,10 @@ pub struct CharacterStyle {
     pub stroke_width: f64,
     /// The shape of the stroke's corners.
     pub stroke_join: StrokeJoin,
+    /// What the stroke's width is measured in ([D481]).
+    ///
+    /// [D481]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D481-a-stroke-may-be-measured-on-its-canvas.md
+    pub stroke_space: StrokeSpace,
     /// How the stroke is broken into dashes.
     pub dashes: Dashes,
     /// Which of fill and stroke is drawn on top.
@@ -201,6 +205,7 @@ impl CharacterStyle {
             stroke: [0.0; 4],
             stroke_width: 1.0,
             stroke_join: StrokeJoin::Miter,
+            stroke_space: StrokeSpace::Layer,
             dashes: Dashes::default(),
             paint: PaintOrder::FillOver,
             tracking: 0.0,
@@ -478,6 +483,18 @@ pub enum StrokeJoin {
     Bevel,
 }
 
+/// What the width of a text's stroke is measured in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrokeSpace {
+    /// The layer's own px, scaled with it and by a camera's distance.
+    Layer,
+    /// Px of the frame, at any scale and distance.
+    Screen,
+    /// Px of the composition a 3D layer sits in, at any distance; of a flat
+    /// one, its own.
+    Canvas,
+}
+
 /// Capitals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Caps {
@@ -607,6 +624,13 @@ pub const STROKE_JOINS: [(&str, StrokeJoin); 3] = [
     ("miter", StrokeJoin::Miter),
     ("round", StrokeJoin::Round),
     ("bevel", StrokeJoin::Bevel),
+];
+
+/// The names of [`StrokeSpace`].
+pub const STROKE_SPACES: [(&str, StrokeSpace); 3] = [
+    ("layer", StrokeSpace::Layer),
+    ("screen", StrokeSpace::Screen),
+    ("canvas", StrokeSpace::Canvas),
 ];
 
 /// The names of [`BoxAround`].
@@ -878,7 +902,7 @@ fn slant(written: &Json) -> Result<f64> {
 }
 
 /// Every style key: characters, then paragraphs, then the whole text.
-pub static STYLE_KEYS: [StyleKey; 40] = [
+pub static STYLE_KEYS: [StyleKey; 41] = [
     StyleKey {
         name: "font",
         form: "`<family or PostScript name> <size> [<weight>]`, e.g. `Lato-Black 55`",
@@ -936,6 +960,16 @@ pub static STYLE_KEYS: [StyleKey; 40] = [
         on_layer: false,
         set: Setter::Character(|s, j| {
             s.stroke_join = choice(j, "stroke join", &STROKE_JOINS)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "stroke-space",
+        form: "`layer`, `screen` or `canvas`",
+        doc: "what the stroke's lengths are measured in: `layer`, by default, the layer's own px, scaled with it and by a camera's distance; `screen`, px of the frame at any scale or distance; or `canvas`, for a 3D layer px of the composition it sits in at any distance, for a flat one as `layer`",
+        on_layer: false,
+        set: Setter::Character(|s, j| {
+            s.stroke_space = choice(j, "stroke space", &STROKE_SPACES)?;
             Ok(())
         }),
     },

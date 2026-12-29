@@ -196,6 +196,7 @@ impl<'p> Lowering<'p> {
                 start: 0.0,
                 rate: file.frame_rate,
                 end: frames,
+                looks: 1,
             },
             frame: whole(file.size.map(f64::from)).map(f64::from),
             numbers: Numbers::default(),

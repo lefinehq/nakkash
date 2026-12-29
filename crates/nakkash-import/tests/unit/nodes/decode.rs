@@ -120,6 +120,7 @@ fn values_of_every_kind() {
                 left: [0.3, 0.0],
                 right: [0.0, 0.4],
             }],
+            published: Vec::new(),
         }))
     );
     assert_eq!(

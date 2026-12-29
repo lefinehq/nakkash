@@ -7,7 +7,7 @@
 //! [D463]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D463-glows-a-key-of-light-and-the-tint-of-a-wheel.md
 
 use super::arithmetic::Sum;
-use super::effect::{affect, blackness, levels, softened};
+use super::effect::{affect, blackness, filled, levels, softened};
 use super::fill::color;
 use super::matte::{ALPHA, Taken};
 use super::place::{Move, number};
@@ -124,22 +124,26 @@ impl Lowering<'_> {
         Some(self.masked_by(id, made))
     }
 
-    /// The picture of `id` over its shadow: as it is, black, soft and moved.
+    /// The picture of `id` over its shadow: as it is, of one colour, soft and
+    /// moved. A light at a distance leaves none to see ([D492]).
+    ///
+    /// [D492]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D492-what-a-shadow-and-a-disjoint-merge-show.md
     pub(super) fn shadowed(&mut self, id: Id) -> Option<Picture> {
         let picture = self.taken(id)?;
         self.filtered(id);
-        let black = ["Red", "Green", "Blue"].map(|part| self.fixed(id, part, 0.0));
-        if black != [0.0; 3] {
-            self.note(id, "a shadow of another colour (black)");
+        let [r, g, b] = ["Red", "Green", "Blue"].map(|part| self.fixed(id, part, 0.0));
+        self.unless(id, &[("ShadowAngle", 0.0), ("ZDistance", 0.0)]);
+        if self.fixed(id, "LightDistance", 0.0) != 0.0 {
+            let rest = [
+                "Alpha",
+                "Blend",
+                "Softness",
+                "ShadowOffset",
+                "LightPosition",
+            ];
+            self.seen(id, &rest);
+            return Some(self.masked_by(id, picture));
         }
-        self.unless(
-            id,
-            &[
-                ("ShadowAngle", 0.0),
-                ("ZDistance", 0.0),
-                ("LightDistance", 0.0),
-            ],
-        );
         let through = self.number(id, "Alpha", 1.0);
         let blend = self.number(id, "Blend", 1.0);
         let softness = self.number(id, "Softness", 0.0);
@@ -153,7 +157,29 @@ impl Lowering<'_> {
             affect(&mut shadow, blur);
         }
         let shadow = self.moved(id, shadow, &Move::to(to), size);
-        let shadow = self.faded(id, shadow, &through, "Alpha");
+        let shadow = match [r, g, b] == [0.0; 3] {
+            true => self.faded(id, shadow, &through, "Alpha"),
+            // Its colour is as strong however see-through it is.
+            false => {
+                let shadow = self.whole(id, shadow, true);
+                let shadow = self.single(id, shadow);
+                let [mut colors, mut alpha] = [&shadow, &shadow].map(|own| self.twin(own));
+                affect(&mut colors, filled(Color { r, g, b, a: 1.0 }));
+                affect(
+                    &mut alpha,
+                    filled(Color {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    }),
+                );
+                let alpha = self.faded(id, alpha, &through, "Alpha");
+                let [colors, alpha] = [colors, alpha].map(|picture| self.blackened(id, picture));
+                let [colors, alpha] = [colors, alpha].map(|picture| self.single(id, picture));
+                self.rejoined(id, colors, alpha)
+            }
+        };
         let shadow = self.faded(id, shadow, &blend, "Blend");
         let mut layers = picture.layers;
         layers.extend(shadow.layers);

@@ -299,7 +299,8 @@ fn angle_of(y: f32, x: f32) -> f32 {
 
 // `motion_tile`. v0: centre, phase; v1: tile size, output size; v2: the
 // box's middle, how far from it `TileJoints` hold; v3: the least and the
-// most a tile reads there. a: mirror; b: the phase shifts rows.
+// most a tile reads there. a: 1 for mirrored tiles, 2 for one that is held
+// past its edges; b: the phase shifts rows.
 @compute @workgroup_size(256)
 fn motion_tile(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = pixel_of(gid);
@@ -319,7 +320,9 @@ fn motion_tile(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     var u = vec2((x - center.x) / tile.x + 0.5, (y - center.y) / tile.y + 0.5);
     // Every other column (or row) shifts by the phase.
-    if params.b != 0u {
+    if params.a == 2u {
+        // One tile has no other.
+    } else if params.b != 0u {
         if wrapped(floor(u.y), 2.0) == 1.0 {
             u.x = u.x + phase;
         }
@@ -328,8 +331,11 @@ fn motion_tile(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     var at = vec2(0.0);
     for (var k = 0; k < 2; k++) {
-        let f = wrapped(u[k], 1.0);
-        let flipped = params.a != 0u && wrapped(floor(u[k]), 2.0) == 1.0;
+        var f = u[k];
+        if params.a != 2u {
+            f = wrapped(u[k], 1.0);
+        }
+        let flipped = params.a == 1u && wrapped(floor(u[k]), 2.0) == 1.0;
         var g = f;
         if flipped {
             g = 1.0 - f;

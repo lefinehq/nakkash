@@ -191,6 +191,18 @@ pub(super) trait Scope {
 impl Formula {
     /// The formula `text` is.
     pub(super) fn read(text: &str) -> Result<Formula, Refusal> {
+        Formula::read_as(text, false)
+    }
+
+    /// The formula the text of an `Expression` modifier is, a language of its
+    /// own: it says `if(…)`, and its angles are in degrees ([D483]).
+    ///
+    /// [D483]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D483-points-an-input-places-and-an-expression-that-computes-one.md
+    pub(super) fn of_modifier(text: &str) -> Result<Formula, Refusal> {
+        Formula::read_as(text, true)
+    }
+
+    fn read_as(text: &str, of_modifier: bool) -> Result<Formula, Refusal> {
         let text = text.trim();
         if text.starts_with(':') {
             return Err(Refusal::new("that is a script"));
@@ -203,6 +215,7 @@ impl Formula {
         }
         let mut reader = Reader {
             tokens: tokens(text)?,
+            of_modifier,
             at: 0,
             depth: 0,
             formula: Formula {
@@ -649,6 +662,8 @@ fn operator(token: &Token) -> Option<(Option<Binary>, u8, u8)> {
 
 struct Reader {
     tokens: Vec<Token>,
+    /// It is the language of a modifier's.
+    of_modifier: bool,
     at: usize,
     depth: usize,
     formula: Formula,
@@ -764,12 +779,14 @@ impl Reader {
                 self.expression(0)?;
                 return self.expects(")");
             }
+            Token::Name(name) if self.of_modifier && name == "if" => name,
             Token::Name(name) if !KEYWORDS.contains(&name.as_str()) => name,
             token => return Err(token.unexpected()),
         };
         if self.takes("(") {
-            return match name.as_str() {
-                "iif" => self.choice(),
+            return match (name.as_str(), self.of_modifier) {
+                ("if", true) | ("iif", false) => self.choice(),
+                (_, true) => self.call_of_modifier(&name),
                 _ => self.call(&name),
             };
         }
@@ -947,6 +964,23 @@ impl Reader {
         self.expression(0)?;
         self.land(past);
         self.expects(")")
+    }
+
+    /// Reads the values a function of a modifier's is called with: one of
+    /// those the original was seen to have.
+    fn call_of_modifier(&mut self, name: &str) -> Result<(), Refusal> {
+        match name {
+            "sin" | "cos" | "tan" => {
+                let (function, _, _) = Function::named(name).ok_or_else(|| calling(name))?;
+                if self.values()? != 1 {
+                    return Err(Refusal::new(format!("that gives `{name}` several values")));
+                }
+                self.push(Step::Call(Function::Radians, 1))?;
+                self.push(Step::Call(function, 1)).map(drop)
+            }
+            "max" | "min" => self.call(name),
+            _ => Err(calling(name)),
+        }
     }
 
     /// Reads the values the function `name` is called with.

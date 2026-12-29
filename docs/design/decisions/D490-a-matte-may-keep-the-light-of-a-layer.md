@@ -1,0 +1,5 @@
+### D490. A matte may keep the light of a layer as it replaces its alpha
+
+- **Decision:** `set-matte` takes `keeps`. With `color`, the default, a replaced alpha multiplies the layer's straight colour, as before. With `light` the colour stays as the old alpha multiplied it, held to the new alpha. The importer of compositions of nodes writes it for copies that change some of the colours only: the parts are added up over black, and what they make takes the alpha of the copies.
+- **Why:** a picture whose red, green and blue come from different pictures is made of one layer for each of them, added. Colours add up as they should, but alphas join: an edge that covers a quarter of a pixel covered two thirds of it after the third layer, and hid what lay below. Fine dark lines showed along edges that the original does not have.
+- **Rejected:** taking channels from two layers in one effect: `shift-channels` rebuilds the colours of one layer and would have needed an input, four more levels and the same rule for what is brighter than its alpha.

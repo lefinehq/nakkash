@@ -34,6 +34,9 @@ pub(crate) struct Screen {
     pub(crate) map: Homography,
     /// The frame's width and height in px.
     pub(crate) size: (u16, u16),
+    /// How many px of the frame a px of the canvas is wide that the plane
+    /// drawn here lies on; none on a painter of no plane.
+    pub(crate) canvas: Option<f64>,
 }
 
 /// How far past each edge of the frame a projected line is kept, as a
@@ -47,6 +50,7 @@ impl Screen {
         Screen {
             map: Homography::IDENTITY,
             size: (width, height),
+            canvas: None,
         }
     }
 
@@ -55,6 +59,28 @@ impl Screen {
         Screen {
             map: self.map * to_here,
             ..self
+        }
+    }
+
+    /// How many px of the frame a px of a canvas is wide that `parent`
+    /// lays on this painter; none where the frame sees it in perspective.
+    pub(crate) fn px_of(&self, parent: Affine) -> Option<f64> {
+        let wide = taper::stretch(self.affine()? * parent);
+        (wide.is_finite() && wide > 0.0).then_some(wide)
+    }
+
+    /// The screen as if the canvas, whose px are `wide` px of the frame,
+    /// were shown as large as it is.
+    pub(crate) fn by_canvas(self, wide: f64) -> Screen {
+        let size = |side: u16| {
+            (f64::from(side) / wide)
+                .ceil()
+                .clamp(1.0, f64::from(u16::MAX))
+        };
+        Screen {
+            map: Homography::from(Affine::scale(1.0 / wide)) * self.map,
+            size: (size(self.size.0) as u16, size(self.size.1) as u16),
+            canvas: Some(1.0),
         }
     }
 

@@ -131,20 +131,40 @@ fn a_gradient_goes_from_its_start_to_its_end() {
         value(layer, "ADBE Vector Grad Type", 0.0),
         Some(Kept::Number(2.0))
     );
-    // From the middle of the picture, y down.
+    // From the middle of the picture, y down, and from the middle of the
+    // first px to that of the last.
     assert_eq!(
         value(layer, "ADBE Vector Grad Start Pt", 0.0),
-        Some(Kept::Vector2([-100.0, 0.0]))
+        Some(Kept::Vector2([-99.5, 0.0]))
     );
     assert_eq!(
         value(layer, "ADBE Vector Grad End Pt", 0.0),
-        Some(Kept::Vector2([100.0, -50.0]))
+        Some(Kept::Vector2([99.5, -49.5]))
     );
     let Some(Kept::Gradient(stops)) = value(layer, "ADBE Vector Grad Colors", 0.0) else {
         panic!("stops");
     };
     assert_eq!(stops.colors[0].color, [1.0, 0.0, 0.0, 1.0]);
     assert_eq!(stops.colors[1].color, [0.0, 0.0, 1.0, 1.0]);
+}
+
+#[rstest]
+#[case::once("Once", 1.0)]
+#[case::again("Repeat", 2.0)]
+#[case::and_back("Ping-Pong", 3.0)]
+fn a_gradient_goes_on_past_its_ends(#[case] repeat: &str, #[case] past: f64) {
+    let made = background(
+        &format!(
+            "Type = Input {{ Value = FuID {{ \"Gradient\" }} }}, Repeat = Input {{ Value = FuID {{ \"{repeat}\" }} }}"
+        ),
+        "",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let layer = &top(&made)[0];
+    assert_eq!(
+        value(layer, "nakkash Gradient Past Ends", 0.0),
+        Some(Kept::Number(past))
+    );
 }
 
 #[test]
@@ -156,7 +176,7 @@ fn a_fill_between_two_corners_is_a_gradient() {
     let layer = &top(&made)[0];
     assert_eq!(
         value(layer, "ADBE Vector Grad Start Pt", 0.0),
-        Some(Kept::Vector2([0.0, -50.0]))
+        Some(Kept::Vector2([0.0, -49.5]))
     );
     let Some(Kept::Gradient(stops)) = value(layer, "ADBE Vector Grad Colors", 0.0) else {
         panic!("stops");

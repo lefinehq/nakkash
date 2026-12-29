@@ -37,6 +37,7 @@ mod arithmetic;
 pub(super) mod computed;
 mod crop;
 mod depth;
+mod displace;
 mod edges;
 mod effect;
 mod fill;
@@ -45,14 +46,18 @@ mod letters;
 mod mask;
 mod matte;
 mod motion;
+mod noise;
 mod place;
 mod scene;
 mod shades;
 mod shape;
+mod sheet;
 mod shine;
 mod slots;
+mod strewn;
 mod text;
 mod time;
+mod worded;
 
 /// How far wires are followed from an output, in tools.
 const DEEPEST: usize = 300;
@@ -75,6 +80,10 @@ const RATE: f64 = 30.0;
 /// How long tools without a composition last when none of them says, in
 /// seconds.
 const LENGTH: f64 = 5.0;
+
+/// How many times a frame what is computed is looked at where moments
+/// between two frames are shown.
+const LOOKS: u8 = 4;
 
 /// The tools a composition ends in.
 const OUTPUTS: [&str; 2] = ["Saver", "MediaOut"];
@@ -353,6 +362,8 @@ struct Lowering<'c> {
     asked: HashMap<Id, HashSet<String>>,
     /// The shape whose alpha its whole picture gets, not its paint.
     thin: Option<Id>,
+    /// What is drawn is among shapes, whose pictures are outlines still.
+    outlined: bool,
     /// What the tools between a picture and its shape make of its looks.
     look: shape::Look,
     /// The inputs published for others to set.
@@ -417,16 +428,34 @@ impl<'c> Lowering<'c> {
                 }
             }
         }
+        // Moments between two frames are shown by what is blurred by its
+        // motion, and by a copy that is so much later.
+        let between = graph.ids().any(|id| {
+            let tool = graph.tool(id);
+            let blurs = |name: &str| {
+                matches!(
+                    graph.source(id, name),
+                    Source::Value(Value::Number(on)) if *on != 0.0
+                )
+            };
+            blurs("MotionBlur")
+                || (tool.kind.ends_with("Duplicate") && graph.input(id, "TimeOffset").is_some())
+        });
         Lowering {
             slots: slots::published(&graph),
             asked: HashMap::new(),
             thin: None,
+            outlined: false,
             look: shape::Look::default(),
             graph,
             clock: Clock {
                 start,
                 rate,
                 end: start + (last - start + 1.0).min(LONGEST),
+                looks: match between {
+                    true => LOOKS,
+                    false => 1,
+                },
             },
             ends: start + (last - start + 1.0).min(LONGEST),
             frame,
@@ -469,7 +498,7 @@ impl<'c> Lowering<'c> {
             })
         };
         let read = self.formulas.unmeasured.iter();
-        read.filter_map(|id| {
+        read.filter_map(|(id, boxes)| {
             let (layer, from, scale) = *self.lettered.get(id)?;
             Some(TextAt {
                 of: (self.sizes.part, id.number()),
@@ -477,7 +506,7 @@ impl<'c> Lowering<'c> {
                     comp: holds(layer)?,
                     layer,
                     time: self.span().start,
-                    extents: false,
+                    extents: *boxes,
                 },
                 from,
                 scale,
@@ -946,9 +975,11 @@ impl<'c> Lowering<'c> {
             "Merge" => self.merge(id),
             "MultiMerge" => self.stacked(id),
             "Dissolve" => self.dissolve(id),
+            "Switch" => self.switched_to(id),
             "Transform" => self.transform(id),
             "ofx.com.blackmagicdesign.resolvefx.Transform" => self.slid(id),
             "Background" => Some(self.background(id)),
+            "FastNoise" => Some(self.noise(id)),
             "Loader" => self.loader(id),
             "MediaIn" => Some(self.placeholder(id, &tool.name)),
             "sRender" => Some(self.shapes(id)),
@@ -967,6 +998,7 @@ impl<'c> Lowering<'c> {
             "ofx.com.blackmagicdesign.resolvefx.PrismBlur" => self.thrown(id),
             "ofx.com.blackmagicdesign.resolvefx.MosaicBlur" => self.blocks(id),
             "TV" => self.slipped(id),
+            "Displace" => self.displaced(id),
             "Fuse.Duplicate" => self.copied(id),
             "DVE" => self.spun(id),
             "Paint" => self.brushed(id),
@@ -1097,6 +1129,7 @@ impl<'c> Lowering<'c> {
         let name = self.graph.tool(id).name.clone();
         let mut layer = self.layer(&name, LayerKind::Av, self.span());
         layer.source = Some(item);
+        layer.switches.continuous = self.outlined;
         Picture {
             size,
             layers: vec![layer],
@@ -1127,16 +1160,20 @@ impl Picture {
     /// Whether it is a layer and what [`Lowering::thinned`] adds of it to
     /// what is below, which only layers straight below it are.
     fn is_thinned(&self) -> bool {
-        let normal = crate::model::BlendMode::Normal;
-        match self.layers.as_slice() {
-            [added, own] => {
-                self.single.is_none()
-                    && added.blend_mode == crate::model::BlendMode::Add
-                    && own.blend_mode == normal
-                    && added.name == own.name
-            }
-            _ => false,
-        }
+        self.layers.len() == 2 && self.adds()
+    }
+
+    /// Whether some of its layers add to what is below a layer of theirs, as
+    /// those of [`Self::is_thinned`] do, and the others lie over it.
+    fn adds(&self) -> bool {
+        use crate::model::BlendMode::{Add, Normal};
+        let is_pair = |pair: &[Layer]| {
+            let [added, own] = pair else { return false };
+            added.blend_mode == Add && own.blend_mode == Normal && added.name == own.name
+        };
+        let pairs = self.layers.windows(2).filter(|pair| is_pair(pair)).count();
+        let blended = |layer: &&Layer| layer.blend_mode != Normal;
+        self.single.is_none() && pairs > 0 && self.layers.iter().filter(blended).count() == pairs
     }
 
     /// A picture of `size` with nothing on it.

@@ -352,6 +352,7 @@ impl<'p> Walk<'p> {
         }
         if layer.switches.three_d && !draws_nothing {
             self.solid_options(layer, sink, &mut out, &place);
+            self.ball_options(layer, sink, &mut out, &place);
         }
         // In compositions with enabled lights, imported 3D layers default to
         // 50 % diffuse reflectance (whereas the scene format defaults to 100 %).
@@ -432,6 +433,11 @@ impl<'p> Walk<'p> {
                 out.keys.insert("text".into(), json!(""));
             }
             LayerKind::Av if layer.switches.null => pivot(self, out, None),
+            LayerKind::Av if Self::ball(layer).is_some() => {
+                out.keys
+                    .insert("sphere".into(), super::keys::num(Self::ball_radius(layer)));
+                self.mapping.count("layer: ball", Fate::Mapped);
+            }
             LayerKind::Av => match source.map(|item| (item, &item.kind)) {
                 Some((item, ItemKind::Composition(_))) => {
                     let comp = self.comp_id(item);

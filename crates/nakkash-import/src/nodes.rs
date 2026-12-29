@@ -17,6 +17,7 @@ use crate::bake::Layouts;
 use crate::format::{EffectSpace, Format, Layered, Opened, TextSize};
 use crate::report::Report;
 
+mod chance;
 mod decode;
 mod formula;
 mod graph;

@@ -3,7 +3,7 @@
 use super::computed::Wants;
 use super::{Lowering, Picture, Single, transform_of};
 use crate::channel::{Channel, Kind};
-use crate::layered::groups;
+use crate::layered::{groups, own_gradient};
 use crate::map::holds_one_picture;
 use crate::model::{
     AlphaStop, Child, Color, ColorStop, Footage, GradientStops, Group, ItemKind, LayerKind,
@@ -45,7 +45,7 @@ impl Lowering<'_> {
                     .collect();
                 let [start, end] =
                     ends.map(|[x, y]| Spot::Sides(Channel::Still(x), Channel::Still(y)));
-                self.graded_all(id, size, span, &stops, 1.0, [&start, &end])
+                self.graded_all(id, size, span, &stops, [1.0, 1.0], [&start, &end])
             }
             "Corner" => self.colored_corners(id, size, span),
             "Solid" => self.solid(id, size, span),
@@ -140,7 +140,7 @@ impl Lowering<'_> {
                 let [start, end] =
                     ends.map(|[x, y]| Spot::Sides(Channel::Still(x), Channel::Still(y)));
                 self.filled(id, size, span, |lowering| {
-                    lowering.ramp(&stops, 1.0, [&start, &end], size)
+                    lowering.ramp(&stops, [1.0, 1.0], [&start, &end], size)
                 })
             });
         let mut picture = self.matted_with(id, top, fades, false);
@@ -209,118 +209,52 @@ impl Lowering<'_> {
         };
         self.unless(id, &[("Offset", 0.0)]);
         let repeat = self.choice(id, "Repeat").filter(|repeat| repeat != "Once");
-        let stops: Vec<Stop> = match self.read(id, "Gradient", Wants::Other) {
+        let stops = self.stops_of(id);
+        let start = self.spot(id, "Start", [0.0, 0.5]);
+        let end = self.spot(id, "End", [1.0, 0.5]);
+        // The colours go on past the ends as they say ([D480]).
+        //
+        // [D480]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D480-a-gradient-may-go-on-past-its-ends.md
+        let past = match repeat.as_deref() {
+            None => 1.0,
+            Some("Repeat") => 2.0,
+            Some("Ping-Pong") => 3.0,
+            Some(other) => {
+                let what = format!("a gradient that repeats, `{other}` (drawn once)");
+                self.note(id, what);
+                1.0
+            }
+        };
+        self.graded_all(id, size, span, &stops, [code, past], [&start, &end])
+    }
+
+    /// The stops of the gradient `id` states, from black to white where it
+    /// states none.
+    pub(super) fn stops_of(&mut self, id: Id) -> Vec<Stop> {
+        match self.read(id, "Gradient", Wants::Other) {
             Source::Value(Value::Gradient(stops)) if !stops.is_empty() => stops.clone(),
             Source::Nothing => ends(),
             _ => {
                 self.note(id, "a gradient that moves (drawn from black to white)");
                 ends()
             }
-        };
-        let start = self.spot(id, "Start", [0.0, 0.5]);
-        let end = self.spot(id, "End", [1.0, 0.5]);
-        let Some(repeat) = repeat else {
-            return self.graded_all(id, size, span, &stops, code, [&start, &end]);
-        };
-        let turns = repeat == "Ping-Pong";
-        match self.repeated_ramp(&stops, [&start, &end], size, code == 2.0, turns) {
-            Some((stops, [start, end])) => {
-                self.graded_all(id, size, span, &stops, code, [&start, &end])
-            }
-            None => {
-                let what = format!("a gradient that repeats, `{repeat}` (drawn once)");
-                self.note(id, what);
-                self.graded_all(id, size, span, &stops, code, [&start, &end])
-            }
         }
-    }
-
-    /// The gradient of `stops` between two still points, as often behind and
-    /// before itself as a picture of `size` holds, each other one backwards
-    /// where it `turns`: its stops and where they start and end. `None`
-    /// where it moves or that is too often.
-    fn repeated_ramp(
-        &mut self,
-        stops: &[Stop],
-        ends: [&Spot<'_>; 2],
-        size: [f64; 2],
-        round: bool,
-        turns: bool,
-    ) -> Option<(Vec<Stop>, [Spot<'static>; 2])> {
-        /// The most times it is drawn.
-        const MOST: f64 = 2000.0;
-        let mut at = |spot: &Spot<'_>| {
-            let sides = self.sides_of(spot.clone(), size);
-            Some([sides[0].still()?, sides[1].still()?])
-        };
-        let (start, end) = (at(ends[0])?, at(ends[1])?);
-        // In px, since a gradient runs across them.
-        let along = [0, 1].map(|axis| (end[axis] - start[axis]) * size[axis]);
-        let long = along[0] * along[0] + along[1] * along[1];
-        if long <= 0.0 {
-            return None;
-        }
-        let corners = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]].map(|corner| {
-            let to = [0, 1].map(|axis| (corner[axis] - start[axis]) * size[axis]);
-            match round {
-                true => ((to[0] * to[0] + to[1] * to[1]) / long).sqrt(),
-                false => (to[0] * along[0] + to[1] * along[1]) / long,
-            }
-        });
-        let first = match round {
-            true => 0.0,
-            false => corners.iter().fold(0.0_f64, |low, at| low.min(*at)).floor(),
-        };
-        let last = corners
-            .iter()
-            .fold(1.0_f64, |high, at| high.max(*at))
-            .ceil();
-        let times = last - first;
-        if times > MOST {
-            return None;
-        }
-        let mut repeated = Vec::new();
-        for turn in 0..times as usize {
-            let back = turns && (turn as f64 + first).rem_euclid(2.0) == 1.0;
-            let own = stops.iter().map(|stop| Stop {
-                offset: match back {
-                    true => 1.0 - stop.offset,
-                    false => stop.offset,
-                },
-                color: stop.color,
-            });
-            let mut own: Vec<Stop> = own.collect();
-            if back {
-                own.reverse();
-            }
-            for stop in own {
-                repeated.push(Stop {
-                    offset: (turn as f64 + stop.offset) / times,
-                    color: stop.color,
-                });
-            }
-        }
-        let side = |share: f64| {
-            let [x, y] = [0, 1].map(|axis| start[axis] + (end[axis] - start[axis]) * share);
-            Spot::Sides(Channel::Still(x), Channel::Still(y))
-        };
-        Some((repeated, [side(first), side(last)]))
     }
 
     /// The background `id`, a gradient of `stops` as [`ramp`](Self::ramp)
     /// draws it: where it is see-through its colours keep their strength.
-    fn graded_all(
+    pub(super) fn graded_all(
         &mut self,
         id: Id,
         size: [f64; 2],
         span: Span,
         stops: &[Stop],
-        code: f64,
+        kind: [f64; 2],
         ends: [&Spot<'_>; 2],
     ) -> Picture {
         let mut paint = |stops: &[Stop]| {
             let picture = self.filled(id, size, span, |lowering| {
-                lowering.ramp(stops, code, ends, size)
+                lowering.ramp(stops, kind, ends, size)
             });
             self.masked_by(id, picture)
         };
@@ -332,13 +266,24 @@ impl Lowering<'_> {
         self.strong(id, own, added)
     }
 
-    /// A gradient of `stops` between two points, of the type `code`.
-    fn ramp(&mut self, stops: &[Stop], code: f64, ends: [&Spot<'_>; 2], size: [f64; 2]) -> Group {
+    /// A gradient of `stops` between two points, of the type `code`, that
+    /// goes on `past` them.
+    ///
+    /// [D470]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D470-a-gradient-runs-from-the-first-px-to-the-last.md
+    fn ramp(
+        &mut self,
+        stops: &[Stop],
+        [code, past]: [f64; 2],
+        ends: [&Spot<'_>; 2],
+        size: [f64; 2],
+    ) -> Group {
         let [start, end] = ends.map(|spot| {
             let [x, y] = self.sides_of(spot.clone(), size);
-            // From the middle of the picture, where the layer's origin is.
-            let x = x.scaled(size[0], -size[0] / 2.0);
-            let y = y.scaled(-size[1], size[1] / 2.0);
+            // It runs from the middle of the first px to that of the last
+            // ([D470]), and the layer's origin is in the middle of the
+            // picture.
+            let x = x.scaled(size[0] - 1.0, 0.5 - size[0] / 2.0);
+            let y = y.scaled(1.0 - size[1], size[1] / 2.0 - 0.5);
             self.stream(&[&x, &y], Kind::Numbers, |v| Kept::Vector2([v[0], v[1]]))
         });
         let colors = gradient_of(stops);
@@ -346,6 +291,7 @@ impl Lowering<'_> {
             "ADBE Vector Graphic - G-Fill",
             vec![
                 Property::new("ADBE Vector Grad Type", still(code)).into(),
+                Property::new(own_gradient::PAST_ENDS, still(past)).into(),
                 Property::new("ADBE Vector Grad Start Pt", start).into(),
                 Property::new("ADBE Vector Grad End Pt", end).into(),
                 Property::new(

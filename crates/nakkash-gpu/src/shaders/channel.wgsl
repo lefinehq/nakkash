@@ -81,6 +81,8 @@ const FLAG_FILLS: u32 = 4u;
 const FLAG_ADDED: u32 = 8u;
 const FLAG_SMOOTH: u32 = 16u;
 const FLAG_MODIFY_ALPHA: u32 = 32u;
+// set-matte: what a replaced alpha multiplied stays, up to the new one.
+const FLAG_LIGHT: u32 = 64u;
 
 fn index(gid: vec3<u32>) -> u32 {
     return gid.y * params.row + gid.x;
@@ -225,6 +227,10 @@ fn set_matte(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = dst[i];
     if composite {
         dst[i] = p * m;
+        return;
+    }
+    if flag(FLAG_LIGHT) {
+        dst[i] = vec4(min(p.rgb, vec3(m)), m);
         return;
     }
     let a = p.a;

@@ -16,6 +16,7 @@ use super::mask::atom;
 use super::motion::moves;
 use super::place::{Move, Spot, vector};
 use super::shades::{Element, Shape};
+use super::shape::TEXT;
 use super::{Lowering, Picture, Single, transform_of};
 use crate::channel::{Channel, Clock, Kind, straight};
 use crate::layered::groups;
@@ -271,7 +272,21 @@ impl Lowering<'_> {
         });
         let hangs = moves
             .then(|| Channel::each_frame(self.clock, CLOSE, |frame| (hangs(frame) - hung) * base));
-        let spot = self.spot(id, "Center", [0.5, 0.5]);
+        let spot = if self.graph.tool(id).kind == TEXT {
+            // One among shapes stands as they do, off the middle and by
+            // widths both ways.
+            match self.spot(id, "Center", [0.0, 0.0]) {
+                Spot::Sides(x, y) => {
+                    Spot::Sides(x.scaled(1.0, 0.5), y.scaled(size[0] / size[1], 0.5))
+                }
+                Spot::Path(..) => {
+                    self.note(id, "a path on `Center` (it stays in the middle)");
+                    Spot::middle()
+                }
+            }
+        } else {
+            self.spot(id, "Center", [0.5, 0.5])
+        };
         let spot = self.framed(id, spot, [across, up]);
         let high = lines as f64 * base * spacing;
         let by = Move::to(self.scrolled(id, spot, high));
@@ -403,7 +418,7 @@ impl Lowering<'_> {
     fn element(&mut self, id: Id, setting: &Setting, element: &Element, full: bool) -> Picture {
         let (size, base) = (setting.size, setting.base);
         let outlined = element.shape == Shape::Outline;
-        let letters = self.letters(id, base, element.at, outlined);
+        let letters = self.letters(id, base, element.at, outlined, &setting.texts);
         let mut style = CharacterStyle {
             tracking: letters.apart,
             ..setting.style.clone()
@@ -422,10 +437,20 @@ impl Lowering<'_> {
         // it grows with it. Letters along an outline are each moved the way
         // they face there ([D457]).
         let [right, up] = element.aside.unwrap_or_default();
-        let aside = [-right * base / LINE, up * base / LINE];
+        let aside = [right * base / LINE, -up * base / LINE];
         let turns = setting.along.is_some() && !boxed && aside != [0.0; 2];
-        let turned = turns.then_some([-aside[0], -aside[1], 0.0]);
-        let aside = if turns { [0.0; 2] } else { aside };
+        let aside = match boxed {
+            true => aside.map(Channel::Still),
+            false => self.standing(id, aside),
+        };
+        let turned = turns.then(|| {
+            let by = [&aside[0], &aside[1], &Channel::Still(0.0)];
+            self.stream(&by, Kind::Numbers, vector)
+        });
+        let aside = match turns {
+            true => [0.0; 2].map(Channel::Still),
+            false => aside,
+        };
         let mut layers = Vec::with_capacity(setting.sets.len());
         for (set, font) in &setting.sets {
             let mut layer = self.layer(&setting.name, LayerKind::Text, *set);
@@ -446,14 +471,13 @@ impl Lowering<'_> {
                 .chain(hangs)
                 .map(|(name, down)| {
                     let way = [&Channel::Still(0.0), down];
-                    animator(None, name, self.stream(&way, Kind::Numbers, vector))
+                    animator(Vec::new(), name, self.stream(&way, Kind::Numbers, vector))
                 })
                 .collect();
             let own = letters.animators.iter().filter(|_| !boxed).cloned();
-            let turned = turned.map(|by| {
-                let rests = Stream::Static(Kept::Vector3(by));
-                animator(None, "ADBE Text Position 3D", rests)
-            });
+            let turned = turned
+                .clone()
+                .map(|by| animator(Vec::new(), "ADBE Text Position 3D", by));
             let animators: Vec<Child> = own.chain(turned).chain(ways).collect();
             if !animators.is_empty() {
                 let animators = Group::new(ANIMATORS, animators);
@@ -478,8 +502,12 @@ impl Lowering<'_> {
                 layer.properties.children.push(masks.into());
             }
             layer.properties.children.push(text.into());
-            let aside = [aside[0], setting.anchor + aside[1], -nearer];
-            let rests = Stream::Static(Kept::Vector3(aside));
+            let rests = [
+                &aside[0].scaled(-1.0, 0.0),
+                &aside[1].scaled(-1.0, setting.anchor),
+                &Channel::Still(-nearer),
+            ];
+            let rests = self.stream(&rests, Kind::Numbers, vector);
             let children = &mut transform_of(&mut layer).children;
             *children = vec![Property::new("ADBE Anchor Point", rests).into()];
             children.extend(setting.placed.iter().cloned());
@@ -500,11 +528,17 @@ impl Lowering<'_> {
         {
             self.blur_motion(&mut picture.layers, blur);
         }
+        let mut outside = element.outside && !boxed;
         if deep {
+            // What is cut away turns with the letters.
+            if outside && picture.layers.len() == 1 {
+                picture = self.outside(id, picture);
+                outside = false;
+            }
             picture = self.before_eye(id, picture);
         }
         let mut picture = self.whole(id, picture, false);
-        if element.outside && !boxed {
+        if outside {
             picture = self.outside(id, picture);
         }
         self.shaded(id, picture, element, base / LINE)
@@ -578,8 +612,8 @@ impl Lowering<'_> {
             }
             3 => {
                 let lines = self.lines(id, "Path")?;
-                self.stream(&[&lines.at], Kind::Straight, |v| {
-                    let mut vertices = lines.between(v[0], 1.0);
+                self.stream(&lines.channels(), Kind::Straight, |v| {
+                    let mut vertices = lines.between(v, 1.0);
                     for vertex in &mut vertices {
                         for point in [
                             &mut vertex.point,

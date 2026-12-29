@@ -166,6 +166,13 @@ impl Lowering<'_> {
         found
     }
 
+    /// Whether the text `id` leaves the picture's plane, or turns out of it.
+    pub(super) fn stands_in_space(&mut self, id: Id) -> bool {
+        ["AngleX", "AngleY", "CenterZ"]
+            .iter()
+            .any(|name| self.number(id, name, 0.0).still() != Some(0.0))
+    }
+
     /// The three angles of a layer or a letter that stand it as turning by
     /// `angles` about X first and Z last does; none for an axis it does not
     /// turn about.
