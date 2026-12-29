@@ -131,6 +131,14 @@ fn rest_comes_from_at_the_box_or_the_row() {
             // A plane that is flat, and a solid whose back edge is sharp.
             Value::Number(0.0),
             Value::Number(0.0),
+            // A light that casts no shadow, whose edge would be sharp.
+            Value::Number(0.0),
+            Value::Number(0.0),
+            Value::Number(1.0),
+            // A whole sphere, and a back lit as the front is.
+            Value::Number(0.0),
+            Value::Number(360.0),
+            Value::Number(1.0),
         ]
     );
 }
@@ -187,11 +195,17 @@ fn names_list_follows_registry_order() {
             "opaque-at",
             "clear-at",
             "roll",
-            "bevel-back"
+            "bevel-back",
+            "shadow",
+            "shadow-softness",
+            "shadow-bias",
+            "sweep-start",
+            "sweep-end",
+            "two-sided"
         ]
     );
     assert_eq!(
-        target_names().skip(48).take(6).collect::<Vec<_>>(),
+        target_names().skip(54).take(6).collect::<Vec<_>>(),
         ["x", "y", "anchor-x", "anchor-y", "scale-x", "scale-y"]
     );
 }

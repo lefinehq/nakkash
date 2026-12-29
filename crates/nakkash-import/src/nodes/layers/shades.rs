@@ -201,6 +201,15 @@ impl Lowering<'_> {
                         _ => 2.0,
                     }),
                 ));
+                // The letters stand in space, lean or are made larger, and
+                // the line around what is seen of them is not ([D481]).
+                //
+                // [D481]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D481-a-stroke-may-be-measured-on-its-canvas.md
+                let grows = self.number(id, "Size", 1.0).still().is_none();
+                let away = self.stands_in_space(id);
+                if away && !grows || !away && self.reshaped(id, element.at) {
+                    own.push(still(own_text::SPACE, Kept::Number(2.0)));
+                }
             }
             own.extend(self.graded(id, element, full));
             if element.shape == Shape::Outline {
@@ -267,6 +276,37 @@ impl Lowering<'_> {
             children.extend(self.graded(id, element, full));
         }
         Some(Group::new(groups::OWN_TEXT, children))
+    }
+
+    /// How round, in px, the corners of the box are that is all the text `id`
+    /// draws; `None` where it draws more, a box for each line or letter, or
+    /// one that is turned, set aside or only an edge.
+    pub(super) fn box_alone(&mut self, id: Id) -> Option<f64> {
+        let elements = self.elements(id);
+        let [element] = elements.as_slice() else {
+            return None;
+        };
+        let named = |name: &str| format!("{name}{}", element.at);
+        let whole = element.shape == Shape::Box { edge: false }
+            && !element.outside
+            && element.aside == Some([0.0; 2])
+            && self.fixed(id, &named("Level"), LETTER) <= 0.0;
+        let rests = [
+            ("SizeX", 1.0),
+            ("SizeY", 1.0),
+            ("ShearX", 0.0),
+            ("ShearY", 0.0),
+        ];
+        let plain = rests
+            .into_iter()
+            .chain([("AngleZ", 0.0)])
+            .all(|(name, usual)| self.unfollowed(id, &named(name), usual).still() == Some(usual));
+        if !whole || !plain {
+            return None;
+        }
+        let tall = self.number(id, "Size", self.usual_size()).still()?;
+        let size = tall * self.size(id)[0];
+        Some(self.fixed(id, &named("Round"), 0.0).max(0.0) * size)
     }
 
     /// How the line of `element` of `id`, `wide` px across, is broken: into
@@ -574,21 +614,7 @@ impl Lowering<'_> {
     /// `behind`, elements of `id` further back, less where `front`, one
     /// layer, is drawn.
     pub(super) fn hidden_by(&mut self, id: Id, behind: Picture, front: &Picture) -> Picture {
-        let mut matte = front.clone();
-        let mut ids: Vec<(u32, u32)> = Vec::new();
-        for layer in &mut matte.layers {
-            let blur = self.blurs.get(&layer.id).copied();
-            let new = self.numbers.next();
-            ids.push((std::mem::replace(&mut layer.id, new), new));
-            if let Some(blur) = blur {
-                self.blurs.insert(new, blur);
-            }
-        }
-        for parent in matte.layers.iter_mut().filter_map(|l| l.parent.as_mut()) {
-            if let Some((_, new)) = ids.iter().find(|(old, _)| old == parent) {
-                *parent = *new;
-            }
-        }
+        let matte = self.twin(front);
         // A matte is one layer, and one that hangs from others is not.
         let matte = match matte.layers.len() {
             0 | 1 => matte,

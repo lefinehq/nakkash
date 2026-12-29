@@ -10,20 +10,20 @@ use super::place::{Move, Spot, number};
 use super::text::stacked;
 use super::{Lowering, Picture};
 use crate::channel::{Channel, Kind};
-use crate::layered::own_text;
-use crate::model::{Child, Color, Group, Property, Stream, Value as Kept, Vertex};
+use crate::layered::{own_merge, own_offset, own_text};
+use crate::model::{Child, Color, Group, Path, Property, Stream, Value as Kept, Vertex};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Polyline, Value};
-use crate::outline::{Outline, corner, ellipse, in_px, rounded, written};
+use crate::outline::{Outline, around_words, corner, ellipse, in_px, rounded, written};
 
 /// The most corners an outline may have.
 const MAX_CORNERS: f64 = 1000.0;
 /// The most inputs of a merge of shapes that are followed.
-const MAX_INPUTS: usize = 256;
+pub(super) const MAX_INPUTS: usize = 256;
 /// The most copies of a shape.
 const MAX_COPIES: f64 = 10_000.0;
 /// The text among the shapes.
-const TEXT: &str = "sText";
+pub(super) const TEXT: &str = "sText";
 /// How many tools on a text is looked for among the shapes.
 const MOST_DEEP: usize = 32;
 /// The most cells a grid draws of a text, each a picture.
@@ -38,7 +38,7 @@ impl Lowering<'_> {
     pub(super) fn shapes(&mut self, id: Id) -> Picture {
         let size = self.size(id);
         self.seen(id, &["GlobalOut"]);
-        if self.holds_text(id, 0) {
+        if self.needs_pictures(id) {
             return self.with_texts(id, size);
         }
         let span = self.drawn_span(id);
@@ -138,21 +138,111 @@ impl Lowering<'_> {
         Some(self.masked_by(id, both))
     }
 
-    /// Whether a text is among the shapes `id` takes, `deep` tools on.
-    fn holds_text(&mut self, id: Id, deep: usize) -> bool {
-        if deep >= MOST_DEEP {
+    /// The tools whose shapes `id` takes.
+    fn taken_by(&self, id: Id) -> Vec<Id> {
+        std::iter::once("Input".to_owned())
+            .chain((0..=MAX_INPUTS).map(|i| format!("Input{i}")))
+            .filter_map(|name| match self.graph.source(id, &name) {
+                Source::Tool(port) => Some(port.tool),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether `is` holds for one of the tools behind `id`.
+    fn behind(&self, id: Id, is: &dyn Fn(&Self, Id) -> bool) -> bool {
+        self.behind_by(id, is, 0)
+    }
+
+    fn behind_by(&self, id: Id, is: &dyn Fn(&Self, Id) -> bool, deep: usize) -> bool {
+        deep < MOST_DEEP
+            && self
+                .taken_by(id)
+                .into_iter()
+                .any(|of| is(self, of) || self.behind_by(of, is, deep + 1))
+    }
+
+    /// Whether what `id` draws of shapes takes a picture of each: a text is
+    /// among them, or the line around one is joined or cut, which is an area
+    /// and no outline here.
+    fn needs_pictures(&self, id: Id) -> bool {
+        let kind = |of: Id| (self.graph.tool(of).kind.as_str(), self.graph.tool(of).off);
+        let is = |at: &Self, of: Id| {
+            kind(of).0 == TEXT
+                || kind(of) == ("sBoolean", false)
+                    && at.behind(of, &|_, line| kind(line) == ("sOutline", false))
+        };
+        is(self, id) || self.behind(id, &is)
+    }
+
+    /// Whether `id` draws a part of the outline of what a text among its
+    /// shapes is no more than a box of: then the box is a shape as well,
+    /// once it is known how large the text is ([D485]).
+    ///
+    /// [D485]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D485-the-box-of-a-text-is-a-shape-where-its-outline-is-drawn.md
+    fn traces_boxes(&mut self, id: Id) -> bool {
+        let tool = self.graph.tool(id);
+        if tool.kind != "sOutline" || tool.off || self.trim(id).is_none() {
             return false;
         }
-        let names = std::iter::once("Input".to_owned())
-            .chain((1..=MAX_INPUTS).map(|i| format!("Input{i}")))
-            .filter(|name| self.graph.input(id, name).is_some())
-            .collect::<Vec<_>>();
-        names.iter().any(|name| match self.graph.source(id, name) {
-            Source::Tool(port) => {
-                self.graph.tool(port.tool).kind == TEXT || self.holds_text(port.tool, deep + 1)
+        let mut texts = Vec::new();
+        let mut left = self.taken_by(id);
+        while let Some(of) = left.pop() {
+            match self.graph.tool(of).kind.as_str() {
+                TEXT => texts.push(of),
+                // The line of a line is no outline.
+                "sOutline" => return false,
+                _ => left.extend(self.taken_by(of)),
             }
-            _ => false,
-        })
+            if left.len() + texts.len() > MAX_INPUTS {
+                return false;
+            }
+        }
+        // Each is asked for, so that all are measured at once.
+        texts.dedup();
+        texts.retain(|text| !self.graph.tool(*text).off);
+        let known: Vec<bool> = texts
+            .into_iter()
+            .map(|text| self.sole_box(text).is_some())
+            .collect();
+        !known.is_empty() && known.into_iter().all(|known| known)
+    }
+
+    /// The left, top, right and foot of the box that is all the text `id`
+    /// draws, in px of its picture, and how round its corners are; `None`
+    /// where it draws more or its size is not known yet.
+    fn sole_box(&mut self, id: Id) -> Option<([f64; 4], f64)> {
+        let round = self.box_alone(id)?;
+        let of = (self.sizes.part, id.number());
+        match self.sizes.layouts.text(of, true) {
+            Some(Ok(edges)) => Some((edges, round)),
+            Some(Err(_)) => None,
+            None => {
+                self.formulas.unmeasured.insert((id, true));
+                None
+            }
+        }
+    }
+
+    /// The box that is all the text `id` draws, as a shape.
+    fn boxed(&mut self, id: Id, width: f64) -> Option<Child> {
+        let ([left, top, right, foot], round) = self.sole_box(id)?;
+        let size = self.size(id);
+        let sides = [right - left, foot - top];
+        let corner = Channel::Still((2.0 * round / sides[0].min(sides[1])).min(1.0));
+        let [w, h] = sides.map(|side| Channel::Still(side / width));
+        let x = Channel::Still((left + right - size[0]) / 2.0 / width);
+        let y = Channel::Still((size[1] - top - foot) / 2.0 / width);
+        // From its upper left corner, clockwise ([D485]).
+        let outline = self.outline(&[&w, &h, &corner], Kind::Straight, true, width, |v| {
+            around_words(v[0], v[1], v[2] * v[0].min(v[1]) / 2.0)
+        });
+        let drawn = Drawn {
+            outline,
+            trimmed: None,
+            solid: true,
+        };
+        Some(self.painted(id, drawn, [&x, &y], "Angle", width))
     }
 
     /// The shapes `id` draws where a text is among them: each a picture, so
@@ -160,11 +250,13 @@ impl Lowering<'_> {
     ///
     /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
     fn with_texts(&mut self, id: Id, size: [f64; 2]) -> Picture {
-        let picture = self.pictured_on(id, "Input", size).unwrap_or(Picture {
-            size,
-            layers: Vec::new(),
-            single: None,
-        });
+        // Shapes stay outlines until the renderer draws them ([D479]).
+        //
+        // [D479]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D479-shapes-stay-outlines-until-they-are-drawn.md
+        let before = std::mem::replace(&mut self.outlined, true);
+        let picture = self.pictured_on(id, "Input", size);
+        self.outlined = before;
+        let picture = picture.unwrap_or(Picture::empty(size));
         self.masked_by(id, picture)
     }
 
@@ -175,7 +267,7 @@ impl Lowering<'_> {
         };
         let id = port.tool;
         let tool = self.graph.tool(id);
-        if tool.kind != TEXT && !self.holds_text(id, 0) {
+        if !self.needs_pictures(id) || self.traces_boxes(id) {
             let span = self.drawn_span(id);
             let shape = self.shape(id, size[0])?;
             return Some(self.drawn(id, size, span, vec![shape]));
@@ -210,6 +302,31 @@ impl Lowering<'_> {
                 let by = self.shape_move(id, size);
                 self.moved(id, picture, &by, size)
             }),
+            ("sExpand", false) => self
+                .pictured_on(id, "Input", size)
+                .map(|picture| self.grown_words(id, picture)),
+            ("sOutline", false) => self
+                .pictured_on(id, "Input", size)
+                .map(|picture| self.lined_words(id, picture)),
+            ("sDuplicate", false) => self
+                .pictured_on(id, "Input", size)
+                .map(|picture| self.repeated_words(id, picture)),
+            ("sBoolean", false) => {
+                let look = std::mem::take(&mut self.look);
+                let inputs = ["Input1", "Input2"].map(|name| self.pictured_on(id, name, size));
+                self.look = look;
+                self.combined_words(id, inputs, size)
+            }
+            ("Switch", false) => {
+                let mut shown = Vec::new();
+                for (name, share) in self.switched(id) {
+                    if let Some(picture) = self.pictured_on(id, &name, size) {
+                        let picture = self.single(id, picture);
+                        shown.push(self.faded(id, picture, &share, "Source"));
+                    }
+                }
+                Some(stacked(size, shown))
+            }
             ("sGrid", false) => self
                 .pictured_on(id, "Input", size)
                 .map(|picture| self.pictured_cells(id, &picture)),
@@ -318,7 +435,7 @@ impl Lowering<'_> {
     }
 
     /// The shape on the input `name` of `id`, in a picture `width` wide.
-    fn shape_on(&mut self, id: Id, name: &str, width: f64) -> Option<Child> {
+    pub(super) fn shape_on(&mut self, id: Id, name: &str, width: f64) -> Option<Child> {
         match self.read(id, name, Wants::Other) {
             Source::Tool(port) => self.shape(port.tool, width),
             Source::Missing(link) => {
@@ -331,7 +448,7 @@ impl Lowering<'_> {
     }
 
     /// The shape `id` gives. One that several tools use is drawn for each.
-    fn shape(&mut self, id: Id, width: f64) -> Option<Child> {
+    pub(super) fn shape(&mut self, id: Id, width: f64) -> Option<Child> {
         if !self.enter(id) {
             return None;
         }
@@ -342,12 +459,20 @@ impl Lowering<'_> {
             ("sTransform", false) => self.turned(id, width),
             ("sDuplicate", false) => self.repeated(id, width),
             ("sGrid", false) => self.in_cells(id, width),
+            ("sJitter", false) => self.strewn(id, width),
             ("sBoolean", false) => Some(self.combined(id, width)),
+            ("Switch", false) => Some(self.one_of(id, width)),
+            (TEXT, false) => self.boxed(id, width),
             ("sOutline" | "sExpand" | "sChangeStyle", false) => {
                 let before = self.look.clone();
                 match tool.kind.as_str() {
                     // The one nearest to the picture has the last word.
-                    "sOutline" => self.look.outline = self.look.outline.or(Some(id)),
+                    "sOutline" => {
+                        self.look.outline = self.look.outline.or(Some(id));
+                        // What grows the line does not grow its shape.
+                        let after = std::mem::take(&mut self.look.grown);
+                        self.look.widened.extend(after);
+                    }
                     "sChangeStyle" => self.look.color = self.look.color.or(Some(id)),
                     _ => self.look.grown.push(id),
                 }
@@ -355,11 +480,14 @@ impl Lowering<'_> {
                 self.look = before;
                 shape
             }
-            ("sPolygon", false) => self.polygon(id, width),
+            ("sPolygon" | "sBSpline", false) => self.polygon(id, width),
             ("sRectangle" | "sEllipse" | "sNGon" | "sStar", false) => {
                 Some(self.primitive(id, width))
             }
-            ("sRectangle" | "sEllipse" | "sNGon" | "sStar" | "sPolygon", true) => None,
+            (
+                "sRectangle" | "sEllipse" | "sNGon" | "sStar" | "sPolygon" | "sBSpline" | TEXT,
+                true,
+            ) => None,
             (kind, off) => {
                 let input = match self.graph.input(id, "Input").is_some() {
                     true => "Input",
@@ -380,6 +508,22 @@ impl Lowering<'_> {
         };
         self.leave(id);
         shape
+    }
+
+    /// The shape wired to `id` that the number of the switch says, as large
+    /// as it is while it does and as nothing else.
+    fn one_of(&mut self, id: Id, width: f64) -> Child {
+        let mut shapes = Vec::new();
+        for (name, shown) in self.switched(id) {
+            let Some(shape) = self.shape_on(id, &name, width) else {
+                continue;
+            };
+            let shown = shown.scaled(100.0, 0.0);
+            let size = self.stream(&[&shown, &shown], Kind::Numbers, vector);
+            let transform = vec![Property::new("ADBE Vector Scale", size).into()];
+            shapes.push(self.grouped(id, vec![shape], transform));
+        }
+        self.grouped(id, shapes, Vec::new())
     }
 
     /// The shapes wired to `id`, that of the last input on top.
@@ -422,15 +566,7 @@ impl Lowering<'_> {
         let [x, y] = ["XOffset", "YOffset"].map(|name| self.number(id, name, 0.0));
         let size = ["XSize", "YSize"].map(|name| self.number(id, name, 1.0).scaled(100.0, 0.0));
         let turn = self.number(id, "ZRotation", 0.0);
-        let moves = [&x, &y].iter().any(|side| side.still() != Some(0.0));
-        let turns = turn.still() != Some(0.0);
-        let grows = size.iter().any(|side| side.still() != Some(100.0));
-        if moves && (turns || grows) {
-            self.note(
-                id,
-                "copies that move and turn or grow (each by its number of steps, from the first)",
-            );
-        }
+        self.which_way(id);
         let (x, y) = (x.scaled(width, 0.0), y.scaled(-width, 0.0));
         let steps = vec![
             Property::new(
@@ -484,20 +620,43 @@ impl Lowering<'_> {
             Some(_) => 5.0,
         };
         let look = std::mem::take(&mut self.look);
+        // A part of its outline counts from where that starts, which the
+        // points of its shapes have a say in.
+        let traced = look.traced || look.outline.is_some_and(|line| self.trim(line).is_some());
         self.look.bare = true;
+        self.look.traced = traced;
         for name in ["Input1", "Input2"] {
             if let Source::Tool(port) = self.graph.source(id, name) {
                 self.seen(port.tool, &["Red", "Green", "Blue", "Alpha"]);
             }
         }
-        let shapes = ["Input1", "Input2"].map(|name| self.shape_on(id, name, width));
+        let shapes = ["Input1", "Input2"].map(|name| {
+            let shape = self.shape_on(id, name, width)?;
+            // Several outlines are one area, not one after another.
+            Some(match outlines(&shape) > 1 {
+                true => {
+                    let whole = vec![still("ADBE Vector Merge Type", 2.0)];
+                    let whole = Group::new("ADBE Vector Filter - Merge", whole).into();
+                    self.grouped(id, vec![shape, whole], Vec::new())
+                }
+                false => shape,
+            })
+        });
         self.look = look;
         let mut contents: Vec<Child> = shapes.into_iter().flatten().collect();
-        let how = vec![still("ADBE Vector Merge Type", mode)];
-        contents.push(Group::new("ADBE Vector Filter - Merge", how).into());
-        if !self.look.bare {
-            contents.push(self.paint(id, true, 0.0, width).into());
+        let mut how = vec![still("ADBE Vector Merge Type", mode)];
+        // Where its outline starts ([D484]).
+        //
+        // [D484]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D484-a-merge-may-start-its-outlines-at-their-foot.md
+        if traced {
+            how.push(still(own_merge::START, 2.0));
         }
+        contents.push(Group::new("ADBE Vector Filter - Merge", how).into());
+        let goes = Goes {
+            out: if traced { -1.0 } else { 1.0 },
+            open: false,
+        };
+        self.finished(id, &mut contents, None, true, goes, width);
         self.grouped(id, contents, Vec::new())
     }
 
@@ -538,7 +697,9 @@ impl Lowering<'_> {
         let trimmed = self.trim(id);
         // A line around it may be written in its place.
         let line = self.look.outline;
-        let in_part = trimmed.is_some() || line.is_some_and(|line| self.trim(line).is_some());
+        let in_part = trimmed.is_some()
+            || self.look.traced
+            || line.is_some_and(|line| self.trim(line).is_some());
         let outline = match self.graph.tool(id).kind.as_str() {
             "sRectangle" => {
                 let corner = self.number(id, "CornerRadius", 0.0);
@@ -679,12 +840,15 @@ impl Lowering<'_> {
         size: &Channel,
         scale: [f64; 2],
     ) -> Group {
-        let kind = match size.still().is_some() || lines.at.still().is_some() {
+        let kind = match size.still().is_some() || lines.still() {
             true => Kind::Straight,
             false => Kind::Bent,
         };
-        let value = self.stream(&[&lines.at, size], kind, |v| {
-            let vertices = lines.between(v[0], v[1]);
+        let mut channels = lines.channels();
+        channels.push(size);
+        let value = self.stream(&channels, kind, |v| {
+            let (size, numbers) = v.split_last().unwrap_or((&1.0, &[]));
+            let vertices = lines.between(numbers, *size);
             Kept::Path(in_px(vertices, lines.closed(), scale))
         });
         path(value)
@@ -720,6 +884,36 @@ impl Lowering<'_> {
             trimmed,
             solid,
         } = drawn;
+        // An outline grows to the left of the way it runs.
+        let out = if runs_back(&outline) { -1.0 } else { 1.0 };
+        let open = starts_as(&outline).is_some_and(|path| !path.closed);
+        let mut contents: Vec<Child> = vec![outline.into()];
+        let goes = Goes { out, open };
+        self.finished(id, &mut contents, trimmed, solid, goes, width);
+        let angle = self.number(id, turn, 0.0);
+        let opacity = self.number(id, "Opacity", 1.0);
+        let shown = opacity.scaled(100.0, 0.0);
+        let shown = self.stream(&[&shown], Kind::Numbers, number);
+        let transform = vec![
+            self.at(center, width),
+            self.angle(id, turn, &angle),
+            self.driven(id, "Opacity", "ADBE Vector Group Opacity", shown),
+        ];
+        self.grouped(id, contents, transform)
+    }
+
+    /// Does to the outline that ends `contents`, of `id`, what the tools
+    /// after it do, and paints it: grown, drawn in part and as a line or an
+    /// area.
+    fn finished(
+        &mut self,
+        id: Id,
+        contents: &mut Vec<Child>,
+        trimmed: Option<[Channel; 2]>,
+        solid: bool,
+        goes: Goes,
+        width: f64,
+    ) {
         let look = self.look.clone();
         // One that is outlined is a line, and all of it or a part.
         let line = look.outline.unwrap_or(id);
@@ -729,27 +923,77 @@ impl Lowering<'_> {
             None => trimmed,
         };
         let caps = self.fixed(line, "CapStyle", 1.0);
-        let mut contents: Vec<Child> = vec![outline.into()];
-        // Each side goes out by half of what it says.
-        for grown in look.grown.into_iter().rev() {
-            let amount = self.number(grown, "Amount", 0.0).scaled(width / 2.0, 0.0);
+        // Each side goes out by half of what it says: a filled one by its
+        // border first, whose corners it says the shape of ([D478]).
+        //
+        // [D478]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D478-a-filled-shape-has-a-border-too.md
+        let mut grows: Vec<(Id, &str, f64)> = Vec::new();
+        if solid && self.number(id, "BorderWidth", 0.0).still() != Some(0.0) {
+            let join = match self.fixed(id, "JoinStyle", 1.0) {
+                join if join < 1.0 => 3.0,
+                join if join < 2.0 => 2.0,
+                _ => 1.0,
+            };
+            grows.push((id, "BorderWidth", join));
+        } else if solid {
+            self.seen(id, &["JoinStyle"]);
+        }
+        let grown = look.grown.into_iter().rev();
+        grows.extend(grown.map(|grown| (grown, "Amount", 2.0)));
+        for (grown, name, join) in grows {
+            // An area grows however its outline runs; a line has no area.
+            let (out, loops) = if goes.open {
+                (goes.out, 1.0)
+            } else {
+                (1.0, 2.0)
+            };
+            let amount = self.number(grown, name, 0.0).scaled(out * width / 2.0, 0.0);
             let amount = self.stream(&[&amount], Kind::Numbers, number);
             contents.push(
                 Group::new(
                     "ADBE Vector Filter - Offset",
                     vec![
                         Property::new("ADBE Vector Offset Amount", amount).into(),
-                        still("ADBE Vector Offset Line Join", 2.0),
+                        still("ADBE Vector Offset Line Join", join),
+                        still(own_offset::LOOPS, loops),
                     ],
                 )
                 .into(),
             );
+            // What is grown is an area, whose outline starts anew.
+            if trimmed.is_some() || look.traced {
+                let how = vec![
+                    still("ADBE Vector Merge Type", 2.0),
+                    still(own_merge::START, 2.0),
+                ];
+                contents.push(Group::new("ADBE Vector Filter - Merge", how).into());
+            }
         }
         if let Some([position, length]) = trimmed {
             let least = match solid || caps != 1.0 {
                 true => 0.0,
                 false => SLIVER,
             };
+            // Round a closed outline what goes past its end goes on at its
+            // start; a line has an end there ([D484]).
+            let within = |v: f64| v.clamp(0.0, 1.0);
+            if goes.open && position.still() != Some(0.0) {
+                let start = self.stream(&[&position, &length], Kind::Bent, |v| {
+                    number(&[within(v[0].min(v[0] + v[1])) * 100.0])
+                });
+                let end = self.stream(&[&position, &length], Kind::Bent, |v| {
+                    number(&[within(v[0].max(v[0] + v[1])) * 100.0])
+                });
+                let trim = vec![
+                    Property::new("ADBE Vector Trim Start", start).into(),
+                    Property::new("ADBE Vector Trim End", end).into(),
+                ];
+                contents.push(Group::new("ADBE Vector Filter - Trim", trim).into());
+                if !look.bare {
+                    contents.push(self.paint(id, solid, caps, width).into());
+                }
+                return;
+            }
             let offset = position.scaled(360.0, 0.0);
             // Less than nothing of it is nothing.
             let end = match length.keys().any(|(_, length)| length < 0.0) {
@@ -776,16 +1020,6 @@ impl Lowering<'_> {
         if !look.bare {
             contents.push(self.paint(id, solid, caps, width).into());
         }
-        let angle = self.number(id, turn, 0.0);
-        let opacity = self.number(id, "Opacity", 1.0);
-        let shown = opacity.scaled(100.0, 0.0);
-        let shown = self.stream(&[&shown], Kind::Numbers, number);
-        let transform = vec![
-            self.at(center, width),
-            self.angle(id, turn, &angle),
-            self.driven(id, "Opacity", "ADBE Vector Group Opacity", shown),
-        ];
-        self.grouped(id, contents, transform)
     }
 
     /// What fills or outlines the shape `id`.
@@ -826,7 +1060,6 @@ impl Lowering<'_> {
         let alpha = alpha.scaled(100.0, 0.0);
         let alpha = self.stream(&[&alpha], Kind::Numbers, number);
         if solid {
-            self.unless(id, &[("BorderWidth", 0.0)]);
             let rule = match self.fixed(id, "FillMethod", 0.0) == 0.0 {
                 true => 1.0,
                 false => 2.0,
@@ -844,7 +1077,16 @@ impl Lowering<'_> {
             Some(line) => (line, "Thickness", 0.01),
             None => (id, "BorderWidth", 0.0),
         };
-        let wide = self.number(line, thick, usual).scaled(width, 0.0);
+        let mut wide = self.number(line, thick, usual);
+        for grown in self.look.widened.clone() {
+            let more = self.number(grown, "Amount", 0.0);
+            let clock = self.clock;
+            wide = match (wide.still(), more.still()) {
+                (Some(wide), Some(more)) => Channel::Still((wide + more).max(0.0)),
+                _ => Channel::each_frame(clock, 1e-6, |at| (wide.at(at) + more.at(at)).max(0.0)),
+            };
+        }
+        let wide = wide.scaled(width, 0.0);
         let wide = self.stream(&[&wide], Kind::Numbers, number);
         // The file counts bevel, round, miter and butt, round, square.
         // A mask that says nothing has corners, a shape round ones.
@@ -895,7 +1137,7 @@ impl Lowering<'_> {
     }
 
     /// `contents`, the first on top, as one group named for `id`.
-    fn grouped(&self, id: Id, contents: Vec<Child>, transform: Vec<Child>) -> Child {
+    pub(super) fn grouped(&self, id: Id, contents: Vec<Child>, transform: Vec<Child>) -> Child {
         let mut group = Group::new(
             "ADBE Vector Group",
             vec![
@@ -912,13 +1154,26 @@ impl Lowering<'_> {
 #[derive(Debug, Clone, Default)]
 pub(super) struct Look {
     /// The one that gives its colour.
-    color: Option<Id>,
+    pub(super) color: Option<Id>,
     /// The one that draws the line around it in its place.
     outline: Option<Id>,
     /// Those that grow or shrink it, the last applied first.
     grown: Vec<Id>,
+    /// Those that do so to the line around it.
+    widened: Vec<Id>,
     /// Another paints its outline.
     bare: bool,
+    /// Another draws a part of its outline.
+    traced: bool,
+}
+
+/// Which way an outline goes.
+#[derive(Debug, Clone, Copy)]
+struct Goes {
+    /// 1 where what grows it goes to its left, −1 to its right.
+    out: f64,
+    /// Its ends are apart.
+    open: bool,
 }
 
 /// An outline, and how it is drawn.
@@ -939,6 +1194,11 @@ pub(super) struct Lines<'c> {
     /// Its shapes by number, in order, each with as many points as the
     /// others; never none.
     pub(super) shapes: Vec<(f64, &'c Polyline)>,
+    /// The points whose places inputs of their own give, in fractions of the
+    /// picture with y up ([D483]).
+    ///
+    /// [D483]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D483-points-an-input-places-and-an-expression-that-computes-one.md
+    pins: Vec<(usize, [Channel; 2])>,
 }
 
 impl Lines<'_> {
@@ -947,8 +1207,23 @@ impl Lines<'_> {
         self.shapes.first().is_some_and(|(_, line)| line.closed)
     }
 
-    /// Its points at the number `at`, `size` times as large.
-    pub(super) fn between(&self, at: f64, size: f64) -> Outline {
+    /// Whether it stays as it is.
+    pub(super) fn still(&self) -> bool {
+        self.channels().iter().all(|of| of.still().is_some())
+    }
+
+    /// What [`Self::between`] takes a number of each from.
+    pub(super) fn channels(&self) -> Vec<&Channel> {
+        let pins = self.pins.iter().flat_map(|(_, sides)| sides);
+        std::iter::once(&self.at).chain(pins).collect()
+    }
+
+    /// Its points where its channels are at `numbers`, `size` times as large.
+    pub(super) fn between(&self, numbers: &[f64], size: f64) -> Outline {
+        let (at, pins) = match numbers {
+            [at, pins @ ..] => (*at, pins),
+            [] => return Vec::new(),
+        };
         let after = self.shapes.partition_point(|(number, _)| *number <= at);
         let to = self.shapes.get(after).or(self.shapes.last());
         let from = after.checked_sub(1).and_then(|i| self.shapes.get(i)).or(to);
@@ -960,7 +1235,8 @@ impl Lines<'_> {
             false => 0.0,
         };
         let mix = |a: [f64; 2], b: [f64; 2]| [0, 1].map(|i| (a[i] + (b[i] - a[i]) * part) * size);
-        from.points
+        let mut points: Outline = from
+            .points
             .iter()
             .zip(&to.points)
             .map(|(a, b)| Vertex {
@@ -968,7 +1244,13 @@ impl Lines<'_> {
                 in_tangent: mix(a.left, b.left),
                 out_tangent: mix(a.right, b.right),
             })
-            .collect()
+            .collect();
+        for ((which, _), at) in self.pins.iter().zip(pins.chunks_exact(2)) {
+            if let Some(vertex) = points.get_mut(*which) {
+                vertex.point = [(at[0] - 0.5) * size, (at[1] - 0.5) * size];
+            }
+        }
+        points
     }
 }
 
@@ -980,6 +1262,7 @@ impl<'c> Lowering<'c> {
                 return Some(Lines {
                     at: Channel::Still(0.0),
                     shapes: vec![(0.0, line)],
+                    pins: self.pins(id, line),
                 });
             }
             Source::Keys(keys) => keys,
@@ -1006,10 +1289,30 @@ impl<'c> Lowering<'c> {
             return Some(Lines {
                 at: Channel::Still(first),
                 shapes: vec![(first, line)],
+                pins: self.pins(id, line),
             });
         }
         let (at, _) = Channel::of(keys, self.clock)?;
-        Some(Lines { at, shapes })
+        let pins = self.pins(id, line);
+        Some(Lines { at, shapes, pins })
+    }
+
+    /// The points of `line`, which `id` draws, that inputs of `id` place.
+    fn pins(&mut self, id: Id, line: &Polyline) -> Vec<(usize, [Channel; 2])> {
+        let mut pins = Vec::new();
+        for (which, name) in &line.published {
+            let Some(point) = line.points.get(*which) else {
+                continue;
+            };
+            if self.graph.input(id, name).is_none() {
+                continue;
+            }
+            let own = point.at.map(|side| side + 0.5);
+            let spot = self.spot(id, name, own);
+            let sides = self.sides_of(spot, self.frame);
+            pins.push((*which, sides));
+        }
+        pins
     }
 }
 
@@ -1033,12 +1336,62 @@ fn around(count: usize, depth: f64, width: f64, height: f64) -> Outline {
         .collect()
 }
 
+/// How many outlines `shape` leaves, two for any more than one.
+fn outlines(shape: &Child) -> usize {
+    let Child::Group(group) = shape else {
+        return 0;
+    };
+    let holds = |name: &str| {
+        let mut children = group.children.iter();
+        children.any(|child| matches!(child, Child::Group(g) if g.match_name == name))
+    };
+    match group.match_name.as_str() {
+        _ if holds("ADBE Vector Filter - Merge") => 1,
+        _ if holds("ADBE Vector Filter - Repeater") => 2,
+        name if name.starts_with("ADBE Vector Shape - ") => 1,
+        _ => group.children.iter().map(outlines).sum::<usize>().min(2),
+    }
+}
+
 /// A group that holds the outline `value`.
 fn path(value: Stream) -> Group {
     Group::new(
         "ADBE Vector Shape - Group",
         vec![Property::new("ADBE Vector Shape", value).into()],
     )
+}
+
+/// The path of `outline` as it starts, where it is one drawn by its points.
+fn starts_as(outline: &Group) -> Option<&Path> {
+    outline.children.iter().find_map(|child| match child {
+        Child::Property(property) => match &property.value {
+            Stream::Static(Kept::Path(path)) => Some(path),
+            Stream::Animated(keys) => keys.iter().find_map(|key| match &key.value {
+                Kept::Path(path) => Some(path),
+                _ => None,
+            }),
+            _ => None,
+        },
+        Child::Group(_) => None,
+    })
+}
+
+/// Whether the path of `outline`, as it starts, runs against the clock.
+fn runs_back(outline: &Group) -> bool {
+    let Some(path) = starts_as(outline) else {
+        return false;
+    };
+    // Its corners and what bends it between them.
+    let points: Vec<[f64; 2]> = path
+        .vertices
+        .iter()
+        .flat_map(|vertex| {
+            [vertex.in_tangent, [0.0; 2], vertex.out_tangent]
+                .map(|by| [vertex.point[0] + by[0], vertex.point[1] + by[1]])
+        })
+        .collect();
+    let around = points.iter().zip(points.iter().cycle().skip(1));
+    around.map(|(a, b)| a[0] * b[1] - a[1] * b[0]).sum::<f64>() < 0.0
 }
 
 /// The shape `match_name` of the size `value`.

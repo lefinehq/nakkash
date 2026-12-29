@@ -1,0 +1,6 @@
+### D483. Points an input places, and the modifier that computes one
+
+- **Decision:** a point of a hand-drawn line of a composition of nodes that has a name of its own (`PublishID`) lies where the input of that name says, moving where that moves. Its handles stay as far from it as the line has them.
+- **Decision:** the `Expression` modifier is run: `NumberResult`, `PointResult` and `TextResult` are what its expressions make of its numbers `n1` to `n9`, points `p1` to `p9` (`p1x`, `p1y`) and texts `s1` to `s9`. Its language is not that of the expressions on inputs: a choice is `if(condition, one, other)`, and `sin`, `cos` and `tan` take degrees. An expression it does not state gives 0. Of functions only those five and `min` and `max` are taken; one with any other is refused and named in the report.
+- **Why:** a call-out draws its line from the point a control sets to a corner of its panel, which such a modifier computes.
+- **Evidence:** the original's own frames: a line with a point moved by its input starts there; a mark placed by `p1x+n1` and `p1y*2` stands where these say; `sin(30)` gives 0.5 and `sin(pi/6)` 0.009; `if(n1>2,.2,.6)` gives 0.2, while the same with `;` or as `iif` gives 0, as an expression that cannot be read does. `cos`, `tan` and `min` are taken by analogy.

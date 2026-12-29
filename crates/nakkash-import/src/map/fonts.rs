@@ -144,7 +144,14 @@ impl Import {
                 let by = id
                     .and_then(|id| id.parse::<Id>().ok())
                     .and_then(|id| hung.get(&Address::written(comp.as_deref(), id)));
-                size_layer_by_line(layer, by.copied().unwrap_or_default(), &line);
+                let down = size_layer_by_line(layer, by.copied().unwrap_or_default(), &line);
+                if let Some(id) = layer.get("id").and_then(Json::as_str)
+                    && down != 0.0
+                    && let Ok(id) = id.parse::<Id>()
+                {
+                    let at = Address::written(comp.as_deref(), id);
+                    self.settled.entry(at).or_default()[1] -= down;
+                }
             }
         }
         self.document = read_back(&self.json)?;
@@ -193,6 +200,7 @@ impl Import {
                     && let Some(before) = at.as_f64()
                 {
                     *at = num(before + share * wide);
+                    self.settled.entry(address).or_default()[0] += share * wide;
                 }
             }
         }
@@ -381,10 +389,11 @@ fn hang_by(layer: &mut serde_json::Map<String, Json>, share: f64) {
 
 /// Makes the sizes of one layer's `font` and those of its `runs` ems, and
 /// moves its anchor up by `hung` of the top its lines hang by, as
-/// [`Import::size_by_line`] does.
-fn size_layer_by_line(layer: &mut Json, hung: Hang, line: &impl Fn(&str) -> Option<Line>) {
+/// [`Import::size_by_line`] does. Gives how far up that is.
+fn size_layer_by_line(layer: &mut Json, hung: Hang, line: &impl Fn(&str) -> Option<Line>) -> f64 {
+    let mut up = 0.0;
     let Some(layer) = layer.as_object_mut() else {
-        return;
+        return up;
     };
     if hung != Hang::default()
         && let Some((name, size)) = layer
@@ -425,6 +434,7 @@ fn size_layer_by_line(layer: &mut Json, hung: Hang, line: &impl Fn(&str) -> Opti
                 && let Some(before) = at.as_f64()
             {
                 *at = num(before - down);
+                up = down;
             }
         }
     }
@@ -480,6 +490,7 @@ fn size_layer_by_line(layer: &mut Json, hung: Hang, line: &impl Fn(&str) -> Opti
         };
         track(run.get_mut(TRACKING), height);
     }
+    up
 }
 
 /// The style key that names the outline format of the project's font.

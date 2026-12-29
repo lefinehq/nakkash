@@ -14,6 +14,7 @@ use tracing::instrument;
 
 use crate::animate::{self, AnimatorState, COUNTS, Parts, Turns};
 use crate::clock;
+use crate::shadow::Caster;
 use crate::shape::{self, ShapeDraw};
 use crate::space::{self, View};
 use crate::{
@@ -139,12 +140,14 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
     for (node, pins) in nodes.iter_mut().zip(pins) {
         node.pins = pins;
     }
+    let casters = crate::shadow::casters(&lights, &nodes);
     FrameState {
         frame,
         fps,
         nodes,
         view,
         lights,
+        casters,
     }
 }
 
@@ -174,6 +177,9 @@ pub struct NodeMoment {
     /// The lights that shade its canvas's 3D nodes then, as
     /// [`FrameState::lights`] holds them.
     pub lights: Vec<Light>,
+    /// What casts shadows on its canvas then, as [`FrameState::casters`]
+    /// holds them.
+    pub casters: Vec<Caster>,
 }
 
 /// Node `i` of a canvas evaluated at `moment` of the canvas's clock, and
@@ -183,7 +189,8 @@ pub struct NodeMoment {
 /// It evaluates only what the node depends on: the values and places of
 /// the node, its parents, the camera and its lights and their parents,
 /// and the nodes its
-/// corner pins rest on and their parents, each with the nodes whose
+/// corner pins rest on and their parents, and, where a light casts
+/// shadows, what casts them, each with the nodes whose
 /// outlines it rides and theirs in turn ([D158]), and the node's own
 /// content. Each
 /// is computed as [`evaluate_at`] and [`evaluate_comp_at`] compute it, so
@@ -226,7 +233,17 @@ pub fn evaluate_node_at(
         .enumerate()
         .filter(|(_, node)| matches!(node.content, NodeContent::Light(_)))
         .map(|(k, _)| k);
+    let casting = lit
+        .clone()
+        .any(|k| crate::shadow::casts(&values(&nodes[k], moment, canvas.fps)));
+    let casters: Vec<usize> = match casting {
+        true => (0..nodes.len())
+            .filter(|&k| Caster::may_be(&nodes[k]))
+            .collect(),
+        false => Vec::new(),
+    };
     for start in std::iter::once(i)
+        .chain(casters.iter().copied())
         .chain(camera)
         .chain(lit)
         .chain(pivots.iter().copied())
@@ -297,7 +314,14 @@ pub fn evaluate_node_at(
         let pins = crate::pin::pins(graph, canvas, &nodes[i], &of, i);
         node.pins = pins;
     }
-    NodeMoment { node, view, lights }
+    let cast: Vec<NodeState> = casters.iter().map(|&k| state(k, Need::Place)).collect();
+    let casters = crate::shadow::casters(&lights, &cast);
+    NodeMoment {
+        node,
+        view,
+        lights,
+        casters,
+    }
 }
 
 /// Where and when nodes are evaluated: the canvas `comp` of `graph`, seen

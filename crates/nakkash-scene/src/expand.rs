@@ -34,11 +34,16 @@ pub(crate) fn apply(item: &ItemState, at: &[usize], outlines: &mut [BezPath]) {
     let copies = item.number(props::EXPAND_COPIES).floor().max(0.0) as usize;
     let shift = item.number(props::EXPAND_COPY_OFFSET);
     let join = Join::of(item);
+    let cut = item.setting("loops") == "cut";
     for &i in at {
         let source = std::mem::take(&mut outlines[i]);
         let mut out = BezPath::new();
         for k in 1..=copies {
-            out.extend(&expand(&source, amount * (k as f64 + shift), join));
+            let amount = amount * (k as f64 + shift);
+            out.extend(&match cut {
+                true => expand_area(&source, amount, join),
+                false => expand(&source, amount, join),
+            });
         }
         outlines[i] = out;
     }
@@ -109,8 +114,33 @@ pub fn grow_outward(path: &BezPath, amount: f64) -> BezPath {
     out
 }
 
+/// The area `path` covers grown by `amount` px on every side, or shrunk where
+/// that is below 0: nothing is left of what is narrower than twice that
+/// ([D486]).
+///
+/// The moved sides are joined as in [`expand`], but go through the corner
+/// wherever the outline turns towards them. What they then go round the way
+/// the outline does is the area; what lies in a loop the other way is not.
+///
+/// [D486]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D486-an-expand-may-cut-its-loops.md
+pub(crate) fn expand_area(path: &BezPath, amount: f64, join: Join) -> BezPath {
+    if amount == 0.0 {
+        return path.clone();
+    }
+    // As simple contours around the area, clockwise on the screen with
+    // their holes the other way: the left of every side is outside.
+    let area = crate::boolean::combine(path, &BezPath::new(), crate::boolean::Op::Union);
+    crate::boolean::wound(&moved(&area, amount, join, false))
+}
+
 /// `path` with every subpath moved `amount` to the left of the way it runs.
 pub(crate) fn expand(path: &BezPath, amount: f64, join: Join) -> BezPath {
+    moved(path, amount, join, true)
+}
+
+/// As [`expand`]; sides that turn in are cut where they cross only where
+/// `crossing` says so, and go through the corner elsewhere.
+fn moved(path: &BezPath, amount: f64, join: Join, crossing: bool) -> BezPath {
     if amount == 0.0 {
         return path.clone();
     }
@@ -125,7 +155,7 @@ pub(crate) fn expand(path: &BezPath, amount: f64, join: Join) -> BezPath {
                 .chain(sides.iter().rev().map(PathSeg::reverse))
                 .collect(),
         };
-        if let Some(moved) = expand_loop(&loop_sides, amount, join) {
+        if let Some(moved) = expand_loop(&loop_sides, amount, join, crossing) {
             out.extend(&moved);
         }
     }
@@ -242,7 +272,7 @@ fn move_side(seg: &PathSeg, amount: f64) -> Vec<PathSeg> {
 
 /// A closed loop of `sides`, moved `amount` and joined; `None` if it has no
 /// sides.
-fn expand_loop(sides: &[PathSeg], amount: f64, join: Join) -> Option<BezPath> {
+fn expand_loop(sides: &[PathSeg], amount: f64, join: Join, crossing: bool) -> Option<BezPath> {
     if sides.is_empty() {
         return None;
     }
@@ -268,7 +298,7 @@ fn expand_loop(sides: &[PathSeg], amount: f64, join: Join) -> Option<BezPath> {
         let turn = arriving.cross(leaving);
         let parting = turn * amount > 0.0 || (turn.abs() <= EPSILON && arriving.dot(leaving) < 0.0);
         if !parting {
-            if cut_where_crossing(&mut moved, j, next) {
+            if crossing && cut_where_crossing(&mut moved, j, next) {
                 continue;
             }
             // Sides that turn in but do not cross go through the corner.

@@ -65,7 +65,9 @@ pub fn property(name: &str, layer: &Map<String, Value>, content: &str) -> bool {
             && [key::RECT, key::IMAGE, key::VIDEO, key::COMP].contains(&content)
             && !layer.contains_key(key::COLLAPSE)
             && !sets(layer, &Prop::SOLID));
-    depth && aims && plays && rides && lights && shaded && solid && rolled
+    // Only a sphere is swept (D489).
+    let swept = sphere || !Prop::SWEEP.contains(&prop);
+    depth && aims && swept && plays && rides && lights && shaded && solid && rolled
 }
 
 /// Whether the layer written as `layer` sets or animates one of `props`.

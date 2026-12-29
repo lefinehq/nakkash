@@ -112,11 +112,28 @@ impl Lowering<'_> {
         self.whole(id, picture, true)
     }
 
-    /// `picture`, one layer, once more.
+    /// `picture` once more: its layers have numbers of their own, name each
+    /// other by them, and are as blurred by their motion.
     pub(super) fn twin(&mut self, picture: &Picture) -> Picture {
         let mut twin = picture.clone();
+        let old: Vec<u32> = twin.layers.iter().map(|layer| layer.id).collect();
         for layer in &mut twin.layers {
             layer.id = self.numbers.next();
+        }
+        let new: Vec<u32> = twin.layers.iter().map(|layer| layer.id).collect();
+        for (was, is) in old.iter().zip(&new) {
+            if let Some(blur) = self.blurs.get(was).copied() {
+                self.blurs.insert(*is, blur);
+            }
+        }
+        let renumbered = |id: &mut Option<u32>| {
+            if let Some(at) = id.and_then(|id| old.iter().position(|&was| was == id)) {
+                *id = Some(new[at]);
+            }
+        };
+        for layer in &mut twin.layers {
+            renumbered(&mut layer.matte_layer);
+            renumbered(&mut layer.parent);
         }
         twin
     }
@@ -144,7 +161,7 @@ impl Lowering<'_> {
 
     /// The opaque `colors`, which an alpha as bright as `alpha` has already
     /// multiplied, with that alpha.
-    fn parted(&mut self, id: Id, colors: Picture, mut alpha: Picture) -> Picture {
+    pub(super) fn parted(&mut self, id: Id, colors: Picture, mut alpha: Picture) -> Picture {
         affect(&mut alpha, shift(BY_RED));
         let cut = self.matted_with(id, colors, alpha, false);
         let mut cut = self.whole(id, cut, false);

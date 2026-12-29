@@ -2219,7 +2219,9 @@ impl<'a> Painter<'a> {
         };
         let clip = layer.shown_clip();
         let lighting = projection.lighting.as_deref();
+        let canvas = self.screen.px_of(parent);
         let laid = self.laid_lit(&plan, &maps, lighting, in_floats, |sub| {
+            sub.screen.canvas = canvas;
             sub.on_plane(layer, steps, clip.as_ref(), plan.local, as_body)
         })?;
         self.lay_drawn(layer, laid, opacity, blend, parent)
@@ -2284,6 +2286,7 @@ impl<'a> Painter<'a> {
         {
             sub.screen = self.screen.under(to_here);
         }
+        sub.screen.canvas = self.screen.px_of(parent);
         let clip = layer.shown_clip();
         sub.on_plane(layer, steps, clip.as_ref(), plan.local, as_body)?;
         let cap = match sub.finish()? {
@@ -2441,7 +2444,9 @@ impl<'a> Painter<'a> {
             };
             let clip = layer.shown_clip();
             let lighting = projection.lighting.as_deref();
+            let canvas = self.screen.px_of(parent);
             let laid = self.laid_lit(&plan, &maps, lighting, self.floats(), |sub| {
+                sub.screen.canvas = canvas;
                 sub.on_plane(layer, &steps, clip.as_ref(), plan.local, false)
             })?;
             planes.push(crossing::Plane {
@@ -3156,13 +3161,24 @@ impl<'a> Painter<'a> {
         }
     }
 
+    /// The screen `stroke`'s lengths are measured on, none for the layer it
+    /// is drawn on.
+    fn measured(&self, stroke: &StrokeStyle) -> Option<Screen> {
+        match stroke.space {
+            WidthSpace::Layer => None,
+            WidthSpace::Screen => Some(self.screen),
+            WidthSpace::Canvas => self.screen.canvas.map(|wide| self.screen.by_canvas(wide)),
+        }
+    }
+
     fn path(&mut self, draw: &PathDraw, transform: Affine) {
         // A dash pattern finer than a px is seen as the share of the solid
         // stroke it covers (D188).
         if let DrawStyle::Stroke(stroke) = &draw.style
-            && let Some((solid, cover)) = stroke.seen_solid(match stroke.space {
-                WidthSpace::Layer => crate::taper::stretch(transform),
-                WidthSpace::Screen => 1.0,
+            && let Some((solid, cover)) = stroke.seen_solid(match self.measured(stroke) {
+                None => crate::taper::stretch(transform),
+                Some(_) if stroke.space == WidthSpace::Screen => 1.0,
+                Some(_) => self.screen.canvas.unwrap_or(1.0),
             })
         {
             if cover > 0.0 {
@@ -3176,9 +3192,9 @@ impl<'a> Painter<'a> {
             return;
         }
         if let DrawStyle::Stroke(stroke) = &draw.style
-            && stroke.space == WidthSpace::Screen
+            && let Some(screen) = self.measured(stroke)
         {
-            return self.screen_stroke(draw, stroke, transform);
+            return self.screen_stroke(draw, stroke, transform, &screen);
         }
         self.ctx.set_transform(transform);
         self.set_paint(&draw.paint);
@@ -3213,9 +3229,14 @@ impl<'a> Painter<'a> {
     /// frame and laid back onto this painter's grid ([`screen::lay`]).
     ///
     /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
-    fn screen_stroke(&mut self, draw: &PathDraw, stroke: &StrokeStyle, transform: Affine) {
-        let Some(laid) = screen::lay(&draw.path, stroke, transform, &self.screen, self.window())
-        else {
+    fn screen_stroke(
+        &mut self,
+        draw: &PathDraw,
+        stroke: &StrokeStyle,
+        transform: Affine,
+        screen: &Screen,
+    ) {
+        let Some(laid) = screen::lay(&draw.path, stroke, transform, screen, self.window()) else {
             return;
         };
         match laid {
@@ -3300,9 +3321,23 @@ impl<'a> Painter<'a> {
     }
 
     fn glyphs(&mut self, draw: &GlyphDraw, transform: Affine) -> Result<()> {
+        let outlines = glyph::outlines(draw);
+        if let (Some(outlines), DrawStyle::Stroke(stroke)) = (&outlines, &draw.style)
+            && self.measured(stroke).is_some()
+        {
+            for outline in outlines {
+                let line = PathDraw {
+                    path: outline.clone(),
+                    paint: draw.paint.clone(),
+                    style: draw.style.clone(),
+                };
+                self.path(&line, transform);
+            }
+            return Ok(());
+        }
         self.ctx.set_transform(transform);
         self.set_paint(&draw.paint);
-        if let Some(outlines) = glyph::outlines(draw) {
+        if let Some(outlines) = outlines {
             for outline in &outlines {
                 match &draw.style {
                     DrawStyle::Fill(rule) => {

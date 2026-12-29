@@ -13,7 +13,7 @@
 use nakkash_format::shorthand::MATTE_MODES;
 use nakkash_format::text::{
     ALIGNS, ANCHORS_BY, CAPS, KERNINGS, MISSING_GLYPHS, OUTLINES, PAINT_ORDERS, PAINTS_ACROSS,
-    SCRIPTS, STROKE_CAPS, STROKE_JOINS,
+    SCRIPTS, STROKE_CAPS, STROKE_JOINS, STROKE_SPACES,
 };
 use nakkash_format::{BLEND_MODES, key};
 
@@ -363,13 +363,14 @@ pub fn matte_modes() -> Vec<&'static str> {
 const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
 
 /// The text style keys, in `STYLE_KEYS` order.
-pub const STYLE: [Row; 40] = [
+pub const STYLE: [Row; 41] = [
     draw("font", Form::Font, 0.3),
     draw("italic", Form::Flag, 0.2),
     draw("fill", Form::Colour, 0.4),
     draw("stroke", Form::Colour, 0.2),
     draw("stroke-width", Form::Number(0.0, 12.0), 0.2),
     draw("stroke-join", Form::Choice(|| names(&STROKE_JOINS)), 0.1),
+    draw("stroke-space", Form::Choice(|| names(&STROKE_SPACES)), 0.05),
     draw("stroke-dash", Form::Dashes, 0.1),
     draw("stroke-cap", Form::Choice(|| names(&STROKE_CAPS)), 0.1),
     draw("paint", Form::Choice(|| names(&PAINT_ORDERS)), 0.1),

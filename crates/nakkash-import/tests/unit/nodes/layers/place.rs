@@ -5,7 +5,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
-use crate::model::TrackMatte;
+use crate::model::{Layer, TrackMatte};
 use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{lowered, notes, stacks, top, value};
 
@@ -81,6 +81,21 @@ fn an_apply_mode_is_a_blend_mode(
     );
     assert_eq!(top(&made)[0].blend_mode, expected);
     assert_eq!(notes(&made), named);
+}
+
+/// What is below has the room the picture above leaves ([D492]).
+///
+/// [D492]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D492-what-a-shadow-and-a-disjoint-merge-show.md
+#[test]
+fn a_disjoint_merge_fills_what_is_left() {
+    let made = merged("Operator = Input { Value = FuID { \"Disjoint\" } }", "");
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let filling = stacks(&made)
+        .into_iter()
+        .flat_map(|(_, stack)| &stack.layers)
+        .filter(|layer| layer.blend_mode == BlendMode::AlphaAdd)
+        .count();
+    assert_eq!(filling, 1);
 }
 
 #[test]
@@ -234,6 +249,39 @@ fn a_path_is_followed_by_its_length_in_shares(
         let off = (at[0] - expected[0]).hypot(at[1] - expected[1]);
         assert!(off < 1e-3, "at {time}: {at:?}");
     }
+}
+
+/// The names of the layers a switch with `inputs` between two pictures shows
+/// at the start and after ten frames.
+fn switched(inputs: &str) -> (Lowered, [Vec<String>; 2]) {
+    let made = lowered(&format!(
+        "N = BezierSpline {{ KeyFrames = {{
+             [0] = {{ 0 }}, [5] = {{ 1, Flags = {{ StepIn = true }} }} }} }},
+         A = Background {{ }}, B = Background {{ }}, S = Switch {{ Inputs = {{
+             Name0 = Input {{ Value = \"One\" }}, Input0 = Input {{ SourceOp = \"A\" }},
+             Input1 = Input {{ SourceOp = \"B\" }}, {inputs} }} }},"
+    ));
+    let shown = [0.0, 1.0].map(|time| {
+        let there = |layer: &&Layer| {
+            let opacity = value(layer, "ADBE Opacity", time);
+            let opacity = opacity.and_then(|opacity| opacity.numbers());
+            opacity.is_none_or(|opacity| opacity[0] > 0.0)
+        };
+        let layers = top(&made).iter().filter(there);
+        layers.map(|layer| layer.name.clone()).collect()
+    });
+    (made, shown)
+}
+
+#[rstest]
+#[case::the_first_as_usual("", ["A", "A"])]
+#[case::the_one_it_names("Source = Input { Value = 1 }", ["B", "B"])]
+#[case::to_the_nearest("Source = Input { Value = 0.6 }", ["B", "B"])]
+#[case::another_later("Source = Input { SourceOp = \"N\", Source = \"Value\" }", ["A", "B"])]
+fn a_switch_shows_the_picture_its_number_names(#[case] inputs: &str, #[case] expected: [&str; 2]) {
+    let (made, shown) = switched(inputs);
+    assert_eq!(shown, expected.map(|name| vec![name.to_owned()]));
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[test]

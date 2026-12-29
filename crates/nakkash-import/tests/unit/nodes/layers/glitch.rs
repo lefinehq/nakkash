@@ -6,7 +6,7 @@ use pretty_assertions::assert_eq;
 use super::*;
 use crate::model::{Child, Layer};
 use crate::nodes::layers::Lowered;
-use crate::nodes::layers::tests::{lowered, notes, top};
+use crate::nodes::layers::tests::{lowered, notes, stacks, top};
 
 /// A picture through a tool of `kind` with `inputs`.
 fn through(kind: &str, inputs: &str) -> Lowered {
@@ -88,4 +88,44 @@ fn one_copy_is_the_picture_and_more_lie_over_it() {
     let mut sizes: Vec<f64> = layers.iter().map(wide).collect();
     sizes.sort_by(f64::total_cmp);
     assert_eq!(sizes, [0.25, 0.5, 1.0]);
+}
+
+/// The parts of its colours are added up, which counts their alphas more
+/// than once: what they make takes the alpha of the copies, and keeps its
+/// light.
+#[test]
+fn copies_of_one_colour_have_the_alpha_of_the_copies() {
+    let made = through(
+        "Fuse.Duplicate",
+        &(is("ProcessGreen", 0.0) + &is("ProcessBlue", 0.0)),
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let taken = |layer: &Layer, part: &str| {
+        let name = format!("{ALPHA_OF}-{part}");
+        let mut all = layer.properties.properties();
+        let found = all.find(|property| property.match_name == name);
+        found.map(|property| property.value.clone())
+    };
+    let (shown, layers) = stacks(&made)
+        .into_iter()
+        .find_map(|(_, stack)| {
+            let layers = &stack.layers;
+            let shown = layers.iter().find(|at| taken(at, "Picture").is_some())?;
+            Some((shown, layers))
+        })
+        .expect("a layer that takes an alpha");
+    let Some(Stream::Static(Kept::Layer(read))) = taken(shown, "Picture") else {
+        panic!("a layer it takes it from");
+    };
+    // That one is only read.
+    let read = layers.iter().find(|layer| layer.id == read);
+    assert!(read.is_some_and(|layer| !layer.switches.enabled));
+    assert_eq!(
+        taken(shown, "Keeps"),
+        Some(Stream::Static(Kept::Number(1.0)))
+    );
+    assert_eq!(
+        taken(shown, "Times"),
+        Some(Stream::Static(Kept::Number(0.0)))
+    );
 }

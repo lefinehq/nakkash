@@ -58,6 +58,8 @@ pub(crate) fn params(plan: &ShadePlan, count: u32, row: u32, width: u16, bytes: 
         bands,
         band_softness,
         specular_color,
+        // A plan is only made where it is 1.
+        two_sided: _,
     } = plan.material;
     let vec = |[x, y, z]: Vec3| [x as f32, y as f32, z as f32, 0.0];
     let mut params = Params::new()

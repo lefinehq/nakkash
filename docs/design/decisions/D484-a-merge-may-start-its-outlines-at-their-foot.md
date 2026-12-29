@@ -1,0 +1,6 @@
+### D484. A merge may start its outlines at their foot
+
+- **Decision:** a `merge` takes `start`. `sweep`, the default, leaves its outlines as combining the areas makes them. `foot` turns each to run counterclockwise, a hole clockwise, and starts it at the end of the first side that rises from its lowest point, the left of two as low; a side that is a curve counts from its very start. The importer of compositions of nodes writes `foot` where a part of the outline of joined shapes is drawn.
+- **Decision:** the line around joined shapes, whole or in part, is drawn as a line and not as the area; and a shape made of several outlines is joined with another as the one area it covers.
+- **Why:** how far along an outline a line is written says nothing without where the outline starts.
+- **Evidence:** 22 pairs of shapes joined in each way, the first 12 % of their outline drawn, in the original's own frames: rectangles beside and across one another in both orders, one turned by 20° and by 45°, ellipses, rounded corners, two apart, a hole and two legs as long. All start where this rule says. A point halfway up the side of a rectangle counts as the end of a side, which is where the original's rectangle starts itself.

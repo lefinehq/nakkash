@@ -12,17 +12,17 @@ use super::computed::Wants;
 use super::place::number;
 use super::{Lowering, Picture, group_of, transform_of};
 use crate::channel::{Channel, Kind};
-use crate::layered::{own_camera, own_light, own_solid};
+use crate::layered::{own_ball, own_camera, own_light, own_solid};
 use crate::model::{
     AutoOrient, Child, Color, Group, Layer, LayerKind, LightType, Property, Stream, Value as Kept,
 };
 use crate::nodes::graph::{Id, Source};
 
 /// The most tools of a scene wired behind one another that are followed.
-const DEEPEST: usize = 64;
+pub(super) const DEEPEST: usize = 64;
 /// How far from the middle of a scene the eye is that a file states none
 /// for, and how many degrees of it that sees from the foot to the top.
-const EYE: (f64, f64) = (2.0, 45.0);
+pub(super) const EYE: (f64, f64) = (2.0, 45.0);
 /// How near to it what a scene shows starts, where the file states none: no
 /// farther than this is cut in the originals.
 const NEAR: f64 = 0.05;
@@ -34,15 +34,26 @@ const FADES: (f64, f64) = (1.0, 0.05);
 const CONE: (f64, f64) = (30.0, 1.0);
 /// How strong the highlights of a material are and how tight, where the
 /// file states neither.
-const SHINE: f64 = 1.0;
-const SHARP: f64 = 50.0;
+pub(super) const SHINE: f64 = 1.0;
+pub(super) const SHARP: f64 = 50.0;
 /// How far the side of a cylinder is from its axis and how high it is, in
 /// the file's units, where it states neither.
 const CYLINDER: (f64, f64) = (1.0, 2.0);
+/// How far the surface of a ball is from its middle, and how long a side of a
+/// flat sheet is, in the file's units, where it states neither.
+const BALL: f64 = 1.0;
+const SHEET: f64 = 1.0;
+/// How far before a camera the picture it holds up stands, where the file
+/// does not say.
+const HELD: f64 = 5.0;
+/// How much of its light a light's shadows take, how fine a picture they are
+/// drawn from and by how many of its steps down a surface is let off its own,
+/// where the file states none: measured.
+const SHADOWS: (f64, f64, f64) = (0.5, 1024.0, 10.0);
 /// How strong those of letters are, and of their walls and bevel.
 const SHINES: [&str; 2] = ["SpecularIntensity", "SpecularIntensityBevel"];
 /// What starts the name of what moves a tool of a scene.
-const MOVE: &str = "Transform3DOp.";
+pub(super) const MOVE: &str = "Transform3DOp.";
 /// The lights, and what each is as a layer.
 const LIGHTS: [(&str, LightType); 4] = [
     ("LightAmbient", LightType::Ambient),
@@ -60,6 +71,12 @@ struct Scene {
     unit: f64,
     /// Whether its lights are on.
     lit: bool,
+    /// Whether they cast shadows.
+    shadows: bool,
+    /// What the camera holds up before it, behind all that stands there.
+    held_up: Vec<Layer>,
+    /// Whether it has anything whose shadow is not drawn.
+    shadowless: bool,
     /// The camera it is seen by, where it holds one.
     eye: Option<Layer>,
     /// How near to the camera it starts to show, in its units.
@@ -225,12 +242,17 @@ impl Lowering<'_> {
             lowering.fixed(id, &format!("{by}.{name}"), 0.0) != 0.0
         };
         let lit = on("LightingEnabled", self);
-        if lit && on("ShadowsEnabled", self) {
-            self.note(id, "the shadows of a scene");
+        let shadows = lit && on("ShadowsEnabled", self);
+        if stretched.is_empty()
+            && let Some(picture) = self.sheeted(id, root, size, lit)
+        {
+            return Some(self.masked_by(id, picture));
         }
         let sources: Vec<Channel> = stretched.iter().map(|tool| self.stretch(*tool)).collect();
         let sources: Vec<&Channel> = sources.iter().collect();
-        let mut picture = self.over(&sources, |lowering| lowering.set(id, root, size, lit));
+        let mut picture = self.over(&sources, |lowering| {
+            lowering.set(id, root, size, [lit, shadows])
+        });
         for tool in stretched.into_iter().rev() {
             picture = self.restretched(tool, picture);
         }
@@ -238,14 +260,17 @@ impl Lowering<'_> {
     }
 
     /// The scene that `root` gives as `id` sees it, a picture of `size`,
-    /// with its lights on where it is `lit`.
-    fn set(&mut self, id: Id, root: Id, size: [f64; 2], lit: bool) -> Picture {
+    /// with its lights on and their shadows cast as it says.
+    fn set(&mut self, id: Id, root: Id, size: [f64; 2], [lit, shadows]: [bool; 2]) -> Picture {
         let zoom = size[1] / 2.0 / libm::tan(EYE.1.to_radians() / 2.0);
         let mut scene = Scene {
             layers: Vec::new(),
             middle: size.map(|side| side / 2.0),
             unit: zoom / EYE.0,
             lit,
+            shadows,
+            held_up: Vec::new(),
+            shadowless: false,
             eye: None,
             near: NEAR,
             fades: None,
@@ -253,6 +278,17 @@ impl Lowering<'_> {
         let before = self.unit.replace(scene.unit);
         self.staged(root, None, &mut scene, 0);
         self.unit = before;
+        scene.layers.append(&mut scene.held_up);
+        let cast = |layer: &Layer| {
+            let mut groups = layer.properties.children.iter();
+            groups.any(|child| matches!(child, Child::Group(g) if g.properties().any(|p| p.match_name == own_light::SHADOW)))
+        };
+        if scene.shadowless && scene.layers.iter().any(cast) {
+            self.note(
+                id,
+                "the shadows of letters and of cylinders in a scene (left out)",
+            );
+        }
         let kinds = |scene: &Scene, kind| scene.layers.iter().any(|layer| layer.kind == kind);
         if lit && !kinds(&scene, LayerKind::Light) {
             // Without a light all of it is black, not as it is.
@@ -322,10 +358,54 @@ impl Lowering<'_> {
             }),
         };
         scene.near = self.fixed(id, "PerspNearClip", NEAR);
+        // The picture it holds up before it, as wide as it sees there, is
+        // measured as one.
+        let unit = self.unit.take();
+        let held = self.wired(id, "ImageInput");
+        self.unit = unit;
+        let held = held.map(|picture| (picture, self.number(id, "IDepth", HELD)));
+        let look = (held.is_some() && scene.lit).then(|| self.material_of(id, "MtlStdInputs."));
         self.unless_read(id);
+        let seen = zoom.clone();
         let zoom = self.stream(&[&zoom], Kind::Numbers, number);
         let holds = self.hung(id, parent, scene);
         let name = self.graph.tool(id).name.clone();
+        if let Some((picture, away)) = held {
+            let [wide, tall] = picture.size;
+            if wide > 0.0 && tall > 0.0 {
+                let away = away.scaled(scene.unit, 0.0);
+                let across = 2.0 * scene.middle[0] / wide * 100.0;
+                let grown = match (seen.still(), away.still()) {
+                    (Some(zoom), _) => away.scaled(across / zoom, 0.0),
+                    _ => Channel::each_frame(self.clock, super::computed::CLOSE, |frame| {
+                        away.at(frame) / seen.at(frame) * across
+                    }),
+                };
+                let item = self.item(&name, picture);
+                let mut sheet = self.showing(id, item, [wide, tall]).layers.remove(0);
+                sheet.switches.three_d = true;
+                sheet.parent = holds;
+                let at = if holds.is_some() {
+                    [0.0; 2]
+                } else {
+                    scene.middle
+                };
+                let vector = |v: &[f64]| Kept::Vector3([v[0], v[1], v[2]]);
+                let sides = at.map(Channel::Still);
+                let place = self.stream(&[&sides[0], &sides[1], &away], Kind::Straight, vector);
+                let grown = self.stream(&[&grown], Kind::Numbers, |v| {
+                    Kept::Vector3([v[0] / 100.0; 3])
+                });
+                let anchor = Stream::Static(Kept::Vector3([0.5, 0.5, 0.0]));
+                transform_of(&mut sheet).children = vec![
+                    Property::new("ADBE Anchor Point", anchor).into(),
+                    Property::new("ADBE Position", place).into(),
+                    Property::new("ADBE Scale", grown).into(),
+                ];
+                sheet.properties.children.extend(look.map(Child::from));
+                scene.held_up.push(sheet);
+            }
+        }
         let mut eye = self.eye(&name, zoom);
         eye.parent = holds;
         let [x, y] = if holds.is_some() {
@@ -404,7 +484,7 @@ impl Lowering<'_> {
             }
             "PipeRouter" => self.staged_from(id, "Input", parent, scene, deep),
             "Text3D" => self.stood_words(id, parent, scene),
-            "Shape3D" => self.rolled(id, parent, scene),
+            "Shape3D" => self.shaped(id, parent, scene),
             "Camera3D" => self.seen_by(id, parent, scene),
             _ => match light {
                 Some((_, kind)) if scene.lit => self.light(id, *kind, parent, scene),
@@ -536,6 +616,7 @@ impl Lowering<'_> {
 
     /// Stands the words of `id` in `scene`, hung from `parent`.
     fn stood_words(&mut self, id: Id, parent: Option<u32>, scene: &mut Scene) {
+        scene.shadowless = true;
         let half = scene.unit / 2.0;
         let stands = self.stationed(id, false, parent.is_some(), [half; 2], scene);
         let Some(picture) = self.words(id) else {
@@ -569,30 +650,10 @@ impl Lowering<'_> {
         }
     }
 
-    /// Stands the shape `id` in `scene`, hung from `parent`: a cylinder, whose
-    /// picture goes once round it, its middle to the left ([D462]).
-    ///
-    /// [D462]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D462-a-3d-layer-may-be-rolled-round-a-cylinder.md
-    fn rolled(&mut self, id: Id, parent: Option<u32>, scene: &mut Scene) {
-        const SHAPE: &str = "SurfaceCylinderInputs";
+    /// Stands the shape `id` in `scene`, hung from `parent`.
+    fn shaped(&mut self, id: Id, parent: Option<u32>, scene: &mut Scene) {
         let shape = self.choice(id, "Shape");
         let shape = shape.as_deref().unwrap_or("SurfacePlaneInputs");
-        if shape != SHAPE {
-            let what = shape
-                .trim_start_matches("Surface")
-                .trim_end_matches("Inputs");
-            let what = format!("a `{what}` in a scene (left out)");
-            self.note(id, what);
-            self.asked.remove(&id);
-            return;
-        }
-        let side = |name: &str, usual: f64, lowering: &mut Self| {
-            lowering
-                .fixed(id, &format!("{SHAPE}.{name}"), usual)
-                .max(0.0)
-        };
-        let radius = side("Radius", CYLINDER.0, self);
-        let high = side("Height", CYLINDER.1, self);
         // How finely the original cuts it, and what else than its picture it
         // gives.
         let others: Vec<String> = self
@@ -607,22 +668,161 @@ impl Lowering<'_> {
                 last.starts_with("SubdivisionLevel") || nests.contains(&last)
             })
             .collect();
-        self.asked.entry(id).or_default().extend(others);
-        let stands = self.stationed(id, false, parent.is_some(), [0.0; 2], scene);
-        if self.fixed(id, "MtlStdInputs.UseTwoSidedLighting", 0.0) == 0.0 && scene.lit {
-            self.note(id, "a cylinder lit from outside only (lit inside too)");
+        match shape {
+            "SurfaceCylinderInputs" => self.rolled(id, parent, scene),
+            "SurfaceSphereInputs" => self.ball(id, parent, scene),
+            "SurfacePlaneInputs" => self.sheet(id, parent, scene),
+            _ => {
+                let what = shape
+                    .trim_start_matches("Surface")
+                    .trim_end_matches("Inputs");
+                let what = format!("a `{what}` in a scene (left out)");
+                self.note(id, what);
+                self.asked.remove(&id);
+                return;
+            }
         }
+        self.asked.entry(id).or_default().extend(others);
+    }
+
+    /// The colour of the shape `id` where no picture is on it.
+    fn coat(&mut self, id: Id) -> Color {
+        let [r, g, b] = ["Red", "Green", "Blue"]
+            .map(|part| self.fixed(id, &format!("MtlStdInputs.Diffuse.Color.{part}"), 1.0));
+        Color { r, g, b, a: 1.0 }
+    }
+
+    /// The picture on the shape `id`: what is wired to it, or a sheet of its
+    /// colour, as large as `size` says.
+    fn coated(&mut self, id: Id, size: [f64; 2]) -> Picture {
         // It is a picture of its own, measured as one.
         let unit = self.unit.take();
         let given = self.wired(id, "MaterialInput");
         self.unit = unit;
-        let picture = given.unwrap_or_else(|| {
-            let parts = ["Red", "Green", "Blue"];
-            let [r, g, b] = parts
-                .map(|part| self.fixed(id, &format!("MtlStdInputs.Diffuse.Color.{part}"), 1.0));
-            let size = self.frame;
-            self.plain(id, size, Color { r, g, b, a: 1.0 }, self.span())
-        });
+        given.unwrap_or_else(|| {
+            let color = self.coat(id);
+            self.plain(id, size, color, self.span())
+        })
+    }
+
+    /// Stands the ball `id` in `scene`, hung from `parent`, or the part of it
+    /// its sweep leaves ([D489]).
+    ///
+    /// [D489]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D489-a-sphere-may-be-swept-part-of-the-way-round.md
+    fn ball(&mut self, id: Id, parent: Option<u32>, scene: &mut Scene) {
+        let named = |name: &str| format!("SurfaceSphereInputs.{name}");
+        let radius = self.fixed(id, &named("Radius"), BALL).max(0.0) * scene.unit;
+        let [start, end] = [("StartSweep", 0.0), ("EndSweep", 360.0)]
+            .map(|(name, usual)| self.number(id, &named(name), usual));
+        // What the original draws leaves them out.
+        self.seen(id, &[&named("StartLatitude"), &named("EndLatitude")]);
+        if self.graph.wired(id, "MaterialInput") {
+            self.note(id, "a picture on a ball (its colour)");
+        }
+        let color = super::fill::clamped(self.coat(id));
+        let stands = self.stationed(id, false, parent.is_some(), [0.0; 2], scene);
+        if radius <= 0.0 {
+            return;
+        }
+        let name = self.graph.tool(id).name.clone();
+        let span = self.drawn_span(id);
+        let mut ball = self.layer(&name, LayerKind::Av, span);
+        ball.switches.three_d = true;
+        ball.parent = parent;
+        transform_of(&mut ball).children = stands;
+        let still = |name: &str, value: Kept| Property::new(name, Stream::Static(value)).into();
+        let mut own: Vec<Child> = vec![
+            still(own_ball::RADIUS, Kept::Number(radius)),
+            still(own_ball::COLOR, Kept::Color(color)),
+        ];
+        for (name, usual, side) in [(own_ball::START, 0.0, start), (own_ball::END, 360.0, end)] {
+            if side.still() != Some(usual) {
+                let side = self.stream(&[&side], Kind::Numbers, number);
+                own.push(Property::new(name, side).into());
+            }
+        }
+        let own = Group::new(own_ball::BALL, own);
+        ball.properties.children.push(own.into());
+        if scene.lit {
+            let look = self.material_of(id, "MtlStdInputs.");
+            ball.properties.children.push(look.into());
+        }
+        scene.layers.push(ball);
+    }
+
+    /// Stands the flat sheet `id` in `scene`, hung from `parent`.
+    fn sheet(&mut self, id: Id, parent: Option<u32>, scene: &mut Scene) {
+        let named = |name: &str| format!("SurfacePlaneInputs.{name}");
+        let wide = self.fixed(id, &named("Width"), SHEET).max(0.0);
+        let high = match self.fixed(id, &named("SizeLock"), 1.0) != 0.0 {
+            true => {
+                self.seen(id, &[&named("Height")]);
+                wide
+            }
+            false => self.fixed(id, &named("Height"), SHEET).max(0.0),
+        };
+        let stands = self.stationed(id, false, parent.is_some(), [0.0; 2], scene);
+        let size = [wide, high].map(|side| side * scene.unit);
+        let picture = self.coated(id, size.map(|side| side.round().max(1.0)));
+        let [across, down] = picture.size;
+        if wide <= 0.0 || high <= 0.0 || across <= 0.0 || down <= 0.0 {
+            return;
+        }
+        let name = self.graph.tool(id).name.clone();
+        let mut null = self.null(&name, parent);
+        transform_of(&mut null).children = stands;
+        // A sheet of one colour is a layer that casts a shadow; a picture is
+        // not.
+        let mut sheet = match (picture.single, picture.layers) {
+            (_, mut layers) if layers.len() == 1 && !self.graph.wired(id, "MaterialInput") => {
+                layers.remove(0)
+            }
+            (single, layers) => {
+                scene.shadowless = true;
+                let picture = Picture {
+                    size: [across, down],
+                    layers,
+                    single,
+                };
+                let item = self.item(&name, picture);
+                self.showing(id, item, [across, down]).layers.remove(0)
+            }
+        };
+        sheet.switches.three_d = true;
+        sheet.parent = Some(null.id);
+        scene.layers.push(null);
+        let still = |name: &str, value: Kept| Property::new(name, Stream::Static(value)).into();
+        transform_of(&mut sheet).children = vec![
+            still("ADBE Anchor Point", Kept::Vector3([0.5, 0.5, 0.0])),
+            still("ADBE Position", Kept::Vector3([0.0; 3])),
+            still(
+                "ADBE Scale",
+                Kept::Vector3([size[0] / across, size[1] / down, 1.0]),
+            ),
+        ];
+        if scene.lit {
+            let look = self.material_of(id, "MtlStdInputs.");
+            sheet.properties.children.push(look.into());
+        }
+        scene.layers.push(sheet);
+    }
+
+    /// Stands the cylinder `id` in `scene`, hung from `parent`, whose
+    /// picture goes once round it, its middle to the left ([D462]).
+    ///
+    /// [D462]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D462-a-3d-layer-may-be-rolled-round-a-cylinder.md
+    fn rolled(&mut self, id: Id, parent: Option<u32>, scene: &mut Scene) {
+        const SHAPE: &str = "SurfaceCylinderInputs";
+        scene.shadowless = true;
+        let side = |name: &str, usual: f64, lowering: &mut Self| {
+            lowering
+                .fixed(id, &format!("{SHAPE}.{name}"), usual)
+                .max(0.0)
+        };
+        let radius = side("Radius", CYLINDER.0, self);
+        let high = side("Height", CYLINDER.1, self);
+        let stands = self.stationed(id, false, parent.is_some(), [0.0; 2], scene);
+        let picture = self.coated(id, self.frame);
         let [wide, tall] = picture.size;
         if radius <= 0.0 || high <= 0.0 || wide <= 0.0 || tall <= 0.0 {
             return;
@@ -686,7 +886,15 @@ impl Lowering<'_> {
         let sharp = self.fixed(id, &side("Exponent"), SHARP);
         let shine_of = ["Red", "Green", "Blue"]
             .map(|part| self.number(id, &side(&format!("Color.{part}")), 1.0));
-        self.answering(shine, sharp, &shine_of)
+        let both = self.fixed(id, &format!("{group}UseTwoSidedLighting"), 0.0) != 0.0;
+        let mut look = self.answering(shine, sharp, &shine_of);
+        if !both {
+            // Its back is lit as its front is ([D489]).
+            let none = Stream::Static(Kept::Number(0.0));
+            look.children
+                .push(Property::new(own_light::TWO_SIDED, none).into());
+        }
+        look
     }
 
     /// What answers light with highlights as strong as `shine` and as tight
@@ -708,6 +916,51 @@ impl Lowering<'_> {
                 Property::new(own_light::SHINE, shine_of).into(),
             ],
         )
+    }
+
+    /// How much of its light the shadows of the light `id` take, how wide
+    /// their soft edge is and how far a surface is let off its own, both as
+    /// shares of how wide it shines ([D488]); `None` where it casts none, as
+    /// where the scene shows none.
+    ///
+    /// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+    fn shadow_of(&mut self, id: Id, shown: bool) -> Option<[f64; 3]> {
+        let named = |name: &str| format!("ShadowLightInputs3D.{name}");
+        // What the original draws with leaves the colour out, and what is
+        // cast exactly needs no more bias.
+        let left = [
+            "Nest",
+            "ShadowColor.Red",
+            "ShadowColor.Green",
+            "ShadowColor.Blue",
+            "AdditiveBias",
+        ];
+        for name in left {
+            self.seen(id, &[&named(name)]);
+        }
+        let casts = self.fixed(id, &named("ShadowsEnabled"), 0.0) != 0.0;
+        let (dark, fine, steps) = SHADOWS;
+        let dark = self.fixed(id, &named("Density"), dark).clamp(0.0, 1.0);
+        let fine = self.fixed(id, &named("ShadowMapSize"), fine).max(1.0);
+        let steps = self.fixed(id, &named("MultiplicativeBias"), steps).max(0.0);
+        let kind = self.choice(id, &named("SoftnessType"));
+        let soft = self
+            .fixed(id, &named("ConstantSoftness"), 0.0)
+            .clamp(0.0, 1.0);
+        let soft = match kind.as_deref() {
+            None | Some("None") => 0.0,
+            Some("Constant") => soft,
+            Some(_) => {
+                if shown && casts {
+                    self.note(
+                        id,
+                        "a shadow that is softer the farther it falls (as sharp)",
+                    );
+                }
+                0.0
+            }
+        };
+        (shown && casts).then_some([dark, soft, (steps / fine).min(1.0)])
     }
 
     /// Puts the light `id` of the kind `kind` into `scene`.
@@ -744,6 +997,11 @@ impl Lowering<'_> {
             still(own_light::SPILL, self.fixed(id, "PenumbraAngle", CONE.1));
             // What this draws with leaves it out.
             self.seen(id, &["Dropoff"]);
+            if let Some([dark, soft, bias]) = self.shadow_of(id, scene.shadows) {
+                still(own_light::SHADOW, dark);
+                still(own_light::SOFTNESS, soft);
+                still(own_light::BIAS, bias);
+            }
         }
         let options = Group::new("ADBE Light Options Group", options);
         light.properties.children.push(options.into());

@@ -54,10 +54,6 @@ fn a_picture_goes_on_as_far_as_the_frame_shows(
 }
 
 #[rstest]
-#[case::drawn_out(
-    "Edges = Input { Value = 2 }, Size = Input { Value = 0.5 }",
-    "Whip: the pixels of its edges drawn out past them (the picture again, mirrored)"
-)]
 #[case::too_far(
     "Edges = Input { Value = 1 }, Size = Input { Value = 0.01 }",
     "Whip: filling past the edges further than 25 pictures (left empty)"

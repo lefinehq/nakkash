@@ -67,6 +67,9 @@ pub(crate) enum Convert {
     /// stores opaque, whatever alpha the colour carries, and keeps opacity
     /// in properties of its own.
     Color,
+    /// A colour that is as see-through as it says: one of an effect that is
+    /// not in the original's list, whose colours have no alpha of their own.
+    Shade,
     /// A bezier path, to SVG path data.
     Path,
     /// A bezier path in a space of this size per unit, as a mask stores its
@@ -158,6 +161,7 @@ impl Convert {
             (Convert::Depth, Value::Vector3([_, _, z]) | Value::Number(z)) => Some(num(*z)),
             (Convert::Angles, Value::Vector3(angles)) => Some(json!(angles.map(num))),
             (Convert::Color, Value::Color(color)) => Some(color_json(&Color { a: 1.0, ..*color })),
+            (Convert::Shade, Value::Color(color)) => Some(color_json(color)),
             (Convert::Path, Value::Path(path)) => Some(Json::String(svg(path))),
             (Convert::PathIn(size), Value::Path(path)) => {
                 Some(Json::String(svg(&path_scaled(path, size))))

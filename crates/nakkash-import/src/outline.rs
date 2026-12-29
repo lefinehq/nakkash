@@ -54,7 +54,26 @@ pub(crate) fn ellipse(width: f64, height: f64) -> Outline {
 /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
 pub(crate) fn written(width: f64, height: f64, radius: f64) -> Outline {
     let mut outline = rounded(width, height, radius);
-    outline.insert(0, corner([width / 2.0, 0.0]));
+    // The right side goes up to where the last corner starts to be round.
+    let last = if radius > 0.0 { outline.pop() } else { None };
+    outline.splice(0..0, [corner([width / 2.0, 0.0])].into_iter().chain(last));
+    outline
+}
+
+/// The box around the words of a text, as a line around it is written:
+/// [`rounded`] from its upper left corner, clockwise ([D485]).
+///
+/// [D485]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D485-the-box-of-a-text-is-a-shape-where-its-outline-is-drawn.md
+pub(crate) fn around_words(width: f64, height: f64, radius: f64) -> Outline {
+    let mut outline = rounded(width, height, radius);
+    outline.reverse();
+    for vertex in &mut outline {
+        std::mem::swap(&mut vertex.in_tangent, &mut vertex.out_tangent);
+    }
+    // Of four corners the third is now the upper left; of eight points the
+    // sixth is where the round one starts.
+    let first = if radius > 0.0 { 5 } else { 2 };
+    outline.rotate_left(first);
     outline
 }
 

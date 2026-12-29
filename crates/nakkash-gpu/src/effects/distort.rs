@@ -3,7 +3,7 @@
 
 use nakkash_raster::kurbo::{Point, Rect, Vec2};
 use nakkash_raster::{
-    DisplacementMap, Distortion, LUMA, Lay, LensDistortion, MapLevel, Mirror, MotionTile,
+    DisplacementMap, Distortion, LUMA, Lay, LensDistortion, MapEdges, MapLevel, Mirror, MotionTile,
     PolarCoordinates, RepeatTile, Space, Spherize, TURBULENCE_Y_SEED, TileJoints, Tiling,
     Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
 };
@@ -18,8 +18,8 @@ use crate::record::Batch;
 /// Whether the kernels run `distortion` as the CPU does, for every value
 /// it may hold: all of them do.
 pub(crate) fn runs(distortion: &Distortion) -> bool {
-    let _ = distortion;
-    true
+    // The kernel moves both ways from mid grey, and zooms nowhere.
+    !matches!(distortion, Distortion::DisplacementMap(plan) if !plan.is_plain())
 }
 
 /// How many rows of one triangle one invocation of the cover kernel
@@ -358,10 +358,16 @@ fn motion_tile(p: &mut DistortParams, plan: &MotionTile, space: &Space, bounds: 
         least,
         most,
         within,
-    } = TileJoints::new(space, bounds, tile, output);
+    } = match plan.hold {
+        true => TileJoints::new(space, bounds, tile, output).held(bounds),
+        false => TileJoints::new(space, bounds, tile, output),
+    };
     p.v[2] = [middle[0], middle[1], within[0], within[1]];
     p.v[3] = [least[0], least[1], most[0], most[1]];
-    p.choices[0] = u32::from(plan.mirror);
+    p.choices[0] = match plan.hold {
+        true => 2,
+        false => u32::from(plan.mirror),
+    };
     p.choices[1] = u32::from(plan.rows);
 }
 
@@ -523,7 +529,7 @@ fn displacement_map(
             Lay::Tile if tiled => 2,
             Lay::Tile => 0,
         },
-        u32::from(plan.wrap),
+        u32::from(plan.edges == MapEdges::Wrap),
         0,
         0,
     ];

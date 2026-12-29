@@ -99,7 +99,7 @@ impl Lowering<'_> {
     }
 
     /// `picture`, which `id` takes, at the frame `source` has at each.
-    fn shown_at(&mut self, id: Id, picture: Picture, source: &Channel) -> Picture {
+    pub(super) fn shown_at(&mut self, id: Id, picture: Picture, source: &Channel) -> Picture {
         // Frames of the file to seconds of the composition it is made into.
         let seconds: Channel =
             source.scaled(1.0 / self.clock.rate, -self.clock.start / self.clock.rate);

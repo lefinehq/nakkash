@@ -279,7 +279,9 @@ fn measure(
             Some(_) => rects.next().flatten().ok_or("the scene has no such layer"),
             None => Err("the scene leaves the layer out"),
         };
-        let rect = rect.map(|r| [r.x0, r.y0, r.width(), r.height()]);
+        let moved = u.layer.as_ref().and_then(|at| import.settled.get(at));
+        let [right, down] = moved.copied().unwrap_or_default();
+        let rect = rect.map(|r| [r.x0 - right, r.y0 - down, r.width(), r.height()]);
         layouts.insert(&u.ask, rect.map_err(str::to_owned));
     }
 }

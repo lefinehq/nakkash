@@ -160,6 +160,12 @@ pub struct Import {
     /// written in the scene, with how much of that height is above its
     /// anchor: [`Import::size_by_line`] moves them there.
     pub hung: BTreeMap<Address, Hang>,
+    /// How far right and down the anchors of texts have moved since the
+    /// project said where they are, in px of the layer, for how they hang in
+    /// the fonts they are set in ([`Import::size_by_line`],
+    /// [`Import::stand_aside`]): what is measured of a text lies as far from
+    /// where the project has it.
+    pub settled: BTreeMap<Address, [f64; 2]>,
     /// How much of its width each text that stands between two ways to align
     /// is moved by, once it is sized: [`Import::stand_aside`] moves them.
     pub aside: BTreeMap<Address, f64>,
@@ -345,6 +351,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             false => Vec::new(),
         },
         hung: walk.hung,
+        settled: BTreeMap::new(),
         aside: BTreeMap::new(),
         fonts: walk.fonts,
         text_size: layered.text_size,

@@ -275,7 +275,7 @@ pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
 /// [D62]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md
 /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
 /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
-const LAYER_ROWS: [PropertySpec; 48] = transform!(
+const LAYER_ROWS: [PropertySpec; 54] = transform!(
     Rest::At,
     Rest::BoxCentre,
     "the point of the layer that sits at `position` and that it scales and turns about, \
@@ -623,6 +623,50 @@ const LAYER_ROWS: [PropertySpec; 48] = transform!(
         "how far forward from a solid's back its back edge is bevelled too, in px, as far across \
          as its front edge is and within `extrude`; 0 leaves the back edge sharp",
     ),
+    number_row(
+        "shadow",
+        0.0,
+        Some((0.0, 1.0)),
+        "how much of a spot light's light its shadows take, where a sphere or a flat rect \
+         stands between it and a lit 3D layer: 1 all of it, 0 casts none",
+    ),
+    number_row(
+        "shadow-softness",
+        0.0,
+        Some((0.0, 1.0)),
+        "how wide the soft edge of a spot light's shadows is, as a share of how wide it shines \
+         where they fall, its `cone-spill` included; 0 is sharp",
+    ),
+    number_row(
+        "shadow-bias",
+        1.0,
+        Some((0.0, 1.0)),
+        "how far a surface is let off darkening itself by a soft shadow of a spot light, as a \
+         share of how wide it shines there: well below `shadow-softness` a surface that leans \
+         away from the light darkens a little, as a drawn shadow map does; 1 never does",
+    ),
+    number_row(
+        "sweep-start",
+        0.0,
+        None,
+        "where the part of a sphere that is drawn starts, in degrees round its Y axis from its \
+         right side by way of the side that faces the viewer",
+    ),
+    number_row(
+        "sweep-end",
+        360.0,
+        None,
+        "where the part of a sphere that is drawn ends, in degrees as `sweep-start` is; 360 or \
+         more past it is all of the sphere, less opens it to its inside",
+    ),
+    number_row(
+        "two-sided",
+        1.0,
+        Some((0.0, 1.0)),
+        "how far a lit 3D layer seen from behind is lit as its front would be there; at 0 its \
+         back, or the inside of a sphere, is as bright as the front it belongs to, dark where \
+         that is turned away from the light. A solid's faces are always lit from outside",
+    ),
 );
 
 const GROUP_ROWS: [PropertySpec; 7] = transform!(
@@ -826,6 +870,23 @@ impl Prop {
     pub const ROLL: Prop = Prop::layer(46);
     /// How far forward from a solid's back its back edge is bevelled.
     pub const BEVEL_BACK: Prop = Prop::layer(47);
+    /// How much of a spot light's light its shadows take ([D488]).
+    ///
+    /// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+    pub const SHADOW: Prop = Prop::layer(48);
+    /// How wide their soft edge is, as a share of how wide the light shines.
+    pub const SHADOW_SOFTNESS: Prop = Prop::layer(49);
+    /// How far a surface is let off its own shadow, as such a share.
+    pub const SHADOW_BIAS: Prop = Prop::layer(50);
+    /// Where the part of a sphere that is drawn starts, in degrees
+    /// ([D489]).
+    ///
+    /// [D489]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D489-a-sphere-may-be-swept-part-of-the-way-round.md
+    pub const SWEEP_START: Prop = Prop::layer(51);
+    /// Where it ends.
+    pub const SWEEP_END: Prop = Prop::layer(52);
+    /// How far a layer seen from behind is lit as its front.
+    pub const TWO_SIDED: Prop = Prop::layer(53);
 
     /// The rows only a 3D layer or a camera may set or animate.
     pub const DEPTH: [Prop; 6] = [
@@ -856,13 +917,16 @@ impl Prop {
 
     /// The rows only a light may set or animate; which of them apply to
     /// which kind of light, [`LIGHT_KINDS`](crate::light::LIGHT_KINDS) says.
-    pub const LIGHT: [Prop; 6] = [
+    pub const LIGHT: [Prop; 9] = [
         Prop::COLOR,
         Prop::INTENSITY,
         Prop::RADIUS,
         Prop::CONE,
         Prop::CONE_FEATHER,
         Prop::CONE_SPILL,
+        Prop::SHADOW,
+        Prop::SHADOW_SOFTNESS,
+        Prop::SHADOW_BIAS,
     ];
 
     /// The light rows a sphere takes too: its surface's colour and its
@@ -870,6 +934,12 @@ impl Prop {
     ///
     /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
     pub const SPHERE: [Prop; 2] = [Prop::COLOR, Prop::RADIUS];
+
+    /// The rows only a sphere may set or animate: which part of it is drawn
+    /// ([D489]).
+    ///
+    /// [D489]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D489-a-sphere-may-be-swept-part-of-the-way-round.md
+    pub const SWEEP: [Prop; 2] = [Prop::SWEEP_START, Prop::SWEEP_END];
 
     /// The rows of a solid ([D161]): only a 3D `rect`, `shapes` or `text` layer
     /// may set or animate them.
@@ -888,7 +958,7 @@ impl Prop {
 
     /// The material of a 3D layer, how lights shade it: rows only a 3D
     /// layer that draws (not a camera or a light) may set or animate.
-    pub const MATERIAL: [Prop; 10] = [
+    pub const MATERIAL: [Prop; 11] = [
         Prop::AMBIENT,
         Prop::DIFFUSE,
         Prop::SPECULAR,
@@ -899,6 +969,7 @@ impl Prop {
         Prop::BANDS,
         Prop::BAND_SOFTNESS,
         Prop::SPECULAR_COLOR,
+        Prop::TWO_SIDED,
     ];
 
     /// The rows only layers that play content may set or animate, each with

@@ -474,3 +474,21 @@ fn a_stroke_joins_as_its_style_says(#[case] key: &str, #[case] join: Join) {
     };
     assert_eq!(stroke.join, join);
 }
+
+#[rstest]
+#[case::default("", nakkash_raster::WidthSpace::Layer)]
+#[case::screen(r#","stroke-space":"screen""#, nakkash_raster::WidthSpace::Screen)]
+#[case::canvas(r#","stroke-space":"canvas""#, nakkash_raster::WidthSpace::Canvas)]
+fn a_stroke_is_measured_as_its_style_says(
+    #[case] key: &str,
+    #[case] space: nakkash_raster::WidthSpace,
+) {
+    let nodes = text_draws(
+        &format!(r##""text":"H","font":"Inter Variable 20","style":{{"stroke":"#FF0000"{key}}}"##),
+        0.0,
+    );
+    let DrawStyle::Stroke(stroke) = &glyphs_of(&nodes[0]).style else {
+        panic!("a stroke first");
+    };
+    assert_eq!(stroke.space, space);
+}

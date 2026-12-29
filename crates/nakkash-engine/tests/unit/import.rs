@@ -349,6 +349,7 @@ fn import_of(json: &str) -> Import {
         embedded: Vec::new(),
         hung: std::collections::BTreeMap::new(),
         aside: Default::default(),
+        settled: Default::default(),
     }
 }
 

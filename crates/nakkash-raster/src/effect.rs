@@ -30,7 +30,7 @@ use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, directional, distort, echo, emboss, extract,
     extrude, generate, grade, grain, key, lens, light, light_sweep, mosaic, noise, particles,
-    prism, radial, roughen, slip, starfield, stroke, stylize, vector,
+    prism, radial, roughen, sheet, simplex, slip, starfield, stroke, stylize, vector,
 };
 
 /// The type of one effect parameter.
@@ -1764,6 +1764,34 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "the farthest a pixel moves up or down, in px",
             },
             ParamSpec {
+                name: "horizontal-rest",
+                default: ParamValue::Number(0.5),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "the level that moves pixels nowhere across",
+            },
+            ParamSpec {
+                name: "vertical-rest",
+                default: ParamValue::Number(0.5),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "the level that moves pixels nowhere up or down",
+            },
+            ParamSpec {
+                name: "zoom",
+                default: ParamValue::Number(0.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "how much nearer to `center` a pixel is read where the level is 1",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the point `zoom` draws nearer to, in px",
+            },
+            ParamSpec {
                 name: "horizontal-from",
                 default: ParamValue::Choice(0),
                 range: None,
@@ -1812,8 +1840,15 @@ pub const EFFECTS: &[EffectSpec] = &[
                 name: "edges",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["clear", "wrap"],
-                doc: "whether moved pixels wrap around the box",
+                choices: &["clear", "wrap", "repeat"],
+                doc: "what a pixel moved past the box reads: nothing, its other side or its edge",
+            },
+            ParamSpec {
+                name: "zoom-from",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["luminance", "red", "green", "blue", "alpha"],
+                doc: "which level of the map `zoom` goes by",
             },
         ],
         doc: "moves each pixel by the levels of another layer",
@@ -1871,6 +1906,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: None,
                 choices: &["on", "off"],
                 doc: "whether the matte's colour is read laid over black",
+            },
+            ParamSpec {
+                name: "keeps",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["color", "light"],
+                doc: "what stays of the layer where its alpha is replaced",
             },
         ],
         doc: "takes the layer's alpha from a level of another layer, the matte",
@@ -2012,8 +2054,8 @@ pub const EFFECTS: &[EffectSpec] = &[
                 name: "edges",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["repeat", "mirror"],
-                doc: "whether every other tile flips",
+                choices: &["repeat", "mirror", "hold"],
+                doc: "whether every other tile flips, or one tile's edge is drawn out",
             },
             ParamSpec {
                 name: "shift",
@@ -5640,6 +5682,224 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "simplex-noise",
+        params: &[
+            ParamSpec {
+                name: "scale-x",
+                default: ParamValue::Number(960.0),
+                range: Some((0.01, 1_000_000.0)),
+                choices: &[],
+                doc: "how wide a cell of the noise is, in px",
+            },
+            ParamSpec {
+                name: "scale-y",
+                default: ParamValue::Number(960.0),
+                range: Some((0.01, 1_000_000.0)),
+                choices: &[],
+                doc: "how high a cell of the noise is, in px",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the point the noise is counted from, in px",
+            },
+            ParamSpec {
+                name: "rotation",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far the noise is turned, in degrees",
+            },
+            ParamSpec {
+                name: "depth",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far through the noise, in cells",
+            },
+            ParamSpec {
+                name: "detail",
+                default: ParamValue::Number(2.0),
+                range: Some((0.0, 20.0)),
+                choices: &[],
+                doc: "how many layers there are, each half the size of the one before",
+            },
+            ParamSpec {
+                name: "contrast",
+                default: ParamValue::Number(1.0),
+                range: None,
+                choices: &[],
+                doc: "how far the layers go from mid grey",
+            },
+            ParamSpec {
+                name: "brightness",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "what is added to the noise",
+            },
+            ParamSpec {
+                name: "low",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour where the noise is 0",
+            },
+            ParamSpec {
+                name: "high",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour where the noise is 1",
+            },
+            ParamSpec {
+                name: "layers",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["plain", "folded"],
+                doc: "whether each layer is as it is or how far it is from its middle",
+            },
+            ParamSpec {
+                name: "polarity",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["normal", "inverted"],
+                doc: "whether the noise is turned over",
+            },
+        ],
+        doc: "fills the layer with gradient noise in layers",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: simplex::simplex_noise,
+        },
+    },
+    EffectSpec {
+        name: "sheet",
+        params: &[
+            ParamSpec {
+                name: "relief",
+                default: ParamValue::Number(0.0),
+                range: Some((-100_000.0, 100_000.0)),
+                choices: &[],
+                doc: "how far towards the camera white of the map pushes the sheet, in px",
+            },
+            ParamSpec {
+                name: "lift",
+                default: ParamValue::Number(0.0),
+                range: Some((-100_000.0, 100_000.0)),
+                choices: &[],
+                doc: "how far towards the camera all of the sheet lies, in px",
+            },
+            ParamSpec {
+                name: "twist",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far the right end is turned from the left one, in degrees",
+            },
+            ParamSpec {
+                name: "scale",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "how many times as large as the layer the sheet is",
+            },
+            ParamSpec {
+                name: "distance",
+                default: ParamValue::Number(2_000.0),
+                range: Some((1.0, 1_000_000.0)),
+                choices: &[],
+                doc: "how far the camera is from the sheet, in px",
+            },
+            ParamSpec {
+                name: "zoom",
+                default: ParamValue::Number(2_000.0),
+                range: Some((1.0, 1_000_000.0)),
+                choices: &[],
+                doc: "how long the camera's lens is, in px",
+            },
+            ParamSpec {
+                name: "columns",
+                default: ParamValue::Number(100.0),
+                range: Some((1.0, 400.0)),
+                choices: &[],
+                doc: "how many cells the sheet has across",
+            },
+            ParamSpec {
+                name: "rows",
+                default: ParamValue::Number(100.0),
+                range: Some((1.0, 400.0)),
+                choices: &[],
+                doc: "how many cells the sheet has down",
+            },
+            ParamSpec {
+                name: "light-elevation",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far above the camera the light comes from, in degrees",
+            },
+            ParamSpec {
+                name: "light-azimuth",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far to the right the light comes from, in degrees",
+            },
+            ParamSpec {
+                name: "ambient",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "how much light falls on every place alike",
+            },
+            ParamSpec {
+                name: "diffuse",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "how bright the light makes what faces it",
+            },
+            ParamSpec {
+                name: "specular",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "how bright the shine is",
+            },
+            ParamSpec {
+                name: "shininess",
+                default: ParamValue::Number(50.0),
+                range: Some((0.0, 10_000.0)),
+                choices: &[],
+                doc: "how small the shine is",
+            },
+            ParamSpec {
+                name: "light-color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour of the light",
+            },
+            ParamSpec {
+                name: "lighting",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether the sheet is lit",
+            },
+        ],
+        doc: "lays the layer on a sheet in space, pushed out by a map, twisted and lit",
+        reach: anywhere,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: sheet::sheet,
+        },
+    },
+    EffectSpec {
         name: "row-slip",
         params: &[
             ParamSpec {
@@ -6448,6 +6708,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: None,
                 choices: &["transparent", "repeat"],
                 doc: "what lies beyond the frame's edges: transparent black or the edge pixels repeated",
+            },
+            ParamSpec {
+                name: "window",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["box", "disc"],
+                doc: "whether each pixel looks over a box or the disc in it",
             },
         ],
         doc: "replaces each pixel's active channels with the minimum or maximum over a separable box window",
@@ -8313,9 +8580,16 @@ fn one_px(_: &[ParamValue]) -> Reach {
 }
 
 fn displacement_reach(values: &[ParamValue]) -> Reach {
-    match values[5] {
+    // Each axis goes as far as the farther end of its levels is from the
+    // one at rest.
+    let far = |most: usize, rest: usize| {
+        let rest = number_at(values, rest);
+        number_at(values, most).abs() * 2.0 * rest.abs().max((1.0 - rest).abs())
+    };
+    match values[9] {
+        _ if number_at(values, 4) != 0.0 => Reach::Anywhere,
         ParamValue::Choice(1) => Reach::Bounds,
-        _ => Reach::Within(number_at(values, 0).abs().max(number_at(values, 1).abs())),
+        _ => Reach::Within(far(0, 2).max(far(1, 3))),
     }
 }
 

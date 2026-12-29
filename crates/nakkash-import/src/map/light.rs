@@ -9,7 +9,7 @@ use super::items::{Out, Place, Sink};
 use super::keys::Convert;
 use super::report::Fate;
 use super::rows::{Missing, Row, To, row};
-use crate::layered::{own_light, own_solid};
+use crate::layered::{own_ball, own_light, own_solid};
 use crate::model::{Child, Group, Layer, LightType, Property, Stream, Value};
 
 /// The match name of a light layer's options group.
@@ -142,7 +142,25 @@ static POINT_LIGHT_OPTIONS: [Row; 10] = [
 ];
 
 /// Rows for spot lights (color, intensity, cone, falloff distance -> radius).
-static SPOT_LIGHT_OPTIONS: [Row; 11] = [
+static SPOT_LIGHT_OPTIONS: [Row; 14] = [
+    row(
+        own_light::SHADOW,
+        To::Prop("shadow"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        own_light::SOFTNESS,
+        To::Prop("shadow-softness"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        own_light::BIAS,
+        To::Prop("shadow-bias"),
+        Convert::Number,
+        Missing::Absent,
+    ),
     row(
         own_light::SPILL,
         To::Prop("cone-spill"),
@@ -409,6 +427,61 @@ impl<'p> Walk<'p> {
         }
     }
 
+    /// The `nakkash Ball` group of the layer, where it is a ball ([D489]).
+    ///
+    /// [D489]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D489-a-sphere-may-be-swept-part-of-the-way-round.md
+    pub(super) fn ball(layer: &Layer) -> Option<&Group> {
+        layer
+            .properties
+            .children
+            .iter()
+            .find_map(|child| match child {
+                Child::Group(group) if group.match_name == own_ball::BALL => Some(group),
+                _ => None,
+            })
+    }
+
+    /// How far the surface of the ball the layer is lies from its middle, in
+    /// px; a scene's is never nearer than one.
+    pub(super) fn ball_radius(layer: &Layer) -> f64 {
+        let ball = Self::ball(layer).into_iter();
+        let props: Vec<&Property> = ball.flat_map(Group::properties).collect();
+        static_number(&props, own_ball::RADIUS).map_or(1.0, |radius| radius.max(1.0))
+    }
+
+    /// Writes what the ball the layer is states beside its radius.
+    pub(super) fn ball_options(
+        &mut self,
+        layer: &'p Layer,
+        sink: Sink,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
+        use own_ball::{BALL, COLOR, END, RADIUS, START};
+        static ROWS: [Row; 4] = [
+            row(
+                RADIUS,
+                To::Ignore("its `sphere`"),
+                Convert::Number,
+                Missing::Absent,
+            ),
+            row(COLOR, To::Prop("color"), Convert::Color, Missing::Absent),
+            row(
+                START,
+                To::Prop("sweep-start"),
+                Convert::Number,
+                Missing::Absent,
+            ),
+            row(END, To::Prop("sweep-end"), Convert::Number, Missing::Absent),
+        ];
+        let Some(group) = Self::ball(layer) else {
+            return;
+        };
+        self.mapping.count(BALL, Fate::Mapped);
+        let props: Vec<&Property> = group.properties().collect();
+        self.rows(&props, &ROWS, sink, out, &place.inside(BALL));
+    }
+
     /// Maps a lit 3D layer's `ADBE Material Options Group` onto D159 material
     /// properties, setting the project's default 3D material (`diffuse` 50 %,
     /// `specular` 50 %, `shininess` 10 from 5 %, `metal` 100 %) when omitted.
@@ -420,7 +493,13 @@ impl<'p> Walk<'p> {
         place: &Place<'_>,
     ) {
         const MATERIAL_GROUP: &str = "ADBE Material Options Group";
-        static MATERIAL_ROWS: [Row; 6] = [
+        static MATERIAL_ROWS: [Row; 7] = [
+            row(
+                own_light::TWO_SIDED,
+                To::Prop("two-sided"),
+                Convert::Number,
+                Missing::Absent,
+            ),
             row(
                 own_light::SHINE,
                 To::Prop("specular-color"),
@@ -476,6 +555,7 @@ impl<'p> Walk<'p> {
                         | "ADBE Shininess Coefficient"
                         | "ADBE Metal Coefficient"
                         | own_light::SHINE
+                        | own_light::TWO_SIDED
                 )
             })
             .collect();

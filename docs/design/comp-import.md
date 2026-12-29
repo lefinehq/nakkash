@@ -54,6 +54,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `MotionBlur` of a transform, merge, text or mask | `mblur` on its layer, over its own shutter ([D408](decisions/D408-each-tool-of-a-composition-of-nodes-blurs-its-own-motion.md)) |
 | `Edges` of a transform or merge | The picture repeated or mirrored past its edges by `motion-tile`, as far as the frame shows it ([D409](decisions/D409-past-its-edges-a-moved-picture-goes-on.md)) |
 | `Dissolve` | Its foreground fading in by `Mix` |
+| `Switch` | The picture of the input its `Source` names ([D491](decisions/D491-a-switch-shows-the-picture-its-number-names.md)) |
 | `Scale`, `BetterResize` | A composition of the new size with the picture stretched to it |
 | `Crop` | A composition of the window's size, `XOffset` and `YOffset` px from the bottom left of the picture |
 | `SetDomain` that sets one | A mask along the domain's sides; nothing where the domain has no area |
@@ -84,6 +85,10 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `Renderer3D` over `Merge3D`, `Transform3D` and `Camera3D` | A composition of 3D layers, nulls and a `camera` ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)) |
 | `Text3D` | A 3D text layer, a solid where it has a depth or a bevel, with its materials ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)) |
 | `Shape3D` that is a cylinder | A 3D layer with a `roll` ([D462](decisions/D462-a-3d-layer-may-be-rolled-round-a-cylinder.md)) |
+| `Shape3D` that is a ball or a flat sheet | A `sphere`, with its sweep as `sweep-start` and `sweep-end`, and a 3D layer ([D489](decisions/D489-a-sphere-may-be-swept-part-of-the-way-round.md)) |
+| The picture on `ImageInput` of a `Camera3D` | A 3D layer before the camera, as wide as it sees at `IDepth` |
+| Shadows of a `LightSpot` | `shadow`, `shadow-softness` and `shadow-bias` of its light: those of balls and sheets, not of letters or cylinders ([D488](decisions/D488-a-spot-light-casts-shadows.md)) |
+| A scene of one displaced or twisted plane | The effect `sheet` ([D474](decisions/D474-a-drawing-on-a-sheet-in-space.md)) |
 | `LightAmbient`, `LightDirectional`, `LightPoint`, `LightSpot` | Light layers ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)) |
 | `SoftClip` | The camera's `opaque-at` and `clear-at` ([D461](decisions/D461-a-camera-cuts-what-is-too-near-and-fades-what-is-far.md)) |
 | `Glow`, `SoftGlow`, `Shadow` | Blurred copies of the picture over or under it ([D463](decisions/D463-glows-a-key-of-light-and-the-tint-of-a-wheel.md)) |
@@ -92,6 +97,10 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `TV` | `row-slip` ([D464](decisions/D464-rows-slip-as-a-television-shows-them.md)) |
 | `Duplicate` | The picture once for each copy ([D457](decisions/D457-the-rest-of-the-titles-of-a-drp.md)) |
 | `FilmGrain` | `grain`, new at every frame ([D404](decisions/D404-the-film-grain-of-a-composition-of-nodes.md)) |
+| `FastNoise` | The effect `simplex-noise` on a layer of its own ([D465](decisions/D465-simplex-noise-and-what-it-is-for.md)) |
+| `Displace` | `displacement-map` by the picture that displaces, from its resting level ([D466](decisions/D466-a-map-may-move-from-any-level-and-draw-nearer.md)) |
+| `sJitter`, `PerturbNumber`, copies at random | The very numbers the original draws from the seed in the file ([D467](decisions/D467-what-a-composition-draws-by-chance-is-known.md)) |
+| `Expression`, a modifier | The number or the point it computes, as an expression does; points of an outline that inputs place follow them ([D483](decisions/D483-points-an-input-places-and-an-expression-that-computes-one.md)) |
 | `Loader` | Footage found as for `.aep`, each clip where it lies |
 | `MediaIn`, a picture a macro takes from outside, a `Loader` without a file, the first of the loose tools of a `.setting` | A placeholder ([D420](decisions/D420-what-loose-tools-are-put-after-is-a-placeholder.md)) |
 | `TimeStretcher` | `remap` |
@@ -100,7 +109,7 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 | `KeyStretcher`, `KeyStretcherMod` | The keys where they come to lie in a clip of its length ([D455](decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md)) |
 | `PipeRouter`, `ChangeDepth`, a tool that is switched off | Its input as it is |
 | Inputs a macro publishes | Slots, in the order of its panel, where one property follows the input, itself or through expressions that only name it |
-| `LUTLookup`, `Calculation`, modifiers that give a number | Keys, as of an expression ([D414](decisions/D414-modifiers-that-compute-a-number-are-run.md)) |
+| `LUTLookup`, `Calculation`, modifiers that give a number | Keys, as of an expression ([D414](decisions/D414-modifiers-that-compute-a-number-are-run.md)); only an `Easing` stops at its ends ([D487](decisions/D487-only-an-ease-stops-at-its-ends.md)) |
 | An expression | Its value, or keys that hold it at every frame ([D362](decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md)) |
 
 ## What is reported and left out
@@ -111,10 +120,9 @@ A title, generator, effect or transition of a [`.drp` project](drp-import.md) th
 - **Of a text**: styles of single characters, lines broken by a frame, the own pivots of words and lines, keys on how it hangs, and the size of one that moves or has several parts where an expression reads it. A gradient on a box is laid over the box, which the original does not do.
 - **Channels and mattes** in any other form: an alpha changed without its colours, `AlphaMultiply` on a picture whose alpha is its own, mattes made of one colour or combined by an operation ([D385](decisions/D385-windows-stacks-and-mattes-of-a-composition-of-nodes.md)).
 - **Of a `MultiMerge`**: any setting of a layer besides its picture and its switch.
-- **Of a mask**: masks made of a B-spline; the soft edge of one made of a picture.
+- **Of a mask**: the soft edge of one made of a picture.
 - **A blur of some channels alone**, and what a `ColorCorrector` does besides gain, brightness and one wheel for all of the picture.
-- **Of a scene**: shadows, reflections, textures of letters, shapes other than letters and cylinders, and turns in another order than about X, Y and Z ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)).
-- **What is drawn by a noise or at random**: `FastNoise`, what it displaces, `Perturb` and shapes that jitter ([D457](decisions/D457-the-rest-of-the-titles-of-a-drp.md)).
+- **Of a scene**: the shadows of letters, of cylinders and of lights other than spots, a soft edge that widens the farther a shadow falls, reflections, textures of letters and of balls, shapes other than letters, balls, sheets and cylinders, and turns in another order than about X, Y and Z ([D458](decisions/D458-scenes-of-letters-and-lights-in-space.md)).
 - **What the file leaves open**: a `.setting` states no length, and often no rate or size. The length is taken from its last key or `GlobalOut`, else 5 seconds.
 - **Published inputs** that no single property follows, such as the width of a rectangle alone.
 

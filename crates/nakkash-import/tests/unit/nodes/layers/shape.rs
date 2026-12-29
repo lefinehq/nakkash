@@ -148,13 +148,15 @@ fn an_outline_between_two_shapes_is_as_far_as_its_number() {
             left: [0.0; 2],
             right: [0.0, y],
         }],
+        published: Vec::new(),
     };
     let (low, high) = (line(0.0), line(1.0));
     let lines = Lines {
         at: Channel::Still(0.0),
         shapes: vec![(1.0, &low), (3.0, &high)],
+        pins: Vec::new(),
     };
-    let at = |number: f64| lines.between(number, 2.0)[0].point[1];
+    let at = |number: f64| lines.between(&[number], 2.0)[0].point[1];
     assert_eq!([0.0, 1.0, 1.5, 3.0, 9.0].map(at), [0.0, 0.0, 0.5, 2.0, 2.0]);
 }
 
@@ -296,11 +298,16 @@ fn copies_turn_and_grow_by_the_step() {
 }
 
 #[test]
-fn copies_that_move_and_turn_are_named() {
+fn copies_that_go_the_way_they_turn_are_named() {
     let made = copies("XOffset = Input { Value = 0.1 }, ZRotation = Input { Value = 30 }");
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let made = copies(
+        "XOffset = Input { Value = 0.1 }, ZRotation = Input { Value = 30 },
+         AxisMode = Input { Value = FuID { \"Progressive\" } }",
+    );
     assert_eq!(
         notes(&made),
-        ["S: copies that move and turn or grow (each by its number of steps, from the first)"]
+        ["S: copies that go the way they are turned (all the same way)"]
     );
 }
 
@@ -472,4 +479,22 @@ fn a_text_among_shapes_stays_a_text() {
         kinds(|kind| matches!(kind, crate::model::LayerKind::Shape)),
         1
     );
+}
+
+#[test]
+fn a_filled_shape_is_as_much_larger_as_half_its_border() {
+    let made = lowered(
+        "S = sStar { Inputs = { BorderWidth = Input { Value = 0.04 },
+             JoinStyle = Input { Value = 3 } } },
+         R = sRender { Inputs = { Input = Input { SourceOp = \"S\", Source = \"Output\" } } },",
+    );
+    let written = format!("{:?}", top(&made)[0].properties);
+    // Half of 0.04 of a picture 200 px wide, and corners drawn to a point.
+    let amount = written.split("ADBE Vector Offset Amount").nth(1);
+    let amount = amount.expect("an offset");
+    assert!(amount.contains("Number(4.0)") || amount.contains("Number(-4.0)"));
+    let join = written.split("ADBE Vector Offset Line Join").nth(1);
+    let join = join.expect("a join").split("Number(").nth(1);
+    assert!(join.is_some_and(|join| join.starts_with("1.0)")));
+    assert_eq!(notes(&made), [""; 0]);
 }

@@ -626,7 +626,9 @@ impl Gpu {
         };
         let spans =
             (!matte.composite).then(|| self.values(batch, &spans(&test, grid.width, grid.height)));
-        let flags = u32::from(matte.inverted) | u32::from(matte.composite) << 1;
+        let flags = u32::from(matte.inverted)
+            | u32::from(matte.composite) << 1
+            | u32::from(matte.light) << 6;
         let reading = match matte.reading {
             Reading::Straight => 0,
             Reading::OverBlack => 1,

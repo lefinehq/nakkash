@@ -23,6 +23,7 @@ const MATTE: Material = Material {
     bands: 0,
     band_softness: 0.0,
     specular_color: [1.0; 3],
+    two_sided: 1.0,
 };
 
 /// A white light of `kind` with no falloff, at `position`, shining along
@@ -39,6 +40,9 @@ fn light(kind: &str, position: Vec3, direction: Vec3) -> Light {
         cone: 90.0,
         cone_feather: 0.0,
         cone_spill: 0.0,
+        shadow: 0.0,
+        shadow_softness: 0.0,
+        shadow_bias: 1.0,
     }
 }
 
@@ -142,6 +146,9 @@ fn a_spot_lights_within_its_cone_softened_by_its_feather(
         cone: 40.0,
         cone_feather: feather,
         cone_spill: 0.0,
+        shadow: 0.0,
+        shadow_softness: 0.0,
+        shadow_bias: 1.0,
         ..light("spot", [0.0, 0.0, -100.0], [0.0, 0.0, 1.0])
     };
     let x = 100.0 * degrees.to_radians().tan();
@@ -223,6 +230,8 @@ fn lit_square(lights: Option<&[Light]>, quality: Quality) -> crate::Image {
     let lighting = lights.map(|lights| {
         std::sync::Arc::new(Lighting {
             depths: None,
+            casters: [].into(),
+            own: None,
             world: [
                 [1.0, 0.0, 0.0, 0.0],
                 [0.0, 1.0, 0.0, 0.0],
@@ -308,6 +317,8 @@ fn a_point_light_shades_a_plane_px_by_px() {
 fn a_plan_from_the_eye_shades_as_the_pass_does() {
     let lighting = Lighting {
         depths: None,
+        casters: [].into(),
+        own: None,
         world: [
             [0.8, 0.0, -0.6, 0.0],
             [0.0, 1.0, 0.0, 0.0],

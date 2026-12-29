@@ -691,6 +691,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
     light::lit(&layer, doc)?;
     solid::solid(&layer, doc)?;
     roll::rolled(&layer)?;
+    sphere::swept(&layer)?;
     ride::ride_alone(&layer, doc)?;
     orients(&layer)?;
     finish::lands(&layer)?;

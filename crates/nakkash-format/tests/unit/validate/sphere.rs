@@ -88,3 +88,22 @@ fn only_a_sphere_or_a_light_takes_colour_and_radius() {
     assert_eq!(kind, Kind::Invalid);
     assert!(path.ends_with("a.color"), "{path}");
 }
+
+#[test]
+fn only_a_sphere_is_swept() {
+    let read = |layer: &str| {
+        crate::parse_document(&format!(r#"{{"nakkash":1,"dur":"5s","layers":[{layer}]}}"#))
+            .map(|_| ())
+    };
+    read(r#"{"id":"a","sphere":40,"sweep-start":180,"anim":{"sweep-end":"360 -> 200 @0-1s"}}"#)
+        .unwrap();
+    let still = read(r#"{"id":"a","rect":"4x4","3d":true,"sweep-start":180}"#).unwrap_err();
+    assert_eq!(still.kind, crate::Kind::Invalid);
+    assert!(
+        still.message.contains("`a` is no sphere"),
+        "{}",
+        still.message
+    );
+    let moves = r#"{"id":"a","rect":"4x4","3d":true,"anim":{"sweep-end":"0 -> 9 @0-1s"}}"#;
+    assert!(read(moves).is_err());
+}

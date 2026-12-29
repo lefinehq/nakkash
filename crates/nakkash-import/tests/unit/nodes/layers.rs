@@ -58,6 +58,20 @@ pub(super) fn value(layer: &Layer, match_name: &str, time: f64) -> Option<Kept> 
         .map(|property| property.value.value_at(time))
 }
 
+/// The numbers the property `name` has anywhere in `layer`, at the start.
+pub(super) fn numbers(layer: &Layer, name: &str) -> Option<Vec<f64>> {
+    fn find(group: &Group, name: &str) -> Option<Vec<f64>> {
+        group.children.iter().find_map(|child| match child {
+            Child::Group(group) => find(group, name),
+            Child::Property(property) if property.match_name == name => {
+                Some(property.value.value_at(0.0).numbers()?.to_vec())
+            }
+            _ => None,
+        })
+    }
+    find(&layer.properties, name)
+}
+
 /// What the report names, place first.
 pub(super) fn notes(lowered: &Lowered) -> Vec<String> {
     let line = |note: &Note| format!("{}: {}", note.at, note.what);

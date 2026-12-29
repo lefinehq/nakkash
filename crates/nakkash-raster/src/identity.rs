@@ -388,6 +388,7 @@ impl Hasher {
                     stops,
                     transform,
                     straight,
+                    past,
                 } = &**gradient;
                 self.u8(if *straight { 2 } else { 1 });
                 match *shape {
@@ -415,6 +416,7 @@ impl Hasher {
                     h.color(color);
                 });
                 self.affine(*transform);
+                self.u8(*past as u8);
             }
         }
     }

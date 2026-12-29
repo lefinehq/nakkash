@@ -632,6 +632,9 @@ impl Accelerator for Gpu {
         local: Affine,
         bytes: bool,
     ) -> Result<()> {
+        if !ShadePlan::says(lighting) {
+            return nakkash_raster::shade_on_cpu(self, pixels, lighting, local, bytes);
+        }
         // A plane seen edge on keeps its px, as on the CPU; a buffer drawn
         // in 8 bits is whole levels already.
         if let Some(plan) = ShadePlan::new(lighting, local) {

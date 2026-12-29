@@ -27,6 +27,12 @@ fn one(shapes: &str) -> BezPath {
     all.remove(0).outline
 }
 
+/// As [`one`], where nothing may be left to draw.
+fn one_or_none(shapes: &str) -> Option<BezPath> {
+    let mut all = draws(shapes);
+    all.pop().map(|draw| draw.outline)
+}
+
 const FILL: &str = r##"{"fill":"#FFFFFF"}"##;
 
 fn near(a: f64, b: f64, by: f64) {
@@ -259,4 +265,60 @@ fn a_mask_grows_outward_by_the_same_distance_whichever_way_it_runs() {
     // No growth leaves it as it is.
     assert_eq!(grow_outward(&rect, 0.0), rect);
     assert_eq!(grow_outward(&rect, -5.0), rect);
+}
+
+/// A star of nine narrow tips, as wide as `outer`, counter-clockwise.
+fn star(outer: f64, inner: f64) -> String {
+    let at = |k: usize| {
+        let r = if k.is_multiple_of(2) { outer } else { inner };
+        let turn = -std::f64::consts::PI * k as f64 / 9.0;
+        format!("{},{}", r * turn.sin(), -r * turn.cos())
+    };
+    let points: Vec<String> = (0..18).map(at).collect();
+    format!(r#"{{"path":"M{} Z"}}"#, points.join(" L"))
+}
+
+#[test]
+fn a_star_shrunk_with_cut_loops_leaves_only_what_is_that_far_inside() {
+    let star = star(200.0, 100.0);
+    let shrunk = one(&format!(
+        r#"{star},{{"expand":-48,"join":"miter","loops":"cut"}},{FILL}"#
+    ));
+    let whole = one(&format!("{star},{FILL}"));
+    // Nothing is outside the star or nearer to its sides than 48.
+    for at in shrunk.elements().iter().filter_map(PathEl::end_point) {
+        assert!(whole.winding(at) != 0, "{at:?}");
+        let away = whole
+            .segments()
+            .map(|side| kurbo::ParamCurveNearest::nearest(&side, at, 1e-9).distance_sq)
+            .fold(f64::INFINITY, f64::min)
+            .sqrt();
+        // A corner that turns in is as sharp as before, so further off.
+        assert!(away > 48.0 - 1e-2, "{at:?}: {away}");
+    }
+    assert_eq!(subpaths(&shrunk), 1);
+    assert!(shrunk.area().abs() > 1_000.0, "{}", shrunk.area());
+}
+
+#[test]
+fn an_outline_too_narrow_for_the_amount_leaves_nothing_where_loops_are_cut() {
+    for way in ["M0,0 L100,0 L100,20 L0,20 Z", "M0,0 L0,20 L100,20 L100,0 Z"] {
+        let path = one_or_none(&format!(
+            r#"{{"path":"{way}"}},{{"expand":-15,"loops":"cut"}},{FILL}"#
+        ));
+        assert!(path.is_none_or(|p| p.area().abs() < 1e-9), "{way}");
+    }
+}
+
+#[test]
+fn a_hole_narrows_where_its_outline_grows_with_cut_loops() {
+    let ring = r#"{"rect":[100,100]},{"rect":[20,20]},{"merge":"subtract"}"#;
+    let grown = one(&format!(
+        r#"{ring},{{"expand":5,"join":"miter","loops":"cut"}},{FILL}"#
+    ));
+    near(grown.area().abs(), 110.0 * 110.0 - 100.0, 1e-3);
+    let closed = one(&format!(
+        r#"{ring},{{"expand":15,"join":"miter","loops":"cut"}},{FILL}"#
+    ));
+    near(closed.area().abs(), 130.0 * 130.0, 1e-3);
 }

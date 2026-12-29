@@ -7,7 +7,7 @@
 
 use crate::doc::LayerDoc;
 use crate::doc::Number;
-use crate::parse::key::{FINISH, MASK, SPHERE, THREE_D};
+use crate::parse::key::{ANIM, FINISH, MASK, SPHERE, THREE_D};
 use crate::property::Prop;
 use crate::value::Value;
 use crate::{Content, Diagnostic, Kind, Layer, Result};
@@ -25,6 +25,30 @@ pub(super) fn radius(doc: &LayerDoc) -> Result<f64> {
         .at(SPHERE)
         .expected(r#""sphere":300, its radius in px"#)),
     }
+}
+
+/// A layer that sets or animates which part of a sphere is drawn: only a
+/// sphere may.
+pub(super) fn swept(layer: &Layer) -> Result<()> {
+    if matches!(layer.content, Content::Sphere) {
+        return Ok(());
+    }
+    let set = |prop: Prop| layer.value(prop).is_some();
+    let animated = |prop: Prop| layer.anim.iter().any(|track| track.target.prop == prop);
+    let Some(prop) = Prop::SWEEP.into_iter().find(|&p| set(p) || animated(p)) else {
+        return Ok(());
+    };
+    let e = Diagnostic::new(
+        Kind::Invalid,
+        format!(
+            "`{}` says which part of a sphere is drawn, and `{}` is no sphere",
+            prop.name(),
+            layer.id
+        ),
+    )
+    .at(prop.name())
+    .expected(format!("`{}` on a layer with `{SPHERE}`", prop.name()));
+    Err(if set(prop) { e } else { e.under(ANIM) })
 }
 
 /// `layer` with the radius its `sphere` key gives as the resting value of

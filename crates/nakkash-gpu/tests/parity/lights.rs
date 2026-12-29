@@ -37,6 +37,7 @@ const MATTE: Material = Material {
     bands: 0,
     band_softness: 0.0,
     specular_color: [1.0; 3],
+    two_sided: 1.0,
 };
 
 fn light(kind: &str, falloff: &str, color: Vec3, position: Vec3, direction: Vec3) -> Light {
@@ -52,6 +53,9 @@ fn light(kind: &str, falloff: &str, color: Vec3, position: Vec3, direction: Vec3
         cone: 60.0,
         cone_feather: 12.0,
         cone_spill: 0.0,
+        shadow: 0.0,
+        shadow_softness: 0.0,
+        shadow_bias: 1.0,
     }
 }
 
@@ -89,6 +93,8 @@ fn cases() -> Vec<(&'static str, Lighting)> {
         lights: Arc::from(lights),
         material,
         depths: None,
+        casters: [].into(),
+        own: None,
     };
     let glossy = Material {
         specular: 0.8,
@@ -105,6 +111,7 @@ fn cases() -> Vec<(&'static str, Lighting)> {
         bands: 3,
         band_softness: 0.3,
         specular_color: [1.0; 3],
+        two_sided: 1.0,
         ..MATTE
     };
     vec![
@@ -224,6 +231,9 @@ fn cases() -> Vec<(&'static str, Lighting)> {
                         cone: 20.0,
                         cone_feather: 0.0,
                         cone_spill: 15.0,
+                        shadow: 0.0,
+                        shadow_softness: 0.0,
+                        shadow_bias: 1.0,
                         ..light(
                             "spot",
                             "square-law",
@@ -235,6 +245,7 @@ fn cases() -> Vec<(&'static str, Lighting)> {
                 ],
                 Material {
                     specular_color: [1.0, 0.4, 0.1],
+                    two_sided: 1.0,
                     ..glossy
                 },
             ),
@@ -248,6 +259,8 @@ fn cases() -> Vec<(&'static str, Lighting)> {
                     opaque: 2760.0,
                     clear: 2560.0,
                 }),
+                casters: [].into(),
+                own: None,
                 ..lit(
                     world(50.0, 0.0, middle),
                     eye,
@@ -434,6 +447,8 @@ fn lit_planes_are_shaded_where_their_buffers_are() {
             ..MATTE
         },
         depths: None,
+        casters: [].into(),
+        own: None,
     };
     let blur =
         Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))]).expect("a blur");

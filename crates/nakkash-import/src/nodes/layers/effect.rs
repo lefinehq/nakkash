@@ -174,46 +174,62 @@ impl Lowering<'_> {
             }
             false => self.number(id, "YAmount", 0.0),
         };
-        if self.fixed(id, "Filter", 0.0) != 0.0 {
-            self.note(id, "a filter that is not a box (as a box)");
-        }
+        /// The filter that looks over a disc.
+        const DISC: f64 = 3.0;
+        let filter = self.fixed(id, "Filter", 0.0);
         let width = picture.size[0];
         let both = across == down;
+        let round = filter == DISC && both;
+        if filter != 0.0 && !round {
+            self.note(id, "a filter that is neither a box nor a disc (as a box)");
+        }
         // Its box lies along the rows and columns of the frame.
         let mut picture = self.whole(id, picture, true);
         for (far, along) in [(across, 1.0 + f64::from(u8::from(!both))), (down, 3.0)] {
-            let grows =
-                far.keys().all(|(_, far)| far >= 0.0) && far.still().is_none_or(|far| far >= 0.0);
-            let shrinks =
-                far.keys().all(|(_, far)| far <= 0.0) && far.still().is_none_or(|far| far <= 0.0);
-            if grows && shrinks {
-                continue;
-            }
-            if !grows && !shrinks {
-                self.note(id, "an erosion that turns into a growth (the growth)");
-            }
-            let times = if grows || !shrinks { width } else { -width };
-            let far = self.stream(&[&far], Kind::Numbers, |v| {
-                number(&[(v[0] * times).max(0.0)])
-            });
-            let still = |value: f64| Stream::Static(number(&[value]));
-            let parts = [
-                // The most, or the least; colours and alpha.
-                ("0001", still(if times > 0.0 { 2.0 } else { 1.0 })),
-                ("0002", far),
-                ("0003", still(2.0)),
-                ("0004", still(along)),
-                ("0005", still(1.0)),
-            ];
-            let parts =
-                parts.map(|(at, value)| Property::new(format!("{MINIMAX}-{at}"), value).into());
-            picture = self.settled(id, picture);
-            affect(&mut picture, Group::new(MINIMAX, parts.to_vec()));
+            picture = self.spread(id, picture, &far.scaled(width, 0.0), along, round);
             if both {
                 break;
             }
         }
         Some(self.masked_by(id, picture))
+    }
+
+    /// `picture` with its edges `far` px further out, or in where it is
+    /// below 0: both ways, along the rows or down the columns, as `along`
+    /// counts them, `round` at its corners.
+    pub(super) fn spread(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        far: &Channel,
+        along: f64,
+        round: bool,
+    ) -> Picture {
+        let all =
+            |is: fn(f64) -> bool| far.keys().all(|(_, far)| is(far)) && far.still().is_none_or(is);
+        let (grows, shrinks) = (all(|far| far >= 0.0), all(|far| far <= 0.0));
+        if grows && shrinks {
+            return picture;
+        }
+        if !grows && !shrinks {
+            self.note(id, "an erosion that turns into a growth (the growth)");
+        }
+        let out = if grows || !shrinks { 1.0 } else { -1.0 };
+        let far = self.stream(&[far], Kind::Numbers, |v| number(&[(v[0] * out).max(0.0)]));
+        let still = |value: f64| Stream::Static(number(&[value]));
+        let parts = [
+            // The most, or the least; colours and alpha.
+            ("0001", still(if out > 0.0 { 2.0 } else { 1.0 })),
+            ("0002", far),
+            ("0003", still(2.0)),
+            ("0004", still(along)),
+            ("0005", still(1.0)),
+            ("Disc", still(f64::from(u8::from(round)))),
+        ];
+        let parts = parts.map(|(at, value)| Property::new(format!("{MINIMAX}-{at}"), value).into());
+        let mut picture = self.settled(id, picture);
+        affect(&mut picture, Group::new(MINIMAX, parts.to_vec()));
+        picture
     }
 
     /// The picture of `id` streaked along a line: each px the mean of those
@@ -578,6 +594,15 @@ pub(super) fn blackness() -> Group {
     level(vec![("0008", Stream::Static(Kept::Number(0.0)))])
 }
 
+/// The effect that makes every colour `color`.
+pub(super) fn filled(color: Color) -> Group {
+    let color = Stream::Static(Kept::Color(color));
+    Group::new(
+        "ADBE Fill",
+        vec![Property::new("ADBE Fill-0002", color).into()],
+    )
+}
+
 /// Puts `effect` after those the first layer of `picture` has.
 pub(super) fn affect(picture: &mut Picture, effect: Group) {
     if let Some(layer) = picture.layers.first_mut() {
@@ -588,13 +613,14 @@ pub(super) fn affect(picture: &mut Picture, effect: Group) {
 }
 
 /// The effects that show at one place what the picture holds at others.
-const SPREADING: [&str; 6] = [
+const SPREADING: [&str; 7] = [
     BLUR,
     STREAK,
     MINIMAX,
     super::glitch::PRISM,
     super::glitch::MOSAIC,
     super::glitch::SLIP,
+    super::displace::MAP_MOVE,
 ];
 
 /// Whether an effect moves or spreads what `layer` draws: a mask put on it

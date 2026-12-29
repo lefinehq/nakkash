@@ -323,7 +323,7 @@ fn project_value(
         | Convert::PixelMiddle
         | Convert::PointPercent
         | Convert::Sized { .. } => (ValueType::Point, true),
-        Convert::Color => (ValueType::Color, false),
+        Convert::Color | Convert::Shade => (ValueType::Color, false),
         Convert::Path | Convert::PathIn(_) => {
             return Err("a path, which the export does not write yet".into());
         }

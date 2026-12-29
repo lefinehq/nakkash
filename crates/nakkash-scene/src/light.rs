@@ -33,6 +33,15 @@ pub struct Light {
     pub cone_feather: f64,
     /// How far past its cone's edge a spot light fades out, in degrees.
     pub cone_spill: f64,
+    /// How much of its light its shadows take ([D488]); 0 for a light of a
+    /// kind that casts none.
+    ///
+    /// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+    pub shadow: f64,
+    /// How wide their soft edge is, as a share of how wide it shines.
+    pub shadow_softness: f64,
+    /// How far a surface is let off its own shadow, as such a share.
+    pub shadow_bias: f64,
 }
 
 impl Light {
@@ -65,6 +74,9 @@ impl Light {
             cone: number(Prop::CONE),
             cone_feather: number(Prop::CONE_FEATHER),
             cone_spill: number(Prop::CONE_SPILL),
+            shadow: number(Prop::SHADOW),
+            shadow_softness: number(Prop::SHADOW_SOFTNESS),
+            shadow_bias: number(Prop::SHADOW_BIAS),
         }
     }
 }

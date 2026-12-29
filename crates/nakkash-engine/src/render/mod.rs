@@ -37,7 +37,7 @@ use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
     BlendMode, Blending, Clip, Color, DrawStyle, EchoSample, Effect, FillRule, Frame, Heard,
     Homography, ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, ParamValue,
-    PathDraw, Picture, Projection, RollDraw, Shared, SolidDraw, SphereDraw, shade,
+    PathDraw, Picture, Projection, RollDraw, Shared, SolidDraw, SphereDraw, Sweep, shade, shadow,
     time_displace_steps,
 };
 use std::cell::RefCell;
@@ -926,6 +926,7 @@ fn layer_at(
                             let seen_k = Sight {
                                 view: &m_k.view,
                                 lights: &m_k.lights,
+                                casters: &m_k.casters,
                             };
                             let collapse_k = nakkash_scene::pin::collapses(compiled, &m_k.node);
                             let sample_node = layer_at(
@@ -1135,6 +1136,7 @@ fn attach_inputs(
                             Sight {
                                 view: &m_src.view,
                                 lights: &m_src.lights,
+                                casters: &m_src.casters,
                             },
                             &m_src.node,
                             false,
@@ -1549,6 +1551,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         let seen = Sight {
             view: &at_moment.view,
             lights: &at_moment.lights,
+            casters: &at_moment.casters,
         };
         if let Some(Node::Layer(drawn)) = layer_at(
             sources,
@@ -1655,6 +1658,7 @@ fn content_over_shutter(
         let seen = Sight {
             view: &m.view,
             lights: &m.lights,
+            casters: &m.casters,
         };
         let (layer, _) =
             drawing_up_to(sources, compiled, seen, &alone, collapse, None, true, false)?;
@@ -2148,6 +2152,7 @@ fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
     let mut joined = inner.clone();
     joined.view = *view;
     joined.lights = seen.lights.to_vec();
+    joined.casters = seen.casters.to_vec();
     for inside in &mut joined.nodes {
         let Some(own) = inside.space else {
             continue;
@@ -2208,6 +2213,7 @@ fn sphere(node: &NodeState, seen: Sight<'_>) -> Option<(SphereDraw, Affine)> {
     let draw = SphereDraw {
         from_camera: (view.matrix * world).inverse().to_cols_array_2d(),
         radius: node.number(Prop::RADIUS),
+        sweep: Sweep::of(node.number(Prop::SWEEP_START), node.number(Prop::SWEEP_END)),
         zoom: view.zoom,
         centre: view.centre.to_array(),
         color,
@@ -2290,6 +2296,8 @@ struct Sight<'a> {
     view: &'a View,
     /// The lights; none draws them unlit.
     lights: &'a [nakkash_scene::Light],
+    /// What casts shadows in their light.
+    casters: &'a [nakkash_scene::shadow::Caster],
 }
 
 impl<'a> Sight<'a> {
@@ -2298,6 +2306,7 @@ impl<'a> Sight<'a> {
         Sight {
             view: &state.view,
             lights: &state.lights,
+            casters: &state.casters,
         }
     }
 }
@@ -2339,6 +2348,9 @@ fn lighting(node: &NodeState, world: glam::DMat4, seen: Sight<'_>) -> shade::Lig
             cone: light.cone,
             cone_feather: light.cone_feather,
             cone_spill: light.cone_spill,
+            shadow: light.shadow,
+            shadow_softness: light.shadow_softness,
+            shadow_bias: light.shadow_bias,
         })
         .collect();
     let eye = seen
@@ -2355,7 +2367,10 @@ fn lighting(node: &NodeState, world: glam::DMat4, seen: Sight<'_>) -> shade::Lig
         opaque: shown.opaque,
         clear: shown.clear,
     });
+    let me = nakkash_scene::shadow::Caster::of(node);
     shade::Lighting {
+        casters: seen.casters.iter().map(caster).collect(),
+        own: seen.casters.iter().position(|c| me == Some(*c)),
         depths,
         world: world.to_cols_array_2d(),
         eye: v3(eye),
@@ -2375,7 +2390,33 @@ fn lighting(node: &NodeState, world: glam::DMat4, seen: Sight<'_>) -> shade::Lig
                 let [r, g, b, _] = color.expect("a colour row");
                 [r, g, b]
             },
+            // What is seen of a solid is its outside.
+            two_sided: match extruded(node) {
+                Some(_) => 1.0,
+                None => number(Prop::TWO_SIDED),
+            },
         },
+    }
+}
+
+/// What casts a shadow, as the rasteriser has it ([D488]).
+///
+/// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+fn caster(caster: &nakkash_scene::shadow::Caster) -> shadow::Caster {
+    use nakkash_scene::shadow::Form;
+    shadow::Caster {
+        from_world: caster.world.inverse().to_cols_array_2d(),
+        form: match caster.form {
+            Form::Sphere {
+                radius,
+                sweep: [start, end],
+            } => shadow::Form::Ball {
+                radius,
+                sweep: Sweep::of(start, end),
+            },
+            Form::Rect { size, corner } => shadow::Form::Sheet { size, corner },
+        },
+        opacity: caster.opacity,
     }
 }
 
