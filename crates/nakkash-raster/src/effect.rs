@@ -7950,6 +7950,83 @@ impl Effect {
         (reads && by > 0.0).then_some(by)
     }
 
+    /// Whether this effect transforms each pixel independently of neighbouring
+    /// pixels and of the working grid's origin and dimensions, so running it on
+    /// a widened grid padded with off-frame pixels ([D448], [D449]) produces
+    /// the exact same pixels inside the composition frame as running it on the
+    /// frame grid alone.
+    ///
+    /// `has_layer_box` is true when the layer carries a fixed box
+    /// (`layer.bounds.or(layer.frame).is_some()`), allowing effects that fall
+    /// back to grid dimensions only when boxless (`venetian-blinds`,
+    /// `linear-wipe`, `vignette`, `spotlight`) to stay grid-invariant.
+    pub(crate) fn is_pointwise_grid_invariant(&self, has_layer_box: bool) -> bool {
+        if self.mix == 0.0 {
+            return true;
+        }
+        if !matches!(self.reach(), Reach::Within(by) if by <= 0.0) {
+            return false;
+        }
+        if self.reads_original()
+            || self.is_echo()
+            || self.is_time_displace()
+            || self.pins()
+            || self.movement().is_some()
+            || self.input.is_some()
+        {
+            return false;
+        }
+        match self.spec.name {
+            "fill"
+            | "tint"
+            | "tritone"
+            | "posterize"
+            | "add-noise"
+            | "hue-saturation"
+            | "color-cycle"
+            | "exposure"
+            | "grade"
+            | "brightness-contrast"
+            | "photo-filter"
+            | "levels"
+            | "invert"
+            | "extract"
+            | "color-key"
+            | "black-white"
+            | "curves"
+            | "remove-color-matting"
+            | "shift-channels"
+            | "channel-combiner"
+            | "ramp"
+            | "four-color"
+            | "grid"
+            | "fractal-noise"
+            | "block-dissolve"
+            | "iris-wipe"
+            | "radial-wipe" => true,
+            "venetian-blinds" | "linear-wipe" | "vignette" | "spotlight" => has_layer_box,
+            "light-sweep" => {
+                let edge_intensity = match self.values[4] {
+                    ParamValue::Number(v) => v,
+                    _ => 0.0,
+                };
+                let edge_thickness = match self.values[5] {
+                    ParamValue::Number(v) => v,
+                    _ => 0.0,
+                };
+                !(edge_intensity > 0.0 && edge_thickness > 0.0)
+            }
+            // Spatial effects whose `reach()` collapsed to `Within(0.0)` because
+            // their radius/amount is zero (true no-ops / pointwise at 0 reach).
+            "gaussian-blur" | "channel-blur" | "cross-blur" | "displacement-map"
+            | "turbulent-displace" | "ripple" | "minimax" | "roughen-edges" | "glow"
+            | "drop-shadow" | "matte-choker" => true,
+            // Excludes `cartoon` (`Edges::Repeat` pre-blur + Sobel), `grain`
+            // (grid-indexed noise), and any unverified effect.
+            _ => false,
+        }
+    }
+
     /// How a spilling effect propagates pixels through intermediate passes
     /// inside its single working buffer ([D433]).
     ///

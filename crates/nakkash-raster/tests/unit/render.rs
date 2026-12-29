@@ -2574,3 +2574,243 @@ fn adjusting_filter_with_in_bounds_below_does_not_widen_or_overflow() {
     let img_huge = render_with(&frame_huge, 32, 32, RenderOptions::GOLDEN).unwrap();
     assert_eq!(img_huge.pixel(16, 16).unwrap(), [0, 0, 0, 0]);
 }
+
+#[test]
+fn widened_adjusting_layer_isolates_earlier_repeat_radial_blur_on_frame_window() {
+    // Reproduces m774: opaque black solid filling 64x64, bright bar extending
+    // past the bottom edge (y = 64..96), an earlier bounded adjusting layer
+    // with `radial-blur` (`edges: repeat`) + `composite-original` (`screen`),
+    // and an outer bounded adjusting `glow` over a white frame background.
+    let black_solid = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let off_frame_bar = Node::Path(PathDraw {
+        path: Rect::new(0.0, 64.0, 64.0, 96.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let radial_repeat = Effect::new(
+        "radial-blur",
+        &[
+            ("amount", ParamValue::Number(40.0)),
+            ("center", ParamValue::Point([32.0, 32.0])),
+            ("type", ParamValue::Choice(0)),    // zoom
+            ("stretch", ParamValue::Choice(1)), // across
+            ("fade", ParamValue::Choice(0)),    // none
+            ("edges", ParamValue::Choice(1)),   // repeat
+        ],
+    )
+    .unwrap();
+    let composite_screen = Effect::new(
+        "composite-original",
+        &[
+            ("opacity", ParamValue::Number(1.0)),
+            ("mode", ParamValue::Choice(3)), // screen
+        ],
+    )
+    .unwrap();
+    let earlier_adjust = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![radial_repeat, composite_screen],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let outer_glow = Effect::new(
+        "glow",
+        &[
+            ("threshold", ParamValue::Number(0.0)),
+            ("radius", ParamValue::Number(32.0)),
+            ("intensity", ParamValue::Number(1.0)),
+        ],
+    )
+    .unwrap();
+    let outer_adjust = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![outer_glow],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let frame = Frame {
+        background: Some(Color::WHITE),
+        nodes: vec![black_solid, off_frame_bar, earlier_adjust, outer_adjust],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // Top-left corner stays opaque black: repeat-edge radial blur clamped to
+    // the 64x64 frame window rather than pulling transparent margin inward.
+    let corner = img.pixel(2, 2).unwrap();
+    assert!(
+        near(corner, [0, 0, 0, 255]),
+        "corner bled background: {corner:?}"
+    );
+    // Bottom edge still receives glow from the off-frame bright bar at y = 64..96.
+    let bottom = img.pixel(32, 63).unwrap();
+    assert!(
+        bottom[0] > 40 && bottom[1] > 40 && bottom[2] > 40 && bottom[3] == 255,
+        "bottom edge missed off-frame glow: {bottom:?}"
+    );
+}
+
+#[test]
+fn widened_adjusting_layer_isolates_earlier_repeat_gaussian_blur() {
+    // Green bar above y = 0, opaque red filling 64x64, bounded repeat-edge
+    // gaussian-blur adjusting layer, then a displacement-map adjusting layer
+    // reading 16 px upward.
+    let green_above = Node::Path(PathDraw {
+        path: Rect::new(0.0, -32.0, 64.0, 0.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let red_fill = cover(64.0, Color::rgba(1.0, 0.0, 0.0, 1.0));
+    let repeat_blur = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(24.0)),
+            ("edges", ParamValue::Choice(1)), // repeat
+        ],
+    )
+    .unwrap();
+    let bounded_blur = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![repeat_blur],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let displace = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![vertical_displace_effect(16.0, map, 0)],
+        adjust: true,
+        ..Layer::new(Vec::new())
+    });
+    let frame = Frame {
+        nodes: vec![green_above, red_fill, bounded_blur, displace],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // Top rows pull raw un-blurred green from above y = 0.
+    let top = img.pixel(32, 4).unwrap();
+    assert!(near(top, [0, 255, 0, 255]), "top row: {top:?}");
+    // Lower rows pull pure opaque red from inside the frame window (no
+    // transparent margin or off-frame green mixed in by repeat gaussian blur).
+    let inner = img.pixel(32, 24).unwrap();
+    assert!(near(inner, [255, 0, 0, 255]), "inner row: {inner:?}");
+}
+
+#[test]
+fn adjusting_cartoon_and_grain_stay_isolated_on_frame_window() {
+    let below = Node::Layer(Layer::new(vec![
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, -32.0, 64.0, 0.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+        cover(64.0, Color::rgba(0.8, 0.2, 0.2, 1.0)),
+    ]));
+    let cartoon = Effect::new("cartoon", &[]).unwrap();
+    let grain = Effect::new("grain", &[("amount", ParamValue::Number(0.12))]).unwrap();
+
+    for (name, fx) in [("cartoon", cartoon), ("grain", grain)] {
+        let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+        let alone_frame = Frame {
+            nodes: vec![
+                below.clone(),
+                Node::Layer(Layer {
+                    bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                    effects: vec![fx.clone()],
+                    adjust: true,
+                    ..Layer::new(vec![cover(64.0, Color::WHITE)])
+                }),
+            ],
+            ..Frame::default()
+        };
+        let stacked_frame = Frame {
+            nodes: vec![
+                below.clone(),
+                Node::Layer(Layer {
+                    bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                    effects: vec![fx],
+                    adjust: true,
+                    ..Layer::new(vec![cover(64.0, Color::WHITE)])
+                }),
+                Node::Layer(Layer {
+                    bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                    effects: vec![vertical_displace_effect(16.0, map, 0)],
+                    adjust: true,
+                    ..Layer::new(Vec::new())
+                }),
+            ],
+            ..Frame::default()
+        };
+        let alone = render_with(&alone_frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+        let stacked = render_with(&stacked_frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+        // Top rows come from un-adjusted off-frame green.
+        assert!(
+            near(stacked.pixel(32, 4).unwrap(), [0, 255, 0, 255]),
+            "{name} top row: {:?}",
+            stacked.pixel(32, 4)
+        );
+        // Pixels shifted down by 16 px match the unwidened frame-window render.
+        for y in 20..60 {
+            assert_eq!(
+                stacked.pixel(32, y).unwrap(),
+                alone.pixel(32, y - 16).unwrap(),
+                "{name} mismatch at y={y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn bounded_adjusting_layer_anywhere_reach_stays_within_region_extent() {
+    // Same stack as a bounded `radial-blur` (`Reach::Anywhere`) under `glow`:
+    // `nodes_extent` stays bounded to 64x64 rather than becoming `Everywhere`,
+    // so output matches `[solid, glow]` bit-for-bit (whereas an unbounded
+    // `Everywhere` extent would let `glow` widen by its full reach and brighten
+    // the corners further).
+    let solid = cover(64.0, Color::rgba(0.2, 0.4, 0.8, 1.0));
+    let radial_repeat = Effect::new(
+        "radial-blur",
+        &[
+            ("amount", ParamValue::Number(35.0)),
+            ("center", ParamValue::Point([32.0, 32.0])),
+            ("edges", ParamValue::Choice(1)),
+        ],
+    )
+    .unwrap();
+    let bounded_radial = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![radial_repeat],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let glow = Effect::new(
+        "glow",
+        &[
+            ("threshold", ParamValue::Number(0.0)),
+            ("radius", ParamValue::Number(32.0)),
+            ("intensity", ParamValue::Number(0.8)),
+        ],
+    )
+    .unwrap();
+    let outer_glow = || {
+        Node::Layer(Layer {
+            bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+            effects: vec![glow.clone()],
+            adjust: true,
+            ..Layer::new(vec![cover(64.0, Color::WHITE)])
+        })
+    };
+    let stacked = Frame {
+        background: Some(Color::WHITE),
+        nodes: vec![solid.clone(), bounded_radial, outer_glow()],
+        ..Frame::default()
+    };
+    let without_radial = Frame {
+        background: Some(Color::WHITE),
+        nodes: vec![solid, outer_glow()],
+        ..Frame::default()
+    };
+    let a = render_with(&stacked, 64, 64, RenderOptions::GOLDEN).unwrap();
+    let b = render_with(&without_radial, 64, 64, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(a.pixels(), b.pixels());
+    assert_eq!(a.pixel(2, 2).unwrap()[3], 255);
+}

@@ -569,6 +569,10 @@ struct Painter<'a> {
     ///
     /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
     screen: Screen,
+    /// When this painter is a widened buffer built for an adjusting layer
+    /// ([D448], [D449]), the true composition frame inside its grid:
+    /// `[left, top, width, height]`. `None` for an unwidened painter.
+    frame_window: Option<[u16; 4]>,
 }
 
 impl<'a> Painter<'a> {
@@ -604,6 +608,7 @@ impl<'a> Painter<'a> {
             steep_depth: 0,
             reads,
             screen: Screen::frame(width, height),
+            frame_window: None,
         }
     }
 
@@ -611,6 +616,7 @@ impl<'a> Painter<'a> {
     fn alone(&self) -> Painter<'a> {
         Painter {
             screen: self.screen,
+            frame_window: self.frame_window,
             ..Painter::new(
                 self.width,
                 self.height,
@@ -627,7 +633,10 @@ impl<'a> Painter<'a> {
     /// would round too coarsely: the moments of a shutter, or a layer a
     /// steep blend lays ([`BlendMode::steep`]).
     fn alone_in_floats(&self) -> Painter<'a> {
-        self.in_floats(self.width, self.height)
+        Painter {
+            frame_window: self.frame_window,
+            ..self.in_floats(self.width, self.height)
+        }
     }
 
     /// A painter of a `width` by `height` grid, drawing with float colours
@@ -1444,106 +1453,53 @@ impl<'a> Painter<'a> {
     /// and laid onto the canvas; its effects run on the canvas, measured by
     /// the affine map that matches its projection where the canvas sees
     /// the middle of it.
-    fn filter(&mut self, below: &[Node], filter: &Layer, parent: Affine) -> Result<()> {
-        let steep = !self.floats()
-            && (filter.blend.steep() || filter.effects.iter().any(Effect::steep))
-            && filter.opacity > 0.0
-            && !filter.effects.is_empty();
-        let in_floats = self.floats() || steep;
-        let draw_below = |painter: &Painter<'a>, nodes: &[Node], tx: Affine| match steep {
-            true => painter.drawn_alone_surface_in_floats(nodes, tx),
-            false => painter.drawn_alone_surface(nodes, tx),
-        };
-        if filter.opacity <= 0.0 || filter.effects.is_empty() {
-            let drawn = draw_below(self, below, parent)?;
-            return self.draw_pixels(drawn);
-        }
+    /// Applies `filter` on an already-drawn `below` surface covering this
+    /// painter's grid, without widening `below`.
+    fn apply_filter_on_drawn(
+        &mut self,
+        drawn: Surface,
+        filter: &Layer,
+        parent: Affine,
+        in_floats: bool,
+    ) -> Result<Surface> {
         let (drawn, changed, transform, region, cut) = match &filter.projection {
             None => {
                 let transform = parent * filter.transform;
                 if flattens(transform) {
                     // It covers nothing, so it applies nowhere.
-                    let drawn = draw_below(self, below, parent)?;
-                    return self.draw_pixels(drawn);
+                    return Ok(drawn);
                 }
-                let (drawn, changed) =
-                    match self.filter_widened_grid(below, filter, transform, parent) {
-                        Some([left, top, wide, high]) => {
-                            let shift = Affine::translate((f64::from(left), f64::from(top)));
-                            let mut sub = match in_floats {
-                                true => self.in_floats(wide, high),
-                                false => Painter::new(
-                                    wide,
-                                    high,
-                                    self.options,
-                                    self.level,
-                                    Arc::clone(&self.reads),
-                                    self.accel,
-                                ),
-                            };
-                            if let Some(to_here) = Homography::from(shift).inverse() {
-                                sub.screen = self.screen.under(to_here);
-                            }
-                            let drawn_wide = sub.drawn_alone_surface(below, shift * parent)?;
-                            let mut changed_wide = drawn_wide.duplicate(sub.accel)?;
-                            let sub_transform = shift * transform;
-                            let mut bounds = filter.bounds;
-                            for effect in &filter.effects {
-                                let space = sub.space_with_original(
-                                    effect,
-                                    sub_transform,
-                                    filter,
-                                    bounds,
-                                    None,
-                                )?;
-                                changed_wide.effect(effect, &space, sub.accel)?;
-                                bounds = bounds.map(|b| effect.grown(b));
-                            }
-                            (
-                                self.crop_surface(drawn_wide, left, top)?,
-                                self.crop_surface(changed_wide, left, top)?,
-                            )
-                        }
-                        None => {
-                            let drawn = draw_below(self, below, parent)?;
-                            let original =
-                                filter.effects.iter().any(Effect::reads_original).then(|| {
-                                    Drawing::Cpu(Pixels::transparent(self.width, self.height))
-                                });
-                            let mut changed = drawn.duplicate(self.accel)?;
-                            let mut bounds = filter.bounds;
-                            for effect in &filter.effects {
-                                if effect.is_time_displace() {
-                                    let space = self.space(effect, transform, filter, bounds)?;
-                                    self.apply_time_displace_surface(
-                                        &mut changed,
-                                        effect,
-                                        transform,
-                                        &space,
-                                        in_floats,
-                                    )?;
-                                } else if effect.is_echo() {
-                                    self.apply_echo_surface(
-                                        &mut changed,
-                                        effect,
-                                        transform,
-                                        in_floats,
-                                    )?;
-                                } else {
-                                    let space = self.space_with_original(
-                                        effect,
-                                        transform,
-                                        filter,
-                                        bounds,
-                                        original.as_ref(),
-                                    )?;
-                                    changed.effect(effect, &space, self.accel)?;
-                                }
-                                bounds = bounds.map(|b| effect.grown(b));
-                            }
-                            (drawn, changed)
-                        }
-                    };
+                let original = filter
+                    .effects
+                    .iter()
+                    .any(Effect::reads_original)
+                    .then(|| Drawing::Cpu(Pixels::transparent(self.width, self.height)));
+                let mut changed = drawn.duplicate(self.accel)?;
+                let mut bounds = filter.bounds;
+                for effect in &filter.effects {
+                    if effect.is_time_displace() {
+                        let space = self.space(effect, transform, filter, bounds)?;
+                        self.apply_time_displace_surface(
+                            &mut changed,
+                            effect,
+                            transform,
+                            &space,
+                            in_floats,
+                        )?;
+                    } else if effect.is_echo() {
+                        self.apply_echo_surface(&mut changed, effect, transform, in_floats)?;
+                    } else {
+                        let space = self.space_with_original(
+                            effect,
+                            transform,
+                            filter,
+                            bounds,
+                            original.as_ref(),
+                        )?;
+                        changed.effect(effect, &space, self.accel)?;
+                    }
+                    bounds = bounds.map(|b| effect.grown(b));
+                }
                 // Where it draws, by its alpha; a filter layer drawing
                 // nothing applies everywhere.
                 let region = match filter.children.is_empty() {
@@ -1554,7 +1510,6 @@ impl<'a> Painter<'a> {
                 (drawn, changed, transform, region, cut)
             }
             Some(projection) => {
-                let drawn = draw_below(self, below, parent)?;
                 let maps = [Homography::from(parent) * projection.matrix];
                 let extent = match (filter.children.is_empty(), filter.bounds) {
                     (false, _) => projected::nodes_extent(&filter.children),
@@ -1565,7 +1520,7 @@ impl<'a> Painter<'a> {
                 let Some(plan) = Plan::new(extent, Some(reach), &maps, self.width, self.height)
                 else {
                     // None of it is seen, so it applies nowhere.
-                    return self.draw_pixels(drawn);
+                    return Ok(drawn);
                 };
                 let region = self.laid(&plan, &maps, |sub| {
                     let mut pixels = match filter.children.is_empty() {
@@ -1625,6 +1580,20 @@ impl<'a> Painter<'a> {
             }
         };
         let _ = transform;
+        self.mix_filter(drawn, changed, filter, parent, region, cut)
+    }
+
+    /// Mixes a filter's `changed` output into `drawn` by its opacity, region,
+    /// masks, matte, and blend mode.
+    fn mix_filter(
+        &self,
+        drawn: Surface,
+        changed: Surface,
+        filter: &Layer,
+        parent: Affine,
+        region: Option<Surface>,
+        cut: Option<Kept>,
+    ) -> Result<Surface> {
         let matte = filter
             .matte
             .as_ref()
@@ -1656,6 +1625,107 @@ impl<'a> Painter<'a> {
             mode => mixed.lay(&changed, mode, &amount, self.accel)?,
         }
         drop(amount);
+        Ok(mixed)
+    }
+
+    fn filter(&mut self, below: &[Node], filter: &Layer, parent: Affine) -> Result<()> {
+        let steep = !self.floats()
+            && (filter.blend.steep() || filter.effects.iter().any(Effect::steep))
+            && filter.opacity > 0.0
+            && !filter.effects.is_empty();
+        let in_floats = self.floats() || steep;
+        let draw_below = |painter: &Painter<'a>, nodes: &[Node], tx: Affine| match steep {
+            true => painter.drawn_alone_surface_in_floats(nodes, tx),
+            false => painter.drawn_alone_surface(nodes, tx),
+        };
+        if filter.opacity <= 0.0 || filter.effects.is_empty() {
+            let drawn = draw_below(self, below, parent)?;
+            return self.draw_pixels(drawn);
+        }
+        // Inside a widened adjusting-layer buffer, isolate any adjusting layer
+        // whose effects depend on the grid's origin or dimensions (such as
+        // `edges: repeat` blurs, `cartoon`, `grain`, or stacked spatial
+        // distortions) onto the true composition frame window ([D449]).
+        if let Some([fx, fy, fw, fh]) = self.frame_window
+            && !filter_widening_safe(filter)
+        {
+            let mut drawn_wide = draw_below(self, below, parent)?;
+            let mut frame = match in_floats {
+                true => self.in_floats(fw, fh),
+                false => Painter::new(
+                    fw,
+                    fh,
+                    self.options,
+                    self.level,
+                    Arc::clone(&self.reads),
+                    self.accel,
+                ),
+            };
+            frame.screen = self.screen.under(Homography::from(Affine::translate((
+                f64::from(fx),
+                f64::from(fy),
+            ))));
+            let drawn_frame = frame.crop_surface_ref(&drawn_wide, fx, fy)?;
+            let unshift = Affine::translate((-f64::from(fx), -f64::from(fy)));
+            let mixed_frame =
+                frame.apply_filter_on_drawn(drawn_frame, filter, unshift * parent, in_floats)?;
+            self.replace_subrect(&mut drawn_wide, mixed_frame, [fx, fy, fw, fh])?;
+            return self.draw_pixels(drawn_wide);
+        }
+        if filter.projection.is_none() {
+            let transform = parent * filter.transform;
+            if flattens(transform) {
+                // It covers nothing, so it applies nowhere.
+                let drawn = draw_below(self, below, parent)?;
+                return self.draw_pixels(drawn);
+            }
+            if let Some([left, top, wide, high]) =
+                self.filter_widened_grid(below, filter, transform, parent)
+            {
+                let shift = Affine::translate((f64::from(left), f64::from(top)));
+                let mut sub = match in_floats {
+                    true => self.in_floats(wide, high),
+                    false => Painter::new(
+                        wide,
+                        high,
+                        self.options,
+                        self.level,
+                        Arc::clone(&self.reads),
+                        self.accel,
+                    ),
+                };
+                if let Some(to_here) = Homography::from(shift).inverse() {
+                    sub.screen = self.screen.under(to_here);
+                }
+                sub.frame_window = match self.frame_window {
+                    Some([fx, fy, fw, fh]) => Some([fx + left, fy + top, fw, fh]),
+                    None => Some([left, top, self.width, self.height]),
+                };
+                let drawn_wide = sub.drawn_alone_surface(below, shift * parent)?;
+                let mut changed_wide = drawn_wide.duplicate(sub.accel)?;
+                let sub_transform = shift * transform;
+                let mut bounds = filter.bounds;
+                for effect in &filter.effects {
+                    let space =
+                        sub.space_with_original(effect, sub_transform, filter, bounds, None)?;
+                    changed_wide.effect(effect, &space, sub.accel)?;
+                    bounds = bounds.map(|b| effect.grown(b));
+                }
+                let drawn = self.crop_surface(drawn_wide, left, top)?;
+                let changed = self.crop_surface(changed_wide, left, top)?;
+                // Where it draws, by its alpha; a filter layer drawing
+                // nothing applies everywhere.
+                let region = match filter.children.is_empty() {
+                    true => None,
+                    false => Some(self.drawn_alone_surface(&filter.children, transform)?),
+                };
+                let cut = self.cut(&filter.masks, transform, drawn.is_held())?;
+                let mixed = self.mix_filter(drawn, changed, filter, parent, region, cut)?;
+                return self.draw_pixels(mixed);
+            }
+        }
+        let drawn = draw_below(self, below, parent)?;
+        let mixed = self.apply_filter_on_drawn(drawn, filter, parent, in_floats)?;
         self.draw_pixels(mixed)
     }
 
@@ -2048,7 +2118,7 @@ impl<'a> Painter<'a> {
             false => read,
         };
         let landed = (parent * layer.transform).transform_rect_bbox(read);
-        let canvas = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
+        let canvas = self.frame_rect();
         if landed.union(canvas) == canvas {
             return None;
         }
@@ -2204,6 +2274,21 @@ impl<'a> Painter<'a> {
         Some([l as u16, t as u16, wide as u16, high as u16])
     }
 
+    /// The composition frame rectangle inside this painter's grid:
+    /// [`Self::frame_window`] inside a widened adjusting-layer buffer, else
+    /// the full grid.
+    fn frame_rect(&self) -> Rect {
+        match self.frame_window {
+            Some([fx, fy, fw, fh]) => Rect::new(
+                f64::from(fx),
+                f64::from(fy),
+                f64::from(fx) + f64::from(fw),
+                f64::from(fy) + f64::from(fh),
+            ),
+            None => Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height)),
+        }
+    }
+
     /// The widened grid `[left, top, width, height]` on which a flat adjusting
     /// layer draws `below` and runs its effects when they read pixels past the
     /// canvas edge as transparent ([`Effect::reads_past_edges`]) and `below`
@@ -2239,13 +2324,28 @@ impl<'a> Painter<'a> {
         }
         let (w, h) = (f64::from(self.width), f64::from(self.height));
         let canvas = Rect::new(0.0, 0.0, w, h);
-        let mut need = canvas;
+        let active = match filter.children.is_empty() {
+            true => canvas,
+            false => match projected::nodes_extent(&filter.children) {
+                Extent::Nothing => return None,
+                Extent::Everywhere => canvas,
+                Extent::Box(b) => {
+                    let r = canvas.intersect(transform.transform_rect_bbox(b).inflate(2.0, 2.0));
+                    if r.width() <= 0.0 || r.height() <= 0.0 {
+                        return None;
+                    }
+                    r
+                }
+            },
+        };
+        let has_layer_box = filter.bounds.or(filter.frame).is_some();
+        let mut need = active;
         for effect in filter.effects.iter().rev() {
             if let Some(by) = effect.reads_past_edges() {
                 let by = f64::from(by) * stretch;
                 need = need.inflate(by, by);
-            } else if matches!(effect.reach(), Reach::Within(by) if by <= 0.0) {
-                // Pointwise effect; leaves the read region unchanged.
+            } else if effect.is_pointwise_grid_invariant(has_layer_box) {
+                // Pointwise grid-invariant effect; leaves the read region unchanged.
             } else {
                 return None;
             }
@@ -2253,7 +2353,7 @@ impl<'a> Painter<'a> {
         if ![need.x0, need.y0, need.x1, need.y1]
             .iter()
             .all(|v| v.is_finite())
-            || need == canvas
+            || need == active
         {
             return None;
         }
@@ -2299,24 +2399,113 @@ impl<'a> Painter<'a> {
                 pixels,
                 [left, top, self.width, self.height],
             ))),
-            Surface::Held(held) => {
+            Surface::Held(held) => self.crop_held(&held, left, top),
+        }
+    }
+
+    /// Crops a borrowed widened surface whose origin sits at `(left, top)`
+    /// back to `(self.width, self.height)` without duplicating the full CPU
+    /// buffer.
+    fn crop_surface_ref(&self, surface: &Surface, left: u16, top: u16) -> Result<Surface> {
+        match surface {
+            Surface::Cpu(pixels) => {
+                let src_w = usize::from(pixels.width());
+                let dst_w = usize::from(self.width);
+                let dst_h = usize::from(self.height);
+                let mut out = Pixels::transparent(self.width, self.height);
+                let src = pixels.data();
+                let dst = out.data_mut();
+                let x0 = usize::from(left);
+                let y0 = usize::from(top);
+                for row in 0..dst_h {
+                    let s = (y0 + row) * src_w + x0;
+                    let d = row * dst_w;
+                    dst[d..d + dst_w].copy_from_slice(&src[s..s + dst_w]);
+                }
+                Ok(Surface::Cpu(out))
+            }
+            Surface::Held(held) => self.crop_held(held, left, top),
+        }
+    }
+
+    /// Crops a held resident surface from `(left, top)` to `(self.width, self.height)`.
+    fn crop_held(&self, held: &crate::accel::Resident, left: u16, top: u16) -> Result<Surface> {
+        let landing = Landing {
+            to_buffer: Homography::from(Affine::translate((f64::from(left), f64::from(top)))),
+            landed: [0, 0, usize::from(self.width), usize::from(self.height)],
+            filter: Filter::Footprint,
+        };
+        held_by(self.accel)
+            .project(Texels::Held(held), &[landing], 1.0, self.width, self.height)
+            .map(Surface::Held)
+    }
+
+    /// Writes `patch` of size `(fw, fh)` into `base` at `[fx, fy]`, leaving
+    /// pixels outside `[fx..fx + fw, fy..fy + fh]` unchanged ([D449]).
+    fn replace_subrect(
+        &self,
+        base: &mut Surface,
+        patch: Surface,
+        [fx, fy, fw, fh]: [u16; 4],
+    ) -> Result<()> {
+        if fx == 0 && fy == 0 && fw == self.width && fh == self.height {
+            *base = patch;
+            return Ok(());
+        }
+        match (base, patch) {
+            (Surface::Cpu(dst_pixels), Surface::Cpu(src_pixels)) => {
+                let wide_w = usize::from(dst_pixels.width());
+                let patch_w = usize::from(fw);
+                let patch_h = usize::from(fh);
+                let x0 = usize::from(fx);
+                let y0 = usize::from(fy);
+                let src = src_pixels.data();
+                let dst = dst_pixels.data_mut();
+                for row in 0..patch_h {
+                    let s = row * patch_w;
+                    let d = (y0 + row) * wide_w + x0;
+                    dst[d..d + patch_w].copy_from_slice(&src[s..s + patch_w]);
+                }
+                Ok(())
+            }
+            (base, patch) => {
+                let accel = held_by(self.accel);
+                let texels = match &patch {
+                    Surface::Cpu(p) => Texels::Floats(p),
+                    Surface::Held(h) => Texels::Held(h),
+                };
                 let landing = Landing {
                     to_buffer: Homography::from(Affine::translate((
-                        f64::from(left),
-                        f64::from(top),
+                        -f64::from(fx),
+                        -f64::from(fy),
                     ))),
-                    landed: [0, 0, usize::from(self.width), usize::from(self.height)],
+                    landed: [
+                        usize::from(fx),
+                        usize::from(fy),
+                        usize::from(fx) + usize::from(fw),
+                        usize::from(fy) + usize::from(fh),
+                    ],
                     filter: Filter::Footprint,
                 };
-                held_by(self.accel)
-                    .project(
-                        Texels::Held(&held),
-                        &[landing],
-                        1.0,
-                        self.width,
-                        self.height,
-                    )
-                    .map(Surface::Held)
+                let placed = Surface::Held(accel.project(
+                    texels,
+                    &[landing],
+                    1.0,
+                    self.width,
+                    self.height,
+                )?);
+                let wide_w = usize::from(self.width);
+                let wide_h = usize::from(self.height);
+                let x0 = usize::from(fx);
+                let y0 = usize::from(fy);
+                let x1 = x0 + usize::from(fw);
+                let y1 = y0 + usize::from(fh);
+                let mut mask = vec![0.0f32; wide_w * wide_h];
+                for y in y0..y1 {
+                    mask[y * wide_w + x0..y * wide_w + x1].fill(1.0);
+                }
+                let amount = Amount::constant(1.0).and(Share::Values(&mask));
+                base.mix(&placed, &amount, self.accel)
             }
         }
     }
@@ -3546,6 +3735,25 @@ impl Steps<'_> {
             grows: layer.cut_to_clip_first(),
         }
     }
+}
+
+/// Whether an adjusting layer is safe to run directly inside a widened
+/// adjusting-layer buffer without altering pixels inside the composition frame
+/// ([D449]): every effect in its stack must either read past edges as
+/// transparent or be pointwise and grid-invariant.
+fn filter_widening_safe(filter: &Layer) -> bool {
+    if filter.projection.is_some() {
+        return false;
+    }
+    let has_layer_box = filter.bounds.or(filter.frame).is_some();
+    filter.effects.iter().all(|e| {
+        !e.reads_original()
+            && !e.is_echo()
+            && !e.is_time_displace()
+            && !e.pins()
+            && e.movement().is_none()
+            && (e.reads_past_edges().is_some() || e.is_pointwise_grid_invariant(has_layer_box))
+    })
 }
 
 /// Whether `transform` lays a plane onto a line or a point, as a scale of 0

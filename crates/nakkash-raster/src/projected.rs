@@ -313,7 +313,26 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
         .iter()
         .fold(Extent::Nothing, |drawn, node| match node {
             Node::Layer(layer) if layer.adjust => {
-                after_effects(drawn, &layer.effects, layer.bounds, None).union(drawn)
+                if layer.opacity <= 0.0 || layer.effects.is_empty() {
+                    return drawn;
+                }
+                let grown = after_effects(drawn, &layer.effects, layer.bounds, None);
+                if layer.children.is_empty() {
+                    return drawn.union(grown);
+                }
+                let region = nodes_extent(&layer.children);
+                let placed = match &layer.projection {
+                    Some(projection) => std::iter::once(&projection.matrix)
+                        .chain(&projection.samples)
+                        .fold(Extent::Nothing, |all, map| all.union(region.projected(map))),
+                    None => region.moved(layer.transform),
+                };
+                let bounded = match placed {
+                    Extent::Nothing => Extent::Nothing,
+                    Extent::Box(rect) => grown.within(rect),
+                    Extent::Everywhere => grown,
+                };
+                drawn.union(bounded)
             }
             Node::Layer(layer) => {
                 let own = extent(layer);
