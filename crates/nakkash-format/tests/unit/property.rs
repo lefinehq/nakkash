@@ -115,6 +115,22 @@ fn rest_comes_from_at_the_box_or_the_row() {
             Value::Number(1920.0 * 50.0 / 36.0),
             Value::Number(0.0),
             Value::Number(1.0),
+            // A spot whose light ends at its edge, and white highlights.
+            Value::Number(0.0),
+            Value::Color([1.0; 4]),
+            // A bevel as deep as it is wide, sides that shine as the front
+            // does, walls at the outline.
+            Value::Number(0.0),
+            Value::Color([0.0; 4]),
+            Value::Number(0.0),
+            Value::Number(0.0),
+            // A camera that cuts nothing and fades nothing.
+            Value::Number(0.0),
+            Value::Number(0.0),
+            Value::Number(0.0),
+            // A plane that is flat, and a solid whose back edge is sharp.
+            Value::Number(0.0),
+            Value::Number(0.0),
         ]
     );
 }
@@ -160,11 +176,22 @@ fn names_list_follows_registry_order() {
             "side",
             "focus-distance",
             "aperture",
-            "blur-level"
+            "blur-level",
+            "cone-spill",
+            "specular-color",
+            "bevel-depth",
+            "side-specular-color",
+            "side-shininess",
+            "bevel-out",
+            "near",
+            "opaque-at",
+            "clear-at",
+            "roll",
+            "bevel-back"
         ]
     );
     assert_eq!(
-        target_names().skip(37).take(6).collect::<Vec<_>>(),
+        target_names().skip(48).take(6).collect::<Vec<_>>(),
         ["x", "y", "anchor-x", "anchor-y", "scale-x", "scale-y"]
     );
 }

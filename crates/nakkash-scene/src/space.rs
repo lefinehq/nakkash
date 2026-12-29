@@ -107,6 +107,19 @@ pub struct Dof {
     pub blur_level: f64,
 }
 
+/// Which depths in front of a camera its 3D nodes show at ([D461]), in px.
+///
+/// [D461]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D461-a-camera-cuts-what-is-too-near-and-fades-what-is-far.md
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Depths {
+    /// Nothing nearer shows.
+    pub near: f64,
+    /// Where they are whole.
+    pub opaque: f64,
+    /// Where they are gone; the same as `opaque` fades nothing.
+    pub clear: f64,
+}
+
 /// The viewpoint a composition's 3D nodes are seen through.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct View {
@@ -119,6 +132,8 @@ pub struct View {
     pub centre: DVec2,
     /// Depth of field, when the camera has a non-zero aperture and blur level.
     pub dof: Option<Dof>,
+    /// The depths it shows, where not all of them.
+    pub depths: Option<Depths>,
 }
 
 impl View {
@@ -133,6 +148,7 @@ impl View {
             zoom,
             centre,
             dof: None,
+            depths: None,
         }
     }
 
@@ -144,7 +160,14 @@ impl View {
             zoom,
             centre: DVec2::new(width / 2.0, height / 2.0),
             dof: None,
+            depths: None,
         }
+    }
+
+    /// The view with `depths` alone shown, where that leaves any out.
+    pub fn with_depths(mut self, depths: Depths) -> View {
+        self.depths = Some(depths).filter(|d| d.near > 0.0 || d.opaque != d.clear);
+        self
     }
 
     /// Gives the view depth of field when `dof` has positive aperture and

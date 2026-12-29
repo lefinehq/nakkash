@@ -6,7 +6,7 @@
 //! [D162]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md
 
 use nakkash_raster::Resident;
-use nakkash_raster::shade::{Light, Material, ShadePlan, Vec3};
+use nakkash_raster::shade::{Depths, Light, Material, ShadePlan, Vec3};
 
 use crate::Gpu;
 use crate::grid::grid;
@@ -14,7 +14,7 @@ use crate::kernels::{Params, pixel_groups};
 
 /// The 32-bit words of one light as the kernel's `Light` struct lays them
 /// out: two indices and two floats, then three `vec3<f32>`s each with a
-/// float in its fourth place, the last padded.
+/// float in its fourth place.
 pub(crate) const LIGHT_WORDS: usize = 16;
 
 /// `light`'s words for the kernel.
@@ -40,7 +40,7 @@ pub(crate) fn light_words(light: &Light) -> [u32; LIGHT_WORDS] {
         f(dx),
         f(dy),
         f(dz),
-        0,
+        f(light.cone_spill),
     ]
 }
 
@@ -57,6 +57,7 @@ pub(crate) fn params(plan: &ShadePlan, count: u32, row: u32, width: u16, bytes: 
         rim_power,
         bands,
         band_softness,
+        specular_color,
     } = plan.material;
     let vec = |[x, y, z]: Vec3| [x as f32, y as f32, z as f32, 0.0];
     let mut params = Params::new()
@@ -78,11 +79,24 @@ pub(crate) fn params(plan: &ShadePlan, count: u32, row: u32, width: u16, bytes: 
     ] {
         params = params.f32(x as f32);
     }
+    // One that shows at every depth is whole at all of them.
+    let [way, shown] = match plan.depths {
+        Some(Depths {
+            way: [x, y, z],
+            near,
+            opaque,
+            clear,
+        }) => [[x, y, z, near], [opaque, clear, 1.0, 0.0]].map(|v| v.map(|x| x as f32)),
+        None => [[0.0; 4]; 2],
+    };
     params
         .vec4(vec(plan.across))
         .vec4(vec(plan.down))
         .vec4(vec(plan.offset))
         .vec4(vec(plan.normal))
+        .vec4(vec(specular_color))
+        .vec4(way)
+        .vec4(shown)
 }
 
 impl Gpu {

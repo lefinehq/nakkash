@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nakkash_format::{Diagnostic, Result};
+use nakkash_format::{Content, Diagnostic, Result};
 use nakkash_import::Project;
 use nakkash_import::format::{self, FORMATS, Layered, Opened};
 use nakkash_import::map::{Import, Line, Options, Unmeasured};
@@ -22,7 +22,7 @@ use nakkash_text::{Face, FontSet, Typesetter};
 use crate::embedded;
 use crate::fonts::has_face;
 use crate::footage;
-use crate::geometry::missing_glyphs;
+use crate::geometry::{missing_glyphs, written_text_size};
 use crate::stage::{stage, stage_ok};
 
 /// Reads the project file at `path` into the model of its format, which it
@@ -186,7 +186,7 @@ pub fn measure_layouts(
     }
     let path = path.as_ref();
     let opened = open(path)?;
-    let layered = opened.layered();
+    let mut layered = opened.layered();
     let mut options = prepared(&layered, path, options, scene)?;
     for _ in 0..MAX_LAYOUT_PASSES {
         let asks = to_measure(&import.unmeasured);
@@ -196,6 +196,10 @@ pub fn measure_layouts(
         stage_ok("layout", || {
             measure(import, &asks, fonts, &mut options.layouts)
         });
+        if !layered.texts.is_empty() {
+            options.layouts.know(&layered.texts);
+            layered = opened.measured(&options.layouts);
+        }
         *import = stage("map", || layered.import(&options))?;
         substitute_fonts(import, fonts)?;
         if import.unmeasured.is_empty() {
@@ -240,7 +244,8 @@ fn to_measure(unmeasured: &[Unmeasured]) -> Vec<&Unmeasured> {
 }
 
 /// Measures `asks` in the scene `import` wrote, set in `fonts`, into
-/// `layouts`.
+/// `layouts`: each text as written, without its `fit`, whose size is not
+/// known before the texts are set for good ([`measure_fits`]).
 fn measure(
     import: &Import,
     asks: &[&Unmeasured],
@@ -248,7 +253,14 @@ fn measure(
     layouts: &mut nakkash_import::bake::Layouts,
 ) {
     let mut typesetter = Typesetter::new(fonts.clone());
-    let graph = match nakkash_scene::compile(import.document.scene(), &mut typesetter) {
+    let mut scene = import.document.scene().clone();
+    let comps = std::iter::once(&mut scene.root).chain(&mut scene.comps);
+    for layer in comps.flat_map(|comp| &mut comp.layers) {
+        if let Content::Text(text) = &mut layer.content {
+            text.fit = None;
+        }
+    }
+    let graph = match nakkash_scene::compile(&scene, &mut typesetter) {
         Ok(graph) => graph,
         Err(error) => {
             let why = format!("the scene does not compile: {}", error.message);
@@ -319,6 +331,10 @@ pub fn substitute_fonts(import: &mut Import, fonts: &FontSet) -> Result<()> {
             Some(Line { ascent, descent })
         })?;
         let mut typesetter = Typesetter::new(fonts.clone());
+        import.stand_aside(|document, address| {
+            let size = written_text_size(document.scene(), address, &mut typesetter);
+            size.ok().map(|size| size.width)
+        })?;
         import.box_missing_glyphs(|document, address| {
             missing_glyphs(document.scene(), address, &mut typesetter).unwrap_or_default()
         })

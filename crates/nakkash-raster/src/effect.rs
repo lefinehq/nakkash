@@ -30,7 +30,7 @@ use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, directional, distort, echo, emboss, extract,
     extrude, generate, grade, grain, key, lens, light, light_sweep, mosaic, noise, particles,
-    radial, roughen, starfield, stroke, stylize, vector,
+    prism, radial, roughen, slip, starfield, stroke, stylize, vector,
 };
 
 /// The type of one effect parameter.
@@ -5640,6 +5640,103 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "row-slip",
+        params: &[
+            ParamSpec {
+                name: "across",
+                default: ParamValue::Number(0.0),
+                range: Some((-100_000.0, 100_000.0)),
+                choices: &[],
+                doc: "how far every row slides to the right, in px",
+            },
+            ParamSpec {
+                name: "drop",
+                default: ParamValue::Number(0.0),
+                range: Some((-100_000.0, 100_000.0)),
+                choices: &[],
+                doc: "how far the layer rolls down, in px",
+            },
+            ParamSpec {
+                name: "skew",
+                default: ParamValue::Number(0.0),
+                range: Some((-100_000.0, 100_000.0)),
+                choices: &[],
+                doc: "how much further to the right the lowest row slides than the topmost, in px",
+            },
+            ParamSpec {
+                name: "amplitude",
+                default: ParamValue::Number(0.0),
+                range: Some((-100_000.0, 100_000.0)),
+                choices: &[],
+                doc: "how far a wave slides the rows, to either side, in px",
+            },
+            ParamSpec {
+                name: "waves",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "how many waves there are from the top to the bottom",
+            },
+            ParamSpec {
+                name: "phase",
+                default: ParamValue::Number(0.0),
+                range: Some((-100_000.0, 100_000.0)),
+                choices: &[],
+                doc: "how far down the waves have run, in waves",
+            },
+        ],
+        doc: "slides the layer's rows sideways, each by whole px, and brings in at one side \
+              what leaves at the other",
+        reach: anywhere,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: slip::row_slip,
+        },
+    },
+    EffectSpec {
+        name: "prism",
+        params: &[
+            ParamSpec {
+                name: "distance",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how far the light is thrown: a percentage of each pixel's distance from \
+                      `center`",
+            },
+            ParamSpec {
+                name: "strength",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of each colour is thrown, 0 to 1",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the point the light is thrown away from, in px of the layer's own \
+                      coordinates",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "how soft the colours are, not the alpha: the standard deviation of a \
+                      Gaussian, in px",
+            },
+        ],
+        doc: "throws the layer's colours out along rays from a point, each as far as a prism \
+              does",
+        reach: anywhere,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: prism::prism,
+        },
+    },
+    EffectSpec {
         name: "radial-fast-blur",
         params: &[
             ParamSpec {
@@ -6537,6 +6634,14 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: Some((1.0, 4000.0)),
                 choices: &[],
                 doc: "how many blocks down the layer's box, a whole number",
+            },
+            ParamSpec {
+                name: "block",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "the side of each block in px, from the box's top left corner, the last ones \
+                      cut by its edges; 0 counts them by `columns` and `rows`",
             },
             ParamSpec {
                 name: "color",

@@ -31,6 +31,8 @@ pub struct Light {
     pub cone: f64,
     /// How far inside its cone's edge a spot light fades in, in degrees.
     pub cone_feather: f64,
+    /// How far past its cone's edge a spot light fades out, in degrees.
+    pub cone_spill: f64,
 }
 
 impl Light {
@@ -62,6 +64,7 @@ impl Light {
             radius: number(Prop::RADIUS),
             cone: number(Prop::CONE),
             cone_feather: number(Prop::CONE_FEATHER),
+            cone_spill: number(Prop::CONE_SPILL),
         }
     }
 }

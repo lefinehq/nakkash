@@ -4,7 +4,7 @@
 //! behind the other cut one after the other, as their paint modes say.
 
 use super::computed::Wants;
-use super::effect::{DEVIATION, FEATHERED, affect, is_blurred, softened};
+use super::effect::{DEVIATION, FEATHERED, affect, is_spread, softened};
 use super::motion::{moves, moves_in};
 use super::place::number;
 use super::shape::{Drawn, Lines};
@@ -23,6 +23,7 @@ const MAX_MASKS: usize = 64;
 pub(super) const ADD: u32 = 1;
 const SUBTRACT: u32 = 2;
 const INTERSECT: u32 = 3;
+const LIGHTEN: u32 = 4;
 const DIFFERENCE: u32 = 6;
 
 /// The tools whose picture is nothing where their mask is: the others give
@@ -272,7 +273,8 @@ impl<'c> Lowering<'c> {
     /// How the mask `id` combines with those before it.
     fn mode(&mut self, id: Id) -> u32 {
         match self.choice(id, "PaintMode").as_deref().unwrap_or("Merge") {
-            "Merge" | "Add" | "Maximum" => ADD,
+            "Merge" | "Add" => ADD,
+            "Maximum" => LIGHTEN,
             "Subtract" => SUBTRACT,
             "Minimum" | "Multiply" => INTERSECT,
             // Turns those before it inside out where it is.
@@ -311,6 +313,11 @@ impl<'c> Lowering<'c> {
                 }
                 false => self.mode(id),
             };
+            // What a file does not state is that it is laid over the others.
+            let over = !masks.is_empty()
+                && self
+                    .choice(id, "PaintMode")
+                    .is_none_or(|mode| mode == "Merge");
             let inverted = self.fixed(id, "Invert", 0.0) != 0.0;
             if inverted && !masks.is_empty() {
                 self.note(
@@ -331,6 +338,7 @@ impl<'c> Lowering<'c> {
             masks.push(Cut {
                 id,
                 mode,
+                over,
                 inverted,
                 is_line: self.fixed(id, "Solid", 1.0) == 0.0,
             });
@@ -393,7 +401,7 @@ impl<'c> Lowering<'c> {
         let mut picture = self.outlined(id, picture, |lowering, single| {
             let unit = single.unit.unwrap_or([1.0; 2]);
             let mut atoms = Vec::new();
-            for (at, mask) in masks.iter().enumerate() {
+            for mask in masks {
                 lowering.unless(mask.id, &[("WritePosition", 0.0), ("WriteLength", 1.0)]);
                 // Only a line has ends and corners of its own.
                 lowering.seen(mask.id, &["CapStyle", "JoinStyle"]);
@@ -405,11 +413,7 @@ impl<'c> Lowering<'c> {
                 }) else {
                     continue;
                 };
-                let level = lowering.number(mask.id, "Level", 1.0);
-                let level = lowering.stream(&[&level], Kind::Numbers, number);
-                let mut atom = atom(at, mask.mode, mask.inverted, outline);
-                atom.children
-                    .push(lowering.driven(mask.id, "Level", "ADBE Mask Opacity", level));
+                let mut atom = atom(atoms.len(), mask.mode, mask.inverted, outline);
                 let border = lowering.number(mask.id, "BorderWidth", 0.0);
                 // The border grows it by half its width, as that of a line does
                 // ([D455]).
@@ -431,6 +435,33 @@ impl<'c> Lowering<'c> {
                         .push(Property::new("ADBE Mask Feather", feather).into());
                 }
                 atom.name = Some(lowering.graph.tool(mask.id).name.clone());
+                let level = lowering.number(mask.id, "Level", 1.0);
+                let all = |is: fn(f64) -> bool| match level.still() {
+                    Some(level) => is(level),
+                    None => level.keys().all(|(_, level)| is(level)) && level.is_between_keys(),
+                };
+                // Whole it covers what was before it as one added does; less
+                // than whole it takes that away first ([D460]).
+                //
+                // [D460]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D460-a-prism-and-blocks-of-a-size.md
+                if mask.over && !all(|level| level >= 1.0) {
+                    let mut hole = atom.clone();
+                    if let Some(settings) = &mut hole.mask {
+                        settings.mode = SUBTRACT;
+                    }
+                    atoms.push(hole.into());
+                    if all(|level| level <= 0.0) {
+                        continue;
+                    }
+                }
+                if let Some(settings) = &mut atom.mask {
+                    settings.id = atoms.len() as u32 + 1;
+                }
+                let level = lowering.stream(&[&level], Kind::Numbers, |v| {
+                    number(&[v[0].clamp(0.0, 1.0)])
+                });
+                atom.children
+                    .push(lowering.driven(mask.id, "Level", "ADBE Mask Opacity", level));
                 atoms.push(atom.into());
             }
             atoms
@@ -459,7 +490,7 @@ impl<'c> Lowering<'c> {
                 .iter()
                 .any(|child| matches!(child, Child::Group(g) if g.match_name == groups::MASKS))
         });
-        let blurred = picture.layers.first().is_some_and(is_blurred);
+        let blurred = picture.layers.first().is_some_and(is_spread);
         let picture = match masked || blurred {
             true => Picture {
                 single: None,
@@ -686,7 +717,8 @@ impl<'c> Lowering<'c> {
             let blur = self.blur(&soft, 1.0);
             affect(&mut matte, blur);
         }
-        self.unless(line.id, &[("Level", 1.0)]);
+        let level = self.number(line.id, "Level", 1.0);
+        let mut matte = self.faded(line.id, matte, &level, "Level");
         if let Some(blur) = self.shutter(line.id)
             && matte.layers.iter().any(moves)
         {
@@ -740,6 +772,9 @@ struct Cut {
     id: Id,
     /// How it combines with those before it.
     mode: u32,
+    /// It is laid over those before it: where it is there is its level
+    /// alone, whatever was there.
+    over: bool,
     inverted: bool,
     /// It is the line along its outline, not what is in it.
     is_line: bool,

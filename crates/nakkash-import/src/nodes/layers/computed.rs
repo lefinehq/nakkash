@@ -17,13 +17,14 @@
 //! [D362]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md
 //! [D414]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D414-modifiers-that-compute-a-number-are-run.md
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use super::{CREATORS, DEEPEST, LARGEST, Lowering, pictures};
+use crate::bake::Layouts;
 use crate::channel::{Channel, Clock};
 use crate::map::{ExpressionReport, Outcome};
-use crate::nodes::formula::{Formula, Name, Refusal, Scope, Val};
+use crate::nodes::formula::{EDGES, Formula, Name, Refusal, Scope, Val};
 use crate::nodes::graph::{Graph, Id, Source};
 use crate::nodes::model::Value;
 use crate::nodes::modifier::{Operation, Shape, output};
@@ -82,6 +83,15 @@ struct Around<'a, 'c> {
     frame: [f64; 2],
     /// The first and last frame it renders.
     range: [f64; 2],
+    sizes: &'a Sizes,
+}
+
+/// The sizes of texts that were measured in the scene an import wrote before.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Sizes {
+    /// The composition's number among the file's.
+    pub(super) part: u32,
+    pub(super) layouts: Rc<Layouts>,
 }
 
 /// The inputs that expressions compute or read.
@@ -94,6 +104,8 @@ pub(super) struct Formulas {
     depth: usize,
     /// What was read since this was last cleared changes over time.
     moving: bool,
+    /// The texts whose sizes were read and are not known.
+    pub(super) unmeasured: BTreeSet<Id>,
 }
 
 /// How much more the expressions of a file may compute.
@@ -154,6 +166,8 @@ enum Target {
     Input(usize, Part),
     /// The width or height, by its axis, of the picture a tool gives.
     Size(Id, usize),
+    /// An edge, by its number less one, of the letters a text draws.
+    Edge(Id, usize),
     Refused(Refusal),
 }
 
@@ -182,6 +196,7 @@ impl Scope for Run<'_, '_, '_> {
                 let side = self.formulas.side(self.around, *id, *axis, frame)?;
                 Ok(Val::Number(side))
             }
+            Some(Target::Edge(id, edge)) => self.formulas.edge(self.around, *id, *edge),
             Some(Target::Input(at, part)) => {
                 let value = self.formulas.value(self.around, *at, frame)?;
                 match (part, value) {
@@ -218,7 +233,34 @@ impl Formulas {
             left,
             depth: 0,
             moving: false,
+            unmeasured: BTreeSet::new(),
         }
+    }
+
+    /// The edge `edge` of the letters of `id`: the outermost px they touch
+    /// and one more, up from the foot of the picture.
+    fn edge(&mut self, around: &Around<'_, '_>, id: Id, edge: usize) -> Result<Val, Refusal> {
+        let sizes = around.sizes;
+        let [left, top, right, foot] = match sizes.layouts.text((sizes.part, id.number())) {
+            Some(Ok(edges)) => edges,
+            Some(Err(why)) => {
+                let why = format!("that reads the size of a text, which has none ({why})");
+                return Err(Refusal::new(why));
+            }
+            None => {
+                self.unmeasured.insert(id);
+                return Err(Refusal::new(
+                    "that reads the size of a text, which was not measured",
+                ));
+            }
+        };
+        let high = self.side(around, id, 1, around.clock.start)?;
+        Ok(Val::Number(match edge {
+            0 => left.floor() - 1.0,
+            1 => high - foot.ceil() - 1.0,
+            2 => right.ceil() + 1.0,
+            _ => high - top.floor() + 1.0,
+        }))
     }
 
     /// How much more may be computed.
@@ -271,6 +313,15 @@ impl Formulas {
         if let Some(text) = graph.input(id, name).and_then(|i| i.expression.as_deref()) {
             return match Formula::read(text) {
                 Ok(formula) => {
+                    // How high a text stands is not known until it is set in
+                    // its font, but how high it is.
+                    let reads = |edge: &str| {
+                        let mut names = formula.names().iter();
+                        names.any(|name| name.after == [EDGES, edge])
+                    };
+                    if reads("2") != reads("4") {
+                        return refused("that reads how high a text stands".to_owned());
+                    }
                     let targets = formula
                         .names()
                         .iter()
@@ -370,6 +421,12 @@ impl Formulas {
         }
         if rest.first().is_some_and(|output| output == "Output") {
             let after = after(1);
+            if let [EDGES, edge] = after.as_slice()
+                && let Ok(edge @ 1..=4) = edge.parse::<usize>()
+                && graph.tool(tool).kind == "TextPlus"
+            {
+                return Target::Edge(tool, edge - 1);
+            }
             let side = SIDES.iter().find(|(name, _)| after == [*name]);
             return match side {
                 Some((_, axis)) => Target::Size(tool, *axis),
@@ -818,6 +875,7 @@ impl Lowering<'_> {
             clock: self.clock,
             frame: self.frame,
             range: self.range,
+            sizes: &self.sizes,
         };
         let made = self.formulas.compute(&around, at, wants);
         if let Some(source) = source {
@@ -877,6 +935,7 @@ impl Lowering<'_> {
             clock: self.clock,
             frame: self.frame,
             range: self.range,
+            sizes: &self.sizes,
         };
         let start = self.clock.start;
         let mut size = self.frame;
@@ -897,6 +956,7 @@ impl Lowering<'_> {
             clock: self.clock,
             frame: self.frame,
             range: self.range,
+            sizes: &self.sizes,
         };
         let first = self.formulas.place(id, name);
         let evaluated = !matches!(self.formulas.places[first].computed, Some(Err(_)));

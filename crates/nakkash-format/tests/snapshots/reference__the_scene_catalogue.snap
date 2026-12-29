@@ -538,7 +538,7 @@ expression: text
       ],
       "broadcast": false,
       "spatial": false,
-      "doc": "how deep in px a 3D `rect` or `shapes` layer's outline is pushed back into a solid with walls; 0 leaves it a plane"
+      "doc": "how deep in px a 3D `rect`, `shapes` or `text` layer's outline is pushed back into a solid with walls; 0 leaves it a plane"
     },
     {
       "name": "bevel",
@@ -611,6 +611,165 @@ expression: text
       "broadcast": false,
       "spatial": false,
       "doc": "a multiplier on a camera's depth-of-field blur, 1 by default; 0 draws sharp"
+    },
+    {
+      "name": "cone-spill",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        180.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how many degrees past its edge a spot light's cone fades out over, by the cosine of the angle; 0 ends it at its edge"
+    },
+    {
+      "name": "specular-color",
+      "type": "color",
+      "rest": {
+        "value": "#FFFFFF"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the colour a lit 3D layer's highlights are of under white light, whose alpha is not read"
+    },
+    {
+      "name": "bevel-depth",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far back into its depth a solid's bevel goes, in px, held within `extrude`; 0 is as far as it goes in from the outline, its `bevel`"
+    },
+    {
+      "name": "side-specular-color",
+      "type": "color",
+      "rest": {
+        "value": "#00000000"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the colour the highlights on a lit solid's walls and bevel are of, laid by its alpha over its `specular-color`; transparent at rest"
+    },
+    {
+      "name": "side-shininess",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how tight the highlights on a lit solid's walls and bevel are, as `shininess` says; 0 is as tight as on its front"
+    },
+    {
+      "name": "bevel-out",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in px a solid's walls stand out from its outline, its bevel going on out to them, corners sharp, while its front stays as it is drawn"
+    },
+    {
+      "name": "near",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in front of a camera, in px along the way it looks, 3D layers start to show: what is nearer is cut away; 0 cuts nothing before the camera"
+    },
+    {
+      "name": "opaque-at",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in front of a camera, in px along the way it looks, 3D layers are whole; between there and `clear-at` they fade, on either side of the two they stay as they are there. The same as `clear-at` fades nothing"
+    },
+    {
+      "name": "clear-at",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in front of a camera, in px along the way it looks, 3D layers are gone, farther or nearer than `opaque-at`"
+    },
+    {
+      "name": "roll",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        -360.0,
+        360.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how many degrees round an upright cylinder a 3D layer's width goes: it stays where it was along its middle, its sides go away from the viewer, or towards them below 0; 0 is flat"
+    },
+    {
+      "name": "bevel-back",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far forward from a solid's back its back edge is bevelled too, in px, as far across as its front edge is and within `extrude`; 0 leaves the back edge sharp"
     }
   ],
   "shapes": [
@@ -11752,6 +11911,183 @@ expression: text
       "timed": false
     },
     {
+      "name": "row-slip",
+      "role": "effect",
+      "doc": "slides the layer's rows sideways, by a slant and a wave down it, each by whole px, and brings in at one side what leaves at the other, as a television without hold",
+      "primary": {
+        "property": "across"
+      },
+      "properties": [
+        {
+          "name": "across",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far every row slides to the right, in px"
+        },
+        {
+          "name": "drop",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the layer rolls down, in px"
+        },
+        {
+          "name": "skew",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much further to the right the lowest row slides than the topmost, in px"
+        },
+        {
+          "name": "amplitude",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far a wave slides the rows, to either side, in px"
+        },
+        {
+          "name": "waves",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many waves there are from the top to the bottom"
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far down the waves have run, in waves"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "prism",
+      "role": "effect",
+      "doc": "throws the layer's colours out along rays from `center`, each as far as a prism does, so its edges fringe in the colours of the rainbow",
+      "primary": {
+        "property": "distance"
+      },
+      "properties": [
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the light is thrown: a percentage of each pixel's distance from `center`"
+        },
+        {
+          "name": "strength",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of each colour is thrown, 0 to 1"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the point the light is thrown away from, in px of the layer"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how soft the colours are, not the alpha: the standard deviation of a Gaussian, in px"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "radial-fast-blur",
       "role": "effect",
       "doc": "streaks the layer outward along rays from a point with exponential decay",
@@ -13694,6 +14030,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how many blocks down the layer's box, rounded to a whole number"
+        },
+        {
+          "name": "block",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the side of each block in px, from the box's top left corner, the last ones cut by its edges; 0 counts them by `columns` and `rows`"
         }
       ],
       "settings": [
@@ -16528,6 +16879,22 @@ expression: text
           "doc": "where a changed character sits in the room its own took: at its start, its middle or its end, or with the room changed to its own advance so the characters after it on its line move along"
         }
       ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "gradient",
+      "role": "gradient",
+      "doc": "the colours of the text's `gradient` as they move, in place of its `stops`",
+      "primary": {
+        "items": [
+          "stop"
+        ]
+      },
+      "properties": [],
+      "settings": [],
       "input": null,
       "outline": null,
       "pivots": null,

@@ -13,7 +13,9 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
+use crate::bake::{Ask, Layouts, TextAt};
 use crate::format::{Evaluated, Note};
 use crate::layered::{Numbers, groups};
 use crate::map::ExpressionReport;
@@ -38,13 +40,16 @@ mod depth;
 mod edges;
 mod effect;
 mod fill;
+mod glitch;
 mod letters;
 mod mask;
 mod matte;
 mod motion;
 mod place;
+mod scene;
 mod shades;
 mod shape;
+mod shine;
 mod slots;
 mod text;
 mod time;
@@ -97,13 +102,14 @@ const STRETCHES: [&str; 2] = ["KeyStretcher", "KeyStretcherMod"];
 /// such a one takes its picture from.
 const PLUGIN: (&str, &str) = ("ofx.", "Source");
 /// The tools that draw a picture of their own.
-const CREATORS: [&str; 6] = [
+const CREATORS: [&str; 7] = [
     "Background",
     "TextPlus",
     "Loader",
     "MediaIn",
     "sRender",
     "FastNoise",
+    "Renderer3D",
 ];
 
 /// The inputs that change nothing of a picture: how it is kept and
@@ -182,6 +188,8 @@ pub(super) struct Lowered {
     pub(super) expressions: Vec<Evaluated>,
     /// The items its outputs became.
     pub(super) shown: Vec<u32>,
+    /// The texts whose sizes its expressions read, which are not known.
+    pub(super) texts: Vec<TextAt>,
 }
 
 /// What the compositions of one file share: the ids given out, and how much
@@ -195,6 +203,21 @@ pub(super) struct Allowance {
     layers: usize,
     /// How much more expressions may compute.
     work: computed::Work,
+    /// The sizes of texts expressions may read.
+    sizes: computed::Sizes,
+}
+
+impl Allowance {
+    /// All of it, with the sizes `layouts` has of texts.
+    pub(super) fn measured(layouts: &Layouts) -> Allowance {
+        Allowance {
+            sizes: computed::Sizes {
+                part: 0,
+                layouts: Rc::new(layouts.clone()),
+            },
+            ..Allowance::default()
+        }
+    }
 }
 
 impl Default for Allowance {
@@ -204,6 +227,7 @@ impl Default for Allowance {
             budget: Budget(MAX_FRAMES),
             layers: MAX_LAYERS,
             work: computed::Work::default(),
+            sizes: computed::Sizes::default(),
         }
     }
 }
@@ -273,7 +297,12 @@ pub(super) fn lower(composition: &Composition, allowance: &mut Allowance) -> Low
         budget: lowering.budget,
         layers: lowering.layers,
         work: lowering.formulas.left(),
+        sizes: computed::Sizes {
+            part: lowering.sizes.part + 1,
+            layouts: Rc::clone(&lowering.sizes.layouts),
+        },
     };
+    let texts = lowering.unmeasured();
     let shown: Vec<u32> = made.iter().map(|(item, _)| *item).collect();
     let mut items = lowering.items;
     let panel = lowering.slots.panel(&mut items, &shown);
@@ -283,6 +312,7 @@ pub(super) fn lower(composition: &Composition, allowance: &mut Allowance) -> Low
         notes,
         expressions,
         shown,
+        texts,
     }
 }
 
@@ -290,6 +320,9 @@ pub(super) fn lower(composition: &Composition, allowance: &mut Allowance) -> Low
 struct Lowering<'c> {
     graph: Graph<'c>,
     clock: Clock,
+    /// The frame after the last of the composition, which [`Lowering::over`]
+    /// leaves as it is.
+    ends: f64,
     /// The composition's own picture.
     frame: [f64; 2],
     /// The first and last frame it renders.
@@ -327,6 +360,19 @@ struct Lowering<'c> {
     /// The motion blur of each layer that has one, and of the nulls it
     /// hangs from, by their ids.
     blurs: HashMap<u32, MotionBlur>,
+    /// The text of which only its alpha is taken, by a mask, while it is
+    /// drawn ([D457]).
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+    masking: Option<Id>,
+    /// The sizes of texts expressions may read.
+    sizes: computed::Sizes,
+    /// The layer each still text became, and how that lies in its picture:
+    /// where its own start is, and how much it is scaled.
+    lettered: HashMap<Id, (u32, [f64; 2], [f64; 2])>,
+    /// How many px one unit of the scene that is being put together is: its
+    /// words are as many of them large as those of a picture are widths.
+    unit: Option<f64>,
 }
 
 impl<'c> Lowering<'c> {
@@ -382,6 +428,7 @@ impl<'c> Lowering<'c> {
                 rate,
                 end: start + (last - start + 1.0).min(LONGEST),
             },
+            ends: start + (last - start + 1.0).min(LONGEST),
             frame,
             loose: composition.global_range.is_none() && composition.render_range.is_none(),
             range: composition
@@ -401,7 +448,42 @@ impl<'c> Lowering<'c> {
             budget: allowed.budget,
             layers: allowed.layers,
             blurs: HashMap::new(),
+            masking: None,
+            sizes: allowed.sizes,
+            lettered: HashMap::new(),
+            unit: None,
         }
+    }
+
+    /// The texts whose sizes were read and are not known, by the layers they
+    /// became.
+    fn unmeasured(&self) -> Vec<TextAt> {
+        let holds = |layer: u32| {
+            self.items.iter().find_map(|item| match &item.kind {
+                ItemKind::Composition(stack) => stack
+                    .layers
+                    .iter()
+                    .any(|other| other.id == layer)
+                    .then_some(item.id),
+                _ => None,
+            })
+        };
+        let read = self.formulas.unmeasured.iter();
+        read.filter_map(|id| {
+            let (layer, from, scale) = *self.lettered.get(id)?;
+            Some(TextAt {
+                of: (self.sizes.part, id.number()),
+                ask: Ask {
+                    comp: holds(layer)?,
+                    layer,
+                    time: self.span().start,
+                    extents: false,
+                },
+                from,
+                scale,
+            })
+        })
+        .collect()
     }
 
     /// The tools the compositions are made from: the outputs that are on,
@@ -598,7 +680,20 @@ impl<'c> Lowering<'c> {
             }
             None => {}
         }
-        self.graph.source(id, name)
+        match self.graph.source(id, name) {
+            // Words that several tools take are published once.
+            Source::Tool(port)
+                if wants != Wants::Other
+                    && port.tool != id
+                    && self.graph.tool(port.tool).kind == "PublishText"
+                    && self.enter(port.tool) =>
+            {
+                let source = self.read(port.tool, "Value", wants);
+                self.leave(port.tool);
+                source
+            }
+            source => source,
+        }
     }
 
     /// Takes the inputs `names` of `id` as known to change nothing here.
@@ -733,6 +828,11 @@ impl<'c> Lowering<'c> {
 
     /// The size of the picture the tool `id` draws.
     fn size(&mut self, id: Id) -> [f64; 2] {
+        if let Some(unit) = self.unit
+            && self.graph.tool(id).kind == "Text3D"
+        {
+            return [unit; 2];
+        }
         if self.fixed(id, "UseFrameFormatSettings", 0.0) != 0.0 {
             // Its own size stays in the file, unused.
             self.seen(id, &["Width", "Height"]);
@@ -858,14 +958,24 @@ impl<'c> Lowering<'c> {
             "TimeStretcher" => self.retimed(id),
             "KeyStretcher" => self.stretched(id),
             "TextPlus" => self.words(id),
+            "Renderer3D" => self.rendered(id),
             "BrightnessContrast" => self.levelled(id, ["Gain", "Brightness"]),
             "ColorCorrector" => self.levelled(id, ["MasterRGBGain", "MasterRGBBrightness"]),
             "Blur" => self.blurred(id),
+            "ErodeDilate" => self.grown(id),
             "DirectionalBlur" => self.streaked(id),
+            "ofx.com.blackmagicdesign.resolvefx.PrismBlur" => self.thrown(id),
+            "ofx.com.blackmagicdesign.resolvefx.MosaicBlur" => self.blocks(id),
+            "TV" => self.slipped(id),
+            "Fuse.Duplicate" => self.copied(id),
             "DVE" => self.spun(id),
             "Paint" => self.brushed(id),
             "ColorGain" => self.gained(id),
             "FilmGrain" => self.grained(id),
+            "Glow" => self.glow(id),
+            "Shadow" => self.shadowed(id),
+            "SoftGlow" => self.soft_glow(id),
+            "LumaKeyer" => self.keyed_by_light(id),
             "ChannelBoolean" => self.recombined(id),
             "MatteControl" => self.controlled(id),
             "AlphaMultiply" => self.multiplied(id),

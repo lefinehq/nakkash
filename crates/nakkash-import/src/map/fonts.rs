@@ -133,6 +133,11 @@ impl Import {
             return Ok(());
         }
         let hung = std::mem::take(&mut self.hung);
+        self.aside = hung
+            .iter()
+            .filter(|(_, hang)| hang.aside != 0.0)
+            .map(|(at, hang)| (at.clone(), hang.aside))
+            .collect();
         for (comp, layers) in layer_lists(&mut self.json) {
             for layer in layers.as_array_mut().into_iter().flatten() {
                 let id = layer.get("id").and_then(Json::as_str);
@@ -140,6 +145,55 @@ impl Import {
                     .and_then(|id| id.parse::<Id>().ok())
                     .and_then(|id| hung.get(&Address::written(comp.as_deref(), id)));
                 size_layer_by_line(layer, by.copied().unwrap_or_default(), &line);
+            }
+        }
+        self.document = read_back(&self.json)?;
+        Ok(())
+    }
+
+    /// Moves each text that stands between two ways to align
+    /// ([`Hang::aside`]) by its share of its width, which `width` gives for
+    /// the layer at an address of the scene. Done once the texts are of the
+    /// size and in the fonts the scene is set in; doing it again changes
+    /// nothing.
+    ///
+    /// # Errors
+    /// An invalid diagnostic, as a bug in the import, when the scene moved so
+    /// is not a valid scene.
+    pub fn stand_aside(
+        &mut self,
+        mut width: impl FnMut(&Document, &Address) -> Option<f64>,
+    ) -> Result<()> {
+        let aside = std::mem::take(&mut self.aside);
+        if aside.is_empty() {
+            return Ok(());
+        }
+        for (comp, layers) in layer_lists(&mut self.json) {
+            let layers = layers.as_array_mut().into_iter().flatten();
+            for layer in layers.filter_map(Json::as_object_mut) {
+                let id = layer.get("id").and_then(Json::as_str);
+                let Some(id) = id.and_then(|id| id.parse::<Id>().ok()) else {
+                    continue;
+                };
+                let address = Address::written(comp.as_deref(), id);
+                let Some(share) = aside.get(&address) else {
+                    continue;
+                };
+                let Some(wide) = width(&self.document, &address) else {
+                    continue;
+                };
+                // The space after its last letter is not of its width.
+                let size = layer.get(key::FONT).and_then(Json::as_str);
+                let size = size.and_then(|font| font.split_once(' ')?.1.parse::<f64>().ok());
+                let apart = layer.get(key::STYLE).and_then(|style| style.get(TRACKING));
+                let apart = apart.and_then(Json::as_f64).unwrap_or_default();
+                let wide = wide - apart / 1000.0 * size.unwrap_or_default();
+                let anchor = layer.entry("anchor").or_insert_with(|| json!([0, 0]));
+                if let Some(at) = anchor.get_mut(0)
+                    && let Some(before) = at.as_f64()
+                {
+                    *at = num(before + share * wide);
+                }
             }
         }
         self.document = read_back(&self.json)?;
@@ -231,9 +285,16 @@ pub struct Hang {
     /// Whether that height is the font's ascent and descent, not an em above
     /// the descent.
     pub whole: bool,
+    /// Whether its last animator moves what it hangs by, in px as if that
+    /// height were all of its line's ([D457]).
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+    pub moves: bool,
     /// Whether it is set around a circle about its layer's origin, which is
     /// as much larger or smaller as the text hangs off it.
     pub round: bool,
+    /// How much of the width of its lines is left of where they would start.
+    pub aside: f64,
 }
 
 /// Makes the circle about its origin that the text `layer` is set around as
@@ -299,6 +360,25 @@ fn drawn_in(layer: &mut serde_json::Map<String, Json>, down: f64) -> bool {
     true
 }
 
+/// Makes the last animator of the text `layer` move its letters `share` of
+/// as far as it does: its keys go straight from one to the next.
+fn hang_by(layer: &mut serde_json::Map<String, Json>, share: f64) {
+    let keys = layer
+        .get_mut("animate")
+        .and_then(Json::as_array_mut)
+        .and_then(|animators| animators.last_mut())
+        .and_then(|last| last.get_mut("anim"))
+        .and_then(|does| does.get_mut("position"))
+        .and_then(Json::as_array_mut);
+    for key in keys.into_iter().flatten() {
+        if let Some(down) = key.get_mut("v").and_then(|v| v.get_mut(1))
+            && let Some(before) = down.as_f64()
+        {
+            *down = json!(num(before * share));
+        }
+    }
+}
+
 /// Makes the sizes of one layer's `font` and those of its `runs` ems, and
 /// moves its anchor up by `hung` of the top its lines hang by, as
 /// [`Import::size_by_line`] does.
@@ -328,6 +408,9 @@ fn size_layer_by_line(layer: &mut Json, hung: Hang, line: &impl Fn(&str) -> Opti
                 true => [1.0 - FOOT, FOOT],
                 false => [TOP, 0.0],
             });
+        if hung.moves {
+            hang_by(layer, top + foot);
+        }
         let down = size * (top * hung.by - foot * (1.0 - hung.by));
         // One around a circle is off it already where the circle follows.
         let follows = hung.round && drawn_in(layer, down);

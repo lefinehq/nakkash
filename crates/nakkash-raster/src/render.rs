@@ -2200,6 +2200,13 @@ impl<'a> Painter<'a> {
                 None => self.nothing_laid(blend),
             };
         }
+        if let Some(roll) = &projection.roll {
+            let how = (density, as_body, in_floats);
+            return match self.rolled(layer, projection, roll, steps, parent, how)? {
+                Some(laid) => self.lay_drawn(layer, laid, opacity, blend, parent),
+                None => self.nothing_laid(blend),
+            };
+        }
         let to_canvas = Homography::from(parent);
         let maps: Vec<Homography> = match projection.samples.is_empty() {
             true => vec![to_canvas * projection.matrix],
@@ -2239,7 +2246,9 @@ impl<'a> Painter<'a> {
     ) -> Result<Option<(Surface, crate::solid::Caster)>> {
         let to_canvas = Homography::from(parent);
         let maps = crate::solid::slices(to_canvas * projection.matrix, to_canvas * solid.back);
-        let extent = projected::extent(layer);
+        // Its walls may stand out from what it draws, their corners more.
+        let wide = solid.bevel_out.max(0.0) * crate::solid::MITER;
+        let extent = projected::extent(layer).inflate(wide);
         let reach = projected::read_reach(layer);
         let density = Density::AtLeast(0.0);
         let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density) else {
@@ -2281,9 +2290,68 @@ impl<'a> Painter<'a> {
             Drawn::Bytes(pixmap) => Pixels::from_pixmap(&pixmap),
             Drawn::Floats(surface) => surface.into_pixels(self.accel)?,
         };
+        let caster = caster.opened(&cap);
         let lighting = projection.lighting.as_deref();
         let drawn = caster.draw(&cap, &plan, &maps, lighting, self.width, self.height);
         Ok(Some((Surface::Cpu(drawn), caster)))
+    }
+
+    /// What a rolled layer draws on this painter's grid ([D462]): its
+    /// content, masks and effects drawn once on a buffer in its own
+    /// coordinates, as dense as `density` says and as it is seen, or as its
+    /// own px where it is seen larger, then cast
+    /// ([`crate::RollDraw::draw`]). `None` when none of it shows.
+    ///
+    /// [D462]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D462-a-3d-layer-may-be-rolled-round-a-cylinder.md
+    fn rolled(
+        &self,
+        layer: &Layer,
+        projection: &Projection,
+        roll: &crate::RollDraw,
+        steps: &Steps<'_>,
+        parent: Affine,
+        (density, as_body, in_floats): (Density, bool, bool),
+    ) -> Result<Option<Surface>> {
+        let Some(to_view) = Some(roll.from_parent * parent.inverse()).filter(Affine::is_finite)
+        else {
+            return Ok(None);
+        };
+        let Some(seen) = roll.density(self.width, self.height) else {
+            return Ok(None);
+        };
+        let density = match density {
+            // It is a picture that is rolled, of its own px at the most.
+            Density::AtLeast(least) => Density::Exactly(seen.max(least).min(1.0)),
+            exactly @ Density::Exactly(_) => exactly,
+        };
+        // All of what is rolled, wherever the canvas sees it.
+        let whole = Homography::from(Affine::translate(-roll.bounds.origin().to_vec2()));
+        let extent = projected::Extent::Box(roll.bounds);
+        let maps = [whole];
+        let Some(plan) = Plan::at(extent, None, &maps, self.width, self.height, density) else {
+            return Ok(None);
+        };
+        let mut sub = match in_floats {
+            true => self.in_floats(plan.width, plan.height),
+            false => Painter::new(
+                plan.width,
+                plan.height,
+                self.options,
+                self.level,
+                Arc::clone(&self.reads),
+                self.accel,
+            ),
+        };
+        let clip = layer.shown_clip();
+        sub.on_plane(layer, steps, clip.as_ref(), plan.local, as_body)?;
+        let drawing = match sub.finish()? {
+            Drawn::Bytes(pixmap) => Pixels::from_pixmap(&pixmap),
+            Drawn::Floats(surface) => surface.into_pixels(self.accel)?,
+        };
+        let lighting = projection.lighting.as_deref();
+        let size = (self.width, self.height);
+        let drawn = roll.draw(&drawing, plan.local, to_view, lighting, size);
+        Ok(Some(Surface::Cpu(drawn)))
     }
 
     /// Draws a group of planes that cross ([D131]): each of its children,
@@ -2348,6 +2416,18 @@ impl<'a> Painter<'a> {
             let Some(back) = matrix.inverse() else {
                 continue;
             };
+            if let Some(roll) = &projection.roll {
+                // As near as the plane it is rolled from.
+                let how = (Density::AtLeast(0.0), false, self.floats());
+                if let Some(laid) = self.rolled(layer, projection, roll, &steps, parent, how)? {
+                    planes.push(crossing::Plane {
+                        pixels: self.matted_member(layer, laid.into_pixels(self.accel)?, parent)?,
+                        opacity,
+                        nearness: crossing::Nearness::Flat(back.rows()[2]),
+                    });
+                }
+                continue;
+            }
             let maps: Vec<Homography> = match projection.samples.is_empty() {
                 true => vec![matrix],
                 false => projection.samples.iter().map(|s| to_canvas * *s).collect(),

@@ -225,3 +225,20 @@ fn letters_stand_about_their_feet() {
     assert_eq!(numbers(layer, "ADBE Text Skew", 0.0), [45.0]);
     assert_eq!(numbers(layer, "ADBE Text Rotation", 0.0), [-30.0]);
 }
+
+#[test]
+fn a_pivot_is_widths_of_the_picture_from_the_middle_of_the_foot() {
+    for part in ["Character", "Word", "Line"] {
+        let made = text(
+            &format!(
+                "{part}AngleZ = Input {{ Value = 30 }},
+                 {part}Pivot = Input {{ Value = {{ 0.25, 0.5 }} }}"
+            ),
+            &[],
+        );
+        assert_eq!(notes(&made), Vec::<String>::new());
+        let anchor = numbers(&top(&made)[0], "ADBE Text Anchor Point 3D", 0.0);
+        let width = 200.0;
+        assert_eq!(anchor, [0.25 * width, -0.5 * width, 0.0], "{part}");
+    }
+}

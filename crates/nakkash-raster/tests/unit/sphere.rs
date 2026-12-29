@@ -186,6 +186,7 @@ const MATTE: Material = Material {
     rim_power: 2.0,
     bands: 0,
     band_softness: 0.0,
+    specular_color: [1.0; 3],
 };
 
 /// A white sun shining along `direction` in space.
@@ -200,6 +201,7 @@ fn sun(direction: Vec3) -> Light {
         radius: 100.0,
         cone: 90.0,
         cone_feather: 0.0,
+        cone_spill: 0.0,
     }
 }
 
@@ -208,6 +210,7 @@ fn sun(direction: Vec3) -> Light {
 fn lit(z: f64, r: f64, lights: Vec<Light>, material: Material) -> SphereDraw {
     SphereDraw {
         lighting: Some(Arc::new(Lighting {
+            depths: None,
             world: [
                 [1.0, 0.0, 0.0, 0.0],
                 [0.0, 1.0, 0.0, 0.0],
@@ -264,6 +267,7 @@ fn a_stretched_sphere_is_shaded_by_its_carried_normal() {
             [0.0, 0.0, -2.0 * z, 1.0],
         ],
         lighting: Some(Arc::new(Lighting {
+            depths: None,
             world: [
                 [1.0, 0.0, 0.0, 0.0],
                 [0.0, 1.0, 0.0, 0.0],

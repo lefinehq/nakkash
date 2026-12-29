@@ -133,7 +133,7 @@ fn each_output_is_a_composition_with_its_own_notes() {
     let made = lowered(
         &[
             tool("A", "Background", ""),
-            tool("Glow", "SoftGlow", &format!("Input = {}", wire("A"))),
+            tool("Glow", "Highlight", &format!("Input = {}", wire("A"))),
             tool("One", "Saver", &format!("Input = {}", wire("A"))),
             tool("Two", "Saver", &format!("Input = {}", wire("Glow"))),
             tool("Again", "Saver", &format!("Input = {}", wire("A"))),
@@ -148,7 +148,7 @@ fn each_output_is_a_composition_with_its_own_notes() {
     assert_eq!(made.notes[0].item, two.map(|item| item.id));
     assert_eq!(
         made.notes[0].what,
-        "`SoftGlow` (its input goes through as it is)"
+        "`Highlight` (its input goes through as it is)"
     );
 }
 

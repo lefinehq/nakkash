@@ -423,8 +423,12 @@ impl Lowering<'_> {
             if !self.draws(id) {
                 return None;
             }
-            let picture = self.picture(id)?;
-            let picture = self.whole(id, picture, true);
+            // What its colours add where it is see-through is not in its alpha.
+            let alone = self.uses.get(&id).copied().unwrap_or_default() <= 1;
+            let before = std::mem::replace(&mut self.masking, alone.then_some(id));
+            let picture = self.picture(id);
+            self.masking = before;
+            let picture = self.whole(id, picture?, true);
             return Some((self.centred(id, picture, size), false));
         }
         let made = self.bitmap(id)?;

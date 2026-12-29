@@ -348,6 +348,7 @@ fn import_of(json: &str) -> Import {
         unmeasured: Vec::new(),
         embedded: Vec::new(),
         hung: std::collections::BTreeMap::new(),
+        aside: Default::default(),
     }
 }
 
@@ -552,4 +553,46 @@ fn a_text_with_a_character_no_font_has_is_still_drawn() {
     fs::write(&scene, nakkash_format::write_document(&import.json)).unwrap();
     let session = crate::Session::open(&scene).expect("a scene");
     session.display_list(0.0).expect("a frame");
+}
+
+#[test]
+fn an_expression_reads_the_size_a_text_is_set_in() {
+    let file = scratch_file(
+        "edges",
+        b"Composition { Tools = {
+            T = TextPlus { Inputs = { StyledText = Input { Value = \"One\" },
+                Size = Input { Value = 0.1 } } },
+            B = Background { Inputs = { Width = Input { Value = 1920 }, Height = Input { Value = 1080 },
+                EffectMask = Input { SourceOp = \"R\", Source = \"Mask\" } } },
+            R = RectangleMask { Inputs = { Height = Input { Value = 0.1 }, Width = Input { Value = 0.125,
+                Expression = \"(T.Output.DataWindow[3] - T.Output.DataWindow[1]) / T.Output.Width\" } } },
+            K = BezierSpline { KeyFrames = { [3] = { 0 }, [9] = { 1 } } },
+            M = Merge { Inputs = { Background = Input { SourceOp = \"B\" },
+                Blend = Input { SourceOp = \"K\", Source = \"Value\" },
+                Foreground = Input { SourceOp = \"T\" } } },
+            Out = Saver { Inputs = { Input = Input { SourceOp = \"M\" } } } } }",
+    );
+    let fonts = FontSet::builtin();
+    // A text that may be replaced is measured as written too, whose `fit` is
+    // not known yet.
+    for options in [plain(), Options::default()] {
+        let mut import = import_scene(&file, &options, None).expect("imports");
+        assert_eq!(import.unmeasured.len(), 1, "{:?}", import.unmeasured);
+        substitute_fonts(&mut import, &fonts).expect("substituted");
+        measure_layouts(&file, &options, None, &mut import, &fonts).expect("measured");
+        assert!(import.unmeasured.is_empty(), "{:?}", import.unmeasured);
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert!(
+            !what.iter().any(|w| w.contains("size of a text")),
+            "{what:?}"
+        );
+        // As wide as the letters and a px on each side, 245 px, and not the 240
+        // kept in the file.
+        let mask = import.json["layers"][0]["mask"][0]["mask"].as_str();
+        assert!(
+            mask.is_some_and(|m| m.starts_with("M1082.5,486 ")),
+            "{mask:?}"
+        );
+    }
+    let _ = fs::remove_file(&file);
 }

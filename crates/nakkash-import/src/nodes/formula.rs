@@ -17,6 +17,9 @@
 use std::f64::consts::PI;
 use std::rc::Rc;
 
+/// What the edges of a picture are called: the left, the lowest, the right
+/// and the topmost, in px from its lower left corner.
+pub(super) const EDGES: &str = "DataWindow";
 /// The longest expression read, in bytes; the longest at hand has 819.
 const LONGEST: usize = 8192;
 /// The most steps one may have.
@@ -807,11 +810,28 @@ impl Reader {
         if self.takes(":") {
             return self.method(name);
         }
+        // The edges of a picture are a list, read by their numbers.
+        if name.parts.len() > 1
+            && name.parts.last().is_some_and(|last| last == EDGES)
+            && let Some(edge) = self.edge()
+        {
+            name.parts.pop();
+            name.after.extend([EDGES.to_owned(), edge]);
+            let name = self.named(name);
+            return self.push(Step::Read(name)).map(drop);
+        }
         if self.takes("[") {
             self.expression(0)?;
             self.expects("]")?;
             while self.takes(".") {
                 name.after.push(self.name()?);
+            }
+            if name.after.last().is_some_and(|last| last == EDGES)
+                && let Some(edge) = self.edge()
+            {
+                name.after.push(edge);
+                let name = self.named(name);
+                return self.push(Step::ReadAt(name)).map(drop);
             }
             if matches!(self.peek(), Token::Sign("[")) {
                 // Only the edges of a picture are read this way.
@@ -825,6 +845,20 @@ impl Reader {
         }
         let name = self.named(name);
         self.push(Step::Read(name)).map(drop)
+    }
+
+    /// The number of an edge, 1 to 4, in brackets, where that comes next.
+    fn edge(&mut self) -> Option<String> {
+        let at = self.at;
+        if self.takes("[")
+            && let Token::Number(edge) = self.next()
+            && (1..=4).any(|k| f64::from(k) == edge)
+            && self.takes("]")
+        {
+            return Some(edge.to_string());
+        }
+        self.at = at;
+        None
     }
 
     /// The place of `name` among the names read.

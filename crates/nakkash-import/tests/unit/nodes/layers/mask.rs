@@ -251,6 +251,20 @@ fn a_line_fades_as_the_matte_it_is() {
     assert_eq!(notes(&made), Vec::<String>::new());
 }
 
+/// The line of a mask is as strong as its level says, and gone at 0.
+#[test]
+fn a_line_is_as_strong_as_its_level() {
+    let made = cut(
+        "M = RectangleMask { Inputs = { Solid = Input { Value = 0 }, BorderWidth = Input { Value = 0.02 },
+             Level = Input { SourceOp = \"Way\", Source = \"Value\" } } },
+         Way = BezierSpline { KeyFrames = { [0] = { 0, Flags = { Linear = true } }, [10] = { 1 } } },",
+    );
+    let opacity = |time| value(&top(&made)[0], "ADBE Opacity", time);
+    assert_eq!(opacity(0.0), Some(Kept::Number(0.0)));
+    assert_eq!(opacity(0.5), Some(Kept::Number(0.5)));
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
 /// The middle of the one mask of `made` at `time`, in fractions with y down.
 fn middle(made: &Lowered, time: f64) -> [f64; 2] {
     let Some(Kept::Path(path)) = value(&top(made)[0], "ADBE Mask Shape", time) else {

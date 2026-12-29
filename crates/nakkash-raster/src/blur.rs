@@ -74,7 +74,7 @@ fn ways(choice: usize) -> [bool; 2] {
 }
 
 /// How many pixels one unit of the layer's x and y spans.
-fn scales(space: &Space) -> [f32; 2] {
+pub(crate) fn scales(space: &Space) -> [f32; 2] {
     let [a, b, c, d, ..] = space.transform.as_coeffs();
     [a.hypot(b) as f32, c.hypot(d) as f32]
 }

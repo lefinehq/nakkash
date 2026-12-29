@@ -24,7 +24,8 @@ fn place<'a>(earlier: &'a [String], layer: &'a Map<String, Value>) -> Place<'a> 
 fn scene(list: &str, drawn: Value) -> Value {
     let b = match list {
         "shapes" => json!({"id": "b", "shapes": [{"rect": [4, 4]}, drawn]}),
-        "animate" => json!({"id": "b", "text": "Hello you", "animate": [drawn]}),
+        "animate" => json!({"id": "b", "text": "Hello you", "animate": [drawn],
+            "style": {"gradient": {"stops": ["#FF5A36", "#7A2BFF"]}}}),
         _ => json!({"id": "b", "rect": "40x20", list: [drawn]}),
     };
     json!({"nakkash": 1, "size": "120x80", "dur": "12f", "layers": [{"id": "a", "rect": "10x10"}, b]})

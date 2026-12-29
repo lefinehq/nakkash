@@ -829,11 +829,13 @@ impl Identities {
                 samples,
                 lighting,
                 solid,
+                roll,
             } = projection;
             h.homography(matrix);
             h.all(samples, |h, s| h.homography(s));
             h.option(lighting.as_deref(), crate::shade::ident);
             h.option(solid.as_deref(), crate::solid::ident);
+            h.option(roll.as_deref(), crate::roll::ident);
         });
         h.id()
     }

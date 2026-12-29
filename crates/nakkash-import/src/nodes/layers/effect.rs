@@ -20,6 +20,8 @@ const PANEL: [&str; 5] = [
 
 /// The model's streaks along a line, and how long they may be, in px.
 const STREAK: &str = "ADBE Motion Blur";
+/// The model's most and least of what lies near.
+const MINIMAX: &str = "ADBE Minimax";
 const LONGEST: f64 = 1000.0;
 /// The size of a blur that is as wide as the picture.
 pub(super) const WIDTH: f64 = 720.0;
@@ -85,17 +87,25 @@ impl Lowering<'_> {
                 continue;
             }
             picture = self.settled(id, picture);
-            let mut blur = self.blur(&softened(&size.scaled(1.0 / WIDTH, 0.0), width), along);
-            // Past the frame lies what is on its edge ([D455]).
-            let repeats = Stream::Static(number(&[1.0]));
-            blur.children
-                .push(Property::new(format!("{BLUR}-0003"), repeats).into());
+            let blur = self.framed_blur(&size, width, along);
             affect(&mut picture, blur);
             if both {
                 break;
             }
         }
         Some(self.masked_by(id, picture))
+    }
+
+    /// A blur of the size `size`, as a tool states it, of a frame `width` px
+    /// wide: past the frame lies what is on its edge ([D455]).
+    ///
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    pub(super) fn framed_blur(&mut self, size: &Channel, width: f64, along: f64) -> Group {
+        let mut blur = self.blur(&softened(&size.scaled(1.0 / WIDTH, 0.0), width), along);
+        let repeats = Stream::Static(number(&[1.0]));
+        blur.children
+            .push(Property::new(format!("{BLUR}-0003"), repeats).into());
+        blur
     }
 
     /// The picture of `id` with a grain over it ([D404]).
@@ -142,6 +152,67 @@ impl Lowering<'_> {
         let picture = self.whole(id, picture, true);
         let mut picture = self.settled(id, picture);
         affect(&mut picture, effect);
+        Some(self.masked_by(id, picture))
+    }
+
+    /// The picture of `id` with each px the most, or below 0 the least, of
+    /// those within `XAmount` of the width across and `YAmount` down
+    /// ([D460]).
+    ///
+    /// [D460]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D460-a-prism-and-blocks-of-a-size.md
+    pub(super) fn grown(&mut self, id: Id) -> Option<Picture> {
+        let picture = self.taken(id)?;
+        self.unless(
+            id,
+            &[("Red", 1.0), ("Green", 1.0), ("Blue", 1.0), ("Alpha", 1.0)],
+        );
+        let across = self.number(id, "XAmount", 0.0);
+        let down = match self.fixed(id, "LockXY", 1.0) != 0.0 {
+            true => {
+                self.seen(id, &["YAmount"]);
+                across.clone()
+            }
+            false => self.number(id, "YAmount", 0.0),
+        };
+        if self.fixed(id, "Filter", 0.0) != 0.0 {
+            self.note(id, "a filter that is not a box (as a box)");
+        }
+        let width = picture.size[0];
+        let both = across == down;
+        // Its box lies along the rows and columns of the frame.
+        let mut picture = self.whole(id, picture, true);
+        for (far, along) in [(across, 1.0 + f64::from(u8::from(!both))), (down, 3.0)] {
+            let grows =
+                far.keys().all(|(_, far)| far >= 0.0) && far.still().is_none_or(|far| far >= 0.0);
+            let shrinks =
+                far.keys().all(|(_, far)| far <= 0.0) && far.still().is_none_or(|far| far <= 0.0);
+            if grows && shrinks {
+                continue;
+            }
+            if !grows && !shrinks {
+                self.note(id, "an erosion that turns into a growth (the growth)");
+            }
+            let times = if grows || !shrinks { width } else { -width };
+            let far = self.stream(&[&far], Kind::Numbers, |v| {
+                number(&[(v[0] * times).max(0.0)])
+            });
+            let still = |value: f64| Stream::Static(number(&[value]));
+            let parts = [
+                // The most, or the least; colours and alpha.
+                ("0001", still(if times > 0.0 { 2.0 } else { 1.0 })),
+                ("0002", far),
+                ("0003", still(2.0)),
+                ("0004", still(along)),
+                ("0005", still(1.0)),
+            ];
+            let parts =
+                parts.map(|(at, value)| Property::new(format!("{MINIMAX}-{at}"), value).into());
+            picture = self.settled(id, picture);
+            affect(&mut picture, Group::new(MINIMAX, parts.to_vec()));
+            if both {
+                break;
+            }
+        }
         Some(self.masked_by(id, picture))
     }
 
@@ -218,7 +289,7 @@ impl Lowering<'_> {
     }
 
     /// The picture of `id` with its colours and its alpha as many times as
-    /// strong as it says, where that is one number for all four, at most 1.
+    /// strong as it says, each at most 1.
     pub(super) fn gained(&mut self, id: Id) -> Option<Picture> {
         const NAMES: [&str; 4] = ["GainRed", "GainGreen", "GainBlue", "GainAlpha"];
         let locked = self.fixed(id, "LockRGB", 0.0) != 0.0;
@@ -230,7 +301,7 @@ impl Lowering<'_> {
         let alike = gains.iter().all(|gain| gain == red);
         let strong = red.keys().any(|(_, gain)| gain > 1.0) || red.still() > Some(1.0);
         if !alike || strong {
-            return self.unlike(id);
+            return self.gained_apart(id, gains);
         }
         // Which colours are dark, middling and light changes nothing where
         // all are treated alike.
@@ -247,6 +318,10 @@ impl Lowering<'_> {
         let picture = self.taken(id)?;
         self.seen(id, &PANEL);
         self.unless(id, &[("Red", 1.0), ("Green", 1.0), ("Blue", 1.0)]);
+        let picture = match names[0] == "Gain" {
+            true => picture,
+            false => self.wheeled(id, picture),
+        };
         let gain = self.number(id, names[0], 1.0);
         let more = self.number(id, names[1], 0.0);
         let toned = names[0] == "Gain" && self.is_toned(id);
@@ -352,7 +427,7 @@ impl Lowering<'_> {
     }
 
     /// Whether each of the inputs `names` stays at the value beside it.
-    fn rest(&mut self, id: Id, names: &[(&str, f64)]) -> bool {
+    pub(super) fn rest(&mut self, id: Id, names: &[(&str, f64)]) -> bool {
         names
             .iter()
             .all(|(name, usual)| self.number(id, name, *usual).still() == Some(*usual))
@@ -512,14 +587,23 @@ pub(super) fn affect(picture: &mut Picture, effect: Group) {
     }
 }
 
-/// Whether an effect blurs `layer`: a mask put on it now would cut what is
-/// blurred, not the blur.
-pub(super) fn is_blurred(layer: &Layer) -> bool {
+/// The effects that show at one place what the picture holds at others.
+const SPREADING: [&str; 6] = [
+    BLUR,
+    STREAK,
+    MINIMAX,
+    super::glitch::PRISM,
+    super::glitch::MOSAIC,
+    super::glitch::SLIP,
+];
+
+/// Whether an effect moves or spreads what `layer` draws: a mask put on it
+/// now would cut that before it moves, not where it shows.
+pub(super) fn is_spread(layer: &Layer) -> bool {
+    let spreads = |effect: &Child| matches!(effect, Child::Group(effect) if SPREADING.contains(&effect.match_name.as_str()));
     layer.properties.children.iter().any(|child| {
         matches!(child, Child::Group(group) if group.match_name == groups::EFFECTS
-        && group.children.iter().any(
-            |effect| matches!(effect, Child::Group(effect) if effect.match_name == BLUR),
-        ))
+            && group.children.iter().any(spreads))
     })
 }
 

@@ -67,14 +67,14 @@ fn every_kind_has_its_primary_settings_and_docs() {
             matches!(kind.role, Role::Group | Role::Animator)
                 || [
                     "parts",
+                    "gradient",
                     "gradient-fill",
                     "gradient-stroke",
                     "gradient-overlay",
                     "puppet",
                 ]
                 .contains(&kind.name),
-            "only groups, animators, the `parts` selector, gradient paints and puppets hold \
-             items: {}",
+            "only groups, animators, the `parts` selector, gradients and puppets hold items: {}",
             kind.name
         );
         if let Some(prop) = kind.primary_prop() {

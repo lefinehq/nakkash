@@ -218,7 +218,7 @@ fn a_filter_that_is_no_gaussian_and_a_channel_left_out_are_named() {
 }
 
 #[test]
-fn what_has_moved_is_blurred_where_it_stands() {
+fn what_has_moved_is_spread_where_it_stands() {
     let made = lowered(
         "A = Background { },
          Turn = Transform { Inputs = { Input = Input { SourceOp = \"A\" }, Angle = Input { Value = 30 } } },
@@ -231,7 +231,7 @@ fn what_has_moved_is_blurred_where_it_stands() {
 }
 
 #[test]
-fn a_mask_cuts_the_blur_not_what_is_blurred() {
+fn a_mask_cuts_the_blur_not_what_is_spread() {
     let made = lowered(
         "A = Background { },
          M = RectangleMask { },

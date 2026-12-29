@@ -9,6 +9,7 @@ use super::items::{Out, Place, Sink};
 use super::keys::Convert;
 use super::report::Fate;
 use super::rows::{Missing, Row, To, row};
+use crate::layered::{own_light, own_solid};
 use crate::model::{Child, Group, Layer, LightType, Property, Stream, Value};
 
 /// The match name of a light layer's options group.
@@ -141,7 +142,13 @@ static POINT_LIGHT_OPTIONS: [Row; 10] = [
 ];
 
 /// Rows for spot lights (color, intensity, cone, falloff distance -> radius).
-static SPOT_LIGHT_OPTIONS: [Row; 10] = [
+static SPOT_LIGHT_OPTIONS: [Row; 11] = [
+    row(
+        own_light::SPILL,
+        To::Prop("cone-spill"),
+        Convert::Number,
+        Missing::Absent,
+    ),
     row(
         "ADBE Light Intensity",
         To::Prop("intensity"),
@@ -314,6 +321,10 @@ impl<'p> Walk<'p> {
                 }
                 _ => {}
             }
+            let own = own_light::FALLOFFS.iter().find(|(own, _)| *own == code);
+            if let Some((_, name)) = own {
+                out.keys.insert("falloff".into(), json!(name));
+            }
         }
 
         // Spot cone feather: stored as 0..=100 percent of the half-cone angle;
@@ -332,6 +343,72 @@ impl<'p> Walk<'p> {
         }
     }
 
+    /// Makes the layer in space a solid, where its `nakkash Solid` group
+    /// says ([D458]).
+    ///
+    /// [D458]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D458-scenes-of-letters-and-lights-in-space.md
+    pub(super) fn solid_options(
+        &mut self,
+        layer: &'p Layer,
+        sink: Sink,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
+        use own_solid::{
+            BEVEL_BACK, BEVEL_DEPTH, EXTRUDE, OUT, ROLL, SIDE, SIDE_SHARP, SIDE_SHINE, SOLID,
+        };
+        static ROWS: [Row; 8] = [
+            row(ROLL, To::Prop("roll"), Convert::Number, Missing::Absent),
+            row(
+                EXTRUDE,
+                To::Prop("extrude"),
+                Convert::Number,
+                Missing::Absent,
+            ),
+            row(OUT, To::Prop("bevel-out"), Convert::Number, Missing::Absent),
+            row(
+                BEVEL_DEPTH,
+                To::Prop("bevel-depth"),
+                Convert::Number,
+                Missing::Absent,
+            ),
+            row(
+                BEVEL_BACK,
+                To::Prop("bevel-back"),
+                Convert::Number,
+                Missing::Absent,
+            ),
+            row(SIDE, To::Prop("side"), Convert::Color, Missing::Absent),
+            row(
+                SIDE_SHINE,
+                To::Prop("side-specular-color"),
+                Convert::Color,
+                Missing::Absent,
+            ),
+            row(
+                SIDE_SHARP,
+                To::Prop("side-shininess"),
+                Convert::Number,
+                Missing::Absent,
+            ),
+        ];
+        let group = layer
+            .properties
+            .children
+            .iter()
+            .find_map(|child| match child {
+                Child::Group(group) if group.match_name == SOLID => Some(group),
+                _ => None,
+            });
+        let Some(group) = group else { return };
+        self.mapping.count(SOLID, Fate::Mapped);
+        let props: Vec<&Property> = group.properties().collect();
+        self.rows(&props, &ROWS, sink, out, &place.inside(SOLID));
+        if out.keys.contains_key("bevel-out") {
+            out.keys.insert("bevel-shape".into(), json!("flat"));
+        }
+    }
+
     /// Maps a lit 3D layer's `ADBE Material Options Group` onto D159 material
     /// properties, setting the project's default 3D material (`diffuse` 50 %,
     /// `specular` 50 %, `shininess` 10 from 5 %, `metal` 100 %) when omitted.
@@ -343,7 +420,13 @@ impl<'p> Walk<'p> {
         place: &Place<'_>,
     ) {
         const MATERIAL_GROUP: &str = "ADBE Material Options Group";
-        static MATERIAL_ROWS: [Row; 5] = [
+        static MATERIAL_ROWS: [Row; 6] = [
+            row(
+                own_light::SHINE,
+                To::Prop("specular-color"),
+                Convert::Color,
+                Missing::Absent,
+            ),
             row(
                 "ADBE Ambient Coefficient",
                 To::Prop("ambient"),
@@ -392,6 +475,7 @@ impl<'p> Walk<'p> {
                         | "ADBE Specular Coefficient"
                         | "ADBE Shininess Coefficient"
                         | "ADBE Metal Coefficient"
+                        | own_light::SHINE
                 )
             })
             .collect();

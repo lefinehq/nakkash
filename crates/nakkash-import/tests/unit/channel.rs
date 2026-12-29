@@ -284,6 +284,24 @@ fn a_sampled_channel_takes_as_few_keys_as_come_close() {
     assert!(error <= 0.2);
 }
 
+/// How close is said in the values' own unit, however far they go.
+#[rstest]
+#[case::a_short_way(80.0)]
+#[case::a_long_way(4000.0)]
+fn what_is_computed_at_each_frame_is_kept_as_close_as_asked(#[case] far: f64) {
+    let clock = Clock {
+        start: 0.0,
+        rate: 24.0,
+        end: 60.0,
+    };
+    let value = |frame: f64| far * libm::sin(frame / 9.0) * (frame / 60.0);
+    let made = Channel::each_frame(clock, 0.01, value);
+    for frame in 0..=60 {
+        let frame = f64::from(frame);
+        assert!((made.at(frame) - value(frame)).abs() <= 0.03, "{frame}");
+    }
+}
+
 #[test]
 fn a_key_marked_straight_leaves_by_bent_handles() {
     let straight = |right: [f64; 2]| Key {

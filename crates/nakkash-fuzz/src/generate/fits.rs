@@ -48,23 +48,30 @@ pub fn property(name: &str, layer: &Map<String, Value>, content: &str) -> bool {
         .is_none_or(|(_, contents)| contents.contains(&content));
     // `along-progress` places a layer on the outline it rides (D158).
     let rides = prop != Prop::ALONG_PROGRESS || layer.contains_key(key::ALONG);
-    // A solid is a 3D `rect` or `shapes` layer that rests `extrude`, with no
+    // A solid is a 3D `rect`, `shapes` or `text` layer that rests `extrude`, with no
     // mask, finish or collapse (D161).
     let solid = !Prop::SOLID.contains(&prop)
         || (layer.get(key::THREE_D) == Some(&Value::Bool(true))
-            && (content == key::RECT || content == key::SHAPES)
+            && [key::RECT, key::SHAPES, key::TEXT].contains(&content)
             && (prop == Prop::EXTRUDE || layer.contains_key(Prop::EXTRUDE.name()))
             && ![key::MASK, key::FINISH, key::COLLAPSE]
                 .iter()
-                .any(|k| layer.contains_key(*k)));
-    depth && aims && plays && rides && lights && shaded && solid
+                .any(|k| layer.contains_key(*k))
+            && !sets(layer, &[Prop::ROLL]));
+    // `roll` winds the box of a 3D layer that is no solid and is drawn
+    // whole (D462).
+    let rolled = prop != Prop::ROLL
+        || (layer.get(key::THREE_D) == Some(&Value::Bool(true))
+            && [key::RECT, key::IMAGE, key::VIDEO, key::COMP].contains(&content)
+            && !layer.contains_key(key::COLLAPSE)
+            && !sets(layer, &Prop::SOLID));
+    depth && aims && plays && rides && lights && shaded && solid && rolled
 }
 
-/// Whether the layer written as `layer` is a solid: it sets or animates a
-/// row of `Prop::SOLID` (D161).
-fn solid(layer: &Map<String, Value>) -> bool {
+/// Whether the layer written as `layer` sets or animates one of `props`.
+fn sets(layer: &Map<String, Value>, props: &[Prop]) -> bool {
     let anim = layer.get(key::ANIM).and_then(Value::as_object);
-    Prop::SOLID.iter().any(|prop| {
+    props.iter().any(|prop| {
         layer.contains_key(prop.name()) || anim.is_some_and(|a| a.contains_key(prop.name()))
     })
 }
@@ -142,8 +149,16 @@ pub fn key(of: &Row, layer: &Map<String, Value>, content: &str) -> bool {
     let fades =
         of.key != key::FALLOFF || light_kind(layer, content).is_some_and(|k| k.takes(of.key));
     // A solid's walls follow its drawing: no mask, finish or collapse.
-    let unsolid = ![key::MASK, key::FINISH, key::COLLAPSE].contains(&of.key) || !solid(layer);
-    only && needs && fades && unsolid && !of.not_on.contains(&content) && apart(of.key, layer)
+    let unsolid =
+        ![key::MASK, key::FINISH, key::COLLAPSE].contains(&of.key) || !sets(layer, &Prop::SOLID);
+    // A rolled layer is drawn whole.
+    let whole = of.key != key::COLLAPSE || !sets(layer, &[Prop::ROLL]);
+    only && needs
+        && fades
+        && unsolid
+        && whole
+        && !of.not_on.contains(&content)
+        && apart(of.key, layer)
 }
 
 /// Whether no key of `layer` is kept apart from `name`, or from the
