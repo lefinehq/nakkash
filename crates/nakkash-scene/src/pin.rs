@@ -145,20 +145,24 @@ pub fn effect_box(graph: &SceneGraph, node: &NodeState, around: Rect) -> Rect {
 
 /// Whether `node` runs its effects after its transform, over the canvas it
 /// sits in: a collapsed `comp` layer, in that canvas's coordinates ([D54]),
-/// or a collapsed `shapes` or `text` layer that is flat, its points in that
-/// canvas's px and its lengths scaled by its own magnification ([D120]).
-/// A 3D one runs them in its own coordinates, before its plane, as an
-/// uncollapsed layer does.
+/// a collapsed `shapes` or `text` layer that is flat, its points in that
+/// canvas's px and its lengths scaled by its own magnification ([D120]), or
+/// a flat `continuous` image layer with effects, in the canvas's coordinates
+/// ([D450]). A 3D one runs them in its own coordinates, before its plane, as
+/// an uncollapsed layer does.
 ///
 /// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md
 /// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
+/// [D450]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D450-continuous-image-layers-run-effects-after-transform.md
 pub fn collapses(compiled: &Node, node: &NodeState) -> bool {
-    compiled.collapse
-        && match node.content {
-            ContentState::Comp(..) => true,
-            ContentState::Shapes(_) | ContentState::Text { .. } => node.plane.is_none(),
-            _ => false,
+    match &node.content {
+        ContentState::Comp(..) => compiled.collapse,
+        ContentState::Shapes(_) | ContentState::Text { .. } => {
+            compiled.collapse && node.plane.is_none()
         }
+        ContentState::Image(img) => img.continuous && node.plane.is_none() && !node.fx.is_empty(),
+        _ => false,
+    }
 }
 
 /// Where node `i` of a composition's nodes lands its anchor on the

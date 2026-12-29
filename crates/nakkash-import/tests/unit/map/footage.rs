@@ -761,3 +761,111 @@ fn a_place_left_open_is_reported_by_its_name() {
         "Drop Zone (image, 640x360): missing footage"
     );
 }
+
+#[test]
+fn a_collapsed_vector_layer_converts_effect_points_in_comp_space() {
+    use crate::model::{
+        Child, Control, EffectDefinition, Item, ItemKind, Parameter, Stream, Value,
+    };
+    use crate::test_support::build::{comp, group, layer, project, property};
+
+    let point = |match_name: &str, default: [f64; 2]| Parameter {
+        match_name: match_name.into(),
+        name: match_name.into(),
+        invisible: false,
+        animatable: true,
+        control: Control::Point {
+            default: default.to_vec(),
+        },
+    };
+    let import_case = |collapse: bool, three_d: bool| {
+        let mut art = layer(
+            1,
+            "Art",
+            vec![
+                Child::Group(group(
+                    "ADBE Transform Group",
+                    vec![Child::Property(property(
+                        "ADBE Anchor Point",
+                        Stream::Static(Value::Vector2([0.5, 0.5])),
+                    ))],
+                )),
+                Child::Group(group(
+                    "ADBE Effect Parade",
+                    vec![Child::Group(group(
+                        "ADBE Ramp",
+                        vec![
+                            Child::Property(property(
+                                "ADBE Ramp-0001",
+                                Stream::Static(Value::Vector2([0.25, 0.5])),
+                            )),
+                            Child::Property(property(
+                                "ADBE Ramp-0003",
+                                Stream::Static(Value::Vector2([0.75, 0.5])),
+                            )),
+                        ],
+                    ))],
+                )),
+            ],
+        );
+        art.source = Some(9);
+        art.switches.collapse = collapse;
+        art.switches.three_d = three_d;
+        let mut main = comp(vec![art], 4.0);
+        main.width = 1000;
+        main.height = 500;
+        let mut project = project(vec![(2, "Main", main)]);
+        project.effects.insert(
+            "ADBE Ramp".into(),
+            EffectDefinition {
+                name: "Gradient Ramp".into(),
+                parameters: vec![
+                    point("ADBE Ramp-0001", [0.5, 0.0]),
+                    point("ADBE Ramp-0003", [0.5, 1.0]),
+                ],
+            },
+        );
+        project.items.push(Item {
+            id: 9,
+            name: "art.ai".into(),
+            folder: None,
+            kind: ItemKind::Footage(Footage {
+                source: Source::File {
+                    path: Some("/old/art.ai".into()),
+                },
+                ..footage(200, 100, 0.0)
+            }),
+        });
+        let options = crate::map::Options {
+            footage: BTreeMap::from([("/old/art.ai".to_owned(), "art.ai".to_owned())]),
+            vectors: BTreeMap::from([(
+                "/old/art.ai".to_owned(),
+                vector(true, [200.0, 100.0], None),
+            )]),
+            plain: true,
+            ..crate::map::Options::default()
+        };
+        crate::map::import(&project, &options).expect("imports")
+    };
+
+    let collapsed = import_case(true, false);
+    let layer = &collapsed.json["layers"][0];
+    assert_eq!(layer["continuous"], true);
+    assert_eq!(layer["anchor"], serde_json::json!([100, 50]));
+    assert_eq!(layer["fx"][0]["start"], serde_json::json!([250, 250]));
+    assert_eq!(layer["fx"][0]["end"], serde_json::json!([750, 250]));
+
+    let plain = import_case(false, false);
+    let layer = &plain.json["layers"][0];
+    assert!(layer.get("continuous").is_none());
+    assert_eq!(layer["anchor"], serde_json::json!([100, 50]));
+    assert_eq!(layer["fx"][0]["start"], serde_json::json!([50, 50]));
+    assert_eq!(layer["fx"][0]["end"], serde_json::json!([150, 50]));
+
+    let three_d = import_case(true, true);
+    let layer = &three_d.json["layers"][0];
+    assert_eq!(layer["continuous"], true);
+    assert_eq!(layer["anchor"], serde_json::json!([100, 50]));
+    assert_eq!(layer["fx"][0]["start"], serde_json::json!([50, 50]));
+    assert_eq!(layer["fx"][0]["end"], serde_json::json!([150, 50]));
+}

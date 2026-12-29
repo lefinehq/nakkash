@@ -2362,3 +2362,120 @@ fn camera_depth_of_field_blurs_off_focus_planes_and_keeps_focus_plane_sharp() {
         "expected out-of-focus blur spill (with={spill_with}, without={spill_without})"
     );
 }
+
+#[test]
+fn a_continuous_image_layer_runs_its_effects_after_its_transform() {
+    let pdf = crate::test_support::pdf(20, 10, "", "", "0 0 0 rg 0 0 20 10 re f");
+    let path = scratch_file("continuous-fx.pdf", &pdf);
+    let scene_for = |extra: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"120x80","fps":10,"dur":"1s","bg":"#FFFFFF","layers":[
+                {{"id":"art","image":"{}","box":[20,10],"position":[40,40],"scale":[3,2]{extra}}}]}}"##,
+            path.display()
+        )
+    };
+    let continuous_fx = r##","continuous":true,"mask":[{"mask":"M2,1 L18,1 L18,9 L2,9 Z"}],"fx":[{"gaussian-blur":4}]"##;
+    let state = session(&scene_for(continuous_fx)).frame(0.0).unwrap();
+    let frame = list(&scene_for(continuous_fx), 0.0);
+    let layer = only_layer(&frame);
+    assert_eq!(layer.transform, Affine::IDENTITY);
+    assert_eq!(layer.projection, None);
+    assert!(layer.masks.is_empty());
+    assert!(layer.bounds.is_none());
+    assert_eq!(layer.effects.len(), 1);
+    let [Node::Layer(landed)] = layer.children.as_slice() else {
+        panic!("one landing layer: {:?}", layer.children);
+    };
+    assert_eq!(landed.transform, state.nodes[0].transform);
+    assert_eq!(landed.masks.len(), 1);
+    assert!(landed.effects.is_empty());
+
+    // Non-continuous and 3D layers keep their effects in layer coordinates.
+    for extra in [
+        r##","mask":[{"mask":"M2,1 L18,1 L18,9 L2,9 Z"}],"fx":[{"gaussian-blur":4}]"##,
+        r##","continuous":true,"3d":true,"mask":[{"mask":"M2,1 L18,1 L18,9 L2,9 Z"}],"fx":[{"gaussian-blur":4}]"##,
+    ] {
+        let frame = list(&scene_for(extra), 0.0);
+        let layer = only_layer(&frame);
+        assert_eq!(layer.effects.len(), 1, "{extra}");
+        assert_eq!(layer.masks.len(), 1, "{extra}");
+        assert!(
+            layer.transform != Affine::IDENTITY || layer.projection.is_some(),
+            "{extra}: {:?}",
+            layer.transform
+        );
+    }
+
+    // A continuous image layer without effects keeps its frame bounds unwrapped.
+    let plain_state = session(&scene_for(r#","continuous":true"#))
+        .frame(0.0)
+        .unwrap();
+    let plain_frame = list(&scene_for(r#","continuous":true"#), 0.0);
+    let plain_layer = only_layer(&plain_frame);
+    assert_eq!(plain_layer.transform, plain_state.nodes[0].transform);
+    assert!(plain_layer.bounds.is_some());
+    assert!(plain_layer.effects.is_empty());
+
+    // Shadow distance stays in unscaled composition px (10 px, not 4 * 10 = 40 px).
+    let sq_pdf = crate::test_support::pdf(10, 10, "", "", "0 0 0 rg 0 0 10 10 re f");
+    let sq_path = scratch_file("continuous-shadow.pdf", &sq_pdf);
+    let shadow_scene = |continuous: bool| {
+        let cont = if continuous {
+            r#","continuous":true"#
+        } else {
+            ""
+        };
+        white(&format!(
+            r##"{{"id":"s","image":"{}","box":[10,10],"position":[30,40],"scale":[4,4]{cont},
+              "fx":[{{"drop-shadow":10,"color":"#FF0000","opacity":1,"direction":90,"softness":0}}]}}"##,
+            sq_path.display()
+        ))
+    };
+    let [inside, past] = colours(&shadow_scene(true), &[(55, 40), (65, 40)])
+        .try_into()
+        .unwrap();
+    assert_eq!(inside, RED);
+    assert_eq!(past, WHITE);
+    let [scaled_past] = colours(&shadow_scene(false), &[(65, 40)])
+        .try_into()
+        .unwrap();
+    assert_eq!(scaled_past, RED);
+
+    // Mask cuts in layer coordinates before fill runs in composition space.
+    let masked = white(&format!(
+        r##"{{"id":"m","image":"{}","box":[20,10],"position":[40,40],"scale":[2,2],
+          "continuous":true,"mask":[{{"mask":"M0,0 L10,0 L10,10 L0,10 Z"}}],
+          "fx":[{{"fill":"#FF0000"}}]}}"##,
+        path.display()
+    ));
+    let [kept, cut] = colours(&masked, &[(30, 40), (50, 40)]).try_into().unwrap();
+    assert_eq!(kept, RED);
+    assert_eq!(cut, WHITE);
+
+    // Reads::Laid inputs lay onto the composition canvas, matching a collapsed comp.
+    let laid_scene = |target: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s",
+              "comps":{{"c":{{"size":"20x10","dur":"1s","layers":[{{"id":"r","rect":"20x10","fill":"#FFFFFF"}}]}}}},
+              "layers":[
+                {{"id":"map","rect":"20x20","fill":"#FFFFFF","hidden":true}},
+                {{{target},"position":[100,50],"scale":[2,2],"fx":[{{"displacement-map":10,"map":"map"}}]}}]}}"##
+        )
+    };
+    let read_input = |target: &str| {
+        let frame = list(&laid_scene(target), 0.0);
+        let Node::Layer(read) = &**only_layer(&frame).effects[0]
+            .input()
+            .expect("laid map input")
+        else {
+            panic!("expected layer input");
+        };
+        read.transform
+    };
+    let img_target = format!(
+        r#""id":"art","image":"{}","box":[20,10],"continuous":true"#,
+        path.display()
+    );
+    let comp_target = r#""id":"art","comp":"c","collapse":true"#;
+    assert_eq!(read_input(&img_target), read_input(comp_target));
+}

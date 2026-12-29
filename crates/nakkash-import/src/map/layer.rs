@@ -145,7 +145,7 @@ impl<'p> Walk<'p> {
         let continuous = matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
             && !layer.switches.three_d
             && !layer.switches.adjustment;
-        let place = Place {
+        let mut place = Place {
             at: format!("{comp_name}/{}", layer.name),
             clock: Clock {
                 start: layer.start_time,
@@ -190,6 +190,12 @@ impl<'p> Walk<'p> {
         out.keys.insert("id".into(), json!(ids[&layer.id]));
         let replaced = replacing_effect(layer);
         self.content(layer, source, replaced, &mut out, &place);
+        // A flat continuously rasterised vector image layer runs its effects
+        // over the composition it sits in, in that composition's coordinates
+        // (D450). Masks and anchor still use `source_unit`.
+        if out.keys.contains_key("continuous") && !layer.switches.three_d {
+            place.size = place.comp_size;
+        }
         // A layer that plays a file, and one that may play its
         // composition's sound.
         let plays = out.keys.contains_key(AUDIO);
