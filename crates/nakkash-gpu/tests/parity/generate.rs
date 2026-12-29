@@ -505,6 +505,27 @@ fn venetian_blinds_match_with_hard_and_soft_edges() {
             }
         }
     }
+    for (completion, direction, width, feather) in [
+        (0.9f32, 360.0f32, 10.0f32, 0.0f32),
+        (0.53, -36.0, 7.0, 0.0),
+        (0.53, 45.0, 7.0, 0.25),
+    ] {
+        let effect = generator(
+            "venetian-blinds",
+            &[
+                ("completion", ParamValue::Number(completion)),
+                ("direction", ParamValue::Number(direction)),
+                ("width", ParamValue::Number(width)),
+                ("feather", ParamValue::Number(feather)),
+            ],
+        );
+        matches_everywhere(
+            "venetian-blinds",
+            &format!("{completion} {direction}° width {width} feather {feather}"),
+            &effect,
+            &pixels,
+        );
+    }
 }
 
 #[test]

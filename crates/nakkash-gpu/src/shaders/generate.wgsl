@@ -216,34 +216,159 @@ fn grid(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[p.i] = painted(composite(params.op, params.mode, w, p.under, c, on * params.k.y, p.i), p.coverage);
 }
 
-// `venetian_blinds`: k = completion, then the unit vector across the stripes
-// (cosine, sine of the direction), width; k2.x = feather, k2.yz = the centre
-// of the layer's box the stripes are counted from.
+const BLINDS_MAX_PERIODS: f32 = 16777216.0;
+const GAUSS_LEGENDRE_2: f32 = 0.28867513;
+
+// Integral of the unit step `1_{t >= 0}` over the centred 2D box
+// `[-ha, ha] × [-hb, hb]` with `ha >= hb >= 0.0`, unnormalised (max `4*ha*hb`).
+fn step2d_unnorm(d: f32, ha: f32, hb: f32) -> f32 {
+    let s = ha + hb;
+    if d <= -s {
+        return 0.0;
+    }
+    let m = ha - hb;
+    if d < -m {
+        let t = d + s;
+        return product(product(0.5, t), t);
+    }
+    if d <= m {
+        return product(product(2.0, hb), d + ha);
+    }
+    let full = product(product(4.0, ha), hb);
+    if d < s {
+        let t = s - d;
+        return full - product(product(0.5, t), t);
+    }
+    return full;
+}
+
+// Average coverage of stripes of period `width` hidden on
+// `[0, completion * width)` over the Minkowski sum of two centred intervals
+// of widths `a0` and `b0`.
+fn blinds_2box(along: f32, width: f32, completion: f32, a0: f32, b0: f32) -> f32 {
+    var a = a0;
+    var b = b0;
+    if b > a {
+        a = b0;
+        b = a0;
+    }
+    a = max(a, 1e-6);
+    let edge = product(completion, width);
+    let show = width - edge;
+    let mean = 1.0 - completion;
+    let limit = product(width, BLINDS_MAX_PERIODS);
+    if !(a < limit) || !(b < limit) {
+        return mean;
+    }
+    let u = rem_euclid(along, width);
+    if b <= product(a, 1e-5) {
+        let periods = floor(divided(a, width));
+        let rem = max(a - product(periods, width), 0.0);
+        let lo = rem_euclid(u - product(0.5, rem), width);
+        let hi = lo + rem;
+        let o1 = max(min(hi, width) - max(lo, edge), 0.0);
+        let o2 = max(min(hi, width + width) - max(lo, width + edge), 0.0);
+        return clamp(divided(product(periods, show) + o1 + o2, a), 0.0, 1.0);
+    }
+    let area = product(a, b);
+    if !(area > 0.0) || !(area < 3.4e38) {
+        return mean;
+    }
+    let ma = floor(divided(a, width));
+    let ra = max(a - product(ma, width), 0.0);
+    let mb = floor(divided(b, width));
+    let rb = max(b - product(mb, width), 0.0);
+    let rem_area = product(ra, rb);
+    var ha = product(0.5, ra);
+    var hb = product(0.5, rb);
+    if rb > ra {
+        ha = product(0.5, rb);
+        hb = product(0.5, ra);
+    }
+    var i2 = 0.0;
+    for (var k = -1; k <= 1; k++) {
+        let kw = product(f32(k), width);
+        let d0 = u - (kw + edge);
+        let d1 = u - (kw + width);
+        i2 = i2 + (step2d_unnorm(d0, ha, hb) - step2d_unnorm(d1, ha, hb));
+    }
+    if ma == 0.0 && mb == 0.0 {
+        return clamp(divided(i2, area), 0.0, 1.0);
+    }
+    return clamp(mean + divided(i2 - product(rem_area, mean), area), 0.0, 1.0);
+}
+
+// Average coverage of `venetian-blinds` over the Minkowski sum of the output
+// pixel's projected edges (`sx`, `sy`) and the `feather` box (D451).
+fn blinds_shown(along: f32, width: f32, completion: f32, sx: f32, sy: f32, feather: f32) -> f32 {
+    let c = clamp(completion, 0.0, 1.0);
+    if c <= 0.0 {
+        return 1.0;
+    }
+    if c >= 1.0 {
+        return 0.0;
+    }
+    var w0 = max(sx, 0.0);
+    var w1 = max(sy, 0.0);
+    var w2 = max(feather, 0.0);
+    if w1 > w0 {
+        let t = w0;
+        w0 = w1;
+        w1 = t;
+    }
+    if w2 > w1 {
+        let t = w1;
+        w1 = w2;
+        w2 = t;
+    }
+    if w1 > w0 {
+        let t = w0;
+        w0 = w1;
+        w1 = t;
+    }
+    if w2 <= product(w0, 1e-5) {
+        return blinds_2box(along, width, c, w0, w1);
+    }
+    let limit = product(width, BLINDS_MAX_PERIODS);
+    if !(w2 < limit) {
+        return 1.0 - c;
+    }
+    let m2 = floor(divided(w2, width));
+    let r2 = max(w2 - product(m2, width), 0.0);
+    let off = product(GAUSS_LEGENDRE_2, r2);
+    let rem = product(
+        0.5,
+        blinds_2box(along - off, width, c, w0, w1) + blinds_2box(along + off, width, c, w0, w1),
+    );
+    if m2 == 0.0 {
+        return rem;
+    }
+    let mean = 1.0 - c;
+    return clamp(mean + product(rem - mean, divided(r2, w2)), 0.0, 1.0);
+}
+
+// `venetian_blinds`: spots[0].xy = projected pixel edge widths along `across`;
+// k = completion, then the unit vector across the stripes (cosine, sine of the
+// direction), width; k2.x = feather, k2.yz = the centre of the layer's box the
+// stripes are counted from (aligned to integer pixel centres, D451).
 @compute @workgroup_size(256)
 fn venetian_blinds(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = place(gid);
     if !p.covered {
         return;
     }
-    let width = params.k.w;
-    let feather = params.k2.x;
-    let along = rem_euclid(
-        product(p.at.x - params.k2.y, params.k.y) + product(p.at.y - params.k2.z, params.k.z),
-        width,
+    let along = then(
+        product((p.at.x - 0.5) - params.k2.y, params.k.y),
+        product((p.at.y - 0.5) - params.k2.z, params.k.z),
     );
-    let edge = product(clamp(params.k.x, 0.0, 1.0), width);
-    var shown: f32;
-    if feather > 0.0 {
-        let periods = floor(divided(feather, width));
-        let rem = feather - product(periods, width);
-        let a = rem_euclid(along - product(0.5, rem), width);
-        let b = a + rem;
-        let o1 = max(min(b, width) - max(a, edge), 0.0);
-        let o2 = max(min(b, width + width) - max(a, width + edge), 0.0);
-        shown = clamp(divided(product(periods, width - edge) + o1 + o2, feather), 0.0, 1.0);
-    } else {
-        shown = select(0.0, 1.0, along >= edge);
-    }
+    let shown = blinds_shown(
+        along,
+        params.k.w,
+        params.k.x,
+        params.spots[0].x,
+        params.spots[0].y,
+        params.k2.x,
+    );
     dst[p.i] = painted(vec4(p.under.rgb, shown), p.coverage);
 }
 

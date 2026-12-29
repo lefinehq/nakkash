@@ -356,17 +356,22 @@ impl Gpu {
         );
     }
 
-    /// Records `blinds` on `grid`. Each stripe's edges are hard where it
-    /// wraps, so a turned layer gives every point.
+    /// Records `blinds` on `grid`. Stripe edges are box-filtered over each
+    /// pixel's projected footprint and feather width (D451), so a turned layer
+    /// gives every point.
     pub(crate) fn venetian_blinds(
         &self,
         batch: &mut Batch<'_>,
         grid: &Grid,
         blinds: &VenetianBlinds,
     ) {
+        if !blinds.back.is_finite() {
+            return;
+        }
         let (lines, points) = layer(blinds.back, grid.width, grid.height, true);
         let [cos, sin] = blinds.across;
         let [cx, cy] = blinds.centre(grid.width, grid.height);
+        let [sx, sy] = blinds.pixel_step();
         self.generator(
             batch,
             grid,
@@ -374,6 +379,7 @@ impl Gpu {
             &lines,
             Generator {
                 points,
+                spots: [[sx, sy, 0.0, 0.0], [0.0; 4]],
                 k: [blinds.completion, cos, sin, blinds.width],
                 k2: [blinds.feather, cx, cy, 0.0],
                 ..Generator::default()

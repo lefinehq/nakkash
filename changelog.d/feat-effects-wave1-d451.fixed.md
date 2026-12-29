@@ -1,0 +1,1 @@
+- Fixed `venetian-blinds` stripe edges being shifted by half a pixel and un-antialiased at `feather = 0`, aligning them to integer pixel centres with 2D box-filtered coverage on CPU and GPU (D451).

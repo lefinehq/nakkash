@@ -453,6 +453,145 @@ impl VenetianBlinds {
         let centre = bounds.center();
         [centre.x as f32, centre.y as f32]
     }
+
+    /// Projected widths of one output pixel's horizontal and vertical edges
+    /// along the stripe normal `across`, sorted `[major, minor]` (D451).
+    pub fn pixel_step(&self) -> [f32; 2] {
+        let [ia, ib, ic, id] = self.back.linear();
+        let cos = f64::from(self.across[0]);
+        let sin = f64::from(self.across[1]);
+        let a = (ia * cos + ib * sin).abs() as f32;
+        let b = (ic * cos + id * sin).abs() as f32;
+        let (a, b) = if a.is_finite() && b.is_finite() {
+            (a, b)
+        } else {
+            (1.0, 0.0)
+        };
+        if a >= b { [a, b] } else { [b, a] }
+    }
+}
+
+/// Above this many stripe periods across a filter width, `f32` cannot resolve
+/// individual stripes and coverage settles at the periodic mean `1 - completion`.
+const BLINDS_MAX_PERIODS: f32 = 16_777_216.0;
+
+/// Two-point Gauss-Legendre node offset as a fraction of interval width:
+/// `1 / (2 * sqrt(3))`.
+const GAUSS_LEGENDRE_2: f32 = 0.288_675_13;
+
+/// Integral of the unit step `1_{t >= 0}` over the centred 2D box
+/// `[-ha, ha] × [-hb, hb]` with `ha >= hb >= 0.0`, unnormalised (max `4 * ha * hb`).
+fn step2d_unnorm(d: f32, ha: f32, hb: f32) -> f32 {
+    let s = ha + hb;
+    if d <= -s {
+        return 0.0;
+    }
+    let m = ha - hb;
+    if d < -m {
+        let t = d + s;
+        return 0.5 * t * t;
+    }
+    if d <= m {
+        return 2.0 * hb * (d + ha);
+    }
+    let full = 4.0 * ha * hb;
+    if d < s {
+        let t = s - d;
+        return full - 0.5 * t * t;
+    }
+    full
+}
+
+/// Exact average coverage of stripes of period `width` hidden on
+/// `[0, completion * width)` over the Minkowski sum of two centred intervals
+/// of widths `a0` and `b0`.
+fn blinds_2box(along: f32, width: f32, completion: f32, a0: f32, b0: f32) -> f32 {
+    let (a, b) = if a0 >= b0 { (a0, b0) } else { (b0, a0) };
+    let a = a.max(1e-6);
+    let edge = completion * width;
+    let show = width - edge;
+    let mean = 1.0 - completion;
+    let limit = width * BLINDS_MAX_PERIODS;
+    if !a.is_finite() || !b.is_finite() || a >= limit || b >= limit {
+        return mean;
+    }
+    let u = along.rem_euclid(width);
+    if b <= a * 1e-5 {
+        let periods = (a / width).floor();
+        let rem = (a - periods * width).max(0.0);
+        let lo = (u - 0.5 * rem).rem_euclid(width);
+        let hi = lo + rem;
+        let o1 = (hi.min(width) - lo.max(edge)).max(0.0);
+        let o2 = (hi.min(width + width) - lo.max(width + edge)).max(0.0);
+        return ((periods * show + o1 + o2) / a).clamp(0.0, 1.0);
+    }
+    let area = a * b;
+    if !area.is_finite() || area <= 0.0 {
+        return mean;
+    }
+    let ma = (a / width).floor();
+    let ra = (a - ma * width).max(0.0);
+    let mb = (b / width).floor();
+    let rb = (b - mb * width).max(0.0);
+    let rem_area = ra * rb;
+    let (ha, hb) = if ra >= rb {
+        (0.5 * ra, 0.5 * rb)
+    } else {
+        (0.5 * rb, 0.5 * ra)
+    };
+    let mut i2 = 0.0;
+    for k in -1..=1 {
+        let kw = (k as f32) * width;
+        let d0 = u - (kw + edge);
+        let d1 = u - (kw + width);
+        i2 += step2d_unnorm(d0, ha, hb) - step2d_unnorm(d1, ha, hb);
+    }
+    if ma == 0.0 && mb == 0.0 {
+        (i2 / area).clamp(0.0, 1.0)
+    } else {
+        (mean + (i2 - rem_area * mean) / area).clamp(0.0, 1.0)
+    }
+}
+
+/// Average coverage of `venetian-blinds` over the Minkowski sum of the output
+/// pixel's projected edges (`sx`, `sy`) and the `feather` box (D451).
+fn blinds_shown(along: f32, width: f32, completion: f32, sx: f32, sy: f32, feather: f32) -> f32 {
+    let c = completion.clamp(0.0, 1.0);
+    if c <= 0.0 {
+        return 1.0;
+    }
+    if c >= 1.0 {
+        return 0.0;
+    }
+    let mut w0 = sx.max(0.0);
+    let mut w1 = sy.max(0.0);
+    let mut w2 = feather.max(0.0);
+    if w1 > w0 {
+        std::mem::swap(&mut w0, &mut w1);
+    }
+    if w2 > w1 {
+        std::mem::swap(&mut w1, &mut w2);
+    }
+    if w1 > w0 {
+        std::mem::swap(&mut w0, &mut w1);
+    }
+    if w2 <= w0 * 1e-5 {
+        return blinds_2box(along, width, c, w0, w1);
+    }
+    if !w2.is_finite() || w2 >= width * BLINDS_MAX_PERIODS {
+        return 1.0 - c;
+    }
+    let m2 = (w2 / width).floor();
+    let r2 = (w2 - m2 * width).max(0.0);
+    let off = GAUSS_LEGENDRE_2 * r2;
+    let rem = 0.5
+        * (blinds_2box(along - off, width, c, w0, w1) + blinds_2box(along + off, width, c, w0, w1));
+    if m2 == 0.0 {
+        rem
+    } else {
+        let mean = 1.0 - c;
+        (mean + (rem - mean) * (r2 / w2)).clamp(0.0, 1.0)
+    }
 }
 
 /// [`VenetianBlinds`] from `venetian-blinds`' values in `space`.
@@ -470,12 +609,13 @@ pub(crate) fn venetian_blinds_plan(values: &[ParamValue], space: &Space) -> Vene
 
 /// `venetian-blinds`: the layer cut into stripes `width` px wide, running
 /// across `direction` (0° upright stripes, turning clockwise) from the
-/// centre of the layer's box (D197), each hidden from one side by
-/// `completion`, with a soft edge `feather` px wide. See
-/// [`VenetianBlinds`].
+/// centre of the layer's box aligned to integer pixel centres (D197, D451),
+/// each hidden from one side by `completion`, box-filtered over each pixel's
+/// layer footprint and a soft edge `feather` px wide. See [`VenetianBlinds`].
 pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let plan = venetian_blinds_plan(values, space);
     let [cx, cy] = plan.centre(pixels.width(), pixels.height());
+    let [sx, sy] = plan.pixel_step();
     let VenetianBlinds {
         back,
         completion,
@@ -485,20 +625,10 @@ pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space:
         ..
     } = plan;
     each_in_layer(pixels, back, |[x, y], under, _| {
-        // Counted from the centre of the layer's box (D197).
-        let along = ((x - cx) * cos + (y - cy) * sin).rem_euclid(width);
-        let edge = completion.clamp(0.0, 1.0) * width;
-        let shown = if feather > 0.0 {
-            let periods = (feather / width).floor();
-            let rem = feather - periods * width;
-            let a = (along - 0.5 * rem).rem_euclid(width);
-            let b = a + rem;
-            let o1 = (b.min(width) - a.max(edge)).max(0.0);
-            let o2 = (b.min(width + width) - a.max(width + edge)).max(0.0);
-            ((periods * (width - edge) + o1 + o2) / feather).clamp(0.0, 1.0)
-        } else {
-            f32::from(u8::from(along >= edge))
-        };
+        // Counted from the centre of the layer's box, anchored on integer
+        // pixel coordinates (D197, D451).
+        let along = ((x - 0.5) - cx) * cos + ((y - 0.5) - cy) * sin;
+        let shown = blinds_shown(along, width, completion, sx, sy, feather);
         [under[0], under[1], under[2], shown]
     });
 }

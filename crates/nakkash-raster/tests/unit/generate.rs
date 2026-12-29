@@ -436,6 +436,69 @@ fn venetian_blinds_feather_averages_periodically_without_wrap_jumps() {
     }
 }
 
+/// D451: stripes anchor on integer pixel centres, so a 1 px visible stripe
+/// straddling an integer boundary splits evenly across the two adjacent pixels.
+#[test]
+fn venetian_blinds_centres_on_integer_pixels_and_splits_narrow_stripes() {
+    let mut pixels = solid(40, 1);
+    let values = [Number(0.9), Number(360.0), Number(10.0), Number(0.0)];
+    venetian_blinds(&mut pixels, &values, &ONE);
+    let close_to = |x: i64, want: f32| {
+        let got = pixels.get(x, 0)[3];
+        assert!(
+            (got - want).abs() < 1e-5,
+            "at x={x}: got {got}, want {want}"
+        );
+    };
+    close_to(18, 0.0);
+    close_to(19, 0.5);
+    close_to(20, 0.5);
+    close_to(21, 0.0);
+    close_to(29, 0.5);
+    close_to(30, 0.5);
+}
+
+/// D451: 2D box filtering over the pixel's projected edges matches the 2×2
+/// average of a doubled render across angles and feather widths.
+#[test]
+fn venetian_blinds_matches_2x_supersampled_average_across_angles_and_feathers() {
+    let double = Space {
+        transform: Affine::scale(2.0),
+        ..ONE
+    };
+    for direction in [0.0f32, -36.0, 45.0, 90.0] {
+        for feather in [0.0f32, 0.25, 1.0, 4.5, 17.0] {
+            let values = [
+                Number(0.53),
+                Number(direction),
+                Number(7.0),
+                Number(feather),
+            ];
+            let mut base = solid(32, 32);
+            venetian_blinds(&mut base, &values, &ONE);
+            let mut hi = solid(64, 64);
+            venetian_blinds(&mut hi, &values, &double);
+            let exact = feather == 0.0 || direction % 90.0 == 0.0;
+            let tol = if exact { 1e-4 } else { 1.0 / 255.0 };
+            for y in 0..32i64 {
+                for x in 0..32i64 {
+                    let got = base.get(x, y)[3];
+                    let mut avg = 0.0f32;
+                    for dy in 0..2i64 {
+                        for dx in 0..2i64 {
+                            avg += 0.25 * hi.get(2 * x + dx, 2 * y + dy)[3];
+                        }
+                    }
+                    assert!(
+                        (got - avg).abs() < tol,
+                        "dir={direction} feather={feather} at ({x}, {y}): {got} != {avg} (tol {tol})"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// The alphas of a 40 by 30 layer, dissolved in 10 by 6 px blocks by
 /// `completion`.
 fn dissolved(completion: f32) -> Pixels {
