@@ -2287,3 +2287,290 @@ fn fast_masked_translucent_layer_matches_precise_including_outside_mask() {
         }
     }
 }
+
+/// Helper: builds a `displacement-map` effect shifting vertically by `vertical`
+/// px using the red channel of `map` (black map pulls pixels from `y - vertical`).
+fn vertical_displace_effect(vertical: f32, map: Node, edges: u8) -> Effect {
+    Effect::new(
+        "displacement-map",
+        &[
+            ("horizontal", ParamValue::Number(0.0)),
+            ("vertical", ParamValue::Number(vertical)),
+            ("vertical-from", ParamValue::Choice(1)), // red
+            ("edges", ParamValue::Choice(edges)),     // 0 = clear, 1 = wrap
+        ],
+    )
+    .unwrap()
+    .with_input(map)
+}
+
+#[test]
+fn adjusting_displacement_map_reads_off_frame_content_below() {
+    let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let oversized = Node::Path(PathDraw {
+        path: Rect::new(0.0, -40.0, 64.0, 64.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.2, 0.7, 0.9, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame = Frame {
+        nodes: vec![
+            oversized,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                effects: vec![vertical_displace_effect(20.0, map, 0)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // Row 0 pulls from y = -20, which lies inside the oversized layer above y = 0.
+    assert!(
+        near(img.pixel(32, 0).unwrap(), [51, 179, 230, 255]),
+        "{:?}",
+        img.pixel(32, 0)
+    );
+    assert!(
+        near(img.pixel(32, 10).unwrap(), [51, 179, 230, 255]),
+        "{:?}",
+        img.pixel(32, 10)
+    );
+}
+
+#[test]
+fn stacked_bounded_adjusting_layer_leaves_off_frame_pixels_unadjusted() {
+    // Reproduces m839 travel1: oversized content below, a canvas-bounded
+    // pointwise adjusting layer (`cc`), and a displacement-map adjusting layer.
+    let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let oversized = Node::Path(PathDraw {
+        path: Rect::new(0.0, -40.0, 64.0, 104.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let bounded_cc = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![
+            Effect::new(
+                "fill",
+                &[("color", ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)))],
+            )
+            .unwrap(),
+        ],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let displace = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![vertical_displace_effect(20.0, map, 0)],
+        adjust: true,
+        ..Layer::new(Vec::new())
+    });
+    let frame = Frame {
+        nodes: vec![oversized, bounded_cc, displace],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // y = 0..19 pull from y = -20..-1 (raw green, outside cc's canvas region).
+    assert!(
+        near(img.pixel(32, 5).unwrap(), [0, 255, 0, 255]),
+        "row 5: {:?}",
+        img.pixel(32, 5)
+    );
+    // y >= 20 pull from y >= 0 (cc-adjusted red).
+    assert!(
+        near(img.pixel(32, 25).unwrap(), [255, 0, 0, 255]),
+        "row 25: {:?}",
+        img.pixel(32, 25)
+    );
+}
+
+#[test]
+fn adjusting_transparent_blur_reads_off_frame_content_below() {
+    let oversized = Node::Path(PathDraw {
+        path: Rect::new(-32.0, -32.0, 96.0, 96.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.8, 0.3, 0.2, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let blur = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(20.0)),
+            ("edges", ParamValue::Choice(0)), // transparent
+        ],
+    )
+    .unwrap();
+    let frame = Frame {
+        nodes: vec![oversized, filter(vec![blur], 1.0)],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // With off-frame content drawn into the widened buffer, the top edge stays opaque.
+    assert!(
+        near(img.pixel(32, 0).unwrap(), [204, 77, 51, 255]),
+        "{:?}",
+        img.pixel(32, 0)
+    );
+}
+
+#[test]
+fn adjusting_repeat_blur_and_wrapping_displacement_stay_on_canvas() {
+    // Below layer is red inside the canvas and bright green above y = 0.
+    // Neither repeat-edge gaussian-blur nor wrapping displacement-map should
+    // widen past the canvas edge to pull in the green pixels.
+    let below = Node::Layer(Layer::new(vec![
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, -40.0, 64.0, 0.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, 0.0, 64.0, 64.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+    ]));
+    let repeat_blur = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(20.0)),
+            ("edges", ParamValue::Choice(1)), // repeat
+        ],
+    )
+    .unwrap();
+    let blur_frame = Frame {
+        nodes: vec![below.clone(), filter(vec![repeat_blur], 1.0)],
+        ..Frame::default()
+    };
+    let blur_img = render_with(&blur_frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    assert!(
+        near(blur_img.pixel(32, 0).unwrap(), [255, 0, 0, 255]),
+        "repeat blur pulled off-frame green: {:?}",
+        blur_img.pixel(32, 0)
+    );
+
+    let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let wrap_frame = Frame {
+        nodes: vec![
+            below,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                effects: vec![vertical_displace_effect(20.0, map, 1)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let wrap_img = render_with(&wrap_frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    assert!(
+        near(wrap_img.pixel(32, 0).unwrap(), [255, 0, 0, 255]),
+        "wrap displace pulled off-frame green: {:?}",
+        wrap_img.pixel(32, 0)
+    );
+}
+
+#[test]
+fn scaled_adjusting_displacement_map_aligns_map_and_reads_off_frame() {
+    // Black map on the left half, mid-grey (no shift) on the right half.
+    let map = Node::Layer(Layer::new(vec![
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, 0.0, 32.0, 64.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+        Node::Path(PathDraw {
+            path: Rect::new(32.0, 0.0, 64.0, 64.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.5, 0.5, 0.5, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+    ]));
+    // Green above y = 0, blue inside y = 0..64.
+    let below = Node::Layer(Layer::new(vec![
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, -40.0, 64.0, 0.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, 0.0, 64.0, 64.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 0.0, 1.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+    ]));
+    let tx =
+        Affine::translate((32.0, 32.0)) * Affine::scale(1.074) * Affine::translate((-32.0, -32.0));
+    let frame = Frame {
+        nodes: vec![
+            below,
+            Node::Layer(Layer {
+                transform: tx,
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                effects: vec![vertical_displace_effect(10.0, map, 0)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // Left half sees black map -> pulls green from above y = 0.
+    assert!(
+        near(img.pixel(16, 2).unwrap(), [0, 255, 0, 255]),
+        "left: {:?}",
+        img.pixel(16, 2)
+    );
+    // Right half sees mid-grey map -> stays blue.
+    assert!(
+        near(img.pixel(48, 2).unwrap(), [0, 0, 255, 255]),
+        "right: {:?}",
+        img.pixel(48, 2)
+    );
+}
+
+#[test]
+fn adjusting_filter_with_in_bounds_below_does_not_widen_or_overflow() {
+    let map = cover(32.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    // Wholly inside the canvas: no widening needed, top row remains transparent.
+    let inside = Node::Path(PathDraw {
+        path: Rect::new(4.0, 4.0, 28.0, 28.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame_inside = Frame {
+        nodes: vec![
+            inside,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                effects: vec![vertical_displace_effect(10.0, map.clone(), 0)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let img_inside = render_with(&frame_inside, 32, 32, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(img_inside.pixel(16, 0).unwrap(), [0, 0, 0, 0]);
+    assert!(near(img_inside.pixel(16, 16).unwrap(), [255, 0, 0, 255]));
+
+    // Reach exceeding `projected::MAX_SIDE` falls back cleanly without panicking.
+    let oversized = Node::Path(PathDraw {
+        path: Rect::new(-20_000.0, -20_000.0, 20_000.0, 20_000.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.0, 0.0, 1.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame_huge = Frame {
+        nodes: vec![
+            oversized,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                effects: vec![vertical_displace_effect(20_000.0, map, 0)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let img_huge = render_with(&frame_huge, 32, 32, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(img_huge.pixel(16, 16).unwrap(), [0, 0, 0, 0]);
+}

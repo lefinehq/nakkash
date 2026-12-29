@@ -549,3 +549,41 @@ fn a_map_lies_on_the_canvas_under_an_adjusting_layer_that_was_moved() {
     let own = drawn(false);
     assert_eq!((own[19], own[21]), (0, 0x80));
 }
+
+#[test]
+fn stacked_bounded_adjusting_layer_leaves_off_frame_pixels_unadjusted() {
+    let scene_json = r##"{"nakkash":1,"size":"64x64","fps":10,"dur":"1s","bg":"#000000","layers":[
+      {"id":"oversized","rect":"64x144","fill":"#00FF00","anchor":[32,72],"position":[32,32]},
+      {"id":"cc","rect":"64x64","fill":"#FFFFFF","anchor":[32,32],"position":[32,32],
+       "adjust":true,"fx":[{"fill":"#FF0000"}]},
+      {"id":"map","rect":"64x64","fill":"#000000","anchor":[32,32],"position":[32,32],"hidden":true},
+      {"id":"ctrl","rect":"64x64","fill":"#FFFFFF","anchor":[32,32],"position":[32,32],
+       "adjust":true,"fx":[{"displacement-map":0,"map":"map","vertical":20,"vertical-from":"red"}]}]}"##;
+    let sess = session(scene_json);
+    for quality in [
+        nakkash_raster::Quality::Precise,
+        nakkash_raster::Quality::Fast,
+    ] {
+        let img = sess
+            .render_with(
+                0.0,
+                nakkash_raster::RenderOptions {
+                    quality,
+                    ..nakkash_raster::RenderOptions::default()
+                },
+            )
+            .unwrap();
+        // Rows 0..19 pull raw off-frame green from y = -20..-1 (outside `cc`).
+        let top = img.pixel(32, 5).unwrap();
+        assert!(
+            top[1] >= 253 && top[0] <= 2,
+            "{quality:?} row 5 expected green, got {top:?}"
+        );
+        // Rows >= 20 pull `cc`-adjusted red from y >= 0.
+        let lower = img.pixel(32, 25).unwrap();
+        assert!(
+            lower[0] >= 253 && lower[1] <= 2,
+            "{quality:?} row 25 expected red, got {lower:?}"
+        );
+    }
+}

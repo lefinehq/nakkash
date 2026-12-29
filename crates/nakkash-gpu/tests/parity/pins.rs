@@ -193,3 +193,45 @@ fn pinned_frames_draw_within_a_level_of_the_cpu() {
         assert!(worst <= 1, "{name}: frames differ by {worst} levels");
     }
 }
+
+#[test]
+fn adjusting_displacement_map_reading_off_frame_matches_cpu() {
+    if gpu().is_none() {
+        return;
+    }
+    let map = fill(
+        Rect::new(0.0, 0.0, 128.0, 96.0).to_path(0.1),
+        Color::rgba(0.0, 0.0, 0.0, 1.0),
+    );
+    let oversized = fill(
+        Rect::new(0.0, -32.0, 128.0, 128.0).to_path(0.1),
+        Color::rgba(0.15, 0.65, 0.9, 1.0),
+    );
+    let displace = Effect::new(
+        "displacement-map",
+        &[
+            ("horizontal", ParamValue::Number(0.0)),
+            ("vertical", ParamValue::Number(18.0)),
+            ("vertical-from", ParamValue::Choice(1)),
+            ("edges", ParamValue::Choice(0)),
+        ],
+    )
+    .unwrap()
+    .with_input(map);
+    let frame = Frame {
+        background: Some(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+        nodes: vec![
+            oversized,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 128.0, 96.0)),
+                effects: vec![displace],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let worst = largest(&frame, 128, 96);
+    eprintln!("adjusting displacement off-frame: largest {worst} levels");
+    assert!(worst <= 1, "frames differ by {worst} levels");
+}

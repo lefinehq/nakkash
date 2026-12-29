@@ -7923,6 +7923,33 @@ impl Effect {
         (spills && by > 0.0).then_some(by)
     }
 
+    /// How far this effect may read pixels outside its working grid as
+    /// transparent, in px of the layer's own coordinates: every spilling effect
+    /// ([`Effect::spills`]) plus local spatial distortions whose `reach()` is
+    /// `Reach::Within(by)` and that sample outside the grid as clear
+    /// (`displacement-map` without `wrap`, `turbulent-displace`, `wave-warp`,
+    /// `ripple`, `roughen-edges`). `None` for pointwise effects, edge-clamping
+    /// effects (`edges: repeat`, `sharpen`, `minimax`, `lens-blur`, etc.), and
+    /// whole-box / growing / moving effects ([D448]).
+    ///
+    /// [D448]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D448-adjusting-layer-widens-below-for-off-frame-reads.md
+    pub(crate) fn reads_past_edges(&self) -> Option<f32> {
+        if self.mix == 0.0 {
+            return None;
+        }
+        if let Some(by) = self.spills() {
+            return Some(by);
+        }
+        let Reach::Within(by) = self.reach() else {
+            return None;
+        };
+        let reads = matches!(
+            self.spec.name,
+            "displacement-map" | "turbulent-displace" | "wave-warp" | "ripple" | "roughen-edges"
+        );
+        (reads && by > 0.0).then_some(by)
+    }
+
     /// How a spilling effect propagates pixels through intermediate passes
     /// inside its single working buffer ([D433]).
     ///
