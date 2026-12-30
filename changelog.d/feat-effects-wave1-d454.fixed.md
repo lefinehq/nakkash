@@ -1,0 +1,1 @@
+- Faux-bold text layers now inflate their `sourceRectAtTime` content rectangle on each side by `0.054` of the run's size (twice the faux-bold character advance), matching callout and banner boxes sized to faux-bold titles (D454).
