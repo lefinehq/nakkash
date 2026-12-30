@@ -862,8 +862,8 @@ pub fn anchors(node: &TextNode, parts: &Parts) -> Vec<Point> {
         .collect()
 }
 
-/// A slant of `skew` degrees along the direction `axis` degrees clockwise
-/// from across, as a shape group's skew slants
+/// A slant of `skew` degrees along the direction `axis` degrees
+/// counter-clockwise from across, as a shape group's skew slants
 /// ([`nakkash_format::property::slant`]).
 fn slant(skew: f64, axis: f64) -> Affine {
     nakkash_format::property::slant(skew, axis)

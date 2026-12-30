@@ -85,6 +85,14 @@ fn a_group_slants_after_its_scale_and_before_its_turn() {
     let along =
         draws_of(r##"{"group":[{"rect":[10,10]},{"fill":"#FF0000"}],"skew":45,"skew-axis":90}"##);
     close(along[0].bounds(), Rect::new(-5.0, -10.0, 5.0, 10.0));
+    // Non-right angles distinguish counter-clockwise from clockwise: at +45
+    // degrees the square elongates vertically; at -45 degrees horizontally.
+    let ccw =
+        draws_of(r##"{"group":[{"rect":[10,10]},{"fill":"#FF0000"}],"skew":45,"skew-axis":45}"##);
+    close(ccw[0].bounds(), Rect::new(-5.0, -10.0, 5.0, 10.0));
+    let neg =
+        draws_of(r##"{"group":[{"rect":[10,10]},{"fill":"#FF0000"}],"skew":45,"skew-axis":-45}"##);
+    close(neg[0].bounds(), Rect::new(-10.0, -5.0, 10.0, 5.0));
 }
 
 #[test]

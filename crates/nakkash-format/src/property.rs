@@ -237,9 +237,9 @@ const fn number_row(
 }
 
 /// The slant a group's `skew` of `skew` degrees along `skew-axis` `axis`
-/// gives: points move along the axis, turned `axis` degrees clockwise from
-/// across, in proportion to how far they stand from it, so with the axis at
-/// 0 a positive skew leans a top forward (to the right, as an italic does).
+/// gives: points move along the axis, turned `axis` degrees counter-clockwise
+/// from across, in proportion to how far they stand from it, so with the axis
+/// at 0 a positive skew leans a top forward (to the right, as an italic does).
 /// The skew is held within -85 and 85 degrees, where the slant stays finite.
 pub fn slant(skew: f64, axis: f64) -> kurbo::Affine {
     if skew == 0.0 {
@@ -249,13 +249,13 @@ pub fn slant(skew: f64, axis: f64) -> kurbo::Affine {
     // y grows downwards: a top above the anchor has y below 0, so it moves
     // forward by a negative factor.
     let lean = -skew.clamp(-85.0, 85.0).to_radians().tan();
-    turn * kurbo::Affine::skew(lean, 0.0) * turn.inverse()
+    turn.inverse() * kurbo::Affine::skew(lean, 0.0) * turn
 }
 
 /// The shear the transform effect's `skew` of `skew` degrees across
 /// `skew-axis` `axis` gives: across the axis turned `axis` degrees
-/// clockwise, points move down the axis's normal in proportion to how far
-/// along it they stand, so with the axis at 0 a positive skew moves the
+/// counter-clockwise, points move down the axis's normal in proportion to how
+/// far along it they stand, so with the axis at 0 a positive skew moves the
 /// right side down. The skew is held within -85 and 85 degrees.
 pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
     if skew == 0.0 {
@@ -553,7 +553,7 @@ const GROUP_ROWS: [PropertySpec; 7] = transform!(
         "skew-axis",
         0.0,
         None,
-        "the direction `skew` slants along, in degrees clockwise from across",
+        "the direction `skew` slants along, in degrees counter-clockwise from across",
     ),
 );
 
@@ -586,7 +586,7 @@ const TRANSFORM_EFFECT_ROWS: [PropertySpec; 7] = transform!(
         "skew-axis",
         0.0,
         None,
-        "the direction `skew` shears across, in degrees clockwise",
+        "the direction `skew` shears across, in degrees counter-clockwise",
     ),
 );
 

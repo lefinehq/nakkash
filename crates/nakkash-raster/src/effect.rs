@@ -590,7 +590,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(0.0),
                 range: None,
                 choices: &[],
-                doc: "the direction `skew` shears across, in degrees clockwise",
+                doc: "the direction `skew` shears across, in degrees counter-clockwise",
             },
         ],
         doc: "moves, scales, turns, shears and fades the content inside the layer",

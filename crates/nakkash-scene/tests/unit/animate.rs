@@ -695,10 +695,19 @@ fn skewed(skew: f64, axis: f64, amount: f64, by: Vec2) -> Vec2 {
 // Points on the axis stay; the chosen share scales the skew, not the slant.
 #[case(45.0, 0.0, 1.0, Vec2::new(10.0, 0.0), Vec2::new(10.0, 0.0))]
 #[case(60.0, 0.0, 0.75, Vec2::new(0.0, -10.0), Vec2::new(10.0, -10.0))]
-// An axis turned a quarter clockwise turns the whole slant with it: the
-// right side, where the top was, moves down, where forward was.
+// An axis turned a quarter counter-clockwise produces the same slant as a
+// quarter clockwise because R(-90) * K * R(90) == R(90) * K * R(-90): the
+// right side moves down.
 #[case(45.0, 90.0, 1.0, Vec2::new(10.0, 0.0), Vec2::new(10.0, 10.0))]
 #[case(45.0, 90.0, 1.0, Vec2::new(0.0, 10.0), Vec2::new(0.0, 10.0))]
+// Non-right angles distinguish counter-clockwise from clockwise.
+#[case(45.0, 45.0, 1.0, Vec2::new(10.0, -10.0), Vec2::new(10.0, -10.0))]
+#[case(45.0, 45.0, 1.0, Vec2::new(10.0, 10.0), Vec2::new(0.0, 20.0))]
+#[case(45.0, -45.0, 1.0, Vec2::new(10.0, 10.0), Vec2::new(10.0, 10.0))]
+#[case(45.0, -45.0, 1.0, Vec2::new(10.0, -10.0), Vec2::new(20.0, 0.0))]
+// Partial amount scales both skew and skew-axis linearly (60 * 0.75 = 45).
+#[case(60.0, 60.0, 0.75, Vec2::new(10.0, -10.0), Vec2::new(10.0, -10.0))]
+#[case(60.0, 60.0, 0.75, Vec2::new(10.0, 10.0), Vec2::new(0.0, 20.0))]
 fn skew_leans_each_part_along_its_axis_about_its_anchor(
     #[case] skew: f64,
     #[case] axis: f64,

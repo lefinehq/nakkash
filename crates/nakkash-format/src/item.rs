@@ -8604,7 +8604,7 @@ pub static ANIMATOR: Registry = Registry {
             "skew-axis",
             0.0,
             None,
-            "the direction a part slants along, in degrees clockwise from across",
+            "the direction a part slants along, in degrees counter-clockwise from across",
         ),
         number(
             "opacity",
