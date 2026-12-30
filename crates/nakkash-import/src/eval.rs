@@ -263,7 +263,7 @@ fn in_space(key: &Keyframe, next: &Keyframe, seconds: f64, p: f64) -> Vec<f64> {
             handle(next.spatial.as_ref().map(|s| &s.in_tangent)),
         ],
     );
-    let ease = nakkash_scene::Ease::from_curve(curve(key, next, 0), path.length, seconds);
+    let ease = nakkash_scene::Ease::along_path(curve(key, next, 0), path.length, seconds);
     path.at_length(ease.sample(0.0, path.length, p)).to_vec()
 }
 

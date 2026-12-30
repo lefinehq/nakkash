@@ -551,9 +551,13 @@ fn spatial_split(
                 let flat = delta(0).hypot(delta(1));
                 let depth_delta = delta(2);
                 let space = flat.hypot(depth_delta);
+                let raw_space = (to[0] - from[0])
+                    .hypot(to[1] - from[1])
+                    .hypot(to[2] - from[2]);
+                let seconds = (next.time - at.time).abs();
                 // The share of the speed along the line each part takes.
                 let share = |part: f64| if space > 0.0 { part / space } else { 0.0 };
-                let ease = crate::eval::curve(at, next, 0);
+                let ease = clamp_along(crate::eval::curve(at, next, 0), raw_space, seconds);
                 let point_curve = curves(std::iter::once(scaled(ease, factor * share(flat))));
                 let depth_curve = curves(std::iter::once(scaled(
                     ease,
@@ -716,6 +720,48 @@ fn curve(key: &Keyframe, next: &Keyframe, convert: Convert, spatial: bool, clock
                 convert.factor(dim) * stretch,
             )
         })),
+    }
+}
+
+/// Ray-scales a spatial [`Curve::Speed`] so neither handle's rise leaves
+/// `[0, length]` over `seconds` ([D452]): keeping the speed and shortening
+/// the reach preserves velocity at the key and keeps both parts of a split
+/// 3D straight move on the same normalised curve.
+///
+/// [D452]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D452-ray-scale-overshooting-spatial-speed-handles.md
+fn clamp_along(curve: Curve, length: f64, seconds: f64) -> Curve {
+    let Curve::Speed {
+        out_speed,
+        out_reach,
+        in_speed,
+        in_reach,
+    } = curve
+    else {
+        return curve;
+    };
+    let length = length.max(0.0);
+    let clamp = |speed: f64, reach: f64| -> (f64, f64) {
+        if !speed.is_finite() || !reach.is_finite() || !seconds.is_finite() || seconds <= 0.0 {
+            return (0.0, reach);
+        }
+        let rise = speed * reach * seconds;
+        if !rise.is_finite() || rise <= 0.0 {
+            (0.0, reach)
+        } else if length == 0.0 {
+            (0.0, 0.0)
+        } else if rise > length {
+            (speed, reach * (length / rise))
+        } else {
+            (speed, reach)
+        }
+    };
+    let (out_speed, out_reach) = clamp(out_speed, out_reach);
+    let (in_speed, in_reach) = clamp(in_speed, in_reach);
+    Curve::Speed {
+        out_speed,
+        out_reach,
+        in_speed,
+        in_reach,
     }
 }
 

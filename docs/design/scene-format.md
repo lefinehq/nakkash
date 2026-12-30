@@ -940,7 +940,7 @@ A curve is a cubic bézier, as in CSS, a family's curve, steps, or `hold`. The n
 
 `cubic(x1,y1,x2,y2)` sets the curve exactly, for example `cubic(.2,0,0,1)`. The x values must be between 0 and 1, so time only moves forward. The y values may go outside 0 to 1, which makes the value overshoot (`cubic(.3,1.6,.5,1)`) or wind up first.
 
-`speed(out,out-reach,in,in-reach)` sets the speed leaving the key and arriving at the next, in the value's units per second (pixels per second along the path for a moving point), each with how far into the span its handle reaches, 0 to 1. `speed(0,.33,0,.33)` eases in and out over a third of the span on each side. Unlike `cubic`, it can hold a span whose two keys are equal, where the value leaves and comes back.
+`speed(out,out-reach,in,in-reach)` sets the speed leaving the key and arriving at the next, in the value's units per second (pixels per second along the path for a moving point), each with how far into the span its handle reaches, 0 to 1. `speed(0,.33,0,.33)` eases in and out over a third of the span on each side. Unlike `cubic`, it can hold a span whose two keys are equal, where the value leaves and comes back. On a spatial motion path, a `speed(...)` handle whose rise exceeds the path's length is scaled back along its tangent ray so its rise lands on the path's length while keeping the speed at the key, and a negative rise is clamped to `0` ([D452](decisions/D452-ray-scale-overshooting-spatial-speed-handles.md)).
 
 **Families.** `<shape>-<family>` names one of the classic curves, such as `out-expo` or `in-out-quint`. Each starts at exactly 0 and ends at exactly 1, and is evaluated exactly at every frame.
 

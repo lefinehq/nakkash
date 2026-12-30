@@ -106,7 +106,7 @@ impl PathSpan {
         PathSpan {
             path,
             length,
-            ease: Ease::from_curve(curve, length, seconds),
+            ease: Ease::along_path(curve, length, seconds),
         }
     }
 
