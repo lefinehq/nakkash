@@ -65,33 +65,6 @@ impl Ease {
         }
     }
 
-    /// The ease `curve` gives a spatial span of arc length `length` over
-    /// `seconds`: like [`Ease::from_curve`], except a [`Curve::Speed`] handle
-    /// cannot push the cubic's control point outside `[0, length]`. When a
-    /// handle's rise exceeds `length`, it is scaled back along its tangent ray
-    /// so the speed at the key is preserved while the rise lands on `length`
-    /// (`reach' = reach * (length / rise)`). A negative rise is clamped to `0`
-    /// so a spatial speed curve does not leave backwards ([D519]).
-    ///
-    /// Non-speed curves (`Bezier`, `Shaped`, `Spring`, …) are left untouched
-    /// so an explicitly authored overshooting curve still extends past the end.
-    ///
-    /// [D519]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D519-ray-scale-overshooting-spatial-speed-handles.md
-    pub fn along_path(curve: Curve, length: f64, seconds: f64) -> Ease {
-        match curve {
-            Curve::Speed {
-                out_speed,
-                out_reach,
-                in_speed,
-                in_reach,
-            } => Ease::Bezier {
-                out: path_handle(out_speed, out_reach, length, seconds),
-                into: path_handle(in_speed, in_reach, length, seconds),
-            },
-            other => Ease::from_curve(other, length, seconds),
-        }
-    }
-
     /// The value at progress `p` (clamped to 0..=1) through a span from `v0` to `v1`.
     pub fn sample(self, v0: f64, v1: f64, p: f64) -> f64 {
         let p = p.clamp(0.0, 1.0);
@@ -211,27 +184,6 @@ fn steps(count: u32, start: bool, t: f64) -> f64 {
     match start {
         true => (t * n).ceil() / n,
         false => (t * n).floor() / n,
-    }
-}
-
-/// One handle `(reach, rise)` of a spatial [`Curve::Speed`] span of arc length
-/// `length` over `seconds`, ray-scaled into `[0, length]` so the handle never
-/// pushes the ease outside the path while keeping its leaving/arriving speed.
-fn path_handle(speed: f64, reach: f64, length: f64, seconds: f64) -> (f64, f64) {
-    let length = length.max(0.0);
-    let rise = speed * reach * seconds;
-    if !rise.is_finite() {
-        if rise.is_infinite() && rise.is_sign_positive() {
-            return (0.0, length);
-        }
-        return (reach, 0.0);
-    }
-    if rise <= 0.0 {
-        (reach, 0.0)
-    } else if rise > length {
-        (reach * (length / rise), length)
-    } else {
-        (reach, rise)
     }
 }
 

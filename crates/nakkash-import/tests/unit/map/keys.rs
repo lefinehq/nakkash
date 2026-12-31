@@ -474,7 +474,7 @@ fn an_overshooting_straight_move_in_space_ray_scales_both_point_and_depth() {
 
     // Verify both split curves stay synchronized with `Stream::value_at`.
     let point_ease =
-        nakkash_scene::Ease::along_path("speed(1800,0.166667,0,0.5)".parse().unwrap(), 300.0, 1.0);
+        nakkash_scene::Ease::from_curve("speed(1800,0.166667,0,0.5)".parse().unwrap(), 300.0, 1.0);
     let depth_ease =
         nakkash_scene::Ease::from_curve("speed(2400,0.166667,0,0.5)".parse().unwrap(), 400.0, 1.0);
     for i in 0..=10 {
