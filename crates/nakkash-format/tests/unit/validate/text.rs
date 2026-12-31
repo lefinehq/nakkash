@@ -302,3 +302,32 @@ fn a_keys_words_take_the_layers_base_style() {
     assert!(keyed.paragraphs.iter().all(|p| p.align == Align::Center));
     assert!(keyed.keys.is_empty());
 }
+
+/// What is wrong with a text of `style` that `animate` moves, and where.
+fn refused(style: &str, animate: &str) -> (String, String) {
+    let json = format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"t","text":"Hi","style":{style},"animate":{animate}}}]}}"#
+    );
+    let wrong = parse_document(&json).unwrap_err();
+    let at = wrong.path_text().unwrap_or_default();
+    (wrong.message, at)
+}
+
+#[test]
+fn a_gradient_that_moves_is_the_one_its_text_has() {
+    let graded = r##"{"gradient":{"stops":["#000","#FFF"]}}"##;
+    let moves = r##"{"gradient":[{"stop":"#F00"},{"stop":"#00F","offset":1}]}"##;
+    let t = text(&format!(
+        r#""text":"Hi","style":{graded},"animate":[{moves}]"#
+    ));
+    assert_eq!(t.animators[0].items.len(), 2);
+
+    let (what, at) = refused("{}", &format!("[{moves}]"));
+    assert!(what.contains("this text has none"), "{what}");
+    assert_eq!(at, "t.animate[0]");
+    let (what, at) = refused(graded, &format!("[{moves},{moves}]"));
+    assert!(what.contains("two items move it"), "{what}");
+    assert_eq!(at, "t.animate[1]");
+    let (what, _) = refused(graded, r##"[{"gradient":[{"stop":"#F00"}]}]"##);
+    assert!(what.contains("fewer than two"), "{what}");
+}

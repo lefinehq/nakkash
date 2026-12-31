@@ -31,16 +31,13 @@ impl Lowering<'_> {
         by: &Move<'_>,
         to: [f64; 2],
     ) -> Picture {
+        // The picture again, its edge drawn out ([D476]), or it mirrored.
+        //
+        // [D476]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D476-two-sizes-and-what-lies-past-the-edge.md
         let mirrors = match self.fixed(id, "Edges", 0.0) {
             0.0 => return picture,
             1.0 => 0.0,
-            2.0 => {
-                self.note(
-                    id,
-                    "the pixels of its edges drawn out past them (the picture again, mirrored)",
-                );
-                1.0
-            }
+            2.0 => 2.0,
             3.0 => 1.0,
             _ => {
                 self.note(

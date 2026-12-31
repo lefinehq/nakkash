@@ -37,6 +37,10 @@ pub enum Role {
     Animator,
     /// Chooses how much of each character, word or line an animator applies to.
     Selector,
+    /// Moves the colours of its text's `gradient` ([D457]).
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+    Gradient,
     /// Cuts what the layer it is on draws, before its effects.
     Mask,
     /// One colour of the gradient a paint draws with.
@@ -780,11 +784,12 @@ const TAPER_UNITS: SettingSpec = SettingSpec {
 /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
 const WIDTH_SPACE: SettingSpec = SettingSpec {
     name: "width-space",
-    choices: &["layer", "screen"],
+    choices: &["layer", "screen", "canvas"],
     default: "layer",
     doc: "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, \
-          the layer's own units, scaled with it and by a camera's distance, or `screen`, px of \
-          the frame at any scale or distance",
+          the layer's own units, scaled with it and by a camera's distance; `screen`, px of \
+          the frame at any scale or distance; or `canvas`, for a 3D layer px of the \
+          composition it sits in at any distance, for a flat one as `layer`",
 };
 
 /// Whether a paint draws under or over earlier paints in its group.
@@ -803,6 +808,15 @@ const STOP_MIX: SettingSpec = SettingSpec {
     doc: "what mixes between stops that are not equally opaque: `premultiplied`, each colour \
           weighs as much as it is opaque; `straight`, colour and opacity mix apart, so the colour \
           of a clear stop shows near it",
+};
+
+/// What a gradient shows before its start and after its end.
+const PAST_ENDS: SettingSpec = SettingSpec {
+    name: "past-ends",
+    choices: &["hold", "repeat", "mirror"],
+    default: "hold",
+    doc: "what shows before `start` and after `end`: `hold`, the end colours; `repeat`, the \
+          gradient again; `mirror`, again with every other one backwards",
 };
 
 /// What a stroke's wavelength counts.
@@ -1194,6 +1208,32 @@ pub static DISPLACEMENT_MAP: Registry = Registry {
             5.0,
             Some((-32_000.0, 32_000.0)),
             "the farthest a pixel moves up or down, in px",
+        ),
+        number(
+            "horizontal-rest",
+            0.5,
+            Some((-100.0, 100.0)),
+            "the level of the map that moves nothing across; a clear map is at it",
+        ),
+        number(
+            "vertical-rest",
+            0.5,
+            Some((-100.0, 100.0)),
+            "the level of the map that moves nothing up or down; a clear map is at it",
+        ),
+        number(
+            "zoom",
+            0.0,
+            Some((-100.0, 100.0)),
+            "how much nearer to `center` each pixel is read where the level of `zoom-from` is 1, as \
+             a share of how far it is",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the point `zoom` draws the layer out from, in px of the layer",
         ),
     ],
 };
@@ -2485,6 +2525,236 @@ pub static RADIAL_BLUR: Registry = Registry {
             &[],
             false,
             "the point the streaks run out from or round, in px of the layer",
+        ),
+    ],
+};
+
+/// The properties of `prism`.
+pub static PRISM: Registry = Registry {
+    kind: "prism",
+    rows: &[
+        number(
+            "distance",
+            0.0,
+            Some((0.0, 100.0)),
+            "how far the light is thrown: a percentage of each pixel's distance from `center`",
+        ),
+        number(
+            "strength",
+            1.0,
+            Some((0.0, 1.0)),
+            "how much of each colour is thrown, 0 to 1",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the point the light is thrown away from, in px of the layer",
+        ),
+        number(
+            "softness",
+            0.0,
+            Some((0.0, 1_000.0)),
+            "how soft the colours are, not the alpha: the standard deviation of a Gaussian, in px",
+        ),
+    ],
+};
+
+/// The properties of the noise on a lattice of simplices.
+pub static SIMPLEX_NOISE: Registry = Registry {
+    kind: "simplex-noise",
+    rows: &[
+        number(
+            "scale-x",
+            960.0,
+            Some((0.01, 1_000_000.0)),
+            "how wide a cell of the noise is, in px",
+        ),
+        number(
+            "scale-y",
+            960.0,
+            Some((0.01, 1_000_000.0)),
+            "how high a cell of the noise is, in px",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the point the noise is counted from, in px of the layer",
+        ),
+        number(
+            "rotation",
+            0.0,
+            None,
+            "how far the noise is turned, in degrees clockwise",
+        ),
+        number(
+            "depth",
+            0.0,
+            None,
+            "how far through the noise the picture lies, in cells; moving it lets the noise seethe",
+        ),
+        number(
+            "detail",
+            2.0,
+            Some((0.0, 20.0)),
+            "how many layers there are, each half the size and half the weight of the one before; a \
+             fraction weighs the last",
+        ),
+        number(
+            "contrast",
+            1.0,
+            None,
+            "how far the layers go from the middle, 1 as they are",
+        ),
+        number(
+            "brightness",
+            0.0,
+            None,
+            "what is added to the noise, 1 from black to white",
+        ),
+        color(
+            "low",
+            [0.0, 0.0, 0.0, 1.0],
+            "the colour where the noise is 0",
+        ),
+        color("high", WHITE, "the colour where the noise is 1"),
+    ],
+};
+
+/// The properties of a sheet in space.
+pub static SHEET: Registry = Registry {
+    kind: "sheet",
+    rows: &[
+        number(
+            "relief",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far towards the camera the sheet is pushed where the map is white, in px",
+        ),
+        number(
+            "lift",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far towards the camera all of the sheet lies, in px",
+        ),
+        number(
+            "twist",
+            0.0,
+            None,
+            "how far the sheet's right end is turned from its left one, in degrees; its foot comes towards the camera on the right",
+        ),
+        number(
+            "scale",
+            1.0,
+            Some((0.0, 1_000.0)),
+            "how many times as large as the layer's box the sheet is",
+        ),
+        number(
+            "distance",
+            2_000.0,
+            Some((1.0, 1_000_000.0)),
+            "how far the camera is from the sheet, in px",
+        ),
+        number(
+            "zoom",
+            2_000.0,
+            Some((1.0, 1_000_000.0)),
+            "how long the camera's lens is, in px; as far as `distance`, a flat sheet looks as the layer does",
+        ),
+        number(
+            "columns",
+            100.0,
+            Some((1.0, 400.0)),
+            "how many flat cells the sheet is made of across",
+        ),
+        number(
+            "rows",
+            100.0,
+            Some((1.0, 400.0)),
+            "how many flat cells the sheet is made of down",
+        ),
+        number(
+            "light-elevation",
+            0.0,
+            None,
+            "how far up the light comes from, in degrees; 0 is from the camera",
+        ),
+        number(
+            "light-azimuth",
+            0.0,
+            None,
+            "how far to the right the light comes from, in degrees; 0 is from the camera",
+        ),
+        number(
+            "ambient",
+            0.0,
+            Some((0.0, 10.0)),
+            "how bright the sheet is where no light falls, 0 to 1",
+        ),
+        number(
+            "diffuse",
+            1.0,
+            Some((0.0, 10.0)),
+            "how bright the sheet is where it faces the light, 1 as the layer is",
+        ),
+        number(
+            "specular",
+            0.0,
+            Some((0.0, 10.0)),
+            "how bright the light shines back from the sheet",
+        ),
+        number(
+            "shininess",
+            50.0,
+            Some((0.0, 10_000.0)),
+            "how small and sharp the shine is",
+        ),
+        color("light-color", WHITE, "the colour of the light"),
+    ],
+};
+
+/// The properties of the rows a television slides.
+pub static ROW_SLIP: Registry = Registry {
+    kind: "row-slip",
+    rows: &[
+        number(
+            "across",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far every row slides to the right, in px",
+        ),
+        number(
+            "drop",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far the layer rolls down, in px",
+        ),
+        number(
+            "skew",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how much further to the right the lowest row slides than the topmost, in px",
+        ),
+        number(
+            "amplitude",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far a wave slides the rows, to either side, in px",
+        ),
+        number(
+            "waves",
+            1.0,
+            Some((0.0, 1_000.0)),
+            "how many waves there are from the top to the bottom",
+        ),
+        number(
+            "phase",
+            0.0,
+            Some((-100_000.0, 100_000.0)),
+            "how far down the waves have run, in waves",
         ),
     ],
 };
@@ -4735,6 +5005,13 @@ pub static MOSAIC: Registry = Registry {
             Some((1.0, 4000.0)),
             "how many blocks down the layer's box, rounded to a whole number",
         ),
+        number(
+            "block",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "the side of each block in px, from the box's top left corner, the last ones cut by \
+             its edges; 0 counts them by `columns` and `rows`",
+        ),
     ],
 };
 
@@ -5424,6 +5701,7 @@ pub static SHAPES: [ItemKind; 19] = [
                 doc: "which areas count as inside where outlines cross",
             },
             STOP_MIX,
+            PAST_ENDS,
             PAINT_COMPOSITE,
         ],
         input: None,
@@ -5461,6 +5739,7 @@ pub static SHAPES: [ItemKind; 19] = [
             WAVE_UNITS,
             WIDTH_SPACE,
             STOP_MIX,
+            PAST_ENDS,
             PAINT_COMPOSITE,
         ],
         input: None,
@@ -5493,15 +5772,26 @@ pub static SHAPES: [ItemKind; 19] = [
         role: Role::Modifier,
         registry: &MERGE,
         primary: Primary::Setting("mode"),
-        settings: &[SettingSpec {
-            name: "mode",
-            choices: &["merge", "add", "subtract", "intersect", "exclude"],
-            default: "merge",
-            doc: "`merge` keeps the outlines as they are, one after another; the others combine \
+        settings: &[
+            SettingSpec {
+                name: "mode",
+                choices: &["merge", "add", "subtract", "intersect", "exclude"],
+                default: "merge",
+                doc: "`merge` keeps the outlines as they are, one after another; the others combine \
                   the areas inside them, the first outline with each next one in turn: `add` \
                   takes either, `subtract` the first without the next, `intersect` both, \
                   `exclude` one but not both",
-        }],
+            },
+            SettingSpec {
+                name: "start",
+                choices: &["sweep", "foot"],
+                default: "sweep",
+                doc: "where each outline the areas leave starts and which way it runs, which a \
+                  `trim` after it counts from: `sweep`, as combining them leaves it, clockwise; \
+                  `foot`, at the end of the first side that rises from its lowest point, \
+                  counterclockwise, a hole the other way, and each an outline of its own",
+            },
+        ],
         input: None,
         outline: None,
         pivots: None,
@@ -5572,12 +5862,23 @@ pub static SHAPES: [ItemKind; 19] = [
         role: Role::Modifier,
         registry: &EXPAND,
         primary: Primary::Property("amount"),
-        settings: &[SettingSpec {
-            name: "join",
-            choices: &["miter", "round", "bevel"],
-            default: "miter",
-            doc: "how the moved sides meet where the outline turns away from them",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "join",
+                choices: &["miter", "round", "bevel"],
+                default: "miter",
+                doc: "how the moved sides meet where the outline turns away from them",
+            },
+            SettingSpec {
+                name: "loops",
+                choices: &["keep", "cut"],
+                default: "keep",
+                doc: "what becomes of the loops the moved sides make where an outline is too narrow \
+                  for the amount: `keep` draws them; `cut` moves the area the outline covers, \
+                  out by an amount above 0 whichever way it runs, and leaves only what is as \
+                  far inside it, or as near to it outside, as the amount says",
+            },
+        ],
         input: None,
         outline: None,
         pivots: None,
@@ -5656,7 +5957,7 @@ pub static SHAPES: [ItemKind; 19] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 111] = [
+pub static EFFECTS: [ItemKind; 115] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -6779,9 +7080,15 @@ pub static EFFECTS: [ItemKind; 111] = [
             },
             SettingSpec {
                 name: "edges",
-                choices: &["clear", "wrap"],
+                choices: &["clear", "wrap", "repeat"],
                 default: "clear",
-                doc: "whether what moves past the layer's box comes back on the other side",
+                doc: "what a pixel moved past the layer's box reads: nothing, its other side or its edge",
+            },
+            SettingSpec {
+                name: "zoom-from",
+                choices: &["luminance", "red", "green", "blue", "alpha"],
+                default: "luminance",
+                doc: "which level of the map `zoom` goes by",
             },
         ],
         input: Some(Input {
@@ -6833,6 +7140,13 @@ pub static EFFECTS: [ItemKind; 111] = [
                 default: "on",
                 doc: "whether the matte layer's colour is read laid over black (`on`), so its \
                       transparent parts read as 0, or as its own colour (`off`)",
+            },
+            SettingSpec {
+                name: "keeps",
+                choices: &["color", "light"],
+                default: "color",
+                doc: "what stays of the layer where its alpha is replaced: its own colour \
+                      (`color`), or how much of it was seen (`light`), up to the new alpha",
             },
         ],
         input: Some(Input {
@@ -6998,9 +7312,10 @@ pub static EFFECTS: [ItemKind; 111] = [
         settings: &[
             SettingSpec {
                 name: "edges",
-                choices: &["repeat", "mirror"],
+                choices: &["repeat", "mirror", "hold"],
                 default: "repeat",
-                doc: "whether every other tile flips",
+                doc: "whether the tiles are alike, every other one flips, or there is one, whose \
+                      outermost px are drawn out past it",
             },
             SettingSpec {
                 name: "shift",
@@ -7821,6 +8136,79 @@ pub static EFFECTS: [ItemKind; 111] = [
         doc: "streaks the layer along rays out from a point, or rings round it",
     },
     ItemKind {
+        name: "simplex-noise",
+        role: Role::Effect,
+        registry: &SIMPLEX_NOISE,
+        primary: Primary::Property("depth"),
+        settings: &[
+            SettingSpec {
+                name: "layers",
+                choices: &["plain", "folded"],
+                default: "plain",
+                doc: "whether each layer counts as it is, or as how far it lies from its middle, \
+                      which leaves creases",
+            },
+            SettingSpec {
+                name: "polarity",
+                choices: &["normal", "inverted"],
+                default: "normal",
+                doc: "whether the noise is turned over",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "fills the layer with gradient noise, in layers, between two colours",
+    },
+    ItemKind {
+        name: "sheet",
+        role: Role::Effect,
+        registry: &SHEET,
+        primary: Primary::Property("relief"),
+        settings: &[SettingSpec {
+            name: "lighting",
+            choices: &["on", "off"],
+            default: "on",
+            doc: "whether the light falls on the sheet, or it looks as bright as the layer",
+        }],
+        input: Some(Input {
+            key: "map",
+            reads: Reads::Laid,
+        }),
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays the layer on a sheet in space, pushed out where a map is bright, twisted \
+              along its length, and lit: ribbons, flags, waves of cloth",
+    },
+    ItemKind {
+        name: "row-slip",
+        role: Role::Effect,
+        registry: &ROW_SLIP,
+        primary: Primary::Property("across"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "slides the layer's rows sideways, by a slant and a wave down it, each by whole px, \
+              and brings in at one side what leaves at the other, as a television without hold",
+    },
+    ItemKind {
+        name: "prism",
+        role: Role::Effect,
+        registry: &PRISM,
+        primary: Primary::Property("distance"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "throws the layer's colours out along rays from `center`, each as far as a prism \
+              does, so its edges fringe in the colours of the rainbow",
+    },
+    ItemKind {
         name: "radial-fast-blur",
         role: Role::Effect,
         registry: &RADIAL_FAST_BLUR,
@@ -8174,13 +8562,20 @@ pub static EFFECTS: [ItemKind; 111] = [
                 doc: "what lies beyond the frame's edges: transparent black, or the edge pixels \
                       repeated so borders do not shrink",
             },
+            SettingSpec {
+                name: "window",
+                choices: &["box", "disc"],
+                default: "box",
+                doc: "whether each pixel looks over a box or the disc in it, which rounds what \
+                      grows; one direction alone is a line either way",
+            },
         ],
         input: None,
         outline: None,
         pivots: None,
         timed: false,
-        doc: "replaces each pixel's active channels with the minimum or maximum over a separable \
-              axis-aligned box window of radius `radius` px",
+        doc: "replaces each pixel's active channels with the minimum or maximum over a \
+              box, or the disc in it, of radius `radius` px",
     },
     ItemKind {
         name: "roughen-edges",
@@ -8886,73 +9281,95 @@ pub static WIGGLY: Registry = Registry {
     ],
 };
 
-/// Every kind of text animator.
-pub static ANIMATORS: [ItemKind; 1] = [ItemKind {
-    name: "animator",
-    role: Role::Animator,
-    registry: &ANIMATOR,
-    primary: Primary::Items(&SELECTORS),
-    settings: &[
-        SettingSpec {
-            name: "by",
-            choices: &["char", "char-no-space", "word", "line"],
-            default: "char",
-            doc: "which parts take turns when it staggers",
-        },
-        SettingSpec {
-            name: "order",
-            choices: &ORDERS,
-            default: "first",
-            doc: "which part goes first when it staggers: in reading order, the reverse, \
+/// The properties of what moves a text's gradient: none of its own. Its
+/// colours are its `stop` items.
+pub static TEXT_GRADIENT: Registry = Registry {
+    kind: "text gradient",
+    rows: &[],
+};
+
+/// Every kind of text animator, and what moves the colours of a text's
+/// gradient.
+pub static ANIMATORS: [ItemKind; 2] = [
+    ItemKind {
+        name: "animator",
+        role: Role::Animator,
+        registry: &ANIMATOR,
+        primary: Primary::Items(&SELECTORS),
+        settings: &[
+            SettingSpec {
+                name: "by",
+                choices: &["char", "char-no-space", "word", "line"],
+                default: "char",
+                doc: "which parts take turns when it staggers",
+            },
+            SettingSpec {
+                name: "order",
+                choices: &ORDERS,
+                default: "first",
+                doc: "which part goes first when it staggers: in reading order, the reverse, \
                   outward from the middle, inward from both ends, shuffled by `seed`, \
                   `drawn` one after another in a shuffle that is always the same, or \
                   `scattered`, each at a turn of its own that others may share",
-        },
-        SettingSpec {
-            name: "about",
-            choices: &["own", "word", "line", "all"],
-            default: "own",
-            doc: "what a part turns, slants and scales about: what the text's `anchor-by` \
+            },
+            SettingSpec {
+                name: "about",
+                choices: &["own", "word", "line", "all"],
+                default: "own",
+                doc: "what a part turns, slants and scales about: what the text's `anchor-by` \
                   says, or the middle of the foot of its word, its line or the whole text, \
                   each of which then moves as one, after what is done to its characters",
-        },
-        SettingSpec {
-            name: "track",
-            choices: &["after", "around", "before"],
-            default: "after",
-            doc: "where a part's `tracking` goes: after it, half towards each neighbour it \
+            },
+            SettingSpec {
+                name: "track",
+                choices: &["after", "around", "before"],
+                default: "after",
+                doc: "where a part's `tracking` goes: after it, half towards each neighbour it \
                   has on its line, or before it",
-        },
-        SettingSpec {
-            name: "tracking-units",
-            choices: &["em", "px"],
-            default: "em",
-            doc: "what `tracking` counts: thousandths of an em of each part's size, or px",
-        },
-        SettingSpec {
-            name: "char-range",
-            choices: &["case-and-digits", "unicode"],
-            default: "case-and-digits",
-            doc: "where `char-offset` may take a character: round within its group (capitals, \
+            },
+            SettingSpec {
+                name: "tracking-units",
+                choices: &["em", "px"],
+                default: "em",
+                doc: "what `tracking` counts: thousandths of an em of each part's size, or px",
+            },
+            SettingSpec {
+                name: "char-range",
+                choices: &["case-and-digits", "unicode"],
+                default: "case-and-digits",
+                doc: "where `char-offset` may take a character: round within its group (capitals, \
                   small letters, digits, each run of symbols, kana, Hangul, Hebrew), leaving \
                   characters of no group as they are, or anywhere in Unicode",
-        },
-        SettingSpec {
-            name: "char-align",
-            choices: &CHAR_ALIGNS,
-            default: "left",
-            doc: "where a changed character sits in the room its own took: at its start, its \
+            },
+            SettingSpec {
+                name: "char-align",
+                choices: &CHAR_ALIGNS,
+                default: "left",
+                doc: "where a changed character sits in the room its own took: at its start, its \
                   middle or its end, or with the room changed to its own advance so the \
                   characters after it on its line move along",
-        },
-    ],
-    input: None,
-    outline: None,
-    pivots: None,
-    timed: false,
-    doc: "applies its properties to the parts of the text its selectors choose, each part in \
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "applies its properties to the parts of the text its selectors choose, each part in \
           its turn when it staggers",
-}];
+    },
+    ItemKind {
+        name: "gradient",
+        role: Role::Gradient,
+        registry: &TEXT_GRADIENT,
+        primary: Primary::Items(&STOPS),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "the colours of the text's `gradient` as they move, in place of its `stops`",
+    },
+];
 
 /// The properties of a `parts` selector: none of its own; each of its parts
 /// holds its amount.

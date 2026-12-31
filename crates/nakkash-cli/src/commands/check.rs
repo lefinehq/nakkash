@@ -10,25 +10,29 @@ use std::process::ExitCode;
 use nakkash_engine::{CheckMeasure, Report, Result, Session, Violation};
 use serde_json::{Value as Json, json};
 
-use super::print_new;
+use super::{Listed, print_told};
 
 /// Options for checking a standalone scene.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Options<'a> {
     /// Earlier version of the scene to diff findings against.
     pub baseline: Option<&'a Path>,
     /// Emit structured JSON instead of plain lines.
     pub json: bool,
-    /// Apply every reported `fix:` line in place and re-check.
+    /// Apply the edit of every finding that is listed and re-check.
     pub fix: bool,
+    /// Which measurements to list. When not given, none on its own, and
+    /// with a baseline all that the baseline does not have.
+    pub measure: Option<Listed>,
 }
 
-/// Checks the scene file, with the pixel gates after the scene's rules;
-/// exits 1 when the report has an error line. A template's own values
+/// Checks the scene file, with the pixel gates after the scene's rules, and
+/// prints what is broken; exits 1 when something is. What was measured is
+/// counted, or listed when asked for. A template's own values
 /// that break its slots' contracts are printed first, as warnings. With a
 /// `baseline`, only what the baseline does not already have is printed and
-/// counted. With `fix`, safe `fix:` lines are applied via `Session::edit`
-/// and saved before printing the final report.
+/// counted. With `fix`, the edits of what is listed are applied via
+/// `Session::edit` and saved before printing the final report.
 pub fn run(path: &Path, options: Options<'_>) -> Result<ExitCode> {
     let mut session = Session::open(path)?;
     let own_problems: Vec<String> = nakkash_engine::instance::own_problems(&session)
@@ -43,6 +47,10 @@ pub fn run(path: &Path, options: Options<'_>) -> Result<ExitCode> {
 
     let base = options.baseline.map(full).transpose()?.unwrap_or_default();
     let mut report = session.full_check()?;
+    let listed = options.measure.unwrap_or(match options.baseline {
+        Some(_) => Listed::All,
+        None => Listed::Broken,
+    });
 
     let mut applied: Vec<String> = Vec::new();
     let mut skipped: Vec<Json> = Vec::new();
@@ -51,6 +59,7 @@ pub fn run(path: &Path, options: Options<'_>) -> Result<ExitCode> {
         let fixes: Vec<String> = report
             .violations
             .iter()
+            .filter(|v| listed.lists(v.code))
             .filter_map(|v| v.fix.as_ref())
             .filter(|line| seen.insert((*line).clone()))
             .cloned()
@@ -79,24 +88,34 @@ pub fn run(path: &Path, options: Options<'_>) -> Result<ExitCode> {
     }
 
     if options.json {
+        let mut report = report.told();
         let known = report.since(&base);
-        let error_count = report
-            .violations
+        let counts: serde_json::Map<String, Json> = report
+            .counts()
+            .into_iter()
+            .filter(|(code, _)| !code.broken())
+            .map(|(code, n)| (code.to_string(), json!(n)))
+            .collect();
+        listed.split(&mut report);
+        let (broken, measured): (Vec<&Violation>, Vec<&Violation>) =
+            report.violations.iter().partition(|v| v.code.broken());
+        let error_count = broken
             .iter()
             .filter(|v| v.severity == nakkash_engine::Severity::Error)
             .count();
-        let warning_count = report.violations.len() - error_count;
         let out = json!({
             "scene": path.display().to_string(),
             "ok": !report.has_errors(),
             "passed": report.passed,
             "known": known,
             "error_count": error_count,
-            "warning_count": warning_count,
+            "warning_count": broken.len() - error_count,
             "own_problems": own_problems,
             "applied_fixes": applied,
             "skipped_fixes": skipped,
-            "violations": report.violations.iter().map(violation_json).collect::<Vec<_>>(),
+            "violations": broken.into_iter().map(violation_json).collect::<Vec<_>>(),
+            "measured": counts,
+            "measurements": measured.into_iter().map(violation_json).collect::<Vec<_>>(),
         });
         println!(
             "{}",
@@ -109,7 +128,7 @@ pub fn run(path: &Path, options: Options<'_>) -> Result<ExitCode> {
         });
     }
 
-    Ok(print_new(report, &base))
+    Ok(print_told(report, &base, &listed))
 }
 
 /// The scene's rules, then its pixel gates.

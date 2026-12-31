@@ -119,6 +119,7 @@ impl Opened for Project {
             text_size: TextSize::Em,
             embedded: Cow::Borrowed(&[]),
             effects: EffectSpace::Placed,
+            texts: Vec::new(),
         }
     }
 }

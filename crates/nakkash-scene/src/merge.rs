@@ -7,15 +7,21 @@
 //! outline's area with the next one's, that result with the one after, and
 //! so on. The outlines it takes are gone from the paints listed before it,
 //! which draw nothing of them; the paints after it draw the one it leaves.
+//! `start` says where its contours start, for what counts along them
+//! ([D484]).
+//!
+//! [D484]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D484-a-merge-may-start-its-outlines-at-their-foot.md
 
 use kurbo::{Affine, BezPath};
 
 use crate::boolean::{self, Op};
+use crate::foot;
 use crate::shape::Reach;
 use crate::state::ItemState;
 
 /// Replaces the outlines the merge `item` reaches by the one outline it
-/// makes of them, added in its group's space.
+/// makes of them, added in its group's space; by one for each of its
+/// contours where these start at their foot.
 pub(crate) fn apply(item: &ItemState, reach: Reach<'_>) {
     let Reach {
         above, outlines, ..
@@ -32,9 +38,18 @@ pub(crate) fn apply(item: &ItemState, reach: Reach<'_>) {
         Some(op) => {
             let mut parts = taken.iter();
             let first = parts.next().expect("at least one outline");
-            parts.fold(boolean::region(first), |area, next| {
+            let area = parts.fold(boolean::region(first), |area, next| {
                 boolean::combine(&area, next, op)
-            })
+            });
+            if item.setting("start") == "foot" {
+                above.clear();
+                for contour in foot::first(&area) {
+                    above.push((outlines.len(), Affine::IDENTITY));
+                    outlines.push(contour);
+                }
+                return;
+            }
+            area
         }
     };
     above.clear();

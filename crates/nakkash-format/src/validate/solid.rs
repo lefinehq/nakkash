@@ -1,5 +1,5 @@
 //! The rules of solids ([D161]): the solid rows (`extrude`, `bevel`,
-//! `side`) and `bevel-shape` are for a 3D `rect` or `shapes` layer, whose
+//! `side`) and `bevel-shape` are for a 3D `rect`, `shapes` or `text` layer, whose
 //! outline is what it fills and strokes; `bevel` and `side` need `extrude`,
 //! and `bevel-shape` needs `bevel`. A solid's walls follow its drawing, so
 //! no mask cuts it, no finish lands on it and it does not collapse yet.
@@ -45,8 +45,7 @@ pub(super) fn solid(layer: &Layer, doc: &LayerDoc) -> Result<()> {
         },
     };
     let what = match &layer.content {
-        Content::Rect(_) | Content::Shapes(_) => None,
-        Content::Text(_) => Some("a text layer"),
+        Content::Rect(_) | Content::Shapes(_) | Content::Text(_) => None,
         Content::Comp(_) => Some("a composition layer"),
         Content::Image(_) => Some("an image layer"),
         Content::Video(_) => Some("a video layer"),
@@ -62,13 +61,13 @@ pub(super) fn solid(layer: &Layer, doc: &LayerDoc) -> Result<()> {
         let e = Diagnostic::new(
             Kind::Invalid,
             format!(
-                "`{}` makes a solid of a 3D `rect` or `shapes` layer's outline, and `{}` is \
+                "`{}` makes a solid of a 3D `rect`, `shapes` or `text` layer's outline, and `{}` is \
                  {what}",
                 first.name(),
                 layer.id
             ),
         )
-        .expected("`extrude` on a 3D `rect` or `shapes` layer");
+        .expected("`extrude` on a 3D `rect`, `shapes` or `text` layer");
         return Err(at(e, first));
     }
     if !layer.three_d {
@@ -86,7 +85,7 @@ pub(super) fn solid(layer: &Layer, doc: &LayerDoc) -> Result<()> {
     if !used(Prop::EXTRUDE) {
         return Err(at(needs(first.name(), Prop::EXTRUDE.name()), first));
     }
-    if shaped && !used(Prop::BEVEL) {
+    if shaped && ![Prop::BEVEL, Prop::BEVEL_OUT].into_iter().any(used) {
         return Err(needs(BEVEL_SHAPE, Prop::BEVEL.name()));
     }
     let follows_drawing = |key: &str, what: &str| {

@@ -1,0 +1,8 @@
+### D488. A spot light casts shadows
+
+- **Decision:** a `spot` light takes `shadow`, how much of its light its shadows take (0, the default, casts none), `shadow-softness`, how wide their soft edge is, and `shadow-bias`, how far a surface is let off its own shadow; the last two are shares of how wide the light shines where the shadow falls, its `cone-spill` included. Every lit 3D layer receives them. Every `sphere` and every flat `rect` in space casts them, as opaque as it is.
+- **How:** from each lit point rays go back to the light through a square of its view as wide as the soft edge, and are tested against each caster exactly. The share of them that is stopped, squared, is how dark it is there, so an edge starts gently from the lit side. A 3 × 3 grid of rays is tried first and a 16 × 16 one only where they disagree. A caster thinner than half the soft edge can fall between the first ones.
+- **Self-shadow:** a surface that leans away from the light is nearer to it on one side of that square. Where it is nearer by more than `shadow-bias` it darkens itself a little, as shadow maps do. The default lets it off all of it; the importer writes the original's, ten steps of its map.
+- **Why:** measured on the original. With the same rule computed apart from the engine, the frames of a scene of three shells over a sheet were off by 0.6 of 255 on average, and by 8.0 without the self-shadow where the edge is wide.
+- **Rejected:** a drawn shadow map: its steps show at its size, it needs a pass of its own for every light, and the shapes that cast are few and exact.
+- **Accepted:** letters, drawn shapes, pictures, solids and rolled layers cast none, which the importer reports. The GPU shades such planes on the CPU, so the pixels are the same.

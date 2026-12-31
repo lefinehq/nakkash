@@ -318,6 +318,9 @@ export interface EffectItem {
   "box-blur"?: number;
   "directional-blur"?: number;
   "radial-blur"?: number;
+  prism?: number;
+  "simplex-noise"?: number;
+  "row-slip"?: number;
   "lens-distortion"?: number;
   grain?: number;
   "drop-shadow"?: ColorValue;
@@ -439,6 +442,12 @@ export interface LayerDoc {
   radius?: number;
   cone?: number;
   "cone-feather"?: number;
+  "cone-spill"?: number;
+  shadow?: number;
+  "shadow-softness"?: number;
+  "shadow-bias"?: number;
+  "sweep-start"?: number;
+  "sweep-end"?: number;
   ambient?: number;
   diffuse?: number;
   specular?: number;
@@ -448,9 +457,15 @@ export interface LayerDoc {
   "rim-power"?: number;
   bands?: number;
   "band-softness"?: number;
+  "specular-color"?: ColorValue;
+  "two-sided"?: number;
   extrude?: number;
   bevel?: number;
   side?: ColorValue;
+  "bevel-depth"?: number;
+  "bevel-out"?: number;
+  "bevel-back"?: number;
+  roll?: number;
 
   // Check & camera visibility
   check?: CheckOverrides;

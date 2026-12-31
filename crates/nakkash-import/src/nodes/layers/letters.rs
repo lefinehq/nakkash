@@ -10,13 +10,16 @@ use super::effect::{WIDTH, softened};
 use super::fill::{clamped, color};
 use super::place::{Spot, number, vector};
 use super::text::LINE;
-use crate::channel::{Channel, Kind};
+use crate::channel::{Channel, Kind, straight};
 use crate::layered::own_text;
-use crate::model::{Child, Color, Group, Property, Stream, Value as Kept};
+use crate::model::{Child, Color, Group, Interpolation, Property, Stream, Value as Kept};
 use crate::nodes::graph::Id;
 
 /// How wide an outline is that states nothing, as a share of the text's size.
 pub(super) const THICK: f64 = 0.02;
+
+/// What a share of a text may be off by its rounding, in letters.
+const HAIR: f64 = 1e-6;
 
 /// The inputs of a follower that only say which part of its panel is open.
 const FOLLOWER_PANEL: [&str; 6] = [
@@ -33,6 +36,9 @@ struct Names {
     size: [String; 2],
     shear: [String; 2],
     angle: [String; 3],
+    /// Where they stand about, from the middle of their foot, in widths of
+    /// the picture.
+    pivot: Option<String>,
 }
 
 impl Names {
@@ -42,6 +48,7 @@ impl Names {
             size: ["X", "Y"].map(|axis| format!("{part}Size{axis}")),
             shear: ["X", "Y"].map(|axis| format!("{part}Shear{axis}")),
             angle: ["X", "Y", "Z"].map(|axis| format!("{part}Angle{axis}")),
+            pivot: Some(format!("{part}Pivot")),
         }
     }
 
@@ -51,6 +58,7 @@ impl Names {
             size: ["X", "Y"].map(|axis| format!("Size{axis}{element}")),
             shear: ["X", "Y"].map(|axis| format!("Shear{axis}{element}")),
             angle: ["X", "Y", "Z"].map(|axis| format!("Angle{axis}{element}")),
+            pivot: None,
         }
     }
 }
@@ -69,8 +77,16 @@ pub(super) struct Letters {
 
 impl Lowering<'_> {
     /// The letters of the text `id`, whose lines are `line` px high, as its
-    /// shading element `element` has them, `outlined` or filled.
-    pub(super) fn letters(&mut self, id: Id, line: f64, element: usize, outlined: bool) -> Letters {
+    /// shading element `element` has them, `outlined` or filled. It says
+    /// `texts`, each from its frame on.
+    pub(super) fn letters(
+        &mut self,
+        id: Id,
+        line: f64,
+        element: usize,
+        outlined: bool,
+        texts: &[(f64, String)],
+    ) -> Letters {
         let mut animators = Vec::new();
         // Between letters, a share of `Size`, of which a line is a part too.
         let apart = self.number(id, "CharacterSpacing", 1.0).scaled(1.0, -1.0);
@@ -81,7 +97,7 @@ impl Lowering<'_> {
             None => {
                 let px = apart.scaled(line / LINE, 0.0);
                 let px = self.stream(&[&px], Kind::Numbers, number);
-                animators.push(animator(None, "ADBE Text Tracking Amount", px));
+                animators.push(animator(Vec::new(), "ADBE Text Tracking Amount", px));
                 0.0
             }
         };
@@ -97,9 +113,9 @@ impl Lowering<'_> {
             animators.extend(together(stands));
         }
         // Then its word stands about the middle of its own foot, and then
-        // its line.
+        // its line: the space after their last letter is not of them.
         for (part, code) in [("Word", 1.0), ("Line", 2.0)] {
-            let mut stands = self.stands(id, &Names::of(part), &Channel::Still(0.0));
+            let mut stands = self.stands(id, &Names::of(part), &middle);
             if !stands.is_empty() {
                 let about = Stream::Static(Kept::Number(code));
                 stands.push(Property::new(own_text::ABOUT, about).into());
@@ -116,7 +132,7 @@ impl Lowering<'_> {
             }
             animators.extend(together(all_of_it));
         }
-        self.written(id, &mut animators);
+        self.written(id, texts, &mut animators);
         Letters {
             apart,
             paint,
@@ -141,6 +157,55 @@ impl Lowering<'_> {
             true => Channel::Still(usual),
             false => self.number(id, name, usual),
         }
+    }
+
+    /// Whether the letters of the shading element `element` of `id` lean or
+    /// have a size of their own, each by itself, with its word or its line.
+    pub(super) fn reshaped(&mut self, id: Id, element: usize) -> bool {
+        let stands = ["Character", "Word", "Line"].map(Names::of);
+        let all = std::iter::once(Names::by(element)).chain(stands);
+        let ways: Vec<(String, f64)> = all
+            .flat_map(|names| {
+                let sizes = names.size.map(|name| (name, 1.0));
+                names.shear.map(|name| (name, 0.0)).into_iter().chain(sizes)
+            })
+            .collect();
+        ways.iter()
+            .any(|(name, usual)| self.unfollowed(id, name, *usual).still() != Some(*usual))
+    }
+
+    /// `aside`, right and down, as far as a shading element of the text `id`
+    /// is from the letters: it leans and turns by itself, is moved, and then
+    /// leans and turns with its letter, its word and its line, so it moves
+    /// the way these stand ([D482]).
+    ///
+    /// [D482]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D482-an-element-moves-aside-the-way-its-letters-stand.md
+    pub(super) fn standing(&mut self, id: Id, aside: [f64; 2]) -> [Channel; 2] {
+        let stands = ["Character", "Word", "Line"].map(Names::of);
+        let mut ways = Vec::new();
+        for names in &stands {
+            let [across, up] = &names.shear;
+            let way = [across, up, &names.angle[2]].map(|name| self.unfollowed(id, name, 0.0));
+            if way.iter().any(|part| part.still() != Some(0.0)) {
+                ways.push(way);
+            }
+        }
+        let still = ways.iter().flatten().all(|part| part.still().is_some());
+        let moved = |frame: f64| {
+            let [mut x, mut y] = aside;
+            for [across, up, turn] in &ways {
+                let (across, up) = (across.at(frame), up.at(frame));
+                (x, y) = (x + across * y, y + up * x);
+                let (sin, cos) = libm::sincos(turn.at(frame).to_radians());
+                (x, y) = (cos * x + sin * y, cos * y - sin * x);
+            }
+            [x, y]
+        };
+        if still || aside == [0.0; 2] {
+            return moved(self.clock.start).map(Channel::Still);
+        }
+        let close = super::computed::CLOSE;
+        [0, 1].map(|side| Channel::each_frame(self.clock, close, |frame| moved(frame)[side]))
     }
 
     /// How large, how slanted and how turned the inputs `names` of `id` make
@@ -200,12 +265,41 @@ impl Lowering<'_> {
                 found.push(Property::new(name, turn).into());
             }
         }
-        if !found.is_empty() && middle.still() != Some(0.0) {
+        let [across, down] = match &names.pivot {
+            Some(name) if !found.is_empty() => self.pivot(id, name, middle),
+            _ => [middle.clone(), Channel::Still(0.0)],
+        };
+        let moved = [&across, &down]
+            .iter()
+            .any(|side| side.still() != Some(0.0));
+        if !found.is_empty() && moved {
             let still = Channel::Still(0.0);
-            let anchor = self.stream(&[middle, &still, &still], Kind::Numbers, vector);
+            let anchor = self.stream(&[&across, &down, &still], Kind::Numbers, vector);
             found.push(Property::new("ADBE Text Anchor Point 3D", anchor).into());
         }
         found
+    }
+
+    /// Where the letters of `id` stand about, right of and below the middle
+    /// of their room's foot, in px: `middle` right of it, and what the input
+    /// `name` says, both sides of which are widths of the picture ([D457]).
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+    fn pivot(&mut self, id: Id, name: &str, middle: &Channel) -> [Channel; 2] {
+        if self.follows(id, name) || self.graph.input(id, name).is_none() {
+            return [middle.clone(), Channel::Still(0.0)];
+        }
+        let size = self.size(id);
+        let spot = self.spot(id, name, [0.0; 2]);
+        let [x, y] = self.sides_of(spot, size);
+        let x = match (middle.still(), x.still()) {
+            (Some(middle), _) => x.scaled(size[0], middle),
+            (None, Some(x)) => middle.scaled(1.0, x * size[0]),
+            (None, None) => Channel::each_frame(self.clock, super::computed::CLOSE, |frame| {
+                middle.at(frame) + x.at(frame) * size[0]
+            }),
+        };
+        [x, y.scaled(-size[0], 0.0)]
     }
 
     /// What the follower `id` does to the letters drawn as the element
@@ -303,10 +397,15 @@ impl Lowering<'_> {
                 true => "ADBE Text Stroke Color",
                 false => "ADBE Text Fill Color",
             };
-            animators.push(animator(None, name, moving));
+            animators.push(animator(Vec::new(), name, moving));
         }
         let [r, g, b] = parts.map(|part| part.at(self.clock.start));
-        clamped(Color { r, g, b, a: 1.0 })
+        // In a scene only the front of the letters is as see-through.
+        let a = match self.unit {
+            Some(_) => self.fixed(id, &format!("Alpha{element}"), 1.0),
+            None => 1.0,
+        };
+        clamped(Color { r, g, b, a })
     }
 
     /// How wide the outline of `element` of `id` is, in px of a text whose
@@ -321,17 +420,27 @@ impl Lowering<'_> {
             return thick.max(0.0);
         }
         let px = self.stream(&[&thick], Kind::Numbers, number);
-        animators.push(animator(None, "ADBE Text Stroke Width", px));
+        animators.push(animator(Vec::new(), "ADBE Text Stroke Width", px));
         0.0
     }
 
     /// Hides the letters of `id` that are not written: those before its
-    /// `Start` and after its `End`, shares of all of them.
-    fn written(&mut self, id: Id, animators: &mut Vec<Child>) {
+    /// `Start` and after its `End`, shares of all of them. A letter is there
+    /// or not, never faint: it comes as soon as any of it is written, and
+    /// goes as soon as any of it is passed ([D473]).
+    ///
+    /// [D473]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D473-a-letter-is-written-whole.md
+    fn written(&mut self, id: Id, texts: &[(f64, String)], animators: &mut Vec<Child>) {
         let [start, end] = [("Start", 0.0), ("End", 1.0)].map(|(name, usual)| {
             let share = self.number(id, name, usual);
             (share.still() != Some(usual)).then_some(share)
         });
+        if start.is_none() && end.is_none() {
+            return;
+        }
+        // A range without a smooth side chooses the letters whose middle is
+        // in it, so it is half a letter further on.
+        let half = self.half_a_letter(texts);
         for (share, side) in [
             (start, "ADBE Text Percent End"),
             (end, "ADBE Text Percent Start"),
@@ -342,11 +451,37 @@ impl Lowering<'_> {
                 number(&[share * 100.0])
             });
             let hidden = Stream::Static(Kept::Number(0.0));
-            animators.push(animator(
-                Some(Property::new(side, share)),
-                "ADBE Text Opacity",
-                hidden,
-            ));
+            let range = vec![
+                Property::new(side, share),
+                Property::new("ADBE Text Percent Offset", half.clone()),
+                Property::new(
+                    "ADBE Text Selector Smoothness",
+                    Stream::Static(Kept::Number(0.0)),
+                ),
+            ];
+            animators.push(animator(range, "ADBE Text Opacity", hidden));
+        }
+    }
+
+    /// Half a letter of `texts` in percent of all of their letters, each from
+    /// its frame on. It is a hair less, so that a share that ends right
+    /// between two letters does so whatever its rounding.
+    fn half_a_letter(&self, texts: &[(f64, String)]) -> Stream {
+        let half = |text: &str| {
+            let letters = text.chars().filter(|c| !matches!(c, '\r' | '\n'));
+            number(&[(0.5 - HAIR) / letters.count().max(1) as f64 * 100.0])
+        };
+        match texts {
+            [(_, text)] => Stream::Static(half(text)),
+            keys => Stream::Animated(
+                keys.iter()
+                    .map(|(frame, text)| {
+                        let mut key = straight(self.clock.seconds(*frame), half(text));
+                        key.out_interpolation = Interpolation::Hold;
+                        key
+                    })
+                    .collect(),
+            ),
         }
     }
 
@@ -376,9 +511,12 @@ fn together(does: Vec<Child>) -> Option<Child> {
 }
 
 /// An animator that gives `value` to `match_name` of the letters in the
-/// range one side of which `side` is, or of all of them.
-pub(super) fn animator(side: Option<Property>, match_name: &str, value: Stream) -> Child {
-    let range = side.map(|side| Group::new("ADBE Text Selector", vec![side.into()]).into());
+/// range that `range` states, or of all of them where it states none.
+pub(super) fn animator(range: Vec<Property>, match_name: &str, value: Stream) -> Child {
+    let range = (!range.is_empty()).then(|| {
+        let range = range.into_iter().map(Child::from).collect();
+        Group::new("ADBE Text Selector", range).into()
+    });
     let animator = Group::new(
         "ADBE Text Animator",
         vec![

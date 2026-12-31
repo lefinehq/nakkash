@@ -20,7 +20,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { SceneBuilder } from "./scene.ts";
-import type { SceneDoc } from "./types.ts";
+import { toFrames } from "./time.ts";
+import type { SceneDoc, TimeValue } from "./types.ts";
 
 /** Input accepted by runner functions: a builder, plain document, or path on disk. */
 export type SceneInput = SceneBuilder | SceneDoc | string;
@@ -45,15 +46,18 @@ export interface BinaryOptions {
 export interface CheckOptions extends BinaryOptions {
   /** Optional baseline scene path for diff-only checks (`--baseline`). */
   baseline?: string;
-  /** Apply safe `fix:` edits in place before reporting (`--fix`, file inputs only). */
+  /** Apply the edits of what is listed in place before reporting (`--fix`, file inputs only). */
   fix?: boolean;
+  /** List what was measured: `true` for all of it, or the rules by name, such as `["contrast", "judder"]` (`--measure`). */
+  measure?: boolean | string[];
   /** Request structured JSON from `nakkash check --json` (default `true`). */
   json?: boolean;
 }
 
 /** One parsed diagnostic line from `nakkash check`. */
 export interface CheckFinding {
-  severity: "E" | "W";
+  /** `E` and `W` are broken; `M` is a measurement, told without a verdict. */
+  severity: "E" | "W" | "M";
   line: string;
   fix?: string;
   code?: string;
@@ -74,6 +78,10 @@ export interface CheckResult {
   knownCount: number;
   errors: CheckFinding[];
   warnings: CheckFinding[];
+  /** How many findings each measuring rule has past its reference. */
+  measured: Record<string, number>;
+  /** The measurements that `measure` asked for, or that a `baseline` does not have. */
+  measurements: CheckFinding[];
   appliedFixes: string[];
   skippedFixes: Array<{ fix: string; error: string }>;
   stdout: string;
@@ -162,6 +170,8 @@ export interface VerifyOptions extends BinaryOptions {
   beat?: string;
   /** Baseline scene path for diff-only check (`--baseline`). */
   baseline?: string;
+  /** List what was measured, all of it or that of these rules (`--measure`). */
+  measure?: boolean | string[];
   /** Tile width in pixels for the contact sheet (default `480`). */
   tileWidth?: number;
   /** Explicit columns for the contact sheet. */
@@ -303,9 +313,11 @@ export function parseCheckOutput(stdout: string): {
   checkedCount: number | null;
   errors: CheckFinding[];
   warnings: CheckFinding[];
+  measurements: CheckFinding[];
 } {
   const errors: CheckFinding[] = [];
   const warnings: CheckFinding[] = [];
+  const measurements: CheckFinding[] = [];
   let checkedCount: number | null = null;
   let lastFinding: CheckFinding | null = null;
 
@@ -317,13 +329,13 @@ export function parseCheckOutput(stdout: string): {
       checkedCount = Number(okMatch[1]);
       continue;
     }
-    if (line.startsWith("E ") || line.startsWith("W ")) {
-      const severity = line[0] as "E" | "W";
-      const fixIdx = line.indexOf("; fix:");
-      const fix = fixIdx >= 0 ? line.slice(fixIdx + 6).trim() : undefined;
+    if (/^[EWM] /.test(line)) {
+      const severity = line[0] as CheckFinding["severity"];
+      const fix = /; (?:fix|edit):(.*)$/.exec(line)?.[1]?.trim();
       lastFinding = fix ? { severity, line, fix } : { severity, line };
       if (severity === "E") errors.push(lastFinding);
-      else warnings.push(lastFinding);
+      else if (severity === "W") warnings.push(lastFinding);
+      else measurements.push(lastFinding);
       continue;
     }
     if (line.startsWith("fix:") && lastFinding) {
@@ -331,7 +343,7 @@ export function parseCheckOutput(stdout: string): {
     }
   }
 
-  return { checkedCount, errors, warnings };
+  return { checkedCount, errors, warnings, measurements };
 }
 
 interface RawCheckJson {
@@ -340,19 +352,39 @@ interface RawCheckJson {
   known?: number;
   applied_fixes?: string[];
   skipped_fixes?: Array<{ fix: string; error: string }>;
-  violations?: Array<{
-    severity: "E" | "W";
-    code?: string;
-    layer?: string;
-    first_frame?: number;
-    last_frame?: number;
-    measure?: string;
-    value?: number | null;
-    limit?: number | null;
-    unit?: string | null;
-    fix?: string | null;
-    line: string;
-  }>;
+  violations?: RawFinding[];
+  measured?: Record<string, number>;
+  measurements?: RawFinding[];
+}
+
+interface RawFinding {
+  severity: "E" | "W" | "M";
+  code?: string;
+  layer?: string;
+  first_frame?: number;
+  last_frame?: number;
+  measure?: string;
+  value?: number | null;
+  limit?: number | null;
+  unit?: string | null;
+  fix?: string | null;
+  line: string;
+}
+
+function finding(v: RawFinding): CheckFinding {
+  return {
+    severity: v.severity,
+    line: v.line,
+    ...(v.fix ? { fix: v.fix } : {}),
+    ...(v.code !== undefined ? { code: v.code } : {}),
+    ...(v.layer !== undefined ? { layer: v.layer } : {}),
+    ...(v.first_frame !== undefined ? { firstFrame: v.first_frame } : {}),
+    ...(v.last_frame !== undefined ? { lastFrame: v.last_frame } : {}),
+    ...(v.measure !== undefined ? { measure: v.measure } : {}),
+    ...(v.value !== undefined ? { value: v.value } : {}),
+    ...(v.limit !== undefined ? { limit: v.limit } : {}),
+    ...(v.unit !== undefined ? { unit: v.unit } : {}),
+  };
 }
 
 /** Parses structured `nakkash check --json` stdout when present, or `null`. */
@@ -361,6 +393,8 @@ export function parseCheckJson(stdout: string): {
   knownCount: number;
   errors: CheckFinding[];
   warnings: CheckFinding[];
+  measured: Record<string, number>;
+  measurements: CheckFinding[];
   appliedFixes: string[];
   skippedFixes: Array<{ fix: string; error: string }>;
 } | null {
@@ -372,19 +406,7 @@ export function parseCheckJson(stdout: string): {
     const errors: CheckFinding[] = [];
     const warnings: CheckFinding[] = [];
     for (const v of raw.violations) {
-      const item: CheckFinding = {
-        severity: v.severity,
-        line: v.line,
-        ...(v.fix ? { fix: v.fix } : {}),
-        ...(v.code !== undefined ? { code: v.code } : {}),
-        ...(v.layer !== undefined ? { layer: v.layer } : {}),
-        ...(v.first_frame !== undefined ? { firstFrame: v.first_frame } : {}),
-        ...(v.last_frame !== undefined ? { lastFrame: v.last_frame } : {}),
-        ...(v.measure !== undefined ? { measure: v.measure } : {}),
-        ...(v.value !== undefined ? { value: v.value } : {}),
-        ...(v.limit !== undefined ? { limit: v.limit } : {}),
-        ...(v.unit !== undefined ? { unit: v.unit } : {}),
-      };
+      const item = finding(v);
       if (v.severity === "E") errors.push(item);
       else warnings.push(item);
     }
@@ -393,6 +415,8 @@ export function parseCheckJson(stdout: string): {
       knownCount: typeof raw.known === "number" ? raw.known : 0,
       errors,
       warnings,
+      measured: raw.measured ?? {},
+      measurements: (raw.measurements ?? []).map(finding),
       appliedFixes: Array.isArray(raw.applied_fixes) ? raw.applied_fixes : [],
       skippedFixes: Array.isArray(raw.skipped_fixes) ? raw.skipped_fixes : [],
     };
@@ -415,6 +439,9 @@ export function checkScene(
     if (opts.baseline) args.push("--baseline", opts.baseline);
     if (useJson) args.push("--json");
     if (opts.fix) args.push("--fix");
+    if (opts.measure === true) args.push("--measure");
+    else if (opts.measure && opts.measure.length)
+      args.push(`--measure=${opts.measure.join(",")}`);
     if (opts.threads !== undefined) args.push("--threads", String(opts.threads));
     if (opts.timings) args.push("--timings");
 
@@ -433,6 +460,8 @@ export function checkScene(
         knownCount: jsonParsed.knownCount,
         errors: jsonParsed.errors,
         warnings: jsonParsed.warnings,
+        measured: jsonParsed.measured,
+        measurements: jsonParsed.measurements,
         appliedFixes: jsonParsed.appliedFixes,
         skippedFixes: jsonParsed.skippedFixes,
         stdout,
@@ -449,12 +478,48 @@ export function checkScene(
       knownCount: 0,
       errors: parsed.errors,
       warnings: parsed.warnings,
+      measured: {},
+      measurements: parsed.measurements,
       appliedFixes: [],
       skippedFixes: [],
       stdout,
       stderr,
       durationMs: Math.round(performance.now() - started),
     };
+  });
+}
+
+/** Where a layer is at one moment, as `nakkash at` prints it. */
+export interface LayerBox {
+  /** The layer's address, such as `title` or `card/title`. */
+  id: string;
+  /** Where its anchor stands, in px of the canvas. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Runs `nakkash at`: where the layers `ids`, or all of them, are at `time`. */
+export function locate(
+  input: SceneInput,
+  time: string,
+  ids: string[] = [],
+  opts: BinaryOptions = {},
+): LayerBox[] {
+  return withSceneFile(input, opts.cwd, (scenePath) => {
+    const args = ["at", scenePath, time, ...ids];
+    const proc = run(resolveBin(opts), args, opts.cwd ?? dirname(scenePath));
+    if (proc.status !== 0) {
+      throw new Error((proc.stderr || proc.stdout || "nakkash at failed").trim());
+    }
+    return proc.stdout.split(/\r?\n/).flatMap((line) => {
+      const [id, ...rest] = line.trim().split(/\s+/);
+      const value = (key: string) =>
+        Number(rest.find((part) => part.startsWith(`${key}=`))?.slice(key.length + 1));
+      const box = { x: value("x"), y: value("y"), w: value("w"), h: value("h") };
+      return id && Object.values(box).every(Number.isFinite) ? [{ id, ...box }] : [];
+    });
   });
 }
 
@@ -608,6 +673,59 @@ export function renderContactSheet(
 }
 
 /**
+ * The frame each cut of a scene falls on: where a composition on the scene's
+ * own timeline starts after another has shown. A `span` against a label is
+ * read from the scene's `labels`.
+ */
+export function cutFrames(scene: SceneBuilder | SceneDoc): number[] {
+  const doc = JSON.parse(serialiseInput(scene)) as SceneDoc;
+  const fps = doc.fps ?? 30;
+  const time = (value: TimeValue): number => {
+    const label = doc.labels?.[String(value)];
+    return label === undefined ? toFrames(value, fps) : time(label);
+  };
+  const starts = (doc.layers ?? []).flatMap((layer) => {
+    if (typeof layer.comp !== "string" || typeof layer.span !== "string") return [];
+    const start = /^(.+?)-[^-]+$/.exec(layer.span)?.[1];
+    try {
+      return start === undefined ? [] : [Math.round(time(start as TimeValue))];
+    } catch {
+      return []; // a time worked out from a label: name its frames yourself
+    }
+  });
+  const sorted = [...new Set(starts)].sort((a, b) => a - b);
+  // The first one shows the film's start, which nothing is cut from.
+  return sorted.slice(1);
+}
+
+/**
+ * A sheet of what happens at each cut, a row a cut: the frames just before
+ * it and just after it, `around` frames from it (default 12, 5 and 1 before,
+ * then the cut itself, 4 and 12 after). A layer that pops, a beat that ends
+ * on an empty frame or a push whose halves do not meet show here and not in a
+ * sheet of each beat's middle.
+ */
+export function renderCutSheet(
+  scene: SceneBuilder | SceneDoc,
+  opts: Omit<ContactSheetOptions, "frames" | "columns" | "beat"> & {
+    around?: number[];
+    /** The cuts, when they are not where `cutFrames` finds them. */
+    cuts?: number[];
+  },
+): ContactSheetResult {
+  const { around = [-12, -5, -1, 0, 4, 12], cuts = cutFrames(scene), ...rest } = opts;
+  if (cuts.length === 0) {
+    throw new Error("the scene has no cut: no second composition starts on its timeline");
+  }
+  const doc = JSON.parse(serialiseInput(scene)) as SceneDoc;
+  const last = Math.max(0, Math.round(toFrames(doc.dur as TimeValue, doc.fps ?? 30)) - 1);
+  const frames = cuts.flatMap((cut) =>
+    around.map((d) => Math.min(last, Math.max(0, cut + d))),
+  );
+  return renderContactSheet(scene, { ...rest, frames, columns: around.length });
+}
+
+/**
  * Single-command verification loop: writes the scene once, runs structured
  * `nakkash check --json`, renders one native labeled contact sheet (auto-sampling
  * beats when no frames are given), and optionally diffs sampled frame digests
@@ -628,6 +746,7 @@ export function verifyScene(
       bin: opts.bin,
       cwd: opts.cwd,
       baseline: opts.baseline,
+      measure: opts.measure,
       threads: opts.threads,
       timings: opts.timings,
       json: true,
@@ -720,6 +839,8 @@ Options:
   --json-only               Print scene JSON to stdout and exit
   --pretty                  Pretty-print emitted JSON
   --verify                  Single-command check + native labeled contact sheet
+  --measure[=<rule,...>]    List what the check measured, all of it or that of these rules
+  --cuts                    Draw a sheet of the frames around every cut, a row a cut (default cut-sheet.png)
   --state <file>            Track changed frames across --verify runs
   --json                    Print structured JSON output for check / --verify
   -o, --out <file|dir>      Render MP4, single PNG, PNG dir, or sheet destination
@@ -761,6 +882,7 @@ export function runCli(
   let jsonOnly = false;
   let pretty = false;
   let verify = false;
+  let measure: boolean | string[] | undefined;
   let stateFile: string | undefined;
   let jsonOut = false;
   let out: string | undefined;
@@ -768,6 +890,7 @@ export function runCli(
   let frames: string | undefined;
   let beat: string | undefined;
   let sheetMode = false;
+  let cutsMode = false;
   let sheetFrames: number[] | undefined;
   let tileWidth: number | undefined;
   let columns: number | undefined;
@@ -792,6 +915,10 @@ export function runCli(
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
+    if (arg.startsWith("--measure=")) {
+      measure = arg.slice("--measure=".length).split(",").filter(Boolean);
+      continue;
+    }
     switch (arg) {
       case "-h":
       case "--help":
@@ -814,6 +941,9 @@ export function runCli(
         break;
       case "--verify":
         verify = true;
+        break;
+      case "--measure":
+        measure = true;
         break;
       case "--state":
         stateFile = takeValue(i++, arg);
@@ -845,6 +975,9 @@ export function runCli(
         }
         break;
       }
+      case "--cuts":
+        cutsMode = true;
+        break;
       case "--tile-width":
         tileWidth = Number(takeValue(i++, arg));
         break;
@@ -917,6 +1050,7 @@ export function runCli(
       gpu,
       stateFile,
       timings,
+      measure,
     });
     if (jsonOut) {
       const compact = {
@@ -927,6 +1061,8 @@ export function runCli(
           checked: res.check.checkedCount,
           errors: res.check.errors,
           warnings: res.check.warnings,
+          measured: res.check.measured,
+          measurements: res.check.measurements,
         },
         sheet: res.sheet
           ? {
@@ -945,6 +1081,9 @@ export function runCli(
     } else {
       for (const e of res.check.errors) process.stdout.write(`${e.line}\n`);
       for (const w of res.check.warnings) process.stdout.write(`${w.line}\n`);
+      for (const m of res.check.measurements) {
+        process.stdout.write(`${m.line}\n`);
+      }
       if (res.check.ok && res.check.warnings.length === 0) {
         process.stdout.write(`OK ${res.check.checkedCount ?? 0}\n`);
       }
@@ -965,12 +1104,35 @@ export function runCli(
   }
 
   if (!skipCheck) {
-    const check = checkScene(target, { bin, timings, json: jsonOut });
+    const check = checkScene(target, {
+      bin,
+      timings,
+      json: jsonOut,
+      measure,
+    });
     if (check.stdout) process.stdout.write(check.stdout);
     if (check.stderr) process.stderr.write(check.stderr);
     if (!check.ok) {
       return check.exitCode || 1;
     }
+  }
+
+  if (cutsMode) {
+    const sheet = renderCutSheet(scene, {
+      bin,
+      out: out ?? "cut-sheet.png",
+      tileWidth: tileWidth ?? 320,
+      labels,
+      quality: quality ?? "fast",
+      gpu,
+      timings,
+    });
+    if (sheet.stderr) process.stderr.write(sheet.stderr);
+    if (!sheet.ok) return 1;
+    process.stderr.write(
+      `cuts ${sheet.outPath} (${sheet.frames.length} frames, ${sheet.durationMs}ms)\n`,
+    );
+    return 0;
   }
 
   if (sheetMode) {

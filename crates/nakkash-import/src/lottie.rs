@@ -410,6 +410,7 @@ impl Opened for File {
             text_size: TextSize::Em,
             embedded: Cow::Owned(embedded),
             effects: EffectSpace::Own,
+            texts: Vec::new(),
         }
     }
 }

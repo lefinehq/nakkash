@@ -275,7 +275,7 @@ pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
 /// [D62]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md
 /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
 /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
-const LAYER_ROWS: [PropertySpec; 37] = transform!(
+const LAYER_ROWS: [PropertySpec; 54] = transform!(
     Rest::At,
     Rest::BoxCentre,
     "the point of the layer that sits at `position` and that it scales and turns about, \
@@ -488,7 +488,7 @@ const LAYER_ROWS: [PropertySpec; 37] = transform!(
         "extrude",
         0.0,
         Some((0.0, f64::INFINITY)),
-        "how deep in px a 3D `rect` or `shapes` layer's outline is pushed back into a solid \
+        "how deep in px a 3D `rect`, `shapes` or `text` layer's outline is pushed back into a solid \
          with walls; 0 leaves it a plane",
     ),
     number_row(
@@ -533,6 +533,139 @@ const LAYER_ROWS: [PropertySpec; 37] = transform!(
         1.0,
         Some((0.0, f64::INFINITY)),
         "a multiplier on a camera's depth-of-field blur, 1 by default; 0 draws sharp",
+    ),
+    number_row(
+        "cone-spill",
+        0.0,
+        Some((0.0, 180.0)),
+        "how many degrees past its edge a spot light's cone fades out over, by the cosine of \
+         the angle; 0 ends it at its edge",
+    ),
+    PropertySpec {
+        name: "specular-color",
+        ty: ValueType::Color,
+        rest: Rest::Value(Value::Color([1.0, 1.0, 1.0, 1.0])),
+        components: &[],
+        range: None,
+        broadcast: false,
+        spatial: false,
+        integral: false,
+        doc: "the colour a lit 3D layer's highlights are of under white light, whose alpha is \
+              not read",
+    },
+    number_row(
+        "bevel-depth",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how far back into its depth a solid's bevel goes, in px, held within `extrude`; 0 is as \
+         far as it goes in from the outline, its `bevel`",
+    ),
+    PropertySpec {
+        name: "side-specular-color",
+        ty: ValueType::Color,
+        rest: Rest::Value(Value::Color([0.0, 0.0, 0.0, 0.0])),
+        components: &[],
+        range: None,
+        broadcast: false,
+        spatial: false,
+        integral: false,
+        doc: "the colour the highlights on a lit solid's walls and bevel are of, laid by its \
+              alpha over its `specular-color`; transparent at rest",
+    },
+    number_row(
+        "side-shininess",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how tight the highlights on a lit solid's walls and bevel are, as `shininess` says; 0 \
+         is as tight as on its front",
+    ),
+    number_row(
+        "bevel-out",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how far in px a solid's walls stand out from its outline, its bevel going on out to \
+         them, corners sharp, while its front stays as it is drawn",
+    ),
+    number_row(
+        "near",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how far in front of a camera, in px along the way it looks, 3D layers start to show: \
+         what is nearer is cut away; 0 cuts nothing before the camera",
+    ),
+    number_row(
+        "opaque-at",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how far in front of a camera, in px along the way it looks, 3D layers are whole; \
+         between there and `clear-at` they fade, on either side of the two they stay as they \
+         are there. The same as `clear-at` fades nothing",
+    ),
+    number_row(
+        "clear-at",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how far in front of a camera, in px along the way it looks, 3D layers are gone, \
+         farther or nearer than `opaque-at`",
+    ),
+    number_row(
+        "roll",
+        0.0,
+        Some((-360.0, 360.0)),
+        "how many degrees round an upright cylinder a 3D layer's width goes: it stays where it \
+         was along its middle, its sides go away from the viewer, or towards them below 0; 0 is \
+         flat",
+    ),
+    number_row(
+        "bevel-back",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how far forward from a solid's back its back edge is bevelled too, in px, as far across \
+         as its front edge is and within `extrude`; 0 leaves the back edge sharp",
+    ),
+    number_row(
+        "shadow",
+        0.0,
+        Some((0.0, 1.0)),
+        "how much of a spot light's light its shadows take, where a sphere or a flat rect \
+         stands between it and a lit 3D layer: 1 all of it, 0 casts none",
+    ),
+    number_row(
+        "shadow-softness",
+        0.0,
+        Some((0.0, 1.0)),
+        "how wide the soft edge of a spot light's shadows is, as a share of how wide it shines \
+         where they fall, its `cone-spill` included; 0 is sharp",
+    ),
+    number_row(
+        "shadow-bias",
+        1.0,
+        Some((0.0, 1.0)),
+        "how far a surface is let off darkening itself by a soft shadow of a spot light, as a \
+         share of how wide it shines there: well below `shadow-softness` a surface that leans \
+         away from the light darkens a little, as a drawn shadow map does; 1 never does",
+    ),
+    number_row(
+        "sweep-start",
+        0.0,
+        None,
+        "where the part of a sphere that is drawn starts, in degrees round its Y axis from its \
+         right side by way of the side that faces the viewer",
+    ),
+    number_row(
+        "sweep-end",
+        360.0,
+        None,
+        "where the part of a sphere that is drawn ends, in degrees as `sweep-start` is; 360 or \
+         more past it is all of the sphere, less opens it to its inside",
+    ),
+    number_row(
+        "two-sided",
+        1.0,
+        Some((0.0, 1.0)),
+        "how far a lit 3D layer seen from behind is lit as its front would be there; at 0 its \
+         back, or the inside of a sphere, is as bright as the front it belongs to, dark where \
+         that is turned away from the light. A solid's faces are always lit from outside",
     ),
 );
 
@@ -710,6 +843,50 @@ impl Prop {
     pub const APERTURE: Prop = Prop::layer(35);
     /// A multiplier on a camera's depth-of-field blur, 1 by default.
     pub const BLUR_LEVEL: Prop = Prop::layer(36);
+    /// How far past its edge a spot light's cone fades out, in degrees
+    /// ([D458]).
+    ///
+    /// [D458]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D458-scenes-of-letters-and-lights-in-space.md
+    pub const CONE_SPILL: Prop = Prop::layer(37);
+    /// The colour of a lit 3D layer's highlights under white light.
+    pub const SPECULAR_COLOR: Prop = Prop::layer(38);
+    /// How far back into its depth a solid's bevel goes ([D458]).
+    ///
+    /// [D458]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D458-scenes-of-letters-and-lights-in-space.md
+    pub const BEVEL_DEPTH: Prop = Prop::layer(39);
+    /// The colour of the highlights on a solid's walls and bevel.
+    pub const SIDE_SPECULAR_COLOR: Prop = Prop::layer(40);
+    /// How tight those are.
+    pub const SIDE_SHININESS: Prop = Prop::layer(41);
+    /// How far a solid's walls stand out from its outline.
+    pub const BEVEL_OUT: Prop = Prop::layer(42);
+    /// The distance in front of a camera where 3D layers start to show.
+    pub const NEAR: Prop = Prop::layer(43);
+    /// The distance in front of a camera where they are whole.
+    pub const OPAQUE_AT: Prop = Prop::layer(44);
+    /// The distance in front of a camera where they are gone.
+    pub const CLEAR_AT: Prop = Prop::layer(45);
+    /// How far round a cylinder a 3D layer is rolled, in degrees.
+    pub const ROLL: Prop = Prop::layer(46);
+    /// How far forward from a solid's back its back edge is bevelled.
+    pub const BEVEL_BACK: Prop = Prop::layer(47);
+    /// How much of a spot light's light its shadows take ([D488]).
+    ///
+    /// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+    pub const SHADOW: Prop = Prop::layer(48);
+    /// How wide their soft edge is, as a share of how wide the light shines.
+    pub const SHADOW_SOFTNESS: Prop = Prop::layer(49);
+    /// How far a surface is let off its own shadow, as such a share.
+    pub const SHADOW_BIAS: Prop = Prop::layer(50);
+    /// Where the part of a sphere that is drawn starts, in degrees
+    /// ([D489]).
+    ///
+    /// [D489]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D489-a-sphere-may-be-swept-part-of-the-way-round.md
+    pub const SWEEP_START: Prop = Prop::layer(51);
+    /// Where it ends.
+    pub const SWEEP_END: Prop = Prop::layer(52);
+    /// How far a layer seen from behind is lit as its front.
+    pub const TWO_SIDED: Prop = Prop::layer(53);
 
     /// The rows only a 3D layer or a camera may set or animate.
     pub const DEPTH: [Prop; 6] = [
@@ -723,13 +900,16 @@ impl Prop {
 
     /// The rows only a camera may set or animate, but for its aim
     /// ([`Prop::AIM`]), which a light that aims takes too.
-    pub const CAMERA: [Prop; 6] = [
+    pub const CAMERA: [Prop; 9] = [
         Prop::ZOOM,
         Prop::TARGET,
         Prop::TARGET_Z,
         Prop::FOCUS_DISTANCE,
         Prop::APERTURE,
         Prop::BLUR_LEVEL,
+        Prop::NEAR,
+        Prop::OPAQUE_AT,
+        Prop::CLEAR_AT,
     ];
 
     /// The rows of the point a camera or a light looks at.
@@ -737,12 +917,16 @@ impl Prop {
 
     /// The rows only a light may set or animate; which of them apply to
     /// which kind of light, [`LIGHT_KINDS`](crate::light::LIGHT_KINDS) says.
-    pub const LIGHT: [Prop; 5] = [
+    pub const LIGHT: [Prop; 9] = [
         Prop::COLOR,
         Prop::INTENSITY,
         Prop::RADIUS,
         Prop::CONE,
         Prop::CONE_FEATHER,
+        Prop::CONE_SPILL,
+        Prop::SHADOW,
+        Prop::SHADOW_SOFTNESS,
+        Prop::SHADOW_BIAS,
     ];
 
     /// The light rows a sphere takes too: its surface's colour and its
@@ -751,15 +935,30 @@ impl Prop {
     /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
     pub const SPHERE: [Prop; 2] = [Prop::COLOR, Prop::RADIUS];
 
-    /// The rows of a solid ([D161]): only a 3D `rect` or `shapes` layer
+    /// The rows only a sphere may set or animate: which part of it is drawn
+    /// ([D489]).
+    ///
+    /// [D489]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D489-a-sphere-may-be-swept-part-of-the-way-round.md
+    pub const SWEEP: [Prop; 2] = [Prop::SWEEP_START, Prop::SWEEP_END];
+
+    /// The rows of a solid ([D161]): only a 3D `rect`, `shapes` or `text` layer
     /// may set or animate them.
     ///
     /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
-    pub const SOLID: [Prop; 3] = [Prop::EXTRUDE, Prop::BEVEL, Prop::SIDE];
+    pub const SOLID: [Prop; 8] = [
+        Prop::EXTRUDE,
+        Prop::BEVEL,
+        Prop::SIDE,
+        Prop::BEVEL_DEPTH,
+        Prop::SIDE_SPECULAR_COLOR,
+        Prop::SIDE_SHININESS,
+        Prop::BEVEL_OUT,
+        Prop::BEVEL_BACK,
+    ];
 
     /// The material of a 3D layer, how lights shade it: rows only a 3D
     /// layer that draws (not a camera or a light) may set or animate.
-    pub const MATERIAL: [Prop; 9] = [
+    pub const MATERIAL: [Prop; 11] = [
         Prop::AMBIENT,
         Prop::DIFFUSE,
         Prop::SPECULAR,
@@ -769,6 +968,8 @@ impl Prop {
         Prop::RIM_POWER,
         Prop::BANDS,
         Prop::BAND_SOFTNESS,
+        Prop::SPECULAR_COLOR,
+        Prop::TWO_SIDED,
     ];
 
     /// The rows only layers that play content may set or animate, each with

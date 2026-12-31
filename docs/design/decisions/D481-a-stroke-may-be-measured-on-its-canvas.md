@@ -1,0 +1,6 @@
+### D481. A stroke may be measured on the canvas its layer sits on
+
+- **Decision:** a stroke's `width-space` ([D128](D128-a-stroke-width-may-be-measured-on-the-screen.md)) takes `canvas`, and a text's `style` takes `stroke-space` with the same three choices, `layer` (the default), `screen` and `canvas`. On a 3D layer `canvas` measures the stroke in px of the composition the layer sits in, as its camera sees it: as wide near as far, and never seen from the side. It grows with that composition where it is shown larger, which a `screen` stroke does not. On a flat layer it is as `layer`.
+- **Decision:** the importer of compositions of nodes writes `stroke-space: canvas` for the outlines of a text that turns in space or stands before or behind the picture, and of one whose letters, words or lines lean or have a size of their own: the line around them is as wide as around the others.
+- **Why:** the original lays the letters on the frame first, and then draws the line around what is seen of them. The line around a title turned by 25° is as wide at its far end as at its near one. Measured on the layer it grew and shrank with the letters, up to 5 px of 46.
+- **Rejected:** `screen` for the import: a title shown at half its size would keep lines as wide as at its full size.

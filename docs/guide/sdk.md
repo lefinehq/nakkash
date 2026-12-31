@@ -80,25 +80,63 @@ OK 17
 sheet: …/verify-sheet.png (4 tiles, frames: 18,45,78,105, 9ms)
 ```
 
-The sheet is one picture with frames from each beat, labelled with their time and beat, so one look shows the whole film. A problem is one line, with its fix where there is one. With the headline at 420 px, the check prints this, on one line:
+The sheet is one picture with frames from each beat, labelled with their time and beat, so one look shows the whole film. What is broken is one line each. What was measured is counted, and `--measure` lists it. With the headline at 420 px, `node film.ts --measure` prints this, on one line:
 
 ```text
-W unsafe beat-open/headline 1-59f +96px;
-  fix: beat-open/headline scale=0.54
+M unsafe beat-open/headline 1-59f +96px;
+  edit: beat-open/headline scale=0.54
 ```
 
-The headline runs past the safe area. Make the change in `film.ts`, on the layer `headline` of the beat `open`: the scene is written anew on every run. The rules are in [Edits and checks](../design/edits-and-checks.md#checks). An error stops a render, and a warning does not.
+The headline runs past the safe area. If that is not what you want, make the change in `film.ts`, on the layer `headline` of the beat `open`: the scene is written anew on every run. The rules are in [Edits and checks](../design/edits-and-checks.md#checks). An error stops a render, and a warning does not.
 
 | To | Add |
 |---|---|
 | work on one beat, small and quick | `--beat close --fast --render-scale 0.5 --out close.mp4` |
 | look at frames you choose | `--sheet 18,45,78 --out sheet.png` |
+| look at every cut: the frames just before and after it | `--cuts` |
 | draw one frame | `--frame 45 --out frame.png` |
 | see which of the sheet's frames changed since the last run | `--verify --state .state.json` |
 | get the result as JSON, for a program or an agent | `--verify --json` |
 | keep the scene as a file | `--write scene.json --pretty` |
 
 `node film.ts --help` lists the rest.
+
+## Place things by their size
+
+A button is as wide as its words. `arrange` measures them, in the font that draws them, and says where each thing stands; you add no numbers by hand, and a longer translation moves the rest ([D494](../design/decisions/D494-the-sdk-measures-words-and-arranges-boxes.md)):
+
+```ts
+import { arrange, box, column, row, stack, words } from "@nakkash/sdk";
+
+const at = arrange(
+  column({ id: "card", padding: [56, 48], gap: 28, align: "start" }, [
+    row({ gap: 24 }, [
+      box("logo", 72, 72),
+      words("name", "Tomorrow", { fontSize: 64, weight: 700 }),
+    ]),
+    words("body", "Your parcel leaves at nine and is with you before lunch.", {
+      fontSize: 40,
+      maxWidth: 620,
+    }),
+    stack({ id: "button", padding: [36, 18] }, [
+      words("cta", "Send it", { fontSize: 36, weight: 700 }),
+    ]),
+  ]),
+  { at: [960, 540] },
+);
+
+// in a beat
+beat.rect({ ...at("card"), radius: 36, fill: "#F6F8FA" });
+beat.rect({ ...at("logo"), radius: 20, fill: "#FF6A3D" });
+beat.text({ ...at("name"), fill: "#16324A" });
+beat.text({ ...at("body"), fill: "#4A6478" });
+beat.rect({ ...at("button"), radius: 36, fill: "#FF6A3D" });
+beat.text({ ...at("cta"), fill: "#FFFFFF" });
+```
+
+`row`, `column` and `stack` (one thing on another) hold each other and take `gap`, `padding`, `align` and `justify`; with a fixed `w` or `h`, what has a `grow` takes the room left over. Each result has its edges `x`, `y`, `w`, `h` and its middle, `position`, so anything else can be placed by it. For a font of your own, pass the scene's list: `{ at: [960, 540], fonts: ["scene.fonts.lock"] }`.
+
+`fitText(lines, { w: 1150 })` gives the largest size at which every line fits, such as one headline in five languages, and `measureText` the size of each.
 
 ## Join two beats
 

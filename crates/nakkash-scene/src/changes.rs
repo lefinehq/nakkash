@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+use crate::shadow::Caster;
 use crate::{CompGraph, Node, NodeContent, SceneGraph};
 
 /// Which of the nodes [`SceneGraph::paths`] lists may be met differently
@@ -188,9 +189,10 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
         }
     }
     // The camera a composition is seen through places every node in space,
-    // its lights shade every 3D node, and a camera or a light changes with
-    // what it moves with, so this comes last.
+    // its lights shade every 3D node, as does what casts shadows in them,
+    // and each of those changes with what it moves with, so this comes last.
     let cameras = |c: &CompGraph| {
+        let casts = c.nodes.iter().any(crate::shadow::may_cast);
         c.nodes
             .iter()
             .enumerate()
@@ -198,7 +200,7 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
                 matches!(
                     n.content,
                     NodeContent::Camera { .. } | NodeContent::Light(_)
-                )
+                ) || casts && Caster::may_be(n)
             })
             .map(|(i, _)| i)
             .collect::<Vec<_>>()

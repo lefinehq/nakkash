@@ -17,6 +17,9 @@
 use std::f64::consts::PI;
 use std::rc::Rc;
 
+/// What the edges of a picture are called: the left, the lowest, the right
+/// and the topmost, in px from its lower left corner.
+pub(super) const EDGES: &str = "DataWindow";
 /// The longest expression read, in bytes; the longest at hand has 819.
 const LONGEST: usize = 8192;
 /// The most steps one may have.
@@ -188,6 +191,18 @@ pub(super) trait Scope {
 impl Formula {
     /// The formula `text` is.
     pub(super) fn read(text: &str) -> Result<Formula, Refusal> {
+        Formula::read_as(text, false)
+    }
+
+    /// The formula the text of an `Expression` modifier is, a language of its
+    /// own: it says `if(…)`, and its angles are in degrees ([D483]).
+    ///
+    /// [D483]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D483-points-an-input-places-and-an-expression-that-computes-one.md
+    pub(super) fn of_modifier(text: &str) -> Result<Formula, Refusal> {
+        Formula::read_as(text, true)
+    }
+
+    fn read_as(text: &str, of_modifier: bool) -> Result<Formula, Refusal> {
         let text = text.trim();
         if text.starts_with(':') {
             return Err(Refusal::new("that is a script"));
@@ -200,6 +215,7 @@ impl Formula {
         }
         let mut reader = Reader {
             tokens: tokens(text)?,
+            of_modifier,
             at: 0,
             depth: 0,
             formula: Formula {
@@ -646,6 +662,8 @@ fn operator(token: &Token) -> Option<(Option<Binary>, u8, u8)> {
 
 struct Reader {
     tokens: Vec<Token>,
+    /// It is the language of a modifier's.
+    of_modifier: bool,
     at: usize,
     depth: usize,
     formula: Formula,
@@ -761,12 +779,14 @@ impl Reader {
                 self.expression(0)?;
                 return self.expects(")");
             }
+            Token::Name(name) if self.of_modifier && name == "if" => name,
             Token::Name(name) if !KEYWORDS.contains(&name.as_str()) => name,
             token => return Err(token.unexpected()),
         };
         if self.takes("(") {
-            return match name.as_str() {
-                "iif" => self.choice(),
+            return match (name.as_str(), self.of_modifier) {
+                ("if", true) | ("iif", false) => self.choice(),
+                (_, true) => self.call_of_modifier(&name),
                 _ => self.call(&name),
             };
         }
@@ -807,11 +827,28 @@ impl Reader {
         if self.takes(":") {
             return self.method(name);
         }
+        // The edges of a picture are a list, read by their numbers.
+        if name.parts.len() > 1
+            && name.parts.last().is_some_and(|last| last == EDGES)
+            && let Some(edge) = self.edge()
+        {
+            name.parts.pop();
+            name.after.extend([EDGES.to_owned(), edge]);
+            let name = self.named(name);
+            return self.push(Step::Read(name)).map(drop);
+        }
         if self.takes("[") {
             self.expression(0)?;
             self.expects("]")?;
             while self.takes(".") {
                 name.after.push(self.name()?);
+            }
+            if name.after.last().is_some_and(|last| last == EDGES)
+                && let Some(edge) = self.edge()
+            {
+                name.after.push(edge);
+                let name = self.named(name);
+                return self.push(Step::ReadAt(name)).map(drop);
             }
             if matches!(self.peek(), Token::Sign("[")) {
                 // Only the edges of a picture are read this way.
@@ -825,6 +862,20 @@ impl Reader {
         }
         let name = self.named(name);
         self.push(Step::Read(name)).map(drop)
+    }
+
+    /// The number of an edge, 1 to 4, in brackets, where that comes next.
+    fn edge(&mut self) -> Option<String> {
+        let at = self.at;
+        if self.takes("[")
+            && let Token::Number(edge) = self.next()
+            && (1..=4).any(|k| f64::from(k) == edge)
+            && self.takes("]")
+        {
+            return Some(edge.to_string());
+        }
+        self.at = at;
+        None
     }
 
     /// The place of `name` among the names read.
@@ -913,6 +964,23 @@ impl Reader {
         self.expression(0)?;
         self.land(past);
         self.expects(")")
+    }
+
+    /// Reads the values a function of a modifier's is called with: one of
+    /// those the original was seen to have.
+    fn call_of_modifier(&mut self, name: &str) -> Result<(), Refusal> {
+        match name {
+            "sin" | "cos" | "tan" => {
+                let (function, _, _) = Function::named(name).ok_or_else(|| calling(name))?;
+                if self.values()? != 1 {
+                    return Err(Refusal::new(format!("that gives `{name}` several values")));
+                }
+                self.push(Step::Call(Function::Radians, 1))?;
+                self.push(Step::Call(function, 1)).map(drop)
+            }
+            "max" | "min" => self.call(name),
+            _ => Err(calling(name)),
+        }
     }
 
     /// Reads the values the function `name` is called with.

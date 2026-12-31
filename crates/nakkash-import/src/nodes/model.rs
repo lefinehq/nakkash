@@ -191,6 +191,10 @@ pub struct Polyline {
     pub closed: bool,
     /// The points, in order.
     pub points: Vec<PathPoint>,
+    /// The points that inputs of the tool say the place of: which, and the
+    /// name of the input.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub published: Vec<(usize, String)>,
 }
 
 /// One point of a [`Polyline`].

@@ -70,9 +70,16 @@ impl Lowering<'_> {
         let alphas = alphas.map(|picture| self.picked(id, picture, [Taken::Own(ALPHA); 3]));
         let colors = self.blended(id, [first, second], sum);
         let alpha = self.blended(id, alphas, sum);
-        if !sum.is_strong() {
-            return self.parted(id, colors, alpha);
+        match sum.is_strong() {
+            true => self.rejoined(id, colors, alpha),
+            false => self.parted(id, colors, alpha),
         }
+    }
+
+    /// The opaque `colors`, which may be more than the alpha that goes with
+    /// them, with that: as much as `alpha`, opaque too, is bright.
+    pub(super) fn rejoined(&mut self, id: Id, colors: Picture, alpha: Picture) -> Picture {
+        let size = colors.size;
         let [spare, shade] = [&colors, &alpha].map(|picture| self.twin(picture));
         let own = self.parted(id, colors, alpha);
         // What is left over of each colour, as see-through as its strongest.
@@ -105,17 +112,34 @@ impl Lowering<'_> {
         self.whole(id, picture, true)
     }
 
-    /// `picture`, one layer, once more.
+    /// `picture` once more: its layers have numbers of their own, name each
+    /// other by them, and are as blurred by their motion.
     pub(super) fn twin(&mut self, picture: &Picture) -> Picture {
         let mut twin = picture.clone();
+        let old: Vec<u32> = twin.layers.iter().map(|layer| layer.id).collect();
         for layer in &mut twin.layers {
             layer.id = self.numbers.next();
+        }
+        let new: Vec<u32> = twin.layers.iter().map(|layer| layer.id).collect();
+        for (was, is) in old.iter().zip(&new) {
+            if let Some(blur) = self.blurs.get(was).copied() {
+                self.blurs.insert(*is, blur);
+            }
+        }
+        let renumbered = |id: &mut Option<u32>| {
+            if let Some(at) = id.and_then(|id| old.iter().position(|&was| was == id)) {
+                *id = Some(new[at]);
+            }
+        };
+        for layer in &mut twin.layers {
+            renumbered(&mut layer.matte_layer);
+            renumbered(&mut layer.parent);
         }
         twin
     }
 
     /// `sum` of two pictures, each over black, as an opaque one.
-    fn blended(&mut self, id: Id, [first, second]: [Picture; 2], sum: Sum) -> Picture {
+    pub(super) fn blended(&mut self, id: Id, [first, second]: [Picture; 2], sum: Sum) -> Picture {
         let size = first.size;
         let second = self.blackened(id, second);
         let (below, mode) = match sum {
@@ -137,7 +161,7 @@ impl Lowering<'_> {
 
     /// The opaque `colors`, which an alpha as bright as `alpha` has already
     /// multiplied, with that alpha.
-    fn parted(&mut self, id: Id, colors: Picture, mut alpha: Picture) -> Picture {
+    pub(super) fn parted(&mut self, id: Id, colors: Picture, mut alpha: Picture) -> Picture {
         affect(&mut alpha, shift(BY_RED));
         let cut = self.matted_with(id, colors, alpha, false);
         let mut cut = self.whole(id, cut, false);

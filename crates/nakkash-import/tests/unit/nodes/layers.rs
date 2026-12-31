@@ -58,6 +58,20 @@ pub(super) fn value(layer: &Layer, match_name: &str, time: f64) -> Option<Kept> 
         .map(|property| property.value.value_at(time))
 }
 
+/// The numbers the property `name` has anywhere in `layer`, at the start.
+pub(super) fn numbers(layer: &Layer, name: &str) -> Option<Vec<f64>> {
+    fn find(group: &Group, name: &str) -> Option<Vec<f64>> {
+        group.children.iter().find_map(|child| match child {
+            Child::Group(group) => find(group, name),
+            Child::Property(property) if property.match_name == name => {
+                Some(property.value.value_at(0.0).numbers()?.to_vec())
+            }
+            _ => None,
+        })
+    }
+    find(&layer.properties, name)
+}
+
 /// What the report names, place first.
 pub(super) fn notes(lowered: &Lowered) -> Vec<String> {
     let line = |note: &Note| format!("{}: {}", note.at, note.what);
@@ -133,7 +147,7 @@ fn each_output_is_a_composition_with_its_own_notes() {
     let made = lowered(
         &[
             tool("A", "Background", ""),
-            tool("Glow", "SoftGlow", &format!("Input = {}", wire("A"))),
+            tool("Glow", "Highlight", &format!("Input = {}", wire("A"))),
             tool("One", "Saver", &format!("Input = {}", wire("A"))),
             tool("Two", "Saver", &format!("Input = {}", wire("Glow"))),
             tool("Again", "Saver", &format!("Input = {}", wire("A"))),
@@ -148,7 +162,7 @@ fn each_output_is_a_composition_with_its_own_notes() {
     assert_eq!(made.notes[0].item, two.map(|item| item.id));
     assert_eq!(
         made.notes[0].what,
-        "`SoftGlow` (its input goes through as it is)"
+        "`Highlight` (its input goes through as it is)"
     );
 }
 

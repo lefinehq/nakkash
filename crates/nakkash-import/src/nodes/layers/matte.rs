@@ -256,7 +256,7 @@ impl Lowering<'_> {
     }
 
     /// `layers` over `color` in a frame of `size`, as one picture.
-    fn on(
+    pub(super) fn on(
         &mut self,
         id: Id,
         mut layers: Vec<crate::model::Layer>,
@@ -423,8 +423,12 @@ impl Lowering<'_> {
             if !self.draws(id) {
                 return None;
             }
-            let picture = self.picture(id)?;
-            let picture = self.whole(id, picture, true);
+            // What its colours add where it is see-through is not in its alpha.
+            let alone = self.uses.get(&id).copied().unwrap_or_default() <= 1;
+            let before = std::mem::replace(&mut self.masking, alone.then_some(id));
+            let picture = self.picture(id);
+            self.masking = before;
+            let picture = self.whole(id, picture?, true);
             return Some((self.centred(id, picture, size), false));
         }
         let made = self.bitmap(id)?;
@@ -434,6 +438,40 @@ impl Lowering<'_> {
         let picture = self.measured(id, picture, &made);
         let picture = self.faded(id, picture, &made.level, "Level");
         Some((picture, made.inverted))
+    }
+
+    /// The channel of the picture `mask` gives that `id` says its mask is, as
+    /// the alpha of one layer; `None` where that is its alpha or it is a mask.
+    pub(super) fn mask_channel(&mut self, id: Id, mask: Id, size: [f64; 2]) -> Option<Picture> {
+        // Red, green, blue, alpha, hue and luminance, as the file counts them.
+        let channel = match self.fixed(id, "MaskChannel", ALPHA as f64) as i64 {
+            channel @ 0..=2 => channel as f64 + 2.0,
+            5 => 5.0,
+            3 => return None,
+            _ => {
+                self.note(
+                    id,
+                    "a mask that is neither a colour, an alpha nor a brightness (its alpha)",
+                );
+                return None;
+            }
+        };
+        let mask = self.past_routers(mask);
+        if self.is_mask(mask) || self.graph.tool(mask).off {
+            return None;
+        }
+        let picture = self.picture(mask)?;
+        let picture = self.whole(id, picture, true);
+        let picture = self.centred(id, picture, size);
+        let made = Bitmap {
+            from: mask,
+            channel,
+            limits: None,
+            inverted: false,
+            level: Channel::Still(1.0),
+        };
+        let picture = self.measured(id, picture, &made);
+        Some(self.whole(id, picture, true))
     }
 
     /// What the mask `id` is made of; `None` for one that is changed in a

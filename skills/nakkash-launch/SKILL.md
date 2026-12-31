@@ -68,9 +68,9 @@ Run the project only when its own instructions make that simple, with its test o
 
 1. Put the times of `plan.md` into the scene as `labels`, and make one composition a beat.
 2. Build the hardest shot first: the one where the product acts.
-3. Hold a line for about 0.3 s a word once it has landed. `check` reports shorter ones as `text_hold`.
+3. Hold a line that must be read for about 0.3 s a word once it has landed. `nakkash check launch/scene.json --measure=text_hold` lists shorter ones.
 4. In a vertical film, keep what is read between y 250 and 1536, and out of the right 140 px of the lower half. The apps draw their own buttons there.
-5. `nakkash check` until no unintended `E` is left. Mark `intended` one layer and one rule at a time, after reading the line and with a reason you could tell the user. A film whose script marks every layer has not been checked. Then look at a sheet of every beat and of every cut, fix, and look again.
+5. `nakkash check` until it prints no `E` or `W`: those are broken. What it only measures is yours to judge. Then look at a sheet of every beat and of every cut (`node film.ts --cuts`), change what does not hold, and look again. The frames say whether the film works; the check does not.
 
 **Sound.** Use music and effects the user gives you, or files whose licence you can name, as `audio` layers, and lay the cuts on the beat. With none, deliver a silent film and say so. Never take music from another video.
 

@@ -299,6 +299,57 @@ impl Session {
             .unwrap_or(Path::new(""))
     }
 
+    /// The file `path`, as the scene writes it, relative to the scene's
+    /// folder.
+    pub(crate) fn file(&self, path: &str) -> PathBuf {
+        self.base().join(path)
+    }
+
+    /// The clip `path`, opened once.
+    ///
+    /// # Errors
+    /// As reading it to draw it.
+    pub(crate) fn clip(&self, path: &str) -> Result<Arc<nakkash_video::Clip>> {
+        self.clips.get(&self.file(path))
+    }
+
+    /// The sound `path`, read once.
+    ///
+    /// # Errors
+    /// As reading it for the mix.
+    pub(crate) fn sound(&self, path: &str) -> Result<Arc<nakkash_audio::Sound>> {
+        self.sounds.get(&self.file(path))
+    }
+
+    /// How many channels the sound file a layer names as `path` has.
+    ///
+    /// # Errors
+    /// As [`Session::sound`].
+    pub(crate) fn channels(&self, path: &str) -> Result<usize> {
+        self.sounds.channels(&self.file(path))
+    }
+
+    /// A session that draws `graph`, a copy of this scene's with only what
+    /// is drawn changed, with this session's fonts, files and accelerator.
+    pub(crate) fn on_graph(&self, graph: SceneGraph) -> Session {
+        Session {
+            path: self.path.clone(),
+            instance: self.instance.clone(),
+            doc: self.doc.clone(),
+            fonts: self.fonts.clone(),
+            graph: OnceLock::from(Ok(Arc::new(graph))),
+            checked: OnceLock::new(),
+            before: None,
+            font_cache: self.font_cache.clone(),
+            pictures: Pictures::default(),
+            clips: Clips::default(),
+            sequences: Sequences::default(),
+            sounds: Sounds::default(),
+            accelerator: self.accelerator.clone(),
+            frame_cache: None,
+        }
+    }
+
     fn read_font_entries(&self, locks: bool) -> Result<FontSet> {
         let base = self.base();
         let mut fonts = FontSet::builtin();
@@ -511,6 +562,25 @@ impl Session {
         stage("render", || {
             on_pool(|| {
                 nakkash_raster::render_on(list, width, height, options, self.accelerator.as_deref())
+            })
+        })
+    }
+
+    /// Draws `list` on a canvas `size` px large, with the default options.
+    ///
+    /// # Errors
+    /// As [`Session::render_with`].
+    pub(crate) fn draw_sized(&self, list: &Frame, size: (u32, u32)) -> Result<Image> {
+        let options = RenderOptions::default();
+        stage("render", || {
+            on_pool(|| {
+                nakkash_raster::render_on(
+                    list,
+                    size.0,
+                    size.1,
+                    options,
+                    self.accelerator.as_deref(),
+                )
             })
         })
     }

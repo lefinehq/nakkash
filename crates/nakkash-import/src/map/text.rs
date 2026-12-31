@@ -5,12 +5,13 @@
 
 use std::collections::BTreeMap;
 
+use nakkash_format::item::ANIMATORS as KINDS;
 use nakkash_format::text::style_key;
 use serde_json::{Map, Value as Json, json};
 
 use super::Walk;
 use super::expressions::BakedText;
-use super::items::{Out, Place};
+use super::items::{Out, Place, Sink};
 use super::keys::{color_json, num};
 use super::report::Fate;
 use super::slots::{Held, address};
@@ -55,19 +56,45 @@ impl Walk<'_> {
             Child::Group(animators) if animators.match_name == ANIMATORS => {
                 self.mapping.count(ANIMATORS, Fate::Mapped);
                 let list = self.items(animators, &place.inside(ANIMATORS));
-                if !list.is_empty() {
-                    out.keys.insert("animate".into(), Json::Array(list));
-                }
+                animate(out, list);
             }
             Child::Group(more) if more.match_name == MORE => {
                 self.whole_text(more, out, &place.inside(MORE));
             }
-            Child::Group(own) if own.match_name == OWN_TEXT => self.own_text(own, out),
+            Child::Group(own) if own.match_name == OWN_TEXT => {
+                self.own_text(own, out);
+                let moves = own
+                    .properties()
+                    .find(|property| property.match_name == own_text::GRADIENT_MOVES);
+                if let Some(moves) = moves {
+                    self.moving_gradient(moves, out, &place.inside(OWN_TEXT));
+                }
+            }
             Child::Group(path) if path.match_name == PATH_OPTIONS => {
                 self.text_path(path, out, &place.inside(PATH_OPTIONS));
             }
             Child::Group(other) => self.group(other, &place.inside(&other.match_name)),
         });
+    }
+
+    /// The colours of the text's gradient as they move, in `property`, as an
+    /// item of its `animate` list ([D457]).
+    ///
+    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+    fn moving_gradient(&mut self, property: &Property, out: &mut Out, place: &Place<'_>) {
+        let kind = KINDS.iter().find(|kind| kind.name == "gradient");
+        let Some(kind) = kind else { return };
+        let sink = Sink {
+            registry: kind.registry,
+            kind: Some(kind),
+        };
+        let mut item = Out::default();
+        self.put_stops(own_text::GRADIENT_MOVES, property, sink, &mut item, place);
+        if let Some(stops) = item.keys.remove(kind.name) {
+            let mut written = Map::new();
+            written.insert(kind.name.into(), stops);
+            animate(out, vec![Json::Object(written)]);
+        }
     }
 
     /// The options of the whole text in `group`, `ADBE Text More Options`,
@@ -177,6 +204,12 @@ impl Walk<'_> {
                     let join = json!(code(&["miter", "round", "bevel"]));
                     if !is_default("stroke-join", &join) {
                         keys.insert("stroke-join".into(), join);
+                    }
+                }
+                own_text::SPACE => {
+                    let space = json!(code(&["layer", "screen", "canvas"]));
+                    if !is_default("stroke-space", &space) {
+                        keys.insert("stroke-space".into(), space);
                     }
                 }
                 own_text::AROUND => {
@@ -511,8 +544,21 @@ impl Walk<'_> {
             };
             out.keys.insert("box".into(), frame);
         }
-        if let TextFrame::Hung { by, whole, round } = document.frame {
-            out.hung = Some(super::Hang { by, whole, round });
+        if let TextFrame::Hung {
+            by,
+            whole,
+            moves,
+            round,
+            aside,
+        } = document.frame
+        {
+            out.hung = Some(super::Hang {
+                by,
+                whole,
+                moves,
+                round,
+                aside,
+            });
         }
         self.unsupported_style(document, place);
     }
@@ -725,6 +771,17 @@ fn fill(style: &CharacterStyle) -> Json {
         .fill
         .as_ref()
         .map_or_else(|| json!([0, 0, 0, 0]), color_json)
+}
+
+/// Adds `items` to the `animate` list of the text in `out`.
+fn animate(out: &mut Out, items: Vec<Json>) {
+    if items.is_empty() {
+        return;
+    }
+    let list = out.keys.entry("animate").or_insert_with(|| json!([]));
+    if let Some(list) = list.as_array_mut() {
+        list.extend(items);
+    }
 }
 
 /// The colours of `gradient` as a text's gradient has them, each with its

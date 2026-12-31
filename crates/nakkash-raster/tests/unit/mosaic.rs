@@ -19,10 +19,11 @@ fn boxed(bounds: Rect, transform: Affine) -> Space {
 }
 
 /// `columns` by `rows` blocks of colour `color` (0 mean, 1 centre).
-fn values(columns: f32, rows: f32, color: u8) -> [ParamValue; 3] {
+fn values(columns: f32, rows: f32, color: u8) -> [ParamValue; 4] {
     [
         ParamValue::Number(columns),
         ParamValue::Number(rows),
+        ParamValue::Number(0.0),
         ParamValue::Choice(color),
     ]
 }

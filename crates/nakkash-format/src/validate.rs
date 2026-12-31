@@ -7,6 +7,7 @@ mod item;
 mod light;
 mod ride;
 mod rig;
+mod roll;
 mod solid;
 mod sphere;
 mod text;
@@ -689,6 +690,8 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
     depth(&layer, doc)?;
     light::lit(&layer, doc)?;
     solid::solid(&layer, doc)?;
+    roll::rolled(&layer)?;
+    sphere::swept(&layer)?;
     ride::ride_alone(&layer, doc)?;
     orients(&layer)?;
     finish::lands(&layer)?;

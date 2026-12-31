@@ -20,6 +20,7 @@ use vello_cpu::kurbo::{Affine, Point};
 
 use crate::par;
 use crate::pixels::Pixels;
+use crate::shadow::{self, Caster, Receiver};
 
 /// A vector of space, `[x, y, z]`.
 pub type Vec3 = [f64; 3];
@@ -105,7 +106,10 @@ fn from_position(light: &Light, point: Vec3, normal: Vec3) -> (Incident, Vec3) {
 }
 
 /// A spot light: a point light within its cone, whose edge fades in over
-/// `cone-feather` degrees inside it.
+/// `cone-feather` degrees inside it, and past which it fades out over
+/// `cone-spill` degrees by the cosine of the angle ([D458]).
+///
+/// [D458]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D458-scenes-of-letters-and-lights-in-space.md
 fn spot(light: &Light, point: Vec3, normal: Vec3) -> Incident {
     let (incident, out) = from_position(light, point, normal);
     let angle = dot(out, light.direction)
@@ -115,6 +119,11 @@ fn spot(light: &Light, point: Vec3, normal: Vec3) -> Incident {
     let half = light.cone / 2.0;
     let feather = light.cone_feather.min(half);
     let inside = match feather > 0.0 {
+        _ if angle > half && light.cone_spill > 0.0 => {
+            let [at, edge, end] =
+                [angle, half, half + light.cone_spill].map(|a| a.min(180.0).to_radians().cos());
+            ((at - end) / (edge - end)).max(0.0)
+        }
         true => 1.0 - smoothstep(half - feather, half, angle),
         false => f64::from(u8::from(angle <= half)),
     };
@@ -138,8 +147,12 @@ impl fmt::Debug for FalloffRow {
     }
 }
 
+/// The distance, in px, within which a light that has no most of its own
+/// gets no stronger.
+const NEAREST: f64 = 1e-3;
+
 /// Every falloff, in the scene format's order.
-pub static FALLOFFS: [FalloffRow; 3] = [
+pub static FALLOFFS: [FalloffRow; 5] = [
     FalloffRow {
         name: "none",
         fade: |_, _| 1.0,
@@ -157,6 +170,14 @@ pub static FALLOFFS: [FalloffRow; 3] = [
     FalloffRow {
         name: "inverse-square",
         fade: |d, r| r * r / (r * r + d * d),
+    },
+    FalloffRow {
+        name: "inverse",
+        fade: |d, r| r / d.max(NEAREST),
+    },
+    FalloffRow {
+        name: "square-law",
+        fade: |d, r| (r / d.max(NEAREST)).powi(2),
     },
 ];
 
@@ -181,6 +202,15 @@ pub struct Light {
     pub cone: f64,
     /// How far inside its cone's edge it fades in, in degrees.
     pub cone_feather: f64,
+    /// How far past that edge it fades out, in degrees.
+    pub cone_spill: f64,
+    /// How much of its light a shadow takes, 0 to 1; 0 casts none.
+    pub shadow: f64,
+    /// How wide the soft edge of its shadows is, as a share of the side of
+    /// what it sees.
+    pub shadow_softness: f64,
+    /// How much of that side a surface is let off its own shadow by.
+    pub shadow_bias: f64,
 }
 
 /// How lights shade a surface.
@@ -204,6 +234,42 @@ pub struct Material {
     pub bands: u32,
     /// How much of a step its band edges soften over, 0 to 1.
     pub band_softness: f64,
+    /// The colour of its highlights under white light.
+    pub specular_color: Vec3,
+    /// How far a surface seen from behind is lit as it would be from before
+    /// it, 0 to 1; at 0 its back has the light of its front.
+    pub two_sided: f64,
+}
+
+/// Which depths in front of the camera a surface shows at ([D461]).
+///
+/// [D461]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D461-a-camera-cuts-what-is-too-near-and-fades-what-is-far.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Depths {
+    /// The way the camera looks, a unit vector.
+    pub way: Vec3,
+    /// Nothing nearer shows.
+    pub near: f64,
+    /// Where it is whole.
+    pub opaque: f64,
+    /// Where it is gone; the same as `opaque` fades nothing.
+    pub clear: f64,
+}
+
+impl Depths {
+    /// How much of a surface shows that is `from` the eye: all of it at
+    /// `opaque`, none at `clear`, between them by the smooth step.
+    pub fn share(&self, from: Vec3) -> f64 {
+        let depth = dot(from, self.way);
+        // What stands as near as that is cut too, within a rounding.
+        if depth <= self.near * (1.0 + 1e-6) {
+            return 0.0;
+        }
+        match self.opaque == self.clear {
+            true => 1.0,
+            false => smoothstep(self.clear, self.opaque, depth),
+        }
+    }
 }
 
 /// A plane's lighting: what the shading pass needs to light its buffer.
@@ -214,10 +280,41 @@ pub struct Lighting {
     pub world: [[f64; 4]; 4],
     /// Where the camera is, in the composition's space.
     pub eye: Vec3,
-    /// The lights of its composition.
+    /// The lights of its composition; none leaves its colours as they are.
     pub lights: Arc<[Light]>,
     /// How they shade it.
     pub material: Material,
+    /// The depths it shows at; `None` shows it at all of them.
+    pub depths: Option<Depths>,
+    /// What keeps the light of those that cast shadows from it ([D488]).
+    ///
+    /// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+    pub casters: Arc<[Caster]>,
+    /// Which of those it is itself.
+    pub own: Option<usize>,
+}
+
+/// What lights a point of a surface.
+#[derive(Clone, Copy)]
+pub(crate) struct Under<'a> {
+    material: &'a Material,
+    lights: &'a [Light],
+    casters: &'a [Caster],
+    own: Option<usize>,
+    eye: Vec3,
+}
+
+impl<'a> Under<'a> {
+    /// What `lighting` lights a surface by.
+    pub(crate) fn of(lighting: &'a Lighting) -> Under<'a> {
+        Under {
+            material: &lighting.material,
+            lights: &lighting.lights,
+            casters: &lighting.casters,
+            own: lighting.own,
+            eye: lighting.eye,
+        }
+    }
 }
 
 /// The colour `colour` of a surface of `material` at `point`, whose normal
@@ -235,7 +332,7 @@ pub struct Lighting {
 /// S   = max(0, n·h)^shininess,  h = unit(l + v), where n·l > 0
 /// R   = (1 − max(0, n·v))^rim-power · max(0, −l·v)
 /// out = c · (ambient · A + diffuse · Σ k L D)
-///     + specular · Σ k mix(L, c·L, metal) S
+///     + specular · specular-color · Σ k mix(L, c·L, metal) S
 ///     + rim · Σ k L R
 /// ```
 pub fn shade(
@@ -246,11 +343,45 @@ pub fn shade(
     eye: Vec3,
     colour: Vec3,
 ) -> Vec3 {
-    let v = unit(sub(eye, point)).unwrap_or(normal);
-    let n = match dot(normal, v) < 0.0 {
-        true => scale(normal, -1.0),
-        false => normal,
+    let under = Under {
+        material,
+        lights,
+        casters: &[],
+        own: None,
+        eye,
     };
+    lit(&under, point, normal, colour).map(|c| c.min(1.0))
+}
+
+/// [`shade`] before what is brighter than white is cut to it.
+pub(crate) fn lit(under: &Under<'_>, point: Vec3, normal: Vec3, colour: Vec3) -> Vec3 {
+    let turned = under.material.two_sided;
+    let before = dot(normal, sub(under.eye, point)) >= 0.0;
+    if before || turned <= 0.0 {
+        return shade_faced(under, point, normal, colour);
+    }
+    let faced = shade_faced(under, point, scale(normal, -1.0), colour);
+    if turned >= 1.0 {
+        return faced;
+    }
+    let unturned = shade_faced(under, point, normal, colour);
+    std::array::from_fn(|c| unturned[c] + (faced[c] - unturned[c]) * turned)
+}
+
+/// [`lit`] with the normal `n` as it is, though the eye may be behind it:
+/// the inside of a wall is as bright as its outside.
+fn shade_faced(under: &Under<'_>, point: Vec3, n: Vec3, colour: Vec3) -> Vec3 {
+    let Under {
+        material,
+        lights,
+        casters,
+        own,
+        eye,
+    } = *under;
+    if lights.is_empty() {
+        return colour;
+    }
+    let v = unit(sub(eye, point)).unwrap_or(n);
     let facing = dot(n, v).max(0.0);
     let grazing = (1.0 - facing).powf(material.rim_power);
     let mut ambient = [0.0; 3];
@@ -259,12 +390,20 @@ pub fn shade(
     let mut rim = [0.0; 3];
     for light in lights {
         let incident = (LIGHTS[light.kind].incident)(light, point, n);
-        let k = light.intensity * incident.amount;
+        let mut k = light.intensity * incident.amount;
         let Some(l) = incident.direction else {
             add(&mut ambient, scale(light.color, k));
             continue;
         };
         let lit = dot(n, l);
+        if light.shadow > 0.0 && k != 0.0 && (lit > 0.0 || material.rim > 0.0) {
+            let at = Receiver {
+                point,
+                normal: n,
+                own,
+            };
+            k *= 1.0 - light.shadow.min(1.0) * shadow::dark(light, casters, &at);
+        }
         let d = banded(lit.max(0.0), material.bands, material.band_softness);
         add(&mut diffuse, scale(light.color, k * d));
         if lit > 0.0
@@ -282,10 +421,25 @@ pub fn shade(
     }
     std::array::from_fn(|c| {
         let out = colour[c] * (material.ambient * ambient[c] + material.diffuse * diffuse[c])
-            + material.specular * specular[c]
+            + material.specular * material.specular_color[c] * specular[c]
             + material.rim * rim[c];
-        out.clamp(0.0, 1.0)
+        out.max(0.0)
     })
+}
+
+/// The colour `lit` of a surface of which `shown` shows, and how opaque it
+/// is: light brighter than white stays white as it fades until as little of
+/// it is left, and is as opaque as it is bright.
+pub(crate) fn faded(lit: Vec3, shown: f64) -> (Vec3, f64) {
+    if shown >= 1.0 {
+        return (lit.map(|c| c.min(1.0)), 1.0);
+    }
+    let left = lit.map(|c| (c * shown).min(1.0));
+    let opaque = left.iter().fold(shown, |most, c| most.max(*c));
+    match opaque > 0.0 {
+        true => (left.map(|c| c / opaque), opaque),
+        false => ([0.0; 3], 0.0),
+    }
 }
 
 /// `d`, a diffuse term from 0 to 1, cut into `bands` even steps: `ceil(d ·
@@ -314,18 +468,19 @@ pub fn banded(d: f64, bands: u32, softness: f64) -> f64 {
 /// Shades `pixels`, a plane's buffer of premultiplied colour whose px
 /// `local` maps the layer's own coordinates to, by `lighting`: each px's
 /// centre is taken back to the layer's coordinates, through its matrix to
-/// a point of space, and its straight colour shaded there; alpha is kept.
+/// a point of space, and its straight colour shaded there; alpha is
+/// kept, but for what `depths` leave out.
 pub fn shade_pixels(pixels: &mut Pixels, lighting: &Lighting, local: Affine) {
     let width = usize::from(pixels.width());
     let back = local.inverse();
     let m = lighting.world;
     let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
-    // The plane's normal is the cross of its axes; which side it faces,
-    // the shading turns to the eye.
-    let Some(normal) = unit(cross(column(0), column(1))) else {
+    // The plane's normal is the cross of its axes, on the side a viewer
+    // who has not moved sees.
+    let Some(normal) = unit(cross(column(1), column(0))) else {
         return;
     };
-    let (lights, material, eye) = (&lighting.lights, &lighting.material, lighting.eye);
+    let (under, eye) = (Under::of(lighting), lighting.eye);
     par::each(pixels.data_mut(), |i, p| {
         let alpha = p[3];
         if alpha.is_nan() || alpha <= 0.0 {
@@ -334,10 +489,16 @@ pub fn shade_pixels(pixels: &mut Pixels, lighting: &Lighting, local: Affine) {
         let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
         let point = std::array::from_fn(|r| m[0][r] * at.x + m[1][r] * at.y + m[3][r]);
         let straight = std::array::from_fn(|c| f64::from(p[c] / alpha));
-        let shaded = shade(material, lights, point, normal, eye, straight);
+        let bright = lit(&under, point, normal, straight);
+        let shown = lighting
+            .depths
+            .map_or(1.0, |depths| depths.share(sub(point, eye)));
+        let (shaded, shown) = faded(bright, shown);
+        let alpha = alpha * shown as f32;
         for c in 0..3 {
             p[c] = shaded[c] as f32 * alpha;
         }
+        p[3] = alpha;
     });
 }
 
@@ -365,9 +526,19 @@ pub struct ShadePlan {
     pub lights: Vec<Light>,
     /// How they shade the plane.
     pub material: Material,
+    /// The depths it shows at.
+    pub depths: Option<Depths>,
 }
 
 impl ShadePlan {
+    /// Whether a plan says all of what `lighting` does: it leaves out
+    /// shadows, and backs that are not lit as fronts, which only
+    /// [`shade_pixels`] draws.
+    pub fn says(lighting: &Lighting) -> bool {
+        let casts = lighting.lights.iter().any(|light| light.shadow > 0.0);
+        (!casts || lighting.casters.is_empty()) && lighting.material.two_sided >= 1.0
+    }
+
     /// The plan of a buffer whose px `local` maps the layer's own
     /// coordinates to, lit by `lighting`; `None` for a plane with no
     /// normal (seen edge on, or of no size), which [`shade_pixels`] leaves
@@ -396,6 +567,7 @@ impl ShadePlan {
             normal,
             lights,
             material: lighting.material,
+            depths: lighting.depths,
         })
     }
 }
@@ -412,8 +584,15 @@ pub fn shade_levels(pixels: &mut Pixels, lighting: &Lighting, local: Affine) {
 /// whose outward normal there is `normal` in that space, shaded by
 /// `lighting` ([`shade`]): the point carried to the composition's space by
 /// the lighting's matrix, the normal by the inverse transpose of its turn
-/// and stretch.
-pub(crate) fn shade_local(lighting: &Lighting, point: Vec3, normal: Vec3, colour: Vec3) -> Vec3 {
+/// and stretch. Seen from `behind` it is as bright as from before it.
+/// With it comes how much of it shows at its depth.
+pub(crate) fn shade_local(
+    lighting: &Lighting,
+    point: Vec3,
+    normal: Vec3,
+    colour: Vec3,
+    behind: bool,
+) -> (Vec3, f64) {
     let m = &lighting.world;
     let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
     let (a, b, c) = (column(0), column(1), column(2));
@@ -429,14 +608,12 @@ pub(crate) fn shade_local(lighting: &Lighting, point: Vec3, normal: Vec3, colour
         true => scale(n, -1.0),
         false => n,
     };
-    shade(
-        &lighting.material,
-        &lighting.lights,
-        at,
-        n,
-        lighting.eye,
-        colour,
-    )
+    let shaded = if behind { shade_faced } else { lit };
+    let colour = shaded(&Under::of(lighting), at, n, colour);
+    let shown = lighting
+        .depths
+        .map_or(1.0, |depths| depths.share(sub(at, lighting.eye)));
+    faded(colour, shown)
 }
 
 /// Writes what `lighting` is into `h`, for its layer's identity
@@ -447,6 +624,9 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {
         eye,
         lights,
         material,
+        depths,
+        casters,
+        own,
     } = lighting;
     world.iter().flatten().for_each(|&x| h.f64(x));
     eye.iter().for_each(|&x| h.f64(x));
@@ -461,16 +641,22 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {
             radius,
             cone,
             cone_feather,
+            cone_spill,
+            shadow,
+            shadow_softness,
+            shadow_bias,
         } = *light;
         h.text(LIGHTS[kind].name);
         h.text(FALLOFFS[falloff].name);
         for x in color.into_iter().chain(position).chain(direction) {
             h.f64(x);
         }
-        for x in [intensity, radius, cone, cone_feather] {
-            h.f64(x);
-        }
+        let shadows = [shadow, shadow_softness, shadow_bias];
+        let own = [intensity, radius, cone, cone_feather, cone_spill];
+        own.into_iter().chain(shadows).for_each(|x| h.f64(x));
     });
+    h.all(casters, shadow::ident);
+    h.option(own.as_ref(), |h, &own| h.u32(own as u32));
     let Material {
         ambient,
         diffuse,
@@ -481,6 +667,8 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {
         rim_power,
         bands,
         band_softness,
+        specular_color,
+        two_sided,
     } = *material;
     for x in [
         ambient,
@@ -491,10 +679,24 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {
         rim,
         rim_power,
         band_softness,
+        two_sided,
     ] {
         h.f64(x);
     }
+    specular_color.iter().for_each(|&x| h.f64(x));
     h.u32(bands);
+    h.bool(depths.is_some());
+    if let Some(Depths {
+        way,
+        near,
+        opaque,
+        clear,
+    }) = *depths
+    {
+        for x in way.into_iter().chain([near, opaque, clear]) {
+            h.f64(x);
+        }
+    }
 }
 
 /// The smooth step from 0 at `a` to 1 at `b`.

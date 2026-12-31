@@ -66,6 +66,21 @@ pub(crate) fn region(path: &BezPath) -> BezPath {
     combine(path, &BezPath::new(), Op::Union)
 }
 
+/// The area `path` winds round clockwise on the screen more often than the
+/// other way, as simple contours.
+pub(crate) fn wound(path: &BezPath) -> BezPath {
+    let (path, none) = (finite(closed(path)), BezPath::new());
+    let eps = accuracy(&path, &none);
+    let Ok(topology) = Topology::<BinaryWindingNumber>::from_paths_binary(&path, &none, eps) else {
+        unreachable!("every subpath was closed")
+    };
+    let mut out = BezPath::new();
+    for contour in topology.contours(|w| w.shape_a > 0).contours() {
+        out.extend(contour.path.iter());
+    }
+    out
+}
+
 /// `path` with every open subpath closed, and without subpaths that have no
 /// segment.
 fn closed(path: &BezPath) -> BezPath {

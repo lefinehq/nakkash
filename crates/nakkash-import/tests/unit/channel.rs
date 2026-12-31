@@ -12,6 +12,7 @@ const CLOCK: Clock = Clock {
     start: 10.0,
     rate: 25.0,
     end: 110.0,
+    looks: 1,
 };
 
 /// A key with its handles, each a frame and a value.
@@ -284,6 +285,25 @@ fn a_sampled_channel_takes_as_few_keys_as_come_close() {
     assert!(error <= 0.2);
 }
 
+/// How close is said in the values' own unit, however far they go.
+#[rstest]
+#[case::a_short_way(80.0)]
+#[case::a_long_way(4000.0)]
+fn what_is_computed_at_each_frame_is_kept_as_close_as_asked(#[case] far: f64) {
+    let clock = Clock {
+        start: 0.0,
+        rate: 24.0,
+        end: 60.0,
+        looks: 1,
+    };
+    let value = |frame: f64| far * libm::sin(frame / 9.0) * (frame / 60.0);
+    let made = Channel::each_frame(clock, 0.01, value);
+    for frame in 0..=60 {
+        let frame = f64::from(frame);
+        assert!((made.at(frame) - value(frame)).abs() <= 0.03, "{frame}");
+    }
+}
+
 #[test]
 fn a_key_marked_straight_leaves_by_bent_handles() {
     let straight = |right: [f64; 2]| Key {
@@ -308,4 +328,21 @@ fn a_handle_past_the_other_key_is_followed_as_it_is() {
     ]);
     assert!((made.at(4.0) - 0.7535).abs() < 1e-3, "{}", made.at(4.0));
     assert!(made.keys().count() > 10);
+}
+
+#[test]
+fn what_moves_fast_is_no_straight_line_between_two_looks() {
+    let clock = Clock {
+        start: 0.0,
+        rate: 24.0,
+        end: 30.0,
+        looks: 4,
+    };
+    // As a text of the original comes to its place.
+    let value = |frame: f64| 1920.0 * (1.0 - (frame * 5.0 / 29.0).min(1.0)).powi(5);
+    let made = Channel::each_frame(clock, 0.01, value);
+    for frame in [1.137, 3.137, 4.863] {
+        let off = (made.at(frame) - value(frame)).abs();
+        assert!(off < 0.4, "{off} at {frame}");
+    }
 }

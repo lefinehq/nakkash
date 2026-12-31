@@ -58,11 +58,22 @@ pub enum TextFrame {
         ///
         /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
         whole: bool,
+        /// Whether its last animator moves what it hangs by, in px as if that
+        /// height were all of a line's ([D457]).
+        ///
+        /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+        moves: bool,
         /// Whether it is set around a circle about the layer's origin, which
         /// is as much larger or smaller as the text hangs off it ([D456]).
         ///
         /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
         round: bool,
+        /// How much of the width of its lines is left of where they would
+        /// start or, less than 0, right of it: 0 for one that stands where
+        /// its paragraphs say ([D460]).
+        ///
+        /// [D460]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D460-a-prism-and-blocks-of-a-size.md
+        aside: f64,
     },
     /// Box text: lines wrap inside a box, in layer pixels.
     Box {

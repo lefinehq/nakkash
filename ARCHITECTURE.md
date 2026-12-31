@@ -86,6 +86,7 @@ Libraries never print: they return a `Diagnostic` or log with `tracing`, and onl
 | A property's value from its keys, as an expression reads it, eased by the scene's own curves and paths | `crates/nakkash-import/src/eval.rs` |
 | Expressions baked at import: the project as the expression host, the evaluation order, then samples fitted into scene keys | `crates/nakkash-import/src/bake/`, `map/expressions.rs` |
 | Export by patching the project: where values came from and where the map wrote them, the chunk writer, the plan, patch and check | `crates/nakkash-import/src/map/sources.rs`, `rifx.rs`, `export.rs`, `crates/nakkash-engine/src/export.rs` |
+| A scene as a draft folder: its layers sampled at every frame, keys fitted to them, what is drawn, the files and the report ([D495](docs/design/decisions/D495-a-scene-is-written-as-a-draft-folder.md)) | `crates/nakkash-engine/src/draft/` |
 | Fonts: faces and their names, the font set, the fallback for a missing font, and text layout | `crates/nakkash-text/src/font.rs`, `set.rs`, `fallback.rs`, `typeset.rs` |
 | The entry point and its step spans | `crates/nakkash-engine/src/session.rs`, `stage.rs` |
 | From an evaluated frame to a display list: layers, shapes, text with faux bold and italic, compositions, effects joined by name | `crates/nakkash-engine/src/render/` |

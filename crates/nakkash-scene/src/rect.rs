@@ -9,6 +9,7 @@ use nakkash_format::Address;
 use nakkash_format::item::props;
 use nakkash_text::GlyphRun;
 
+use crate::text::TextNode;
 use crate::{ContentState, FrameState, NodeState, SceneGraph, ShapeDraw, evaluate, evaluate_comp};
 
 impl NodeState {
@@ -20,8 +21,9 @@ impl NodeState {
     ///   text's own does: each glyph covers where the tracking moves it
     ///   across its line ([D237]). Nothing else an animator does changes
     ///   it: a glyph an animator moves, turns, scales or hides covers where
-    ///   it is set. Box text covers its words, not its box; with `extents`,
-    ///   it covers its box.
+    ///   it is set. Box text covers its words, not its box, and a text with
+    ///   boxes behind its words covers only these; with `extents`, each
+    ///   covers its boxes.
     /// - **Shapes** cover their outlines, where their groups put them; with
     ///   `extents`, a stroke widens its outline by half its width.
     /// - **A rectangle, picture, clip or composition** covers its box, from
@@ -35,7 +37,7 @@ impl NodeState {
         let covered = match &self.content {
             // Animators move and fade glyphs where they are drawn, not
             // where they are set; their tracking sets them.
-            ContentState::Text { text, glyphs } => match (extents, text.content.frame) {
+            ContentState::Text { text, glyphs } => match (extents, frame_of(text)) {
                 (true, Some(frame)) => Some(frame),
                 _ => text
                     .layout
@@ -67,6 +69,12 @@ impl NodeState {
         };
         covered.unwrap_or(Rect::ZERO)
     }
+}
+
+/// The box `text` is set in, or all of those behind its words.
+fn frame_of(text: &TextNode) -> Option<Rect> {
+    let behind = text.boxes().into_iter().reduce(|a, b| a.union(b));
+    text.content.frame.or(behind)
 }
 
 /// The rectangle one shape draw covers in the layer's coordinates: its

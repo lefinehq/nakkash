@@ -20,7 +20,9 @@ const NAMES: [&str; 11] = [
 #[case::back("Easing", "Back", "Linear", -0.064_137)]
 #[case::elastic("Easing", "Elastic", "Linear", -0.005_524)]
 #[case::bounce("Easing", "Bounce", "Linear", 0.027_344)]
-#[case::each_has_half("Easing", "Cubic", "Quad", 0.0625)]
+#[case::each_has_half("Easing", "Cubic", "Cubic", 0.0625)]
+// Two kinds give way to each other: a 64th of the way from one to the other.
+#[case::two_kinds("Easing", "Cubic", "Quad", 0.022_217)]
 fn a_shape_is_a_quarter_of_its_way_at(
     #[case] curve: &str,
     #[case] enters: &str,

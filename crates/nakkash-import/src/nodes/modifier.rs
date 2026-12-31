@@ -9,11 +9,56 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use super::formula::Refusal;
 
 /// Each kind that is run, and the output it gives its number from.
-const KINDS: [(&str, &str); 2] = [("LUTLookup", "Value"), ("Calculation", "Result")];
+const KINDS: [(&str, &str); 6] = [
+    ("LUTLookup", "Value"),
+    ("Calculation", "Result"),
+    ("PerturbNumber", "Value"),
+    (EXPRESSION, "NumberResult"),
+    (EXPRESSION, "PointResult"),
+    (EXPRESSION, "TextResult"),
+];
 
-/// The kind `kind` and the output its number comes from, where it is run.
-pub(super) fn output(kind: &str) -> Option<(&'static str, &'static str)> {
-    KINDS.into_iter().find(|(name, _)| *name == kind)
+/// The modifier whose expressions make a number, a point and a text of the
+/// numbers, points and texts it is given.
+pub(super) const EXPRESSION: &str = "Expression";
+
+/// The name of the kind `kind`, where what it gives as `output` is run.
+pub(super) fn run(kind: &str, output: &str) -> Option<&'static str> {
+    let mut kinds = KINDS.into_iter();
+    let (name, _) = kinds.find(|known| *known == (kind, output))?;
+    Some(name)
+}
+
+/// Where what an [`EXPRESSION`] gives as `output` comes from: the
+/// expressions that make it, two for the two sides of a point.
+pub(super) fn made_by(output: &str) -> Option<&'static [&'static str]> {
+    Some(match output {
+        "NumberResult" => &["NumberExpression"],
+        "PointResult" => &["PointExpressionX", "PointExpressionY"],
+        "TextResult" => &["TextExpression"],
+        _ => return None,
+    })
+}
+
+/// The point an expression of an [`EXPRESSION`] means by `name`, and which
+/// side of it: `p1x` is that across of `p1`.
+pub(super) fn point_side(name: &str) -> Option<(&str, usize)> {
+    let point = name.get(..2)?;
+    let given = numbered(point).is_some_and(|kind| kind == 'p');
+    match (given, &name[2..]) {
+        (true, "x") => Some((point, 0)),
+        (true, "y") => Some((point, 1)),
+        _ => None,
+    }
+}
+
+/// What the input `name` of an [`EXPRESSION`] takes: `n1` to `n9` a number,
+/// `p1` to `p9` a point, `s1` to `s9` a text.
+pub(super) fn numbered(name: &str) -> Option<char> {
+    let mut letters = name.chars();
+    let (kind, number) = (letters.next()?, letters.next()?);
+    let is = matches!(kind, 'n' | 'p' | 's') && matches!(number, '1'..='9');
+    (is && letters.next().is_none()).then_some(kind)
 }
 
 /// How an ease leaves 0: slowly at first, as a power or another curve does.
@@ -110,13 +155,26 @@ impl Shape {
         }
     }
 
-    /// Where it is at `part` of its way: with both eases each has half of it.
+    /// Where it is at `part` of its way. One ease at both ends has half of it
+    /// at each. Two kinds go all of the way both, and one gives way to the
+    /// other as `Quint` at both ends goes ([D475]).
+    ///
+    /// [D475]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D475-two-kinds-of-ease-give-way-to-each-other.md
     pub(super) fn at(self, part: f64) -> f64 {
         let leaving = |ease: Ease, part: f64| 1.0 - ease.at(1.0 - part);
         match (self.enters, self.leaves) {
             (None, None) => part,
             (Some(enters), None) => enters.at(part),
             (None, Some(leaves)) => leaving(leaves, part),
+            (Some(enters), Some(leaves)) if enters != leaves => {
+                let quint = Some(Ease::Power(5));
+                let given = Shape {
+                    enters: quint,
+                    leaves: quint,
+                };
+                let (from, to) = (enters.at(part), leaving(leaves, part));
+                from + (to - from) * given.at(part)
+            }
             (Some(enters), Some(_)) if part < 0.5 => enters.at(part * 2.0) / 2.0,
             (Some(_), Some(leaves)) => f64::midpoint(1.0, leaving(leaves, part * 2.0 - 1.0)),
         }

@@ -74,7 +74,7 @@ fn ways(choice: usize) -> [bool; 2] {
 }
 
 /// How many pixels one unit of the layer's x and y spans.
-fn scales(space: &Space) -> [f32; 2] {
+pub(crate) fn scales(space: &Space) -> [f32; 2] {
     let [a, b, c, d, ..] = space.transform.as_coeffs();
     [a.hypot(b) as f32, c.hypot(d) as f32]
 }
@@ -1564,6 +1564,9 @@ pub struct Minimax {
     pub channel: MinimaxChannel,
     /// How out-of-bounds neighbours behave.
     pub edges: Edges,
+    /// Whether the window is the ellipse in its box, a disc where both radii
+    /// are one, instead of the box.
+    pub round: bool,
 }
 
 /// [`Minimax`] from `minimax`'s values in `space`.
@@ -1592,6 +1595,11 @@ pub(crate) fn minimax_plan(values: &[ParamValue], space: &Space) -> Minimax {
         operation,
         channel,
         edges,
+        round: x
+            && y
+            && values
+                .get(5)
+                .is_some_and(|v| matches!(*v, ParamValue::Choice(1))),
     }
 }
 
@@ -1686,34 +1694,134 @@ fn morph_line(
     }
 }
 
-/// Applies `op` separably along rows then columns of a `width × height` plane.
-#[allow(clippy::too_many_arguments)]
-fn morph_plane(
-    plane: &mut [f32],
+/// How `op` runs over a plane of pixels.
+struct Morph<'p> {
     width: usize,
     height: usize,
-    radius_x: f32,
-    radius_y: f32,
-    op: fn(f32, f32) -> f32,
-    edges: Edges,
-    bands: &mut Vec<f32>,
-) {
-    if radius_x > 0.0 {
-        par::rows(plane, width, MorphScratch::default, |_, row, scratch| {
-            morph_line(row, radius_x, op, edges, scratch);
-        });
+    plan: &'p Minimax,
+}
+
+impl Morph<'_> {
+    /// Applies `op` to `plane` over the window of the plan.
+    fn run(&self, plane: &mut [f32], op: fn(f32, f32) -> f32, bands: &mut Vec<f32>) {
+        match self.plan.round {
+            true => self.disc(plane, op),
+            false => self.rect(plane, op, bands),
+        }
     }
-    if radius_y > 0.0 {
-        let held = par::columns_holding(plane, width, |v| v.to_bits() != 0);
-        bands.resize(width * height, 0.0);
-        par::columns_in(
-            plane,
+
+    /// The box, along rows then columns.
+    fn rect(&self, plane: &mut [f32], op: fn(f32, f32) -> f32, bands: &mut Vec<f32>) {
+        let Morph {
             width,
             height,
-            bands,
-            |x| held[x],
-            MorphScratch::default,
-            |column, scratch| morph_line(column, radius_y, op, edges, scratch),
+            plan,
+        } = *self;
+        let (radius_x, radius_y, edges) = (plan.radius_x, plan.radius_y, plan.edges);
+        if radius_x > 0.0 {
+            par::rows(plane, width, MorphScratch::default, |_, row, scratch| {
+                morph_line(row, radius_x, op, edges, scratch);
+            });
+        }
+        if radius_y > 0.0 {
+            let held = par::columns_holding(plane, width, |v| v.to_bits() != 0);
+            bands.resize(width * height, 0.0);
+            par::columns_in(
+                plane,
+                width,
+                height,
+                bands,
+                |x| held[x],
+                MorphScratch::default,
+                |column, scratch| morph_line(column, radius_y, op, edges, scratch),
+            );
+        }
+    }
+
+    /// The disc, one row of the window after another. The stretch a row of
+    /// it covers is that of two stretches as long as a power of two, which
+    /// are worked out once for every row and power; its ends, a fraction of
+    /// a pixel, are mixed in as [`morph_line`] mixes them.
+    fn disc(&self, plane: &mut [f32], op: fn(f32, f32) -> f32) {
+        let Morph {
+            width,
+            height,
+            plan,
+        } = *self;
+        let most = plan.radius_x.min(width as f32) as usize + 1;
+        // Every row with as much beyond its ends as the window reaches.
+        let long = width + 2 * most;
+        let mut powers: Vec<Vec<f32>> = Vec::new();
+        let mut first = vec![0.0; long * height];
+        par::rows(
+            &mut first,
+            long,
+            || (),
+            |y, line, ()| {
+                let row = &plane[y * width..(y + 1) * width];
+                let (left, right) = match plan.edges {
+                    Edges::Transparent => (0.0, 0.0),
+                    Edges::Repeat | Edges::Mirror => (row[0], row[width - 1]),
+                };
+                line[..most].fill(left);
+                line[most..most + width].copy_from_slice(row);
+                line[most + width..].fill(right);
+            },
+        );
+        powers.push(first);
+        while 2 << (powers.len() - 1) <= 2 * most + 1 {
+            let half = 1 << (powers.len() - 1);
+            let before = &powers[powers.len() - 1];
+            let mut next = vec![0.0; long * height];
+            par::rows(
+                &mut next,
+                long,
+                || (),
+                |y, line, ()| {
+                    let from = &before[y * long..(y + 1) * long];
+                    let far = &from[half.min(long)..];
+                    for ((out, a), b) in line.iter_mut().zip(from).zip(far) {
+                        *out = op(*a, *b);
+                    }
+                },
+            );
+            powers.push(next);
+        }
+        let up = plan.radius_y.min(height as f32) as isize;
+        let outside = matches!(plan.edges, Edges::Transparent);
+        par::rows(
+            plane,
+            width,
+            || (),
+            |y, line, ()| {
+                for down in -up..=up {
+                    let at = y as isize + down;
+                    let inside = (0..height as isize).contains(&at);
+                    if !inside && outside {
+                        line.iter_mut().for_each(|out| *out = op(*out, 0.0));
+                        continue;
+                    }
+                    let at = at.clamp(0, height as isize - 1) as usize;
+                    let away = down as f32 / plan.radius_y;
+                    let reach = plan.radius_x * (1.0 - away * away).max(0.0).sqrt();
+                    let reach = reach.min(width as f32);
+                    let whole = reach as usize;
+                    let share = reach - whole as f32;
+                    let across = 2 * whole + 1;
+                    let power = across.ilog2() as usize;
+                    let row = &powers[power][at * long..(at + 1) * long];
+                    let near = &row[most - whole..];
+                    let far = &row[most + whole + 1 - (1 << power)..];
+                    let ends = &powers[0][at * long..(at + 1) * long];
+                    let left = &ends[most - whole - 1..];
+                    let right = &ends[most + whole + 1..];
+                    for x in 0..line.len() {
+                        let low = op(near[x], far[x]);
+                        let high = op(low, op(left[x], right[x]));
+                        line[x] = op(line[x], low + (high - low) * share);
+                    }
+                }
+            },
         );
     }
 }
@@ -1761,7 +1869,8 @@ impl Extremum {
 }
 
 /// `minimax`, see [`Minimax`]. Operates on straight channel values over a
-/// separable `(2r_x + 1) × (2r_y + 1)` box window and re-premultiplies by the
+/// `(2r_x + 1) × (2r_y + 1)` box window, or the ellipse in it, and
+/// re-premultiplies by the
 /// resulting alpha. A pixel keeps its own straight value as it is; what a
 /// partly covered neighbour lends is held to what its 8-bit rounding lets
 /// be known ([`Extremum::known`]), so the rounding dividing by a small alpha
@@ -1785,6 +1894,11 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
         MinimaxOperation::MaximumThenMinimum => &[Extremum::Max, Extremum::Min],
     };
     let mut bands = Vec::new();
+    let morph = Morph {
+        width,
+        height,
+        plan: &plan,
+    };
     // Each pass of a straight colour plane: the extremum of the neighbours'
     // values as far as their rounding lets them be known, and the pixel's
     // own value as it is. `alphas` holds the alpha the plane's values belong
@@ -1792,16 +1906,7 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     let run = |mut plane: Vec<f32>, alphas: &[&[f32]], bands: &mut Vec<f32>| -> Vec<f32> {
         for (&extremum, alpha) in ops.iter().zip(alphas) {
             let mut known = par::map(&plane[..], |i, &v| extremum.known(v, alpha[i]));
-            morph_plane(
-                &mut known,
-                width,
-                height,
-                plan.radius_x,
-                plan.radius_y,
-                extremum.op(),
-                plan.edges,
-                bands,
-            );
+            morph.run(&mut known, extremum.op(), bands);
             par::each_with(&mut plane[..], &known, |_, v, &k| *v = extremum.op()(*v, k));
         }
         plane
@@ -1838,16 +1943,7 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
             let mut alphas = vec![own_alpha.clone()];
             for &extremum in ops {
                 let mut next = alphas[alphas.len() - 1].clone();
-                morph_plane(
-                    &mut next,
-                    width,
-                    height,
-                    plan.radius_x,
-                    plan.radius_y,
-                    extremum.op(),
-                    plan.edges,
-                    &mut bands,
-                );
+                morph.run(&mut next, extremum.op(), &mut bands);
                 alphas.push(next);
             }
             let before: Vec<&[f32]> = alphas[..ops.len()].iter().map(Vec::as_slice).collect();
@@ -1879,16 +1975,7 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
         MinimaxChannel::Alpha => {
             let mut alpha = own_alpha;
             for &extremum in ops {
-                morph_plane(
-                    &mut alpha,
-                    width,
-                    height,
-                    plan.radius_x,
-                    plan.radius_y,
-                    extremum.op(),
-                    plan.edges,
-                    &mut bands,
-                );
+                morph.run(&mut alpha, extremum.op(), &mut bands);
             }
             par::each_with(pixels.data_mut(), &alpha, |_, p, &a| {
                 let new_a = a.clamp(0.0, 1.0);

@@ -166,6 +166,8 @@ impl Params {
             rim_power: 1.0,
             bands: 0,
             band_softness: 0.0,
+            specular_color: [1.0; 3],
+            two_sided: 1.0,
         };
 
         let mut lights = Vec::with_capacity(2);
@@ -180,6 +182,10 @@ impl Params {
                 radius: 1.0,
                 cone: 0.0,
                 cone_feather: 0.0,
+                cone_spill: 0.0,
+                shadow: 0.0,
+                shadow_softness: 0.0,
+                shadow_bias: 1.0,
             });
         }
         let ld = if light_depth_raw != 0.0 {
@@ -204,6 +210,10 @@ impl Params {
                         radius: 1.0,
                         cone: 0.0,
                         cone_feather: 0.0,
+                        cone_spill: 0.0,
+                        shadow: 0.0,
+                        shadow_softness: 0.0,
+                        shadow_bias: 1.0,
                     });
                 }
                 2 => {
@@ -219,6 +229,10 @@ impl Params {
                         radius: 1.0,
                         cone: 0.0,
                         cone_feather: 0.0,
+                        cone_spill: 0.0,
+                        shadow: 0.0,
+                        shadow_softness: 0.0,
+                        shadow_bias: 1.0,
                     });
                 }
                 _ => {}

@@ -538,7 +538,7 @@ expression: text
       ],
       "broadcast": false,
       "spatial": false,
-      "doc": "how deep in px a 3D `rect` or `shapes` layer's outline is pushed back into a solid with walls; 0 leaves it a plane"
+      "doc": "how deep in px a 3D `rect`, `shapes` or `text` layer's outline is pushed back into a solid with walls; 0 leaves it a plane"
     },
     {
       "name": "bevel",
@@ -611,6 +611,249 @@ expression: text
       "broadcast": false,
       "spatial": false,
       "doc": "a multiplier on a camera's depth-of-field blur, 1 by default; 0 draws sharp"
+    },
+    {
+      "name": "cone-spill",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        180.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how many degrees past its edge a spot light's cone fades out over, by the cosine of the angle; 0 ends it at its edge"
+    },
+    {
+      "name": "specular-color",
+      "type": "color",
+      "rest": {
+        "value": "#FFFFFF"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the colour a lit 3D layer's highlights are of under white light, whose alpha is not read"
+    },
+    {
+      "name": "bevel-depth",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far back into its depth a solid's bevel goes, in px, held within `extrude`; 0 is as far as it goes in from the outline, its `bevel`"
+    },
+    {
+      "name": "side-specular-color",
+      "type": "color",
+      "rest": {
+        "value": "#00000000"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the colour the highlights on a lit solid's walls and bevel are of, laid by its alpha over its `specular-color`; transparent at rest"
+    },
+    {
+      "name": "side-shininess",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how tight the highlights on a lit solid's walls and bevel are, as `shininess` says; 0 is as tight as on its front"
+    },
+    {
+      "name": "bevel-out",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in px a solid's walls stand out from its outline, its bevel going on out to them, corners sharp, while its front stays as it is drawn"
+    },
+    {
+      "name": "near",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in front of a camera, in px along the way it looks, 3D layers start to show: what is nearer is cut away; 0 cuts nothing before the camera"
+    },
+    {
+      "name": "opaque-at",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in front of a camera, in px along the way it looks, 3D layers are whole; between there and `clear-at` they fade, on either side of the two they stay as they are there. The same as `clear-at` fades nothing"
+    },
+    {
+      "name": "clear-at",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in front of a camera, in px along the way it looks, 3D layers are gone, farther or nearer than `opaque-at`"
+    },
+    {
+      "name": "roll",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        -360.0,
+        360.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how many degrees round an upright cylinder a 3D layer's width goes: it stays where it was along its middle, its sides go away from the viewer, or towards them below 0; 0 is flat"
+    },
+    {
+      "name": "bevel-back",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far forward from a solid's back its back edge is bevelled too, in px, as far across as its front edge is and within `extrude`; 0 leaves the back edge sharp"
+    },
+    {
+      "name": "shadow",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        1.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how much of a spot light's light its shadows take, where a sphere or a flat rect stands between it and a lit 3D layer: 1 all of it, 0 casts none"
+    },
+    {
+      "name": "shadow-softness",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        1.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how wide the soft edge of a spot light's shadows is, as a share of how wide it shines where they fall, its `cone-spill` included; 0 is sharp"
+    },
+    {
+      "name": "shadow-bias",
+      "type": "number",
+      "rest": {
+        "value": "1"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        1.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far a surface is let off darkening itself by a soft shadow of a spot light, as a share of how wide it shines there: well below `shadow-softness` a surface that leans away from the light darkens a little, as a drawn shadow map does; 1 never does"
+    },
+    {
+      "name": "sweep-start",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "where the part of a sphere that is drawn starts, in degrees round its Y axis from its right side by way of the side that faces the viewer"
+    },
+    {
+      "name": "sweep-end",
+      "type": "number",
+      "rest": {
+        "value": "360"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "where the part of a sphere that is drawn ends, in degrees as `sweep-start` is; 360 or more past it is all of the sphere, less opens it to its inside"
+    },
+    {
+      "name": "two-sided",
+      "type": "number",
+      "rest": {
+        "value": "1"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        1.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far a lit 3D layer seen from behind is lit as its front would be there; at 0 its back, or the inside of a sphere, is as bright as the front it belongs to, dark where that is turned away from the light. A solid's faces are always lit from outside"
     }
   ],
   "shapes": [
@@ -1453,10 +1696,11 @@ expression: text
           "name": "width-space",
           "choices": [
             "layer",
-            "screen"
+            "screen",
+            "canvas"
           ],
           "default": "layer",
-          "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
+          "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance; `screen`, px of the frame at any scale or distance; or `canvas`, for a 3D layer px of the composition it sits in at any distance, for a flat one as `layer`"
         },
         {
           "name": "composite",
@@ -1577,6 +1821,16 @@ expression: text
           ],
           "default": "premultiplied",
           "doc": "what mixes between stops that are not equally opaque: `premultiplied`, each colour weighs as much as it is opaque; `straight`, colour and opacity mix apart, so the colour of a clear stop shows near it"
+        },
+        {
+          "name": "past-ends",
+          "choices": [
+            "hold",
+            "repeat",
+            "mirror"
+          ],
+          "default": "hold",
+          "doc": "what shows before `start` and after `end`: `hold`, the end colours; `repeat`, the gradient again; `mirror`, again with every other one backwards"
         },
         {
           "name": "composite",
@@ -1986,10 +2240,11 @@ expression: text
           "name": "width-space",
           "choices": [
             "layer",
-            "screen"
+            "screen",
+            "canvas"
           ],
           "default": "layer",
-          "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
+          "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance; `screen`, px of the frame at any scale or distance; or `canvas`, for a 3D layer px of the composition it sits in at any distance, for a flat one as `layer`"
         },
         {
           "name": "mix",
@@ -1999,6 +2254,16 @@ expression: text
           ],
           "default": "premultiplied",
           "doc": "what mixes between stops that are not equally opaque: `premultiplied`, each colour weighs as much as it is opaque; `straight`, colour and opacity mix apart, so the colour of a clear stop shows near it"
+        },
+        {
+          "name": "past-ends",
+          "choices": [
+            "hold",
+            "repeat",
+            "mirror"
+          ],
+          "default": "hold",
+          "doc": "what shows before `start` and after `end`: `hold`, the end colours; `repeat`, the gradient again; `mirror`, again with every other one backwards"
         },
         {
           "name": "composite",
@@ -2102,6 +2367,15 @@ expression: text
           ],
           "default": "merge",
           "doc": "`merge` keeps the outlines as they are, one after another; the others combine the areas inside them, the first outline with each next one in turn: `add` takes either, `subtract` the first without the next, `intersect` both, `exclude` one but not both"
+        },
+        {
+          "name": "start",
+          "choices": [
+            "sweep",
+            "foot"
+          ],
+          "default": "sweep",
+          "doc": "where each outline the areas leave starts and which way it runs, which a `trim` after it counts from: `sweep`, as combining them leaves it, clockwise; `foot`, at the end of the first side that rises from its lowest point, counterclockwise, a hole the other way, and each an outline of its own"
         }
       ],
       "input": null,
@@ -2437,6 +2711,15 @@ expression: text
           ],
           "default": "miter",
           "doc": "how the moved sides meet where the outline turns away from them"
+        },
+        {
+          "name": "loops",
+          "choices": [
+            "keep",
+            "cut"
+          ],
+          "default": "keep",
+          "doc": "what becomes of the loops the moved sides make where an outline is too narrow for the amount: `keep` draws them; `cut` moves the area the outline covers, out by an amount above 0 whichever way it runs, and leaves only what is as far inside it, or as near to it outside, as the amount says"
         }
       ],
       "input": null,
@@ -7603,6 +7886,63 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "the farthest a pixel moves up or down, in px"
+        },
+        {
+          "name": "horizontal-rest",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the level of the map that moves nothing across; a clear map is at it"
+        },
+        {
+          "name": "vertical-rest",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the level of the map that moves nothing up or down; a clear map is at it"
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much nearer to `center` each pixel is read where the level of `zoom-from` is 1, as a share of how far it is"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the point `zoom` draws the layer out from, in px of the layer"
         }
       ],
       "settings": [
@@ -7656,10 +7996,23 @@ expression: text
           "name": "edges",
           "choices": [
             "clear",
-            "wrap"
+            "wrap",
+            "repeat"
           ],
           "default": "clear",
-          "doc": "whether what moves past the layer's box comes back on the other side"
+          "doc": "what a pixel moved past the layer's box reads: nothing, its other side or its edge"
+        },
+        {
+          "name": "zoom-from",
+          "choices": [
+            "luminance",
+            "red",
+            "green",
+            "blue",
+            "alpha"
+          ],
+          "default": "luminance",
+          "doc": "which level of the map `zoom` goes by"
         }
       ],
       "input": {
@@ -7731,6 +8084,15 @@ expression: text
           ],
           "default": "on",
           "doc": "whether the matte layer's colour is read laid over black (`on`), so its transparent parts read as 0, or as its own colour (`off`)"
+        },
+        {
+          "name": "keeps",
+          "choices": [
+            "color",
+            "light"
+          ],
+          "default": "color",
+          "doc": "what stays of the layer where its alpha is replaced: its own colour (`color`), or how much of it was seen (`light`), up to the new alpha"
         }
       ],
       "input": {
@@ -8405,10 +8767,11 @@ expression: text
           "name": "edges",
           "choices": [
             "repeat",
-            "mirror"
+            "mirror",
+            "hold"
           ],
           "default": "repeat",
-          "doc": "whether every other tile flips"
+          "doc": "whether the tiles are alike, every other one flips, or there is one, whose outermost px are drawn out past it"
         },
         {
           "name": "shift",
@@ -11752,6 +12115,596 @@ expression: text
       "timed": false
     },
     {
+      "name": "simplex-noise",
+      "role": "effect",
+      "doc": "fills the layer with gradient noise, in layers, between two colours",
+      "primary": {
+        "property": "depth"
+      },
+      "properties": [
+        {
+          "name": "scale-x",
+          "type": "number",
+          "rest": {
+            "value": "960"
+          },
+          "components": [],
+          "range": [
+            0.01,
+            1000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide a cell of the noise is, in px"
+        },
+        {
+          "name": "scale-y",
+          "type": "number",
+          "rest": {
+            "value": "960"
+          },
+          "components": [],
+          "range": [
+            0.01,
+            1000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how high a cell of the noise is, in px"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the point the noise is counted from, in px of the layer"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the noise is turned, in degrees clockwise"
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far through the noise the picture lies, in cells; moving it lets the noise seethe"
+        },
+        {
+          "name": "detail",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            20.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many layers there are, each half the size and half the weight of the one before; a fraction weighs the last"
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the layers go from the middle, 1 as they are"
+        },
+        {
+          "name": "brightness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "what is added to the noise, 1 from black to white"
+        },
+        {
+          "name": "low",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour where the noise is 0"
+        },
+        {
+          "name": "high",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour where the noise is 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "layers",
+          "choices": [
+            "plain",
+            "folded"
+          ],
+          "default": "plain",
+          "doc": "whether each layer counts as it is, or as how far it lies from its middle, which leaves creases"
+        },
+        {
+          "name": "polarity",
+          "choices": [
+            "normal",
+            "inverted"
+          ],
+          "default": "normal",
+          "doc": "whether the noise is turned over"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "sheet",
+      "role": "effect",
+      "doc": "lays the layer on a sheet in space, pushed out where a map is bright, twisted along its length, and lit: ribbons, flags, waves of cloth",
+      "primary": {
+        "property": "relief"
+      },
+      "properties": [
+        {
+          "name": "relief",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far towards the camera the sheet is pushed where the map is white, in px"
+        },
+        {
+          "name": "lift",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far towards the camera all of the sheet lies, in px"
+        },
+        {
+          "name": "twist",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the sheet's right end is turned from its left one, in degrees; its foot comes towards the camera on the right"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many times as large as the layer's box the sheet is"
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "2000"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            1000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the camera is from the sheet, in px"
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "rest": {
+            "value": "2000"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            1000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how long the camera's lens is, in px; as far as `distance`, a flat sheet looks as the layer does"
+        },
+        {
+          "name": "columns",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            400.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many flat cells the sheet is made of across"
+        },
+        {
+          "name": "rows",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            400.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many flat cells the sheet is made of down"
+        },
+        {
+          "name": "light-elevation",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far up the light comes from, in degrees; 0 is from the camera"
+        },
+        {
+          "name": "light-azimuth",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far to the right the light comes from, in degrees; 0 is from the camera"
+        },
+        {
+          "name": "ambient",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how bright the sheet is where no light falls, 0 to 1"
+        },
+        {
+          "name": "diffuse",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how bright the sheet is where it faces the light, 1 as the layer is"
+        },
+        {
+          "name": "specular",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how bright the light shines back from the sheet"
+        },
+        {
+          "name": "shininess",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how small and sharp the shine is"
+        },
+        {
+          "name": "light-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour of the light"
+        }
+      ],
+      "settings": [
+        {
+          "name": "lighting",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether the light falls on the sheet, or it looks as bright as the layer"
+        }
+      ],
+      "input": {
+        "key": "map",
+        "reads": "laid"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "row-slip",
+      "role": "effect",
+      "doc": "slides the layer's rows sideways, by a slant and a wave down it, each by whole px, and brings in at one side what leaves at the other, as a television without hold",
+      "primary": {
+        "property": "across"
+      },
+      "properties": [
+        {
+          "name": "across",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far every row slides to the right, in px"
+        },
+        {
+          "name": "drop",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the layer rolls down, in px"
+        },
+        {
+          "name": "skew",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much further to the right the lowest row slides than the topmost, in px"
+        },
+        {
+          "name": "amplitude",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far a wave slides the rows, to either side, in px"
+        },
+        {
+          "name": "waves",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many waves there are from the top to the bottom"
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100000.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far down the waves have run, in waves"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "prism",
+      "role": "effect",
+      "doc": "throws the layer's colours out along rays from `center`, each as far as a prism does, so its edges fringe in the colours of the rainbow",
+      "primary": {
+        "property": "distance"
+      },
+      "properties": [
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the light is thrown: a percentage of each pixel's distance from `center`"
+        },
+        {
+          "name": "strength",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of each colour is thrown, 0 to 1"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the point the light is thrown away from, in px of the layer"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how soft the colours are, not the alpha: the standard deviation of a Gaussian, in px"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "radial-fast-blur",
       "role": "effect",
       "doc": "streaks the layer outward along rays from a point with exponential decay",
@@ -12992,7 +13945,7 @@ expression: text
     {
       "name": "minimax",
       "role": "effect",
-      "doc": "replaces each pixel's active channels with the minimum or maximum over a separable axis-aligned box window of radius `radius` px",
+      "doc": "replaces each pixel's active channels with the minimum or maximum over a box, or the disc in it, of radius `radius` px",
       "primary": {
         "property": "radius"
       },
@@ -13056,6 +14009,15 @@ expression: text
           ],
           "default": "transparent",
           "doc": "what lies beyond the frame's edges: transparent black, or the edge pixels repeated so borders do not shrink"
+        },
+        {
+          "name": "window",
+          "choices": [
+            "box",
+            "disc"
+          ],
+          "default": "box",
+          "doc": "whether each pixel looks over a box or the disc in it, which rounds what grows; one direction alone is a line either way"
         }
       ],
       "input": null,
@@ -13694,6 +14656,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how many blocks down the layer's box, rounded to a whole number"
+        },
+        {
+          "name": "block",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the side of each block in px, from the box's top left corner, the last ones cut by its edges; 0 counts them by `columns` and `rows`"
         }
       ],
       "settings": [
@@ -16532,6 +17509,22 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "gradient",
+      "role": "gradient",
+      "doc": "the colours of the text's `gradient` as they move, in place of its `stops`",
+      "primary": {
+        "items": [
+          "stop"
+        ]
+      },
+      "properties": [],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
     }
   ],
   "selectors": [
@@ -17031,6 +18024,12 @@ expression: text
       "name": "stroke-join",
       "form": "`miter`, `round` or `bevel`",
       "doc": "the shape of the stroke at the corners of the glyphs; `miter` by default",
+      "on_layer": false
+    },
+    {
+      "name": "stroke-space",
+      "form": "`layer`, `screen` or `canvas`",
+      "doc": "what the stroke's lengths are measured in: `layer`, by default, the layer's own px, scaled with it and by a camera's distance; `screen`, px of the frame at any scale or distance; or `canvas`, for a 3D layer px of the composition it sits in at any distance, for a flat one as `layer`",
       "on_layer": false
     },
     {

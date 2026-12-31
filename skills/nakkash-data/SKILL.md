@@ -53,7 +53,7 @@ Above the CSV's header, as keys beside `rows` in JSON, or as options:
 | before the data moves | 0.3-0.8 s, headline readable from frame 0 |
 | one bar, or a headline number | 0.9-1 s, eased out; 0.1-0.15 s between bars |
 | one row of a race | 1 s, with a short rest; 0.6 s beyond 7 rows |
-| the finished chart | at least 2.4 s; in a film of 10 s and longer let something small keep moving, as `check` warns of a picture that stands still |
+| the finished chart | at least 2.4 s; in a film of 10 s and longer let something small keep moving, so that the picture does not stand still |
 
 Ease the value, not only the opacity: a bar and its number run on one curve and agree on every frame.
 

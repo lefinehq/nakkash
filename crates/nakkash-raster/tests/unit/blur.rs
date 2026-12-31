@@ -1538,6 +1538,7 @@ fn minimax_edge_mode_controls_border_shrink_and_scales_per_axis() {
             operation: MinimaxOperation::MaximumThenMinimum,
             channel: MinimaxChannel::Color,
             edges: Edges::Repeat,
+            round: false,
         }
     );
 
@@ -1700,4 +1701,55 @@ fn cross_blur_spreads_along_horizontal_and_vertical_axes() {
     assert!(img.get(6, 8)[3] > 0.01);
     // Diagonal remains zero since horizontal and vertical passes are independent.
     assert_eq!(img.get(6, 6)[3], 0.0);
+}
+
+#[test]
+fn a_disc_grows_a_dot_into_a_disc() {
+    let mut pixels = Pixels::transparent(15, 13);
+    let at = 6 * 15 + 7;
+    pixels.data_mut()[at] = [1.0; 4];
+    let values = [
+        ParamValue::Number(4.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+    ];
+    let space = Space::default();
+    minimax(&mut pixels, &values, &space);
+    for (i, pixel) in pixels.data().iter().enumerate() {
+        let (x, y) = ((i % 15) as f32 - 7.0, (i / 15) as f32 - 6.0);
+        // How much of the px at the end of its row the disc covers.
+        let reach = (16.0 - y * y).max(0.0).sqrt();
+        let wanted = if x.abs() <= reach.floor() && y.abs() <= 4.0 {
+            1.0
+        } else if x.abs() == reach.floor() + 1.0 && y.abs() <= 4.0 {
+            reach.fract()
+        } else {
+            0.0
+        };
+        assert!((pixel[3] - wanted).abs() < 1e-6, "{x} {y}: {pixel:?}");
+    }
+}
+
+#[test]
+fn a_disc_wider_than_the_picture_takes_the_most_of_it() {
+    let mut pixels = Pixels::transparent(4, 3);
+    pixels.data_mut()[5] = [0.5, 0.0, 0.0, 1.0];
+    let values = [
+        ParamValue::Number(900.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(1),
+    ];
+    minimax(&mut pixels, &values, &Space::default());
+    assert!(
+        pixels
+            .data()
+            .iter()
+            .all(|pixel| *pixel == [0.5, 0.0, 0.0, 1.0])
+    );
 }

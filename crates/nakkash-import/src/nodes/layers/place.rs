@@ -9,10 +9,13 @@ use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
 
 use super::arithmetic::Sum;
 use super::computed::{CLOSE, Computed, Wants};
+use super::matte::{ALPHA, Taken};
 use super::{Lowering, Picture, STRETCHES, Single, transform_of};
 use crate::channel::{Channel, Kind, frames, straight};
 use crate::layered::groups;
-use crate::model::{BlendMode, Child, Layer, LayerKind, Property, Spatial, Stream, Value as Kept};
+use crate::model::{
+    BlendMode, Child, Color, Layer, LayerKind, Property, Spatial, Stream, Value as Kept,
+};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Polyline, Value};
 
@@ -95,6 +98,8 @@ fn blend(mode: &str) -> Option<BlendMode> {
         "Multiply" => BlendMode::Multiply,
         "ColorBurn" | "Color Burn" => BlendMode::ColorBurn,
         "LinearBurn" | "Linear Burn" => BlendMode::LinearBurn,
+        "DarkerColor" => BlendMode::DarkerColor,
+        "LighterColor" => BlendMode::LighterColor,
         "Lighten" => BlendMode::Lighten,
         "ColorDodge" | "Color Dodge" => BlendMode::ColorDodge,
         "LinearDodge" | "Linear Dodge" => BlendMode::LinearDodge,
@@ -112,6 +117,22 @@ fn blend(mode: &str) -> Option<BlendMode> {
         "Luminosity" => BlendMode::Luminosity,
         _ => return None,
     })
+}
+
+/// What a mode that changes nothing by one colour lays its foreground on:
+/// it goes by the colours multiplied by their alpha.
+fn ground(mode: BlendMode) -> Option<Color> {
+    let gray = |v: f64| Color {
+        r: v,
+        g: v,
+        b: v,
+        a: 1.0,
+    };
+    match mode {
+        BlendMode::ColorDodge | BlendMode::Difference => Some(gray(0.0)),
+        BlendMode::ColorBurn => Some(gray(1.0)),
+        _ => None,
+    }
 }
 
 impl<'c> Lowering<'c> {
@@ -137,7 +158,8 @@ impl<'c> Lowering<'c> {
             None | Some("Over") => {}
             // One is cut to where the other is, or to where it is not.
             Some(
-                operator @ ("Mask" | "Stencil" | "In" | "Held Out" | "Atop" | "XOr" | "Under"),
+                operator @ ("Mask" | "Stencil" | "In" | "Held Out" | "Atop" | "XOr" | "Under"
+                | "Disjoint"),
             ) => {
                 let below = below?;
                 let whole = Channel::Still(1.0);
@@ -149,20 +171,21 @@ impl<'c> Lowering<'c> {
                 format!("the operator `{operator}` (put over its background)"),
             ),
         }
+        let is_normal = matches!(blend(&mode), Some(BlendMode::Normal));
+        let plain = moved.is_rest()
+            && above.size == to
+            && opacity.still() == Some(1.0)
+            && !self.slots.sets(&(id, "Blend".to_owned()))
+            && self.graph.input(id, "EffectMask").is_none();
+        // What adds to the picture below lies straight over it.
+        if is_normal && plain && above.adds() {
+            let mut above = above;
+            let below = below.into_iter().flat_map(|below| below.layers);
+            above.layers.extend(below);
+            return Some(above);
+        }
         if above.is_thinned() {
-            let plain = moved.is_rest()
-                && above.size == to
-                && opacity.still() == Some(1.0)
-                && !self.slots.sets(&(id, "Blend".to_owned()))
-                && self.graph.input(id, "EffectMask").is_none();
-            if matches!(blend(&mode), Some(BlendMode::Normal)) {
-                if plain {
-                    let mut above = above;
-                    above
-                        .layers
-                        .extend(below.into_iter().flat_map(|below| below.layers));
-                    return Some(above);
-                }
+            if is_normal {
                 // What each of the two is done is done to their sum.
                 let size = above.size;
                 let [added, own] = [0, 1].map(|at| {
@@ -186,12 +209,29 @@ impl<'c> Lowering<'c> {
                 "a colour of an alpha below 1 that is blended (nothing of what is below it shows through)",
             );
         }
-        let mut above = self.laid(id, above, &moved, to, &opacity);
-        match blend(&mode) {
-            Some(BlendMode::Normal) => {}
-            Some(mode) => above.layers[0].blend_mode = mode,
-            None => self.note(id, format!("the apply mode `{mode}` (put over as Normal)")),
+        let mode = blend(&mode).unwrap_or_else(|| {
+            self.note(id, format!("the apply mode `{mode}` (put over as Normal)"));
+            BlendMode::Normal
+        });
+        if mode != BlendMode::Normal
+            && let Some(below) = below
+        {
+            let filled = self.fills(id, "Background", 0);
+            let plain = self.twin(&above);
+            let plain = self.laid(id, plain, &moved, to, &opacity);
+            let above = match ground(mode) {
+                None => self.twin(&plain),
+                Some(ground) => {
+                    let above = self.whole(id, above, false);
+                    let above = self.beyond(id, above, &moved, to);
+                    let above = self.moved(id, above, &moved, to);
+                    let above = self.on(id, above.layers, to, ground);
+                    self.laid(id, above, &Move::to(Spot::middle()), to, &opacity)
+                }
+            };
+            return Some(self.blended_over(id, below, [above, plain], mode, filled));
         }
+        let mut above = self.laid(id, above, &moved, to, &opacity);
         let Some(below) = below else {
             return Some(above);
         };
@@ -202,6 +242,111 @@ impl<'c> Lowering<'c> {
             layers: above.layers,
             single,
         })
+    }
+
+    /// `above` over `below` by the apply mode `mode`, which counts what is
+    /// below as over black: where that is see-through too, the alpha is what
+    /// the two have as they are ([D469]). `above` is on the ground its mode
+    /// has, and `plain` is it without.
+    ///
+    /// [D469]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D469-an-apply-mode-counts-what-is-below-as-over-black.md
+    fn blended_over(
+        &mut self,
+        id: Id,
+        below: Picture,
+        [mut above, plain]: [Picture; 2],
+        mode: BlendMode,
+        filled: bool,
+    ) -> Picture {
+        let size = below.size;
+        above.layers[0].blend_mode = mode;
+        // These follow the usual sum where what is below is see-through.
+        const USUAL: [BlendMode; 5] = [
+            BlendMode::Screen,
+            BlendMode::Exclusion,
+            BlendMode::LinearBurn,
+            BlendMode::DarkerColor,
+            BlendMode::LighterColor,
+        ];
+        const BY_HUE: [BlendMode; 4] = [
+            BlendMode::Hue,
+            BlendMode::Saturation,
+            BlendMode::Color,
+            BlendMode::Luminosity,
+        ];
+        if BY_HUE.contains(&mode) {
+            self.note(
+                id,
+                "an apply mode of hues (by another measure of how bright one is)",
+            );
+        }
+        let alike = USUAL.contains(&mode);
+        if filled || alike {
+            above.layers.extend(below.layers);
+            return Picture {
+                size,
+                layers: above.layers,
+                single: None,
+            };
+        }
+        let below = self.single(id, below);
+        let own = self.twin(&below);
+        above.layers.extend(below.layers);
+        let colors = self.blackened(
+            id,
+            Picture {
+                size,
+                layers: above.layers,
+                single: None,
+            },
+        );
+        let alphas = [own, plain].map(|picture| self.single(id, picture));
+        let alphas = alphas.map(|picture| self.picked(id, picture, [Taken::Own(ALPHA); 3]));
+        let alpha = self.blended(id, alphas, Sum::Blended(BlendMode::Screen));
+        match mode {
+            // It may make more of a colour than there is alpha.
+            BlendMode::ColorDodge => self.rejoined(id, colors, alpha),
+            _ => self.parted(id, colors, alpha),
+        }
+    }
+
+    /// Whether what the input `name` of `id` takes is opaque all over, as
+    /// far as its tools say.
+    fn fills(&mut self, id: Id, name: &str, deep: usize) -> bool {
+        const DEEPEST: usize = 32;
+        let Source::Tool(port) = self.graph.source(id, name) else {
+            return false;
+        };
+        let id = self.past_routers(port.tool);
+        let kind = self.graph.tool(id).kind.clone();
+        if deep >= DEEPEST || self.graph.tool(id).off {
+            return false;
+        }
+        match kind.as_str() {
+            "Background" => {
+                let plain = self.graph.input(id, "EffectMask").is_none();
+                let corners = ["TopLeft", "TopRight", "BottomLeft", "BottomRight"];
+                let kind = self.choice(id, "Type");
+                plain
+                    && match kind.as_deref() {
+                        Some("Gradient") => {
+                            self.stops_of(id).iter().all(|stop| stop.color[3] >= 1.0)
+                        }
+                        None | Some("Solid") => {
+                            self.number(id, "TopLeftAlpha", 1.0).still() == Some(1.0)
+                        }
+                        Some(_) => corners.iter().all(|corner| {
+                            self.number(id, &format!("{corner}Alpha"), 1.0).still() == Some(1.0)
+                        }),
+                    }
+            }
+            "Merge" => {
+                let over = self.choice(id, "Operator").is_none_or(|how| how == "Over");
+                over && self.fills(id, "Background", deep + 1)
+            }
+            "MultiMerge" => self.fills(id, "Background", deep + 1),
+            _ => false,
+        }
     }
 
     /// `picture` as one layer, moved, masked and faded as the merge `id` does
@@ -252,6 +397,22 @@ impl<'c> Lowering<'c> {
                     single: None,
                 }
             }
+            // Each in what the other leaves see-through, so both whole where
+            // there is room for them.
+            "Disjoint" => {
+                let size = below.size;
+                let mut layers = above.layers;
+                if let Some(above) = layers.first_mut() {
+                    above.blend_mode = BlendMode::AlphaAdd;
+                }
+                layers.extend(below.layers);
+                let both = Picture {
+                    size,
+                    layers,
+                    single: None,
+                };
+                self.settled(id, both)
+            }
             // Each where the other is or is not, added.
             _ => {
                 let (own, other) = (self.twin(&above), self.twin(&below));
@@ -298,6 +459,7 @@ impl<'c> Lowering<'c> {
     /// the first lies lowest. Each is shown while its switch is on.
     pub(super) fn stacked(&mut self, id: Id) -> Option<Picture> {
         let mut picture = self.wired(id, "Background");
+        let filled = self.fills(id, "Background", 0);
         for number in self.order(id) {
             let input = format!("Layer{number}.Foreground");
             let switch = format!("LayerEnabled{number}");
@@ -315,6 +477,30 @@ impl<'c> Lowering<'c> {
             let to = picture.as_ref().map_or(above.size, |below| below.size);
             let above = self.whole(id, above, false);
             let above = self.moved(id, above, &Move::to(Spot::middle()), to);
+            let names = ["ApplyMode", "Blend"].map(|name| format!("Layer{number}.{name}"));
+            let mode = self.choice(id, &names[0]).unwrap_or("Normal".into());
+            let mode = blend(&mode).unwrap_or_else(|| {
+                self.note(id, format!("the apply mode `{mode}` (put over as Normal)"));
+                BlendMode::Normal
+            });
+            let share = self.number(id, &names[1], 1.0);
+            if mode != BlendMode::Normal
+                && let Some(below) = picture.take()
+            {
+                let [above, plain] = [ground(mode), None].map(|ground| {
+                    let above = self.twin(&above);
+                    let above = match ground {
+                        Some(ground) => self.on(id, above.layers, to, ground),
+                        None => above,
+                    };
+                    let above = self.faded(id, above, &share, &names[1]);
+                    let above = self.whole(id, above, false);
+                    self.faded(id, above, &on, &switch)
+                });
+                picture = Some(self.blended_over(id, below, [above, plain], mode, filled));
+                continue;
+            }
+            let above = self.faded(id, above, &share, &names[1]);
             let mut above = match on.still() {
                 Some(_) => above,
                 None => {
@@ -459,6 +645,33 @@ impl<'c> Lowering<'c> {
         })
     }
 
+    /// The one of the pictures wired to `id` that its number names, another
+    /// where the number moves on ([D491]).
+    ///
+    /// [D491]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D491-a-switch-shows-the-picture-its-number-names.md
+    pub(super) fn switched_to(&mut self, id: Id) -> Option<Picture> {
+        let mut all: Option<Picture> = None;
+        for (name, shown) in self.switched(id) {
+            let Some(picture) = self.wired(id, &name) else {
+                continue;
+            };
+            if shown.still() == Some(1.0) {
+                return Some(picture);
+            }
+            let size = all.as_ref().map_or(picture.size, |all| all.size);
+            let picture = self.whole(id, picture, false);
+            let picture = self.centred(id, picture, size);
+            let mut layers = self.faded(id, picture, &shown, "Source").layers;
+            layers.extend(all.into_iter().flat_map(|all| all.layers));
+            all = Some(Picture {
+                size,
+                layers,
+                single: None,
+            });
+        }
+        all
+    }
+
     /// The picture of `id` made another size, all of it stretched to it.
     pub(super) fn resize(&mut self, id: Id) -> Option<Picture> {
         let picture = self.taken(id)?;
@@ -508,7 +721,20 @@ impl<'c> Lowering<'c> {
             false => [Channel::Still(0.5), Channel::Still(0.5)],
         };
         let mut size = match pivots && self.fixed(id, "UseSizeAndAspect", 1.0) == 0.0 {
-            true => [self.number(id, "XSize", 1.0), self.number(id, "YSize", 1.0)],
+            // Its height is what the file states of it, or else what was the
+            // size of both ([D476]).
+            //
+            // [D476]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D476-two-sizes-and-what-lies-past-the-edge.md
+            true => {
+                let high = match self.graph.input(id, "YSize").is_some() {
+                    true => {
+                        self.seen(id, &["Size"]);
+                        "YSize"
+                    }
+                    false => "Size",
+                };
+                [self.number(id, "XSize", 1.0), self.number(id, high, 1.0)]
+            }
             false => {
                 self.unless(id, &[("Aspect", 1.0)]);
                 let size = self.number(id, "Size", 1.0);

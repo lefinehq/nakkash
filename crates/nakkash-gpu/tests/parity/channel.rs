@@ -154,6 +154,24 @@ fn a_matte_stretched_over_a_wide_layer_matches_far_from_the_origin() {
     }
 }
 
+#[test]
+fn a_matte_that_keeps_the_light_matches() {
+    let pixels = with_ties(149, 87, 69);
+    for (space_name, space) in spaces() {
+        let space = reading(&space, with_ties(149, 87, 70), space.bounds);
+        for (inverted, composite) in [(0, 0), (0, 1), (1, 1)] {
+            let params = [
+                ("inverted", ParamValue::Choice(inverted)),
+                ("composite", ParamValue::Choice(composite)),
+                ("keeps", ParamValue::Choice(1)),
+            ];
+            let effect = Effect::new("set-matte", &params).expect("a matte");
+            let case = format!("{params:?} {space_name}");
+            effect_matches("set-matte", &case, &effect, &pixels, &space);
+        }
+    }
+}
+
 /// Whether a matte of `channel`, read with `premultiply`, runs on the GPU:
 /// alpha, full and off always; hue (5) and saturation (7) never; the
 /// other levels of the colour laid over black (`premultiply` on, 0).

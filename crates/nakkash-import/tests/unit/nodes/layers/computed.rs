@@ -9,8 +9,9 @@ use super::*;
 use crate::format::Opened;
 use crate::map::Options;
 use crate::model::{Layer, Stream, Value as Kept};
-use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{composition, lowered, notes, top, value};
+use crate::nodes::layers::{Allowance, Lowered, lower};
+use crate::nodes::model::Composition;
 
 /// A box of 100x50 that `moves` moves within its own picture, at 10 frames
 /// a second, from frame 0 to 19; `more` are other tools.
@@ -482,8 +483,18 @@ fn choice(name: &str, value: &str) -> String {
     5.0,
     20.0
 )]
-#[case::done("TimeScale = Input { Value = 4 },", 15.0, 1.0)]
-#[case::later("TimeOffset = Input { Value = 0.5 },", 5.0, 0.0)]
+#[case::past_its_end("TimeScale = Input { Value = 4 },", 15.0, 60.0 / 19.0)]
+#[case::before_its_start("TimeOffset = Input { Value = 0.5 },", 5.0, -5.0 / 19.0)]
+#[case::an_ease_ends(
+    "Curve = Input { Value = FuID { \"Easing\" } }, TimeScale = Input { Value = 4 },",
+    15.0,
+    1.0
+)]
+#[case::an_ease_starts(
+    "Curve = Input { Value = FuID { \"Easing\" } }, TimeOffset = Input { Value = 0.5 },",
+    5.0,
+    0.0
+)]
 #[case::from_its_end(
     "Invert = Input { Value = 1 }, Offset = Input { Value = 3 },",
     5.0,
@@ -581,4 +592,133 @@ fn a_modifier_that_is_not_run_leaves_the_default(
     assert_eq!(notes(&made), [note]);
     // It is not turned, so nothing says how far.
     assert_eq!(turn(&top(&made)[0], 0.0), None);
+}
+
+/// The box turned by `expression`, over the text `Title` that `inputs` set.
+fn beside_a_text(expression: &str, inputs: &str) -> Composition {
+    composition(&format!(
+        "Way = XYPath {{ Inputs = {{ X = Input {{ SourceOp = \"Keys\", Source = \"Value\" }} }} }}, \
+         Keys = BezierSpline {{ KeyFrames = {{ [0] = {{ 0, Flags = {{ Linear = true }} }}, \
+         [10] = {{ 1 }} }} }}, \
+         Title = TextPlus {{ Inputs = {{ StyledText = Input {{ Value = \"Ab\" }}, {inputs} }} }}, \
+         Box = Background {{ Inputs = {{ Width = Input {{ Value = 100 }}, \
+         Height = Input {{ Value = 50 }} }} }}, \
+         Move = Transform {{ Inputs = {{ {} Input = Input {{ SourceOp = \"Box\" }} }} }}, \
+         Both = Merge {{ Inputs = {{ Background = Input {{ SourceOp = \"Title\" }}, \
+         Foreground = Input {{ SourceOp = \"Move\" }} }} }}, \
+         Out = Saver {{ Inputs = {{ Input = Input {{ SourceOp = \"Both\" }} }} }}, ",
+        input("Angle", expression)
+    ))
+}
+
+#[rstest]
+#[case::the_left("Title.Output.DataWindow[1]", 78.0)]
+#[case::the_right("Title.Output[0].DataWindow[3]", 122.0)]
+#[case::how_high("Title.Output.DataWindow[4] - Title.Output.DataWindow[2]", 15.0)]
+#[case::of_the_frame("Title.Output.DataWindow[3] / Title.Output.Width", 0.61)]
+#[case::at_a_time("Title.Output[time].DataWindow[3]", 122.0)]
+fn an_expression_reads_the_size_of_a_text(#[case] expression: &str, #[case] expected: f64) {
+    let file = beside_a_text(expression, "");
+    let made = lower(&file, &mut Allowance::default());
+    let [text] = made.texts.as_slice() else {
+        panic!("{:?}", made.texts);
+    };
+    // The text stands in the middle of 200x100; what is measured is about
+    // its own start.
+    assert_eq!((text.from, text.scale), ([100.0, 50.0], [1.0, 1.0]));
+    let mut layouts = Layouts::default();
+    layouts.know(&made.texts);
+    layouts.insert(&text.ask, Ok([-20.5, -10.25, 41.0, 11.5]));
+    let made = lower(&file, &mut Allowance::measured(&layouts));
+    assert_eq!(made.texts, []);
+    assert_eq!(notes(&made), Vec::<String>::new());
+    assert!(
+        (angle(&made, 0.0) - expected).abs() < 1e-9,
+        "{}",
+        angle(&made, 0.0)
+    );
+}
+
+#[test]
+fn a_text_that_cannot_be_measured_leaves_the_stored_value() {
+    let file = beside_a_text("Title.Output.DataWindow[3]", "");
+    let made = lower(&file, &mut Allowance::default());
+    let mut layouts = Layouts::default();
+    layouts.know(&made.texts);
+    layouts.insert(&made.texts[0].ask, Err("no font".to_owned()));
+    let made = lower(&file, &mut Allowance::measured(&layouts));
+    assert_eq!(
+        notes(&made),
+        [
+            "Move: an expression on `Angle` that reads the size of a text, which has none \
+             (no font) (the value stored with it is used)"
+        ]
+    );
+    assert_eq!(angle(&made, 0.0), 0.125);
+}
+
+#[rstest]
+#[case::that_moves(
+    "Title.Output.DataWindow[3]",
+    "Center = Input { SourceOp = \"Way\", Source = \"Value\" },",
+    "that reads the size of a text, which was not measured"
+)]
+#[case::by_one_edge("Title.Output.DataWindow[4]", "", "that reads how high a text stands")]
+fn the_size_of_a_text_is_not_read(
+    #[case] expression: &str,
+    #[case] inputs: &str,
+    #[case] why: &str,
+) {
+    let file = beside_a_text(expression, inputs);
+    let made = lower(&file, &mut Allowance::default());
+    assert_eq!(made.texts, []);
+    assert_eq!(
+        notes(&made),
+        [format!(
+            "Move: an expression on `Angle` {why} (the value stored with it is used)"
+        )]
+    );
+}
+
+/// The `Expression` modifier has a language of its own ([D483]): `if` takes
+/// commas, its angles are in degrees, and what it cannot be is refused.
+///
+/// [D483]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D483-points-an-input-places-and-an-expression-that-computes-one.md
+#[rstest]
+#[case::of_its_numbers("n1 * 10 + n2", Some(43.0))]
+#[case::of_a_side_of_a_point("p1y * 8", Some(6.0))]
+#[case::a_choice("if(n1 > 2, 20, 60)", Some(20.0))]
+#[case::in_degrees("sin(30) * 90", Some(45.0))]
+#[case::the_other_language("iif(n1 > 2, 20, 60)", None)]
+fn an_expression_of_its_own_makes_a_number(#[case] text: &str, #[case] expected: Option<f64>) {
+    let made = moved(
+        "Angle = Input { SourceOp = \"Made\", Source = \"NumberResult\" },",
+        &format!(
+            "Made = Expression {{ Inputs = {{ n1 = Input {{ Value = 4 }}, n2 = Input {{ Value = 3 }},
+                 p1 = Input {{ Value = {{ 0.25, 0.75 }} }},
+                 NumberExpression = Input {{ Value = \"{text}\" }} }} }},"
+        ),
+    );
+    match expected {
+        Some(expected) => {
+            assert!((angle(&made, 0.0) - expected).abs() < 1e-9, "{text}");
+            assert_eq!(notes(&made), Vec::<String>::new());
+        }
+        None => assert_eq!(notes(&made).len(), 1, "{:?}", notes(&made)),
+    }
+}
+
+#[test]
+fn an_expression_of_its_own_places_a_point() {
+    let made = moved(
+        "Center = Input { SourceOp = \"Made\", Source = \"PointResult\" },",
+        "Made = Expression { Inputs = { n1 = Input { Value = 0.25 },
+             p1 = Input { Value = { 0.5, 0.25 } },
+             PointExpressionX = Input { Value = \"p1x + n1\" },
+             PointExpressionY = Input { Value = \"p1y * 2\" } } },",
+    );
+    let place = value(&top(&made)[0], "ADBE Position", 0.0);
+    let place = place.as_ref().and_then(Kept::numbers).expect("a place");
+    assert_eq!(place[..2], [75.0, 25.0]);
+    assert_eq!(notes(&made), Vec::<String>::new());
 }

@@ -17,16 +17,18 @@
 //! [D362]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D362-one-line-expressions-of-a-composition-of-nodes-are-evaluated.md
 //! [D414]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D414-modifiers-that-compute-a-number-are-run.md
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use super::{CREATORS, DEEPEST, LARGEST, Lowering, pictures};
+use crate::bake::Layouts;
 use crate::channel::{Channel, Clock};
 use crate::map::{ExpressionReport, Outcome};
-use crate::nodes::formula::{Formula, Name, Refusal, Scope, Val};
+use crate::nodes::chance::wobble;
+use crate::nodes::formula::{EDGES, Formula, Name, Refusal, Scope, Val};
 use crate::nodes::graph::{Graph, Id, Source};
 use crate::nodes::model::Value;
-use crate::nodes::modifier::{Operation, Shape, output};
+use crate::nodes::modifier::{EXPRESSION, Operation, Shape, made_by, numbered, point_side, run};
 
 /// How many inputs may read one another in a row.
 const MAX_READS: usize = 48;
@@ -41,6 +43,8 @@ const MAX_LETTERS: usize = 1_000_000;
 /// How far, in px, the keys may put something from where an expression has
 /// it, as for an `.aep`'s.
 pub(super) const CLOSE: f64 = 0.01;
+/// How far from an end of a curve its way there is read.
+const NEAR: f64 = 1e-4;
 /// The tools whose picture has another size than the one they take, which
 /// is not followed.
 const RESIZING: [&str; 2] = ["Letterbox", "Scale"];
@@ -82,18 +86,30 @@ struct Around<'a, 'c> {
     frame: [f64; 2],
     /// The first and last frame it renders.
     range: [f64; 2],
+    sizes: &'a Sizes,
+}
+
+/// The sizes of texts that were measured in the scene an import wrote before.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Sizes {
+    /// The composition's number among the file's.
+    pub(super) part: u32,
+    pub(super) layouts: Rc<Layouts>,
 }
 
 /// The inputs that expressions compute or read.
 #[derive(Debug)]
 pub(super) struct Formulas {
     places: Vec<Place>,
-    known: HashMap<(Id, String), usize>,
+    known: HashMap<(Id, String, bool), usize>,
     left: Work,
     /// How many inputs are being read, each for the one before it.
     depth: usize,
     /// What was read since this was last cleared changes over time.
     moving: bool,
+    /// The texts whose sizes were read and are not known: of their letters,
+    /// or of the boxes behind them.
+    pub(super) unmeasured: BTreeSet<(Id, bool)>,
 }
 
 /// How much more the expressions of a file may compute.
@@ -119,6 +135,8 @@ impl Default for Work {
 struct Place {
     id: Id,
     name: String,
+    /// It is an input of a modifier that gives a number of the same name.
+    own: bool,
     /// Where its value comes from, once looked up.
     from: Option<Rc<Spring>>,
     /// It is being computed.
@@ -154,6 +172,8 @@ enum Target {
     Input(usize, Part),
     /// The width or height, by its axis, of the picture a tool gives.
     Size(Id, usize),
+    /// An edge, by its number less one, of the letters a text draws.
+    Edge(Id, usize),
     Refused(Refusal),
 }
 
@@ -182,6 +202,7 @@ impl Scope for Run<'_, '_, '_> {
                 let side = self.formulas.side(self.around, *id, *axis, frame)?;
                 Ok(Val::Number(side))
             }
+            Some(Target::Edge(id, edge)) => self.formulas.edge(self.around, *id, *edge),
             Some(Target::Input(at, part)) => {
                 let value = self.formulas.value(self.around, *at, frame)?;
                 match (part, value) {
@@ -218,7 +239,34 @@ impl Formulas {
             left,
             depth: 0,
             moving: false,
+            unmeasured: BTreeSet::new(),
         }
+    }
+
+    /// The edge `edge` of the letters of `id`: the outermost px they touch
+    /// and one more, up from the foot of the picture.
+    fn edge(&mut self, around: &Around<'_, '_>, id: Id, edge: usize) -> Result<Val, Refusal> {
+        let sizes = around.sizes;
+        let [left, top, right, foot] = match sizes.layouts.text((sizes.part, id.number()), false) {
+            Some(Ok(edges)) => edges,
+            Some(Err(why)) => {
+                let why = format!("that reads the size of a text, which has none ({why})");
+                return Err(Refusal::new(why));
+            }
+            None => {
+                self.unmeasured.insert((id, false));
+                return Err(Refusal::new(
+                    "that reads the size of a text, which was not measured",
+                ));
+            }
+        };
+        let high = self.side(around, id, 1, around.clock.start)?;
+        Ok(Val::Number(match edge {
+            0 => left.floor() - 1.0,
+            1 => high - foot.ceil() - 1.0,
+            2 => right.ceil() + 1.0,
+            _ => high - top.floor() + 1.0,
+        }))
     }
 
     /// How much more may be computed.
@@ -233,19 +281,26 @@ impl Formulas {
 
     /// The place of the input `name` of `id`.
     fn place(&mut self, id: Id, name: &str) -> usize {
-        if let Some(at) = self.known.get(&(id, name.to_owned())) {
+        self.place_of(id, name, false)
+    }
+
+    /// The place of the input `name` of `id`: of a modifier that gives a
+    /// number of the same name, that, unless its `own` input is meant.
+    fn place_of(&mut self, id: Id, name: &str, own: bool) -> usize {
+        if let Some(at) = self.known.get(&(id, name.to_owned(), own)) {
             return *at;
         }
         self.places.push(Place {
             id,
             name: name.to_owned(),
+            own,
             from: None,
             open: false,
             last: None,
             computed: None,
         });
         let at = self.places.len() - 1;
-        self.known.insert((id, name.to_owned()), at);
+        self.known.insert((id, name.to_owned(), own), at);
         at
     }
 
@@ -254,23 +309,55 @@ impl Formulas {
         if let Some(from) = &self.places[at].from {
             return Rc::clone(from);
         }
-        let (id, name) = (self.places[at].id, self.places[at].name.clone());
-        let from = Rc::new(self.look_up(around, id, &name));
+        let Place { id, own, .. } = self.places[at];
+        let name = self.places[at].name.clone();
+        let from = Rc::new(self.look_up(around, id, &name, own));
         self.places[at].from = Some(Rc::clone(&from));
         from
     }
 
-    fn look_up(&mut self, around: &Around<'_, '_>, id: Id, name: &str) -> Spring {
+    fn look_up(&mut self, around: &Around<'_, '_>, id: Id, name: &str, own: bool) -> Spring {
         let graph = around.graph;
-        if let Some((kind, given)) = output(&graph.tool(id).kind)
-            && given == name
-        {
-            return Spring::Modifier(id, kind);
-        }
         let refused = |why: String| Spring::Refused(Refusal::new(why));
-        if let Some(text) = graph.input(id, name).and_then(|i| i.expression.as_deref()) {
-            return match Formula::read(text) {
+        let mut text = graph.input(id, name).and_then(|i| i.expression.as_deref());
+        if let Some(kind) = run(&graph.tool(id).kind, name)
+            && !own
+        {
+            if kind != EXPRESSION {
+                return Spring::Modifier(id, kind);
+            }
+            return match made_by(name) {
+                Some([x, y]) => Spring::Sides([x, y].map(|side| self.place(id, side))),
+                Some([only]) => Spring::Same(self.place(id, only)),
+                _ => refused(format!("that reads what it gives as `{name}`")),
+            };
+        }
+        // What an expression of its own gives, not the letters of it.
+        if graph.tool(id).kind == EXPRESSION && name.contains(EXPRESSION) {
+            text = match (text, graph.source(id, name)) {
+                (None, Source::Value(Value::Text(text))) => Some(text.as_str()),
+                (None, Source::Nothing) if name != "TextExpression" => {
+                    return Spring::Value(Val::Number(0.0));
+                }
+                _ => return refused(format!("whose `{name}` changes or is not stated")),
+            };
+        }
+        if let Some(text) = text {
+            let read = match graph.tool(id).kind == EXPRESSION {
+                true => Formula::of_modifier,
+                false => Formula::read,
+            };
+            return match read(text) {
                 Ok(formula) => {
+                    // How high a text stands is not known until it is set in
+                    // its font, but how high it is.
+                    let reads = |edge: &str| {
+                        let mut names = formula.names().iter();
+                        names.any(|name| name.after == [EDGES, edge])
+                    };
+                    if reads("2") != reads("4") {
+                        return refused("that reads how high a text stands".to_owned());
+                    }
                     let targets = formula
                         .names()
                         .iter()
@@ -300,7 +387,9 @@ impl Formulas {
             Source::Tool(port) => match graph.tool(port.tool).kind.as_str() {
                 "PublishNumber" | "PublishPoint" => Spring::Same(self.place(port.tool, "Value")),
                 "XYPath" => Spring::Sides(["X", "Y"].map(|side| self.place(port.tool, side))),
-                kind if output(kind).is_some() => Spring::Same(self.place(port.tool, &port.output)),
+                kind if run(kind, &port.output).is_some() => {
+                    Spring::Same(self.place(port.tool, &port.output))
+                }
                 kind => refused(format!("that reads what a `{kind}` gives")),
             },
             Source::Missing(_) => refused("that reads a tool the file does not hold".to_owned()),
@@ -326,6 +415,12 @@ impl Formulas {
                 Some(value) => Target::Value(Val::Number(value)),
                 None => Target::Refused(Refusal::new(format!("that reads `{}`", parts.join(".")))),
             };
+        }
+        if graph.tool(id).kind == EXPRESSION
+            && let [name] = parts
+            && let Some((point, side)) = point_side(name)
+        {
+            return Target::Input(self.place(id, point), Part::Side(side));
         }
         // A name alone is an input of the same tool; one with more parts
         // mostly starts with a tool.
@@ -370,6 +465,12 @@ impl Formulas {
         }
         if rest.first().is_some_and(|output| output == "Output") {
             let after = after(1);
+            if let [EDGES, edge] = after.as_slice()
+                && let Ok(edge @ 1..=4) = edge.parse::<usize>()
+                && graph.tool(tool).kind == "TextPlus"
+            {
+                return Target::Edge(tool, edge - 1);
+            }
             let side = SIDES.iter().find(|(name, _)| after == [*name]);
             return match side {
                 Some((_, axis)) => Target::Size(tool, *axis),
@@ -450,6 +551,7 @@ impl Formulas {
                 },
             ),
             Spring::Modifier(id, "Calculation") => self.calculated(around, *id, frame),
+            Spring::Modifier(id, "PerturbNumber") => self.wobbled(around, *id, frame),
             Spring::Modifier(id, _) => self.eased(around, *id, frame),
             Spring::Refused(why) => Err(why.clone()),
         }
@@ -463,7 +565,7 @@ impl Formulas {
         name: &str,
         frame: f64,
     ) -> Result<f64, Refusal> {
-        let at = self.place(id, name);
+        let at = self.place_of(id, name, true);
         match self.value(around, at, frame)? {
             Val::Number(n) => Ok(n),
             _ => Err(Refusal::new(format!("whose `{name}` is no number"))),
@@ -513,10 +615,27 @@ impl Formulas {
         };
         let mut number = |name: &str| self.operand(around, id, name, frame);
         let passed = (along - number("TimeOffset")? * whole) * number("TimeScale")?;
-        let passed = passed.clamp(0.0, 1.0);
+        // Only an ease ends where it does; the others go on as they are
+        // there ([D487]).
+        //
+        // [D487]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D487-only-an-ease-stops-at-its-ends.md
+        let passed = match &*curve {
+            "Easing" => passed.clamp(0.0, 1.0),
+            _ => passed,
+        };
         let eased = match &*curve {
             // A curve of its own, whose keys lie from 0 to 1.
-            "Custom" => self.operand(around, id, "Lookup", passed)?,
+            "Custom" => {
+                let on = passed.clamp(0.0, 1.0);
+                let end = self.operand(around, id, "Lookup", on)?;
+                if on == passed {
+                    end
+                } else {
+                    let near = on + if passed > 1.0 { -NEAR } else { NEAR };
+                    let before = self.operand(around, id, "Lookup", near)?;
+                    end + (end - before) / (on - near) * (passed - on)
+                }
+            }
             _ => Shape::named(&curve, &enters, &leaves)?.at(passed),
         };
         let mut number = |name: &str| self.operand(around, id, name, frame);
@@ -525,6 +644,20 @@ impl Formulas {
             _ => 1.0 - eased,
         };
         Ok(Val::Number(eased * number("Scale")? + number("Offset")?))
+    }
+
+    /// What the modifier `id` gives at `frame`, which wobbles a number: by
+    /// a noise that a speed of 1 goes through in a hundred frames, and that
+    /// each seed starts a hundred frames further on ([D467]).
+    ///
+    /// [D467]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D467-what-a-composition-draws-by-chance-is-known.md
+    fn wobbled(&mut self, around: &Around<'_, '_>, id: Id, frame: f64) -> Result<Val, Refusal> {
+        const LONG: f64 = 100.0;
+        self.moving = true;
+        let mut number = |name: &str| self.operand(around, id, name, frame);
+        let along = number("Speed")? * frame / LONG + number("RandomSeed")?;
+        let far = number("Strength")? * wobble(along, number("Wobble")?);
+        Ok(Val::Number(number("Value")? + far))
     }
 
     /// What the modifier `id` gives at `frame`, which does a sum with two
@@ -619,8 +752,14 @@ impl Formulas {
         }
         self.moving = false;
         self.value(around, at, clock.start)?;
+        // A text is that of its frame.
+        let looks = match wants {
+            Wants::Text | Wants::Words => 1,
+            _ => clock.looks,
+        };
+        let looks = f64::from(looks);
         let count = match self.moving {
-            true => (clock.end - clock.start).ceil().max(1.0),
+            true => (clock.end - clock.start).ceil().max(1.0) * looks,
             false => 1.0,
         };
         if count > MAX_FRAMES as f64 {
@@ -635,7 +774,7 @@ impl Formulas {
         let mut texts: Vec<(f64, Rc<str>)> = Vec::new();
         let mut letters = 0;
         for i in 0..count as usize {
-            let frame = clock.start + i as f64;
+            let frame = clock.start + i as f64 / looks;
             let numbers = match (wants, self.value(around, at, frame)?) {
                 (Wants::Number, Val::Number(n)) => [n, 0.0],
                 (Wants::Point, Val::Point(point)) => point,
@@ -675,7 +814,7 @@ impl Formulas {
             return Ok((Computed::Text(texts), Vec::new()));
         }
         let close = CLOSE / around.frame[0].max(around.frame[1]);
-        let [x, y] = sides.map(|side| Channel::sampled(clock.start, &side, close));
+        let [x, y] = sides.map(|side| Channel::looked_at(clock.start, clock.looks, &side, close));
         Ok(match wants {
             Wants::Point => (Computed::Point([x.0, y.0]), vec![x.1, y.1]),
             _ => (Computed::Number(x.0), vec![x.1]),
@@ -710,7 +849,7 @@ fn states(around: &Around<'_, '_>, id: Id, name: &str) -> Option<(Id, String)> {
     {
         return graph.behind(id, &published.tool, &published.input);
     }
-    let given = output(&graph.tool(id).kind).is_some_and(|(_, given)| given == name);
+    let given = run(&graph.tool(id).kind, name).is_some();
     let own = given || graph.input(id, name).is_some() || usual(around, id, name).is_some();
     own.then(|| (id, name.to_owned()))
 }
@@ -723,8 +862,17 @@ fn usual(around: &Around<'_, '_>, id: Id, name: &str) -> Option<Val> {
         return control.default.as_ref().and_then(held);
     }
     let middle = Val::Point([0.5, 0.5]);
+    if tool.kind == EXPRESSION {
+        return Some(match numbered(name)? {
+            'p' => Val::Point([0.0, 0.0]),
+            's' => Val::Text("".into()),
+            _ => Val::Number(0.0),
+        });
+    }
     Some(match (tool.kind.as_str(), name) {
-        ("Transform" | "Merge" | "TextPlus" | "sText", "Center") | ("Transform", "Pivot") => middle,
+        ("Transform" | "Merge" | "TextPlus", "Center") | ("Transform", "Pivot") => middle,
+        // A shape's place is from the middle of the picture.
+        ("sText", "Center") => Val::Point([0.0, 0.0]),
         ("RectangleMask" | "EllipseMask" | "PolylineMask", "Center") => middle,
         ("RectangleMask" | "EllipseMask", "Width" | "Height") => Val::Number(0.5),
         ("RectangleMask" | "EllipseMask", "Angle") => Val::Number(0.0),
@@ -735,11 +883,18 @@ fn usual(around: &Around<'_, '_>, id: Id, name: &str) -> Option<Val> {
         ("Merge", "Blend") => Val::Number(1.0),
         ("TextPlus" | "sText", "LineSpacing" | "CharacterSpacing") => Val::Number(1.0),
         ("XYPath", "X" | "Y") => Val::Number(0.5),
+        ("sTransform" | "sDuplicate", "XSize" | "YSize") => Val::Number(1.0),
+        (
+            "sTransform" | "sDuplicate",
+            "XOffset" | "YOffset" | "ZRotation" | "XPivot" | "YPivot" | "TimeOffset",
+        ) => Val::Number(0.0),
         ("LUTLookup", "Source") => Val::Text("Duration".into()),
         ("LUTLookup", "Curve" | "EaseIn" | "EaseOut") => Val::Text("Linear".into()),
         ("LUTLookup", "Scale" | "TimeScale")
         | ("Calculation", "FirstOperandTimeScale" | "SecondOperandTimeScale") => Val::Number(1.0),
+        ("PerturbNumber", "Strength" | "Speed" | "Wobble") => Val::Number(1.0),
         ("LUTLookup", "Input" | "Offset" | "TimeOffset" | "Invert")
+        | ("PerturbNumber", "Value" | "RandomSeed")
         | (
             "Calculation",
             "FirstOperand"
@@ -792,8 +947,7 @@ impl Lowering<'_> {
         let Source::Tool(port) = self.graph.source(id, name) else {
             return None;
         };
-        let (kind, given) = output(&self.graph.tool(port.tool).kind)?;
-        (given == port.output).then_some(kind)
+        run(&self.graph.tool(port.tool).kind, &port.output)
     }
 
     /// What the expression on the input `name` of `id`, or the modifier it is
@@ -818,6 +972,7 @@ impl Lowering<'_> {
             clock: self.clock,
             frame: self.frame,
             range: self.range,
+            sizes: &self.sizes,
         };
         let made = self.formulas.compute(&around, at, wants);
         if let Some(source) = source {
@@ -877,6 +1032,7 @@ impl Lowering<'_> {
             clock: self.clock,
             frame: self.frame,
             range: self.range,
+            sizes: &self.sizes,
         };
         let start = self.clock.start;
         let mut size = self.frame;
@@ -897,6 +1053,7 @@ impl Lowering<'_> {
             clock: self.clock,
             frame: self.frame,
             range: self.range,
+            sizes: &self.sizes,
         };
         let first = self.formulas.place(id, name);
         let evaluated = !matches!(self.formulas.places[first].computed, Some(Err(_)));

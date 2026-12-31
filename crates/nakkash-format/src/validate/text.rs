@@ -8,7 +8,7 @@ use crate::Curve;
 use crate::doc::{
     EasingDoc, KeyDoc, KeyTime, LayerDoc, List, Number, Object, StyleDoc, TrackDoc, ValueDoc,
 };
-use crate::item::ANIMATORS;
+use crate::item::{ANIMATORS, Item, Role};
 use crate::parse::key::{ANIM, ANIMATE, BOX, FILL, FIT, FONT, PARAGRAPHS, RUNS, STYLE, TEXT};
 use crate::shorthand::Font;
 use crate::text::{
@@ -102,6 +102,7 @@ pub(super) fn text(
         ),
         None => None,
     };
+    let graded = whole.gradient.is_some();
     Ok(TextContent {
         text: text.to_owned(),
         runs: runs_of(styles, &base),
@@ -111,6 +112,7 @@ pub(super) fn text(
         animators: match &*doc.animate {
             Some(List(docs)) => item::items(docs, &ANIMATORS, fps)
                 .and_then(|animators| item::unique_ids(&animators, "").map(|()| animators))
+                .and_then(|animators| gradients(&animators, graded).map(|()| animators))
                 .map_err(|e| e.under(ANIMATE))?,
             None => Vec::new(),
         },
@@ -121,6 +123,37 @@ pub(super) fn text(
             None => Vec::new(),
         },
     })
+}
+
+/// Checks the items among `animators` that move the colours of the text's
+/// gradient: one at the most, of two colours or more, on a text that is
+/// `graded`.
+fn gradients(animators: &[Item], graded: bool) -> Result<()> {
+    let moving = animators.iter().enumerate();
+    let moving = moving.filter(|(_, item)| item.kind.role == Role::Gradient);
+    for (count, (at, item)) in moving.enumerate() {
+        let wrong = |what: &'static str, form: &'static str| {
+            Err(Diagnostic::new(Kind::Invalid, what)
+                .expected(form)
+                .at(format!("[{at}]")))
+        };
+        if count > 0 {
+            return wrong(
+                "a text has one gradient, and two items move it",
+                "one `gradient`",
+            );
+        }
+        if !graded {
+            return wrong(
+                "`gradient` moves the colours of a text's gradient, and this text has none",
+                r##"a `gradient` in the text's `style`, e.g. {"stops":["#FF5A36","#7A2BFF"]}"##,
+            );
+        }
+        if item.items.len() < 2 {
+            return wrong("a gradient has fewer than two `stop` items", "two or more");
+        }
+    }
+    Ok(())
 }
 
 /// The accepted form of keyed words.

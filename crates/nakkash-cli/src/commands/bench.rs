@@ -243,6 +243,9 @@ fn measure(scene: &Path, video_out: &Path) -> Result<Value> {
     let session = Session::open(scene)?;
     let mut report = session.check()?;
     report.join(session.gates()?);
+    // Its errors and warnings are what is broken, as `check` tells them;
+    // what each rule measured stands under `findings`.
+    let report = report.told();
     let start = Instant::now();
     let written = video(
         &session,

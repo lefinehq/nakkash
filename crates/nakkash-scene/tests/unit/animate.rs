@@ -1088,3 +1088,22 @@ fn rotate_x_and_rotate_y_scale_by_selector_and_project_about_pivot() {
         .expect("in front of camera");
     assert!((tilted.as_coeffs()[3] - 0.5).abs() < 1e-6);
 }
+
+#[test]
+fn the_colours_of_a_gradient_move() {
+    let keys = r##""text":"a","style":{"gradient":{"stops":["#000000","#FFFFFF"]}},
+        "animate":[{"gradient":[
+            {"stop":"#FF0000","offset":0,"anim":{"offset":"0 -> 0.5 @0-1s"}},
+            {"stop":"#000000","offset":0.25,"opacity":0.5}
+        ]}]"##;
+    let stops = |at: f64| {
+        let state = frame(keys, at);
+        let (text, glyphs) = text_of(&state.nodes[0]);
+        assert!(glyphs.is_empty(), "no glyph is moved");
+        text.content.whole.gradient.clone().unwrap().stops
+    };
+    let (red, half) = ([1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.5]);
+    assert_eq!(stops(0.0), [(0.0, red), (0.25, half)]);
+    // In the order they lie in at each frame.
+    assert_eq!(stops(10.0), [(0.25, half), (0.5, red)]);
+}

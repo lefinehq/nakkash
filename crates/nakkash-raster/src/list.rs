@@ -226,6 +226,11 @@ pub struct Projection {
     ///
     /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
     pub solid: Option<std::sync::Arc<crate::SolidDraw>>,
+    /// The cylinder its plane is rolled round ([D462]), cast px by px; its
+    /// content is what is wound round it. `None` for a flat plane.
+    ///
+    /// [D462]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D462-a-3d-layer-may-be-rolled-round-a-cylinder.md
+    pub roll: Option<std::sync::Arc<crate::RollDraw>>,
 }
 
 impl Projection {
@@ -236,6 +241,7 @@ impl Projection {
             samples: Vec::new(),
             lighting: None,
             solid: None,
+            roll: None,
         }
     }
 }

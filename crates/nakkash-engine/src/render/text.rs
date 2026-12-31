@@ -61,12 +61,12 @@
 
 use nakkash_format::text::{
     CharacterStyle, Dashes, GradientOf, PaintAcross, PaintOrder, StrokeCap, StrokeJoin,
-    TextGradient,
+    StrokeSpace, TextGradient,
 };
 use nakkash_raster::kurbo::{Affine, Point, Rect, Shape, Vec2};
 use nakkash_raster::{
     Cap, Color, DrawStyle, Effect, FillRule, Glyph, GlyphDraw, Gradient, GradientShape, Join,
-    Layer, Node, Paint, ParamValue, PathDraw, Stop, StrokeStyle,
+    Layer, Node, Paint, ParamValue, PathDraw, Stop, StrokeStyle, WidthSpace,
 };
 use nakkash_scene::space::View;
 use nakkash_scene::{GlyphState, TextNode};
@@ -119,11 +119,13 @@ fn shape_of(grown: f64, stretch: f64, slant: f64) -> Option<Affine> {
 /// Every glyph run of `text`, back to front. `glyphs` holds one state per
 /// glyph in the layout's run order, or none when no animator moves them.
 /// `space` is the view and the matrix of a 3D layer, which place the glyphs
-/// moved in depth; `None` on a flat layer, which has no depth.
+/// moved in depth; `None` on a flat layer, which has no depth. The letters
+/// of a `solid` are its outline even where they show no paint.
 pub(super) fn draws(
     text: &TextNode,
     glyphs: &[GlyphState],
     space: Option<(&View, glam::DMat4)>,
+    solid: bool,
 ) -> Vec<Node> {
     let placed;
     let glyphs = match space {
@@ -161,18 +163,11 @@ pub(super) fn draws(
         _ => glyphs,
     };
     let mut out = boxes(text);
+    let pass = |only: Option<Paints>| pass(text, glyphs, only, solid);
     out.extend(match text.content.whole.paint_across {
-        PaintAcross::Each => pass(text, glyphs, None),
-        PaintAcross::FillsOver => [
-            pass(text, glyphs, Some(Paints::Stroke)),
-            pass(text, glyphs, Some(Paints::Fill)),
-        ]
-        .concat(),
-        PaintAcross::StrokesOver => [
-            pass(text, glyphs, Some(Paints::Fill)),
-            pass(text, glyphs, Some(Paints::Stroke)),
-        ]
-        .concat(),
+        PaintAcross::Each => pass(None),
+        PaintAcross::FillsOver => [pass(Some(Paints::Stroke)), pass(Some(Paints::Fill))].concat(),
+        PaintAcross::StrokesOver => [pass(Some(Paints::Fill)), pass(Some(Paints::Stroke))].concat(),
     });
     out
 }
@@ -278,7 +273,7 @@ enum Paints {
 
 /// Every glyph run of `text` with only the paint `only`, or both in each
 /// glyph's own order.
-fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Node> {
+fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>, solid: bool) -> Vec<Node> {
     debug_assert!(
         glyphs.is_empty()
             || glyphs.len()
@@ -303,6 +298,7 @@ fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Nod
     for (r, run) in text.layout.runs.iter().enumerate() {
         let style = text.style_of(r);
         let mut face = Face::new(run, style, only);
+        face.solid = solid;
         if let Some((gradient, paint, parts)) = &graded {
             // Each glyph has the gradient of its own part.
             let resting = rest(style);
@@ -414,6 +410,7 @@ fn over(gradient: &TextGradient, parts: &[Rect], at: Point, raised: f64) -> Opti
         stops: stops.collect(),
         transform: Affine::IDENTITY,
         straight: false,
+        past: nakkash_raster::PastEnds::Hold,
     })
 }
 
@@ -441,6 +438,8 @@ struct Face<'a> {
     order: PaintOrder,
     /// The corners of its stroke.
     join: Join,
+    /// What its width is measured in.
+    space: WidthSpace,
     /// How its stroke is broken, and the ends of what is left.
     dashes: Option<nakkash_raster::Dashes>,
     cap: Cap,
@@ -453,6 +452,8 @@ struct Face<'a> {
     only: Option<Paints>,
     /// The gradient that takes the place of one of its paints.
     over: Option<(Paints, Gradient)>,
+    /// They are the outline of a solid.
+    solid: bool,
 }
 
 /// One paint of a glyph, and the drawing operations it is made of.
@@ -468,11 +469,17 @@ impl<'a> Face<'a> {
             run,
             only,
             over: None,
+            solid: false,
             order: style.paint,
             join: match style.stroke_join {
                 StrokeJoin::Miter => Join::Miter,
                 StrokeJoin::Round => Join::Round,
                 StrokeJoin::Bevel => Join::Bevel,
+            },
+            space: match style.stroke_space {
+                StrokeSpace::Layer => WidthSpace::Layer,
+                StrokeSpace::Screen => WidthSpace::Screen,
+                StrokeSpace::Canvas => WidthSpace::Canvas,
             },
             dashes: dashed(&style.dashes),
             cap: cap(&style.dashes),
@@ -505,6 +512,16 @@ impl<'a> Face<'a> {
 
     /// Draws `glyphs`, which share `state`, into `out`, unblurred.
     fn draw_sharp(&self, glyphs: &[nakkash_text::Glyph], state: &GlyphState, out: &mut Vec<Node>) {
+        let [a, b, c, d, _, _] = state.transform.as_coeffs();
+        if self.space == WidthSpace::Canvas && [a, b, c, d] != [1.0, 0.0, 0.0, 1.0] {
+            // The line goes round each letter as it stands.
+            let (face, glyphs) = self.standing(glyphs, state.transform);
+            let stands = GlyphState {
+                transform: Affine::IDENTITY,
+                ..state.clone()
+            };
+            return face.draw_sharp(&glyphs, &stands, out);
+        }
         let inks = self.inks(state);
         match inks.len() {
             0 => {}
@@ -533,13 +550,45 @@ impl<'a> Face<'a> {
         }
     }
 
-    /// The paints `state` draws, bottom first; a clear paint is left out.
+    /// The face whose glyphs are shaped as `by` leaves `glyphs`, and where
+    /// each then is.
+    fn standing(
+        &self,
+        glyphs: &[nakkash_text::Glyph],
+        by: Affine,
+    ) -> (Face<'a>, Vec<nakkash_text::Glyph>) {
+        let [a, b, c, d, _, _] = by.as_coeffs();
+        let shaped = Affine::new([a, b, c, d, 0.0, 0.0]);
+        let over = self.over.clone().map(|(paint, mut gradient)| {
+            gradient.transform = by * gradient.transform;
+            (paint, gradient)
+        });
+        let face = Face {
+            shape: Some(shaped * self.shape.unwrap_or(Affine::IDENTITY)),
+            over,
+            dashes: self.dashes.clone(),
+            ..*self
+        };
+        let glyphs = glyphs.iter().map(|glyph| {
+            let at = by * Point::new(glyph.x, glyph.y);
+            nakkash_text::Glyph {
+                x: at.x,
+                y: at.y,
+                ..glyph.clone()
+            }
+        });
+        (face, glyphs.collect())
+    }
+
+    /// The paints `state` draws, bottom first; a clear paint is left out,
+    /// but for the fill of a solid that has no other.
     fn inks(&self, state: &GlyphState) -> Vec<Ink> {
         let mut fill = vec![DrawStyle::Fill(FillRule::NonZero)];
         if self.bold > 0.0 {
             fill.push(DrawStyle::Stroke(StrokeStyle::new(self.bold)));
         }
-        let fill = opaque_enough(state.fill).then_some(Ink {
+        let bare = self.solid && !(opaque_enough(state.stroke) && state.stroke_width > 0.0);
+        let fill = (opaque_enough(state.fill) || bare).then_some(Ink {
             paint: Paints::Fill,
             color: state.fill,
             styles: fill,
@@ -552,6 +601,7 @@ impl<'a> Face<'a> {
                 cap: self.cap,
                 dashes: self.dashes.clone(),
                 miter_limit: STROKE_MITER_LIMIT,
+                space: self.space,
                 ..StrokeStyle::new(state.stroke_width + self.bold)
             })],
         });

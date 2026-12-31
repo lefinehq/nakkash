@@ -19,11 +19,16 @@
 //!   it. Its colour is the sphere's, shaded at that point of space by the
 //!   lights with the sphere's material, the normal carried there by the
 //!   inverse transpose of its matrix.
+//! - **A sweep.** A sphere may be only the part of its surface that lies
+//!   between two half planes through its Y axis ([D489]). The ray then meets
+//!   the nearer wall where there is one, else the farther one from inside.
+//!   At a cut a px is averaged from [`SPLIT`] rays a side.
 //! - **Depth.** The hit's distance along the ray is its depth in front of
 //!   the camera, so a sphere is resolved px by px against planes that
 //!   cross it ([`crate::crossing`]) with the depth planes have.
 //!
 //! [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+//! [D489]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D489-a-sphere-may-be-swept-part-of-the-way-round.md
 
 use std::sync::Arc;
 
@@ -31,6 +36,62 @@ use kurbo::{Affine, Point};
 
 use crate::pixels::{Pixel, Pixels};
 use crate::shade::{self, Lighting, Vec3, cross, dot, scale, sub, unit};
+
+/// How many rays a side a px at a cut of a swept sphere is averaged from.
+const SPLIT: usize = 8;
+
+/// The part of a sphere between two half planes through its Y axis, which
+/// is its up and down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sweep {
+    /// The way each half plane goes from the axis: along X, and along Z
+    /// towards the viewer.
+    ends: [[f64; 2]; 2],
+    /// Whether it is more than half of the sphere.
+    wide: bool,
+}
+
+impl Sweep {
+    /// The part from `start` to `end`, in degrees round the axis from X, by
+    /// way of the side that faces the viewer. `None` for all of it.
+    pub fn of(start: f64, end: f64) -> Option<Sweep> {
+        let round = end - start;
+        (round < 360.0).then(|| Sweep {
+            ends: [start, start + round.max(0.0)].map(|a| {
+                let a = a.rem_euclid(360.0).to_radians();
+                [a.cos(), a.sin()]
+            }),
+            wide: round > 180.0,
+        })
+    }
+
+    /// Whether the point `at` of the sphere's own space is in it.
+    pub(crate) fn holds(&self, at: Vec3) -> bool {
+        let to = [at[0], -at[2]];
+        let turn = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
+        let [start, end] = self.ends;
+        let (after, before) = (turn(start, to) >= 0.0, turn(to, end) >= 0.0);
+        if self.wide {
+            after || before
+        } else {
+            after && before
+        }
+    }
+
+    /// Writes what it is into `h` ([`crate::identity`]).
+    pub(crate) fn ident(h: &mut crate::identity::Hasher, sweep: &Sweep) {
+        sweep.ends.iter().flatten().for_each(|&x| h.f64(x));
+        h.bool(sweep.wide);
+    }
+}
+
+/// How far along `way` from `start` a line enters and leaves the ball of
+/// `radius` round the origin; `None` where it misses it.
+pub(crate) fn meets(start: Vec3, way: Vec3, radius: f64) -> Option<[f64; 2]> {
+    let (ed, dd) = (dot(start, way), dot(way, way));
+    let f = ed * ed - dd * (dot(start, start) - radius * radius);
+    (f >= 0.0 && dd > 0.0).then(|| [-1.0, 1.0].map(|side| (-ed + side * f.sqrt()) / dd))
+}
 
 /// A sphere as the display list holds it: how a canvas px is cast into its
 /// own space, its radius and colour, and its lighting.
@@ -42,6 +103,8 @@ pub struct SphereDraw {
     pub from_camera: [[f64; 4]; 4],
     /// Its radius in its own space, in px.
     pub radius: f64,
+    /// The part of it there is; `None` for all of it.
+    pub sweep: Option<Sweep>,
     /// The camera's zoom: the distance in px at which a plane facing it
     /// shows at 100 %.
     pub zoom: f64,
@@ -130,11 +193,12 @@ impl SphereDraw {
         })
     }
 
-    /// Its colour where `cast` meets it, straight RGB.
-    fn colour(&self, cast: &Cast) -> Vec3 {
+    /// Its colour where `cast` meets it, straight RGB, and how much of it
+    /// shows there.
+    fn colour(&self, cast: &Cast) -> (Vec3, f64) {
         let colour = [self.color[0], self.color[1], self.color[2]];
         let Some(lighting) = &self.lighting else {
-            return colour;
+            return (colour, 1.0);
         };
         let m = &lighting.world;
         let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
@@ -155,32 +219,84 @@ impl SphereDraw {
             true => scale(normal, -1.0),
             false => normal,
         };
-        shade::shade(
-            &lighting.material,
-            &lighting.lights,
-            point,
-            normal,
-            lighting.eye,
-            colour,
-        )
+        let colour = shade::lit(&shade::Under::of(lighting), point, normal, colour);
+        let shown = lighting
+            .depths
+            .map_or(1.0, |depths| depths.share(sub(point, lighting.eye)));
+        shade::faded(colour, shown)
     }
 
     /// The premultiplied px of the sphere at canvas point `(x, y)`, the
     /// centre of a px `px` canvas px wide (how many canvas px one px of the
     /// grid spans), and its depth there.
     fn px(&self, x: f64, y: f64, px: f64) -> Option<(Pixel, f64)> {
+        if let Some(sweep) = &self.sweep {
+            return self.swept(sweep, x, y, px);
+        }
         let cast = self.cast(x, y)?;
         let cover = (0.5 + cast.inside / px).clamp(0.0, 1.0);
         let alpha = self.color[3].clamp(0.0, 1.0) * cover;
         if alpha <= 0.0 {
             return None;
         }
-        let rgb = self.colour(&cast);
-        let a = alpha as f32;
+        let (rgb, shown) = self.colour(&cast);
+        let a = (alpha * shown) as f32;
         Some((
             [rgb[0] as f32 * a, rgb[1] as f32 * a, rgb[2] as f32 * a, a],
             cast.depth,
         ))
+    }
+
+    /// Where the ray through canvas point `(x, y)` meets the part `sweep` of
+    /// the sphere, and whether that is its outside.
+    fn wall(&self, sweep: &Sweep, x: f64, y: f64) -> Option<(Cast, bool)> {
+        let (e, d, _) = self.ray(x, y);
+        let meets = meets(e, d, self.radius)?;
+        [true, false]
+            .into_iter()
+            .zip(meets)
+            .map(|(outside, depth)| {
+                let point = std::array::from_fn(|c| e[c] + depth * d[c]);
+                let cast = Cast {
+                    inside: f64::INFINITY,
+                    point,
+                    depth,
+                };
+                (cast, outside)
+            })
+            .find(|(cast, _)| cast.depth > 0.0 && sweep.holds(cast.point))
+    }
+
+    /// As [`SphereDraw::px`], of the part `sweep` of it: one ray where the px
+    /// shows one wall, else the mean of many.
+    fn swept(&self, sweep: &Sweep, x: f64, y: f64, px: f64) -> Option<(Pixel, f64)> {
+        let whole = |at: &Cast| {
+            let (rgb, shown) = self.colour(at);
+            let a = (self.color[3].clamp(0.0, 1.0) * shown) as f32;
+            [rgb[0] as f32 * a, rgb[1] as f32 * a, rgb[2] as f32 * a, a]
+        };
+        let middle = self.wall(sweep, x, y);
+        let which = |hit: &Option<(Cast, bool)>| hit.map(|(_, outside)| outside);
+        let half = px / 2.0;
+        let even = [[-half, -half], [half, -half], [-half, half], [half, half]]
+            .iter()
+            .all(|[dx, dy]| which(&self.wall(sweep, x + dx, y + dy)) == which(&middle));
+        if even {
+            return middle.map(|(cast, _)| (whole(&cast), cast.depth));
+        }
+        let mut sum = [0.0; 4];
+        let mut depth = middle.map(|(cast, _)| cast.depth);
+        for k in 0..SPLIT * SPLIT {
+            let [dx, dy] =
+                [k % SPLIT, k / SPLIT].map(|k| ((k as f64 + 0.5) / SPLIT as f64 - 0.5) * px);
+            if let Some((cast, _)) = self.wall(sweep, x + dx, y + dy) {
+                depth.get_or_insert(cast.depth);
+                for (sum, c) in sum.iter_mut().zip(whole(&cast)) {
+                    *sum += c / (SPLIT * SPLIT) as f32;
+                }
+            }
+        }
+        depth.map(|depth| (sum, depth))
     }
 
     /// The sphere drawn on a `width` by `height` grid, whose px `to_grid`
@@ -272,9 +388,30 @@ impl SphereDraw {
         (centre[2] >= -r).then_some((centre, r))
     }
 
+    /// How deep the part `sweep` of it is at canvas point `(x, y)`, or as
+    /// near to that as half a px.
+    fn swept_depth(&self, sweep: &Sweep, x: f64, y: f64) -> Option<f64> {
+        let around = [
+            [0.0, 0.0],
+            [-0.5, -0.5],
+            [0.5, -0.5],
+            [-0.5, 0.5],
+            [0.5, 0.5],
+        ];
+        around
+            .iter()
+            .find_map(|[dx, dy]| self.wall(sweep, x + dx, y + dy))
+            .map(|(cast, _)| cast.depth)
+    }
+
     /// Its nearness, `1 / depth`, at canvas point `(x, y)`, where it is
     /// met or at the limb nearest; 0 where it is not cast.
     pub(crate) fn nearness(&self, x: f64, y: f64) -> f64 {
+        if let Some(sweep) = &self.sweep {
+            // At a cut, where its px shows it though its middle does not.
+            let near = self.swept_depth(sweep, x, y);
+            return near.map_or(0.0, |depth| 1.0 / depth);
+        }
         self.cast(x, y)
             .filter(|cast| cast.depth > 0.0)
             .map_or(0.0, |cast| 1.0 / cast.depth)
@@ -302,6 +439,7 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, sphere: &SphereDraw) {
     let SphereDraw {
         from_camera,
         radius,
+        sweep,
         zoom,
         centre,
         color,
@@ -309,6 +447,7 @@ pub(crate) fn ident(h: &mut crate::identity::Hasher, sphere: &SphereDraw) {
     } = sphere;
     from_camera.iter().flatten().for_each(|&x| h.f64(x));
     h.f64(*radius);
+    h.option(sweep.as_ref(), Sweep::ident);
     h.f64(*zoom);
     centre.iter().chain(color).for_each(|&x| h.f64(x));
     h.option(lighting.as_deref(), shade::ident);

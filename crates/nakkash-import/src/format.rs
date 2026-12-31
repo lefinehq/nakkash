@@ -21,6 +21,7 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use serde::Serialize;
 use serde_json::Value as Json;
 
+use crate::bake::{Layouts, TextAt};
 use crate::map::{ExpressionReport, Import, Options, import_layered};
 use crate::model::Project;
 use crate::report::Report;
@@ -71,6 +72,14 @@ pub trait Opened: fmt::Display + fmt::Debug {
 
     /// The file's content as the layered project every format maps through.
     fn layered(&self) -> Layered<'_>;
+
+    /// As [`Opened::layered`], where the format's own expressions read the
+    /// sizes of texts that `layouts` has: those [`Layered::texts`] asked for
+    /// before.
+    fn measured(&self, layouts: &Layouts) -> Layered<'_> {
+        let _ = layouts;
+        self.layered()
+    }
 }
 
 /// A file's content in the model every format maps into a scene through:
@@ -105,6 +114,9 @@ pub struct Layered<'a> {
     pub embedded: Cow<'a, [Embedded]>,
     /// Where the effects of a layer run.
     pub effects: EffectSpace,
+    /// The texts whose sizes the format's own expressions read and were not
+    /// given ([`Opened::measured`]).
+    pub texts: Vec<TextAt>,
 }
 
 /// A file inside a project's own.
@@ -178,6 +190,7 @@ impl<'a> Layered<'a> {
             text_size: TextSize::Em,
             embedded: Cow::Borrowed(&[]),
             effects: EffectSpace::Placed,
+            texts: Vec::new(),
         }
     }
 

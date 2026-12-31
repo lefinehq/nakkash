@@ -1,0 +1,6 @@
+### D489. A sphere may be swept part of the way round, and its back lit as its front
+
+- **Decision:** a `sphere` takes `sweep-start` and `sweep-end`, in degrees round its Y axis from its right side by way of the side that faces the viewer; only the surface between them is drawn, and through the gap the far wall shows from inside. All the way round, the default, is the whole sphere, drawn as before to the last bit.
+- **Decision:** every lit 3D layer takes `two-sided`. At 1, the default, a surface seen from behind is lit as its front would be there, as before ([D159](D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)). At 0 its back is as bright as the front it belongs to: the inside of a shell is dark where its outside is turned away from the light. The faces of a solid are always lit from outside.
+- **Decision:** the importer of compositions of nodes maps balls, flat sheets and the picture a camera holds up before it, and writes `two-sided: 0` for shapes that do not ask for both sides. A cylinder ([D462](D462-a-3d-layer-may-be-rolled-round-a-cylinder.md)) does too, and is no longer reported as lit inside.
+- **How:** a ray meets a sphere twice, and the first of the two that is within the sweep shows. A px at a cut is the mean of 8 × 8 rays; one that shows a single wall takes one.

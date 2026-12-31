@@ -388,6 +388,7 @@ impl Hasher {
                     stops,
                     transform,
                     straight,
+                    past,
                 } = &**gradient;
                 self.u8(if *straight { 2 } else { 1 });
                 match *shape {
@@ -415,6 +416,7 @@ impl Hasher {
                     h.color(color);
                 });
                 self.affine(*transform);
+                self.u8(*past as u8);
             }
         }
     }
@@ -829,11 +831,13 @@ impl Identities {
                 samples,
                 lighting,
                 solid,
+                roll,
             } = projection;
             h.homography(matrix);
             h.all(samples, |h, s| h.homography(s));
             h.option(lighting.as_deref(), crate::shade::ident);
             h.option(solid.as_deref(), crate::solid::ident);
+            h.option(roll.as_deref(), crate::roll::ident);
         });
         h.id()
     }

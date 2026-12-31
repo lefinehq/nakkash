@@ -41,7 +41,10 @@ fn names_are_unique_and_the_first_falloff_is_none() {
     let kinds: Vec<&str> = light_kind_names().collect();
     assert_eq!(kinds, ["ambient", "directional", "point", "spot"]);
     let falloffs: Vec<&str> = falloff_names().collect();
-    assert_eq!(falloffs, ["none", "smooth", "inverse-square"]);
+    assert_eq!(
+        falloffs,
+        ["none", "smooth", "inverse-square", "inverse", "square-law"]
+    );
     assert_eq!(falloff("smooth").map(|f| f.name), Some("smooth"));
     assert!(light_kind("sun").is_none());
 }

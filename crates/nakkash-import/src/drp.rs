@@ -22,6 +22,7 @@ use serde::Serialize;
 use serde_json::Value as Json;
 use zip::ZipArchive;
 
+use crate::bake::Layouts;
 use crate::format::{Format, Layered, Opened};
 use crate::nodes::{self, Composition, Part};
 use crate::report::Report;
@@ -326,6 +327,10 @@ impl Opened for Project {
     }
 
     fn layered(&self) -> Layered<'_> {
+        self.measured(&Layouts::default())
+    }
+
+    fn measured(&self, layouts: &Layouts) -> Layered<'_> {
         let compositions = self.framed();
         let parts = self
             .clips
@@ -341,7 +346,7 @@ impl Opened for Project {
                     )
                 }),
             });
-        let mut made = nodes::made(parts, Vec::new());
+        let mut made = nodes::made(parts, Vec::new(), layouts);
         layers::add(self, &compositions, &mut made);
         made.layered
     }

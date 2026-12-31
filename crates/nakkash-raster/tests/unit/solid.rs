@@ -14,6 +14,7 @@ use vello_cpu::kurbo::{Circle, Shape};
 /// space, unturned.
 fn draw_at(x: f64, y: f64, z: f64, extrude: f64, bevel: f64, profile: usize) -> SolidDraw {
     SolidDraw {
+        near: 0.0,
         from_camera: [
             [1.0, 0.0, 0.0, 0.0],
             [0.0, 1.0, 0.0, 0.0],
@@ -26,8 +27,13 @@ fn draw_at(x: f64, y: f64, z: f64, extrude: f64, bevel: f64, profile: usize) -> 
         back: Homography::IDENTITY,
         extrude,
         bevel,
+        bevel_out: 0.0,
+        bevel_back: 0.0,
+        bevel_depth: bevel,
         profile,
         side: [0.0; 4],
+        side_specular: [0.0; 4],
+        side_shininess: 0.0,
     }
 }
 
@@ -165,7 +171,7 @@ fn a_concave_outline_hides_its_inner_wall_as_a_marched_ray_finds() {
             // The L lands from -125 to 175 across and down.
             let (x, y) = (-160.0 + gx as f64 * 9.0, -160.0 + gy as f64 * 9.0);
             let reference = marched(&c, x, y, 0.01, |q| {
-                (0.0..=80.0).contains(&q[2]) && c.inside([q[0], q[1]])
+                (0.0..=80.0).contains(&q[2]) && c.walls.inside([q[0], q[1]])
             });
             let hit = c.cast(x, y).map(|h| h.depth);
             match (reference, hit) {
@@ -248,7 +254,7 @@ fn an_outline_inside_another_bounds_nothing() {
     // Head on at 41 px from the centre, just outside the inner disc.
     let hit = c.cast(500.0 + 1000.0 * 41.0 / 500.0, 500.0).unwrap();
     assert_eq!(hit.face, Face::Front);
-    let (s, _) = c.distance([41.0, 0.0]);
+    let (s, _) = c.walls.distance([41.0, 0.0]);
     assert!((s + 59.0).abs() < 0.01, "{s}");
 }
 
@@ -362,4 +368,138 @@ fn no_ray_slips_past_a_corner_where_three_faces_meet() {
             );
         }
     }
+}
+
+/// A square solid 200 px wide and 60 deep, its walls 10 px outside it past a
+/// flat bevel 20 deep, whose back edge is bevelled `back` deep.
+fn widened(back: f64, near: f64) -> Caster {
+    let draw = SolidDraw {
+        bevel_out: 10.0,
+        bevel_depth: 20.0,
+        bevel_back: back,
+        near,
+        ..draw_at(0.0, 0.0, 500.0, 60.0, 0.0, 1)
+    };
+    caster(draw, Rect::new(-100.0, -100.0, 100.0, 100.0))
+}
+
+#[test]
+fn a_bevel_outward_leaves_the_front_as_it_is_drawn() {
+    let c = widened(0.0, 0.0);
+    let x = |px: f64| 500.0 + 1000.0 * px / 500.0;
+    assert_eq!(c.cast(x(99.0), 500.0).map(|h| h.face), Some(Face::Front));
+    // Halfway out it is halfway down, 10 px, at 105 px from the middle.
+    let hit = c.cast(500.0 + 1000.0 * 105.0 / 510.0, 500.0).unwrap();
+    assert_eq!(hit.face, Face::Side);
+    assert!((hit.point[2] - 10.0).abs() < 0.05, "{hit:?}");
+    // Its slope: 20 px deep over 10 px out.
+    let steep = 5.0_f64.sqrt();
+    assert!((hit.normal[0] - 2.0 / steep).abs() < 1e-6, "{hit:?}");
+    assert!((hit.normal[2] + 1.0 / steep).abs() < 1e-6, "{hit:?}");
+}
+
+#[test]
+fn a_back_edge_is_bevelled_as_the_front_is() {
+    let (sharp, cut) = (widened(0.0, 0.0), widened(20.0, 0.0));
+    // The same on the walls, and as far in at the back as at the front.
+    for q in [[109.0, 0.0, 30.0], [111.0, 0.0, 30.0], [104.0, 3.0, 6.0]] {
+        assert_eq!(sharp.sdf(q), cut.sdf(q));
+        let mirrored = [q[0], q[1], 60.0 - q[2]];
+        let ((d, n), (e, m)) = (cut.sdf(q), cut.sdf(mirrored));
+        assert!((d - e).abs() < 1e-9, "{d} {e}");
+        assert!((n[2] + m[2]).abs() < 1e-9 && (n[0] - m[0]).abs() < 1e-9);
+    }
+    assert!(sharp.sdf([108.0, 0.0, 59.0]).0 < 0.0);
+    assert!(cut.sdf([108.0, 0.0, 59.0]).0 > 0.0);
+}
+
+#[test]
+fn a_ray_cut_within_a_solid_meets_its_inside() {
+    // The camera's near side lies 30 px deep in it.
+    let c = widened(20.0, 530.0);
+    let wall = c.cast(500.0 + 1000.0 * 110.0 / 535.0, 500.0).unwrap();
+    assert!(wall.within && (wall.point[0] - 110.0).abs() < 1e-6);
+    assert!((wall.normal[0] - 1.0).abs() < 1e-9, "outward: {wall:?}");
+    // Past 40 px its back narrows: 105 px from the middle at 50 px deep.
+    let bevel = c.cast(500.0 + 1000.0 * 105.0 / 550.0, 500.0).unwrap();
+    assert!(bevel.within && bevel.normal[2] > 0.0, "{bevel:?}");
+    assert!((bevel.point[2] - 50.0).abs() < 0.1, "{bevel:?}");
+    // Straight on it leaves by the back, which shows nothing from inside.
+    assert!(c.cast(500.0, 500.0).is_none());
+}
+
+#[test]
+fn an_inner_corner_moved_past_a_short_side_crosses_itself_inside() {
+    // A notch from below whose top is 2 px wide, in a block.
+    let mut path = BezPath::new();
+    path.move_to((-100.0, 100.0));
+    for at in [
+        (-100.0, -100.0),
+        (100.0, -100.0),
+        (100.0, 100.0),
+        (30.0, 100.0),
+        (1.0, 0.0),
+        (-1.0, 0.0),
+        (-30.0, 100.0),
+    ] {
+        path.line_to(at);
+    }
+    path.close_path();
+    let outline = Outline::of(outline(&[filled(path)], Affine::IDENTITY, 0.01), 0.01);
+    let still = Lining::of(&outline, 0.01, 0.0);
+    assert_eq!(still.pieces.len(), 8);
+    assert!(still.pieces.iter().all(|e| {
+        let n = lerp_normal(e, 0.5);
+        let mid = [(e.a[0] + e.b[0]) / 2.0, (e.a[1] + e.b[1]) / 2.0];
+        !outline.inside([mid[0] + n[0] * 0.1, mid[1] + n[1] * 0.1])
+    }));
+    let moved = Lining::of(&outline, 0.01, 10.0);
+    // The sides of the notch move into it, each past the middle at its top.
+    let top = moved.pieces.iter().find(|e| {
+        let n = lerp_normal(e, 0.5);
+        n[1] > 0.99 && (e.b[0] - e.a[0]).abs() < 50.0 && e.a[1] < 50.0
+    });
+    let top = top.expect("the top of the notch");
+    assert!((top.a[1] - 10.0).abs() < 1e-9 && (top.b[1] - 10.0).abs() < 1e-9);
+    let was = still.pieces.iter().find(|e| e.a[1] == 0.0 && e.b[1] == 0.0);
+    let was = was.expect("the top as it was");
+    let turned = (top.b[0] - top.a[0]) * (was.b[0] - was.a[0]);
+    assert!(turned < 0.0, "{top:?} {was:?}");
+    // The outside of the block stands 10 px out.
+    assert!(
+        moved
+            .pieces
+            .iter()
+            .any(|e| e.a[0] == 110.0 && e.b[0] == 110.0)
+    );
+}
+
+#[test]
+fn a_side_that_runs_through_another_outline_bounds_what_is_past_it() {
+    // An upright whose right side runs through a bar that lies over its
+    // middle, as in letters of overlapping parts.
+    let draws = [
+        filled(Rect::new(-60.0, -100.0, -20.0, 100.0).to_path(0.01)),
+        filled(Rect::new(-40.0, -30.0, 60.0, 30.0).to_path(0.01)),
+    ];
+    let c = Caster::new(
+        draw_at(150.0, 0.0, 500.0, 60.0, 0.0, 0),
+        &draws,
+        0.01,
+        Affine::IDENTITY,
+    )
+    .unwrap();
+    let right: Vec<&Edge> = c
+        .walls
+        .boundary
+        .iter()
+        .filter(|e| e.a[0] == -20.0 && e.b[0] == -20.0)
+        .collect();
+    let mut lengths: Vec<f64> = right.iter().map(|e| (e.b[1] - e.a[1]).abs()).collect();
+    lengths.sort_by(f64::total_cmp);
+    assert_eq!(lengths.len(), 2, "{right:?}");
+    assert!(
+        lengths.iter().all(|l| (l - 70.0).abs() < 1e-9),
+        "{lengths:?}"
+    );
 }

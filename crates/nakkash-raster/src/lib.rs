@@ -22,6 +22,7 @@ mod allocator;
 mod blend;
 mod blur;
 mod bmp;
+mod cells;
 mod channel;
 mod colour;
 mod composite;
@@ -62,13 +63,19 @@ mod pen;
 mod picture;
 mod pixels;
 mod plan;
+mod prism;
 mod projected;
 mod radial;
 mod reads;
 mod render;
+mod roll;
 mod roughen;
 mod screen;
 pub mod shade;
+pub mod shadow;
+mod sheet;
+mod simplex;
+mod slip;
 mod solid;
 mod sound;
 mod sphere;
@@ -81,7 +88,9 @@ pub mod taper;
 mod total;
 mod vector;
 
-pub use accel::{Accelerator, Amount, DeviceHeld, Resident, Share, Tally, Texels, project_on_cpu};
+pub use accel::{
+    Accelerator, Amount, DeviceHeld, Resident, Share, Tally, Texels, project_on_cpu, shade_on_cpu,
+};
 pub use blend::{BLEND_MODES, BlendMode, BlendSpec};
 pub use blur::Edges;
 pub use blur::{FindEdges, Minimax, MinimaxChannel, MinimaxOperation, Sharpen};
@@ -95,10 +104,10 @@ pub use composite::{BoxCover, OPERATIONS, Operation, OperationSpec, SolidComposi
 pub use cycle::ColorCycle;
 pub use directional::{DirectionalBlur, Parallels};
 pub use distort::{
-    BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
-    MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,
-    TileJoints, Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning,
-    WaveShape, WaveWarp, Wrap, distortion_box,
+    BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapEdges, MapLevel,
+    Mirror, MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize,
+    TURBULENCE_Y_SEED, TileJoints, Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh,
+    WavePinning, WaveShape, WaveWarp, Wrap, distortion_box,
 };
 pub use echo::{EchoSample, TIME_DISPLACE_MOST_STEPS, time_displace_steps};
 pub use effect::{
@@ -143,14 +152,16 @@ pub use radial::{
     Rings, Stretch as RadialStretch,
 };
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
+pub use roll::RollDraw;
 pub use roughen::{RoughenEdge, RoughenEdges};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
-pub use sphere::SphereDraw;
+pub use sphere::{SphereDraw, Sweep};
 pub use stills::decode_image;
 pub use style::{
     CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FINEST_DASH_PERIOD, FillRule, Gradient,
-    GradientShape, JOINS, Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
+    GradientShape, JOINS, Join, PAST_ENDS, Paint, PastEnds, Stop, StrokeStyle, WIDTH_SPACES,
+    WidthSpace,
 };
 pub use taper::{TAPER_UNITS, Taper, TaperEnd, TaperUnits, WAVE_UNITS, Wave, WaveUnits};
 pub use total::{Total, TotalPiece};

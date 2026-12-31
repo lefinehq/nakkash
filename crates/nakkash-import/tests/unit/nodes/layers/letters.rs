@@ -103,6 +103,12 @@ fn what_is_not_written_is_hidden() {
     let from = |time: f64| numbers(layer, "ADBE Text Percent Start", time);
     assert_eq!([from(0.0), from(0.5), from(1.0)], [[0.0], [50.0], [100.0]]);
     assert_eq!(numbers(layer, "ADBE Text Opacity", 0.0), [0.0]);
+    // A letter comes as soon as any of it is written: the range goes by
+    // their middles, and starts half a letter later.
+    assert_eq!(numbers(layer, "ADBE Text Selector Smoothness", 0.0), [0.0]);
+    let later = numbers(layer, "ADBE Text Percent Offset", 0.0)[0] / 100.0;
+    let letters = 0.5 / later;
+    assert!((letters - letters.round()).abs() < 1e-3, "{letters}");
     assert_eq!(notes(&made), [""; 0]);
 }
 
@@ -224,4 +230,66 @@ fn letters_stand_about_their_feet() {
     // Its tops lean right, and it turns the other way than the scene does.
     assert_eq!(numbers(layer, "ADBE Text Skew", 0.0), [45.0]);
     assert_eq!(numbers(layer, "ADBE Text Rotation", 0.0), [-30.0]);
+}
+
+/// How an element turns by itself comes before it is moved aside; its letter,
+/// its word and its line take it round with them ([D482]).
+///
+/// [D482]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D482-an-element-moves-aside-the-way-its-letters-stand.md
+#[test]
+fn an_element_is_moved_aside_the_way_its_letters_stand() {
+    let anchor = |inputs: &str| {
+        let made = text(&format!("Size = Input {{ Value = 0.1 }}, {inputs}"), &[]);
+        assert_eq!(notes(&made), Vec::<String>::new());
+        numbers(&top(&made)[0], "ADBE Anchor Point", 0.0)
+    };
+    let rest = anchor("");
+    let aside = |turn: &str| {
+        let moved = anchor(&format!(
+            "Offset1 = Input {{ Value = {{ 0.5, 0 }} }}, {turn}"
+        ));
+        [0, 1].map(|side| ((rest[side] - moved[side]) * 1e6).round() / 1e6 + 0.0)
+    };
+    let [right, down] = aside("");
+    assert!(right > 0.0 && down == 0.0, "{right} {down}");
+    assert_eq!(aside("AngleZ1 = Input { Value = 90 }"), [right, 0.0]);
+    for part in ["Character", "Word", "Line"] {
+        let turned = aside(&format!("{part}AngleZ = Input {{ Value = 90 }}"));
+        assert_eq!(turned, [0.0, -right], "{part}");
+    }
+}
+
+/// The space after the last letter is not of its word or its line.
+#[test]
+fn words_and_lines_stand_about_the_middle_of_their_letters() {
+    for part in ["Word", "Line"] {
+        let made = text(
+            &format!(
+                "Size = Input {{ Value = 0.1 }}, CharacterSpacing = Input {{ Value = 0.5 }},
+                 {part}AngleZ = Input {{ Value = 14 }},"
+            ),
+            &[],
+        );
+        assert_eq!(notes(&made), Vec::<String>::new());
+        // Each of them is 10 px closer to the next.
+        let anchor = numbers(&top(&made)[0], "ADBE Text Anchor Point 3D", 0.0);
+        assert_eq!(anchor, [5.0, 0.0, 0.0], "{part}");
+    }
+}
+
+#[test]
+fn a_pivot_is_widths_of_the_picture_from_the_middle_of_the_foot() {
+    for part in ["Character", "Word", "Line"] {
+        let made = text(
+            &format!(
+                "{part}AngleZ = Input {{ Value = 30 }},
+                 {part}Pivot = Input {{ Value = {{ 0.25, 0.5 }} }}"
+            ),
+            &[],
+        );
+        assert_eq!(notes(&made), Vec::<String>::new());
+        let anchor = numbers(&top(&made)[0], "ADBE Text Anchor Point 3D", 0.0);
+        let width = 200.0;
+        assert_eq!(anchor, [0.25 * width, -0.5 * width, 0.0], "{part}");
+    }
 }
