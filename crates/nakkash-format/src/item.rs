@@ -8354,12 +8354,20 @@ pub static EFFECTS: [ItemKind; 115] = [
         role: Role::Effect,
         registry: &DROP_SHADOW,
         primary: Primary::Property("distance"),
-        settings: &[SettingSpec {
-            name: "layer",
-            choices: &["shown", "hidden"],
-            default: "shown",
-            doc: "whether the layer is drawn over its shadow, or only the shadow",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "layer",
+                choices: &["shown", "hidden"],
+                default: "shown",
+                doc: "whether the layer is drawn over its shadow, or only the shadow",
+            },
+            SettingSpec {
+                name: "snap",
+                choices: &["off", "px"],
+                default: "off",
+                doc: "whether a shadow without softness moves by whole px of the layer, cut towards 0 on each axis",
+            },
+        ],
         input: None,
         outline: None,
         pivots: None,

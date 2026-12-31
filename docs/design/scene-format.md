@@ -552,7 +552,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `vector-blur` | `amount` | `amount`, `angle`, `ridge-smoothness`, `softness` | `type`: `natural`, `constant-length`, `perpendicular`, `direction-center`, `direction-fading`; `map-level`: `lightness`, `red`, `green`, `blue`, `alpha`, `luminance`, `hue`, `saturation` |
 | `lens-blur` | `radius` | `radius`, `roundness`, `aspect`, `rotation`, `focal-distance` | `iris`: `hexagon`, `triangle`, `square`, `pentagon`, `heptagon`, `octagon`, `nonagon`, `decagon`; `map-level`: `luminance`, `red`, `green`, `blue`, `alpha`; `placement`: `center`, `stretch`; `inverted`: `off`, `on`; `edges`: `transparent`, `repeat` |
 | `compound-blur` | `blurriness` | `blurriness` | `placement`: `stretch`, `center`; `inverted`: `off`, `on` |
-| `drop-shadow` | `distance` | `color`, `opacity`, `direction`, `distance`, `softness` | `layer`: `shown`, `hidden` |
+| `drop-shadow` | `distance` | `color`, `opacity`, `direction`, `distance`, `softness` | `layer`: `shown`, `hidden`; `snap`: `off`, `px` |
 | `grain` | `amount` | `amount`, `size`, `softness`, `chroma`, `shadows`, `highlights`, `rate`, `seed` | |
 | `inner-shadow` | `distance` | `color`, `opacity`, `direction`, `distance`, `softness` | `mode`: `multiply`, `normal`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity`, `add`, `linear-light`, `subtract` |
 | `blob` | `softness` | `softness`, `cut-away`, `intensity`, `color`, `direction`, `height`, `ambient`, `diffuse`, `specular`, `roughness`, `metal` | `level`: `alpha`, `red`, `green`, `blue`, `luminance`, `lightness` |

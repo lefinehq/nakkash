@@ -1,0 +1,15 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: 32bb820c663dc84a
+  snapped [1 0 0 1 30 30] 50,50 | 20,20 | 1,1 | 0 | 1 | 1
+  exact [1 0 0 1 130 30] 150,50 | 20,20 | 1,1 | 0 | 1 | 1
+
+frame 11: 53d2a316d122d2dc
+  snapped [1 0 0 1 30 30] 50,50 | 20,20 | 1,1 | 0 | 1 | 1
+  exact [1 0 0 1 130 30] 150,50 | 20,20 | 1,1 | 0 | 1 | 1
+
+frame 23: d149fffbf1b47608
+  snapped [1 0 0 1 30 30] 50,50 | 20,20 | 1,1 | 0 | 1 | 1
+  exact [1 0 0 1 130 30] 150,50 | 20,20 | 1,1 | 0 | 1 | 1

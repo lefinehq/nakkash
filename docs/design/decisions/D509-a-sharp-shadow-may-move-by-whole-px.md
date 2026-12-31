@@ -1,0 +1,7 @@
+### D509. A sharp shadow may move by whole px
+
+- **Decision:** `drop-shadow` has a setting `snap`. With `px`, a shadow without softness moves by whole px of the layer on each axis, cut towards 0, before the layer's transform: 5 px at 135° is 3 px right and 3 px down. With `off`, the default, it moves as far as it says. A shadow with softness and an `inner-shadow` always do.
+- **The import asks for it** for the projects whose original moves its shadows so. No project says it, so the import adds it to an effect of a layered project, and writes `off` for a Lottie file, whose player moves them exactly, and for the titles and shapes of a timeline.
+- **Why:** the references hold the cut and nothing else. Over the shadow's own px the error falls from 0.0452 to 0.0238 in `m756` (5 px at 135°, drawn 1.57 times larger, so the cut comes before the transform), from 0.0979 to 0.0528 in `m847` and from 0.0486 to 0.0413 in `m773` (10 px at 126°: 8 and 5 px). Rounding, or cutting in the picture, is worse than no cut. Soft shadows are not better with it (`m738`, `m548`).
+- **Why a setting:** for a time the cut was made for every scene. A sharp shadow that grows with its layer then moved in steps of a px where it had moved evenly, and a Lottie file's shadow stood up to a px beside its player's (0.0041 instead of 0.0037 in the player's own test file).
+- **Verified** by unit tests of both settings over all four quadrants, at two sizes and with softness, by the graphics card's parity tests of a snapped shadow, and by import tests of who asks for it.

@@ -6284,6 +6284,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["shown", "hidden"],
                 doc: "whether the layer is drawn over its shadow",
             },
+            ParamSpec {
+                name: "snap",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "px"],
+                doc: "whether a shadow without softness moves by whole px of the layer, cut towards 0 on each axis",
+            },
         ],
         doc: "draws the layer's shape as a soft shadow behind it",
         reach: shadow_reach,
@@ -8457,10 +8464,11 @@ impl Effect {
                 Vec2::ZERO,
             ),
             "drop-shadow" => {
-                let offset = blur::drop_shadow_towards(
+                let offset = blur::shadow_towards(
                     number_at(&self.values, 2),
                     number_at(&self.values, 3),
-                    number_at(&self.values, 4),
+                    self.values.get(6) == Some(&ParamValue::Choice(1))
+                        && number_at(&self.values, 4) <= 0.0,
                 );
                 gauss(
                     number_at(&self.values, 4) * blur::SIGMA_PER_SOFTNESS,

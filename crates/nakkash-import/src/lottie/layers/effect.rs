@@ -5,6 +5,7 @@
 use super::stream::{color, number, point, stream};
 use super::{Lowering, Stage, note};
 use crate::lottie::model::{Effect, EffectValue, Layer, Property as Kept};
+use crate::map::SHADOW_SNAP;
 use crate::model::{Child, Group, Property, Stream, Value};
 
 /// What a shadow's softness is multiplied by: the player's Gaussian has a
@@ -95,7 +96,7 @@ static KINDS: &[Kind] = &[
     },
     Kind {
         code: 25,
-        also: &[],
+        also: &[(SHADOW_SNAP, 0.0)],
         to: "ADBE Drop Shadow",
         values: &[
             (1, As::Color),

@@ -125,15 +125,17 @@ fn glows_match(
 }
 
 #[rstest]
-#[case::behind(135.0, 12.0, 20.0, 0)]
-#[case::alone(40.0, 30.5, 5.0, 1)]
-#[case::sharp(135.0, 5.0, 0.0, 0)]
-#[case::sharp_alone(126.0, 10.0, 0.0, 1)]
+#[case::behind(135.0, 12.0, 20.0, 0, 0)]
+#[case::alone(40.0, 30.5, 5.0, 1, 0)]
+#[case::sharp(135.0, 5.0, 0.0, 0, 0)]
+#[case::snapped(135.0, 5.0, 0.0, 0, 1)]
+#[case::snapped_alone(126.0, 10.0, 0.0, 1, 1)]
 fn drop_shadows_match(
     #[case] direction: f32,
     #[case] distance: f32,
     #[case] softness: f32,
     #[case] layer: u8,
+    #[case] snap: u8,
 ) {
     let effect = Effect::new(
         "drop-shadow",
@@ -144,10 +146,11 @@ fn drop_shadows_match(
             ("distance", ParamValue::Number(distance)),
             ("softness", ParamValue::Number(softness)),
             ("layer", ParamValue::Choice(layer)),
+            ("snap", ParamValue::Choice(snap)),
         ],
     )
     .expect("an effect");
-    let case = format!("{direction} {distance} {softness} {layer}");
+    let case = format!("{direction} {distance} {softness} {layer} {snap}");
     effect_matches(
         "drop-shadow",
         &case,

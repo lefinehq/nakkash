@@ -1006,6 +1006,8 @@ mod effects {
         assert_eq!(fx[0]["drop-shadow"], 12, "{fx}");
         assert_eq!(fx[0]["opacity"], 0.2, "{fx}");
         assert_eq!(fx[0]["layer"], "hidden", "{fx}");
+        // As the original moves it, which the project does not say.
+        assert_eq!(fx[0]["snap"], "px", "{fx}");
         assert_eq!(
             fx[1],
             json!({"gaussian-blur":20,"dimensions":"vertical","edges":"repeat"})
@@ -1024,6 +1026,21 @@ mod effects {
         );
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
         assert_eq!(what, ["a `operation` the scene does not have"]);
+    }
+
+    #[test]
+    fn a_shadow_that_is_not_the_originals_moves_as_far_as_it_says() {
+        let import = imported(vec![group(
+            "ADBE Drop Shadow",
+            vec![
+                Child::Property(number("ADBE Drop Shadow-0004", 12.0)),
+                Child::Property(number(crate::map::SHADOW_SNAP, 0.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["drop-shadow"], 12, "{fx}");
+        assert_ne!(fx[0]["snap"], "px", "{fx}");
     }
 
     #[test]
