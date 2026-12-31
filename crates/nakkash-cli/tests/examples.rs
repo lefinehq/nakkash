@@ -1,7 +1,8 @@
 //! Every scene shipped in `examples/` and in the skills (the cuts of
 //! `nakkash-film`, the shots of `nakkash-shots`, the charts of
-//! `nakkash-data`) passes `nakkash check` with nothing found: the whole command, its rules over every frame and its pixel
-//! gates (`contrast`, `flash`), held to a single `OK` line and exit code 0.
+//! `nakkash-data`) passes `nakkash check` with nothing broken: the whole command, its rules over every frame and its pixel
+//! gates (`contrast`, `flash`), held to no `E` or `W` line and exit code 0.
+//! What it measured may be past a reference (D493).
 //! Every batch shipped there checks each of its variants the same way.
 //!
 //! The cases are the files themselves (`#[files]`), so a new example is
@@ -41,12 +42,13 @@ use std::path::{Path, PathBuf};
 use rstest::rstest;
 use support::{arg, nakkash, stdout};
 
-/// `nakkash check` on `scene` prints a single `OK` line and exits 0.
+/// `nakkash check` on `scene` prints nothing broken and exits 0.
 fn passes_check(scene: &Path) {
     let out = nakkash(&["check", arg(scene)]);
     let text = stdout(&out);
     assert!(
-        text.starts_with("OK ") && text.lines().count() == 1,
+        text.lines()
+            .all(|line| line.starts_with("OK ") || line.starts_with("MEASURED ")),
         "{}:\n{text}",
         scene.display()
     );

@@ -136,11 +136,65 @@ fn the_skill_is_the_guide(#[case] guide: &str, #[case] skill: &str) {
     assert_eq!(body, linked, "regenerate the skill from its guide");
 }
 
+/// A layer off the canvas is a choice until its maker says otherwise: it is
+/// counted, and listed when asked for, and neither fails the check (D493).
+#[rstest]
+#[case::counted(&[], "MEASURED 1: offscreen 1; list them with --measure\nOK 1\n")]
+#[case::all(&["--measure"], "M offscreen card 0-149f +120px; edit: card at=\"center 826\"\nOK 1\n")]
+#[case::one_rule(&["--measure=offscreen"], "M offscreen card 0-149f +120px; edit: card at=\"center 826\"\nOK 1\n")]
+#[case::another_rule(&["--measure=contrast,judder"], "MEASURED 1: offscreen 1; list them with --measure\nOK 1\n")]
+fn a_measurement_fails_no_check(#[case] options: &[&str], #[case] printed: &str) {
+    let out = nakkash(&[&["check", OFFSCREEN], options].concat());
+    assert_eq!(stdout(&out), printed);
+    assert_eq!(out.status.code(), Some(0));
+}
+
 #[test]
-fn check_offscreen_exits_one() {
-    let out = nakkash(&["check", OFFSCREEN]);
-    assert!(stdout(&out).starts_with("E offscreen card 0-149f +120px"));
+fn a_rule_that_does_not_exist_is_refused_with_the_ones_that_do() {
+    let out = nakkash(&["check", OFFSCREEN, "--measure=taste"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("text_hold"), "{}", stderr(&out));
+}
+
+/// Keys that blink a layer fifteen times a second.
+fn blinking() -> String {
+    let keys: Vec<String> = (0..60)
+        .map(|f| format!(r#"["{f}f",{},"hold"]"#, f % 2))
+        .collect();
+    format!("[{}]", keys.join(","))
+}
+
+/// What is not safe to watch is broken in any film, and still fails it.
+#[test]
+fn flashing_fails_the_check() {
+    let path = scratch("check_flash").join("scene.json");
+    fs::write(
+        &path,
+        r##"{"nakkash":1,"size":"640x360","fps":30,"dur":"60f","bg":"#000000","layers":[{"id":"field","rect":"640x360","at":"center center","fill":"#FFFFFF"}]}"##,
+    )
+    .expect("written");
+    let scene = path.to_str().expect("utf-8").to_owned();
+    let out = nakkash(&["check", &scene]);
+    assert_eq!(out.status.code(), Some(0), "{}", stdout(&out));
+    let out = nakkash(&[
+        "edit",
+        &scene,
+        &format!("field anim.opacity={}", blinking()),
+    ]);
+    // An edit reads the scene and draws no frame, so the check says it.
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let out = nakkash(&["check", &scene]);
+    assert!(
+        stdout(&out).starts_with("E flash scene"),
+        "{}",
+        stdout(&out)
+    );
     assert_eq!(out.status.code(), Some(1));
+    let out = nakkash(&["check", &scene, "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("JSON");
+    assert_eq!(report["ok"], false);
+    assert_eq!(report["error_count"], 1);
+    assert_eq!(report["violations"][0]["code"], "flash");
 }
 
 #[test]
@@ -208,11 +262,12 @@ fn an_edit_prints_only_what_it_added() {
     // Moving it farther out is new.
     let out = nakkash(&["edit", &path, "card at=\"center 1100\""]);
     assert!(
-        stdout(&out).starts_with("E offscreen card"),
+        stdout(&out).starts_with("M offscreen card"),
         "{}",
         stdout(&out)
     );
-    assert_eq!(out.status.code(), Some(1));
+    // It is told, and it breaks nothing.
+    assert_eq!(out.status.code(), Some(0));
 }
 
 #[test]
@@ -359,13 +414,13 @@ fn edit_malformed_line_leaves_file_untouched() {
 }
 
 #[test]
-fn edit_that_leaves_a_violation_saves_and_exits_one() {
+fn an_edit_past_a_reference_saves_and_tells_it() {
     let path = copy_to("edit_violation", OFFSCREEN);
     let before = fs::read(&path).expect("read");
     let out = nakkash(&["edit", &path, "card at=\"center 1100\""]);
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.status.code(), Some(0));
     assert!(
-        stdout(&out).starts_with("E offscreen card"),
+        stdout(&out).starts_with("M offscreen card"),
         "{}",
         stdout(&out)
     );
@@ -1094,7 +1149,7 @@ fn bench_runs_the_agent_on_each_brief_and_records_what_check_finds() {
             &serde_json::json!(42),
             &serde_json::json!(3),
             &serde_json::json!(true),
-            &serde_json::json!(1),
+            &serde_json::json!(0),
             &serde_json::json!({"offscreen": 1}),
             &serde_json::json!(0.33),
         )
@@ -1529,22 +1584,34 @@ fn render_native_sheet_sparse_frames_beat_scale_and_single_png() {
 fn check_json_and_fix_on_standalone_scene() {
     let scene = copy_to("check-json-fix", OFFSCREEN);
 
-    // 1. Standalone scene check --json returns structured violations
+    // 1. Standalone scene check --json counts what it measured, and lists
+    // it when asked for
     let out = nakkash(&["check", &scene, "--json"]);
-    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let report: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
-    assert_eq!(report["ok"], false);
-    assert!(report["error_count"].as_u64().unwrap_or(0) >= 1);
-    let violations = report["violations"].as_array().unwrap();
-    assert!(violations.iter().any(|v| v["code"] == "offscreen"));
-    assert!(violations.iter().any(|v| v["fix"].is_string()));
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["violations"], serde_json::json!([]));
+    assert_eq!(report["measured"], serde_json::json!({"offscreen": 1}));
+    assert_eq!(report["measurements"], serde_json::json!([]));
+    let out = nakkash(&["check", &scene, "--json", "--measure"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    let measured = &report["measurements"][0];
+    assert_eq!(measured["code"], "offscreen");
+    assert_eq!(measured["severity"], "M");
+    assert!(measured["fix"].is_string());
 
-    // 2. check --fix --json applies the fix in place and clears the error
-    let fixed = nakkash(&["check", &scene, "--fix", "--json"]);
+    // 2. A measurement nobody asked about is not changed
+    let before = fs::read_to_string(&scene).expect("read");
+    let kept = nakkash(&["check", &scene, "--fix"]);
+    assert_eq!(kept.status.code(), Some(0), "{}", stderr(&kept));
+    assert_eq!(fs::read_to_string(&scene).expect("read"), before);
+
+    // 3. check --fix --measure applies its edit in place and clears it
+    let fixed = nakkash(&["check", &scene, "--fix", "--measure", "--json"]);
     assert_eq!(fixed.status.code(), Some(0), "{}", stderr(&fixed));
     let after: serde_json::Value = serde_json::from_str(&stdout(&fixed)).expect("valid JSON");
     assert_eq!(after["ok"], true);
-    assert_eq!(after["error_count"], 0);
+    assert_eq!(after["measured"], serde_json::json!({}));
     assert!(!after["applied_fixes"].as_array().unwrap().is_empty());
 }
 

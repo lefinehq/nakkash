@@ -240,3 +240,66 @@ proptest::proptest! {
         }
     }
 }
+
+/// A finding of `code`, as its rule reports it.
+fn reported(code: Code, severity: Severity) -> Violation {
+    Violation {
+        code,
+        ..violation(severity, Some("card mblur=true"))
+    }
+}
+
+#[test]
+fn a_scene_checked_for_itself_keeps_only_what_is_broken_as_a_fault() {
+    let told = Report {
+        violations: vec![
+            reported(Code::Offscreen, Severity::Error),
+            reported(Code::Contrast, Severity::Error),
+            reported(Code::Judder, Severity::Warning),
+            reported(Code::Flash, Severity::Error),
+            reported(Code::Pin, Severity::Error),
+            reported(Code::NoFrame, Severity::Warning),
+        ],
+        passed: 1,
+    }
+    .told();
+    let severities: Vec<String> = told
+        .violations
+        .iter()
+        .map(|v| v.severity.to_string())
+        .collect();
+    assert_eq!(severities, ["M", "M", "M", "E", "E", "W"]);
+    assert!(told.has_errors());
+}
+
+#[test]
+fn a_measurement_alone_is_no_error_and_its_edit_is_no_fix() {
+    let told = Report {
+        violations: vec![reported(Code::Contrast, Severity::Error)],
+        passed: 0,
+    }
+    .told();
+    assert!(!told.has_errors());
+    let line = told.violations[0].to_string();
+    assert!(line.starts_with("M contrast card"), "{line}");
+    assert!(line.ends_with("; edit: card mblur=true"), "{line}");
+}
+
+#[test]
+fn findings_are_counted_by_rule() {
+    let report = Report {
+        violations: vec![
+            reported(Code::Judder, Severity::Warning),
+            reported(Code::Offscreen, Severity::Error),
+            reported(Code::Judder, Severity::Warning),
+        ],
+        passed: 0,
+    };
+    assert_eq!(report.counts(), [(Code::Offscreen, 1), (Code::Judder, 2)]);
+}
+
+#[test]
+fn a_rule_reads_back_from_its_name() {
+    assert_eq!("text_hold".parse(), Ok(Code::TextHold));
+    assert!("taste".parse::<Code>().is_err());
+}

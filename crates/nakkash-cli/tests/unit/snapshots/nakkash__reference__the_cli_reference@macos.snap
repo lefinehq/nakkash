@@ -140,7 +140,7 @@ expression: text
       "name": "check",
       "path": "nakkash check",
       "usage": "Usage: nakkash check [OPTIONS] <SCENE>",
-      "about": "Check a scene for problems such as layers leaving the frame, text too faint to read or flashing; exits 1 on errors",
+      "about": "Check a scene for what is broken: a layer that draws nothing where it is shown, or unsafe flashing. What was measured, such as contrast, speed or how far a layer leaves the frame, is counted, and listed with `--measure`; exits 1 only when something is broken",
       "long_about": null,
       "args": [
         {
@@ -176,7 +176,82 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "An earlier version of the scene, such as the template before your edits: print only what it does not already have",
+          "help": "An earlier version of the scene, such as the template before your edits: print only what it does not already have, measurements too",
+          "long_help": null
+        },
+        {
+          "id": "measure",
+          "long": "measure",
+          "short": null,
+          "value_names": [
+            "RULE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [
+            {
+              "name": "offscreen",
+              "help": null
+            },
+            {
+              "name": "unsafe",
+              "help": null
+            },
+            {
+              "name": "judder",
+              "help": null
+            },
+            {
+              "name": "text_hold",
+              "help": null
+            },
+            {
+              "name": "easing",
+              "help": null
+            },
+            {
+              "name": "crowd",
+              "help": null
+            },
+            {
+              "name": "contrast",
+              "help": null
+            },
+            {
+              "name": "flash",
+              "help": null
+            },
+            {
+              "name": "overlap",
+              "help": null
+            },
+            {
+              "name": "no_frame",
+              "help": null
+            },
+            {
+              "name": "upscale",
+              "help": null
+            },
+            {
+              "name": "still",
+              "help": null
+            },
+            {
+              "name": "small_text",
+              "help": null
+            },
+            {
+              "name": "pin",
+              "help": null
+            }
+          ],
+          "conflicts_with": [],
+          "help": "List what was measured, all of it or that of these rules, such as `--measure=contrast,judder`: each number beside the reference it is past. They are facts about the scene, not faults",
           "long_help": null
         },
         {
@@ -216,7 +291,7 @@ expression: text
           ],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Apply every reported `fix:` edit in place, save the scene, and re-check before reporting remaining findings",
+          "help": "Apply the edit of every finding that is listed, save the scene, and re-check before reporting what remains; with `--measure`, the edits of those measurements too",
           "long_help": null
         }
       ],

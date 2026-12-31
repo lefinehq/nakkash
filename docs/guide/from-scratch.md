@@ -1,40 +1,45 @@
 # Writing a video from scratch
 
-How an agent turns a brief into a nakkash scene: the loop, the numbers `check` holds a scene to, the moves the format has, and practice that is still provisional. The examples in [`examples/`](../../examples/README.md) follow this loop; when the repository is at hand, read one before writing ([D72](../design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)). The full format is in [Scene format](../design/scene-format.md); `check` and its `fix:` lines are enough for most scenes without it.
+How an agent turns a brief into a nakkash scene: the loop, what `check` finds and measures, the moves the format has, and practice that is still provisional. The examples in [`examples/`](../../examples/README.md) follow this loop; when the repository is at hand, read one before writing ([D72](../design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)). The full format is in [Scene format](../design/scene-format.md); `check` and the messages of a scene that does not read are enough for most scenes without it.
 
 ## The loop
 
 1. **Read the brief** for its size, length and what the film must say and show. Take every number, name and claim from the brief: an invented one may be false, and the film goes out under the client's name.
 2. **Write a beat sheet** before any layer: each beat's start, what it says, and what moves. Name the beats as `labels`, `"labels":{"punch":"1.2s","body":"2.8s","end":"7.6s"}`, so spans and offsets are written against them and moving a beat is one edit.
 3. **Write the scene** against the labels: one composition per beat, drawn by a `comp` layer whose `span` and `offset` follow the beat.
-4. **`nakkash check scene.json`** and fix every unintentional `E` or `W` line. A line with `fix:` gives the edit, which `nakkash edit scene.json '<line>'` applies. Where a deliberate creative choice breaks a rule (edge-bleeding framing, rapid kinetic cuts, overlapping display lines, linear camera dollies, or low-contrast background type), keep the choice and mark `"check":{"<rule>":"intended"}` on its layer rather than flattening the scene. Nine rules take the mark: `offscreen`, `unsafe`, `judder`, `text_hold`, `easing`, `contrast`, `overlap`, `no_frame` and `upscale`. `crowd`, `flash` and `pin` do not, and a scene that marks one of them is rejected: `crowd` is only a `W` and may stay, but fix every `flash` and `pin`. Run `check` again and go on once no unintended `E` lines remain.
-5. **Inspect frames and motion:** `nakkash render scene.json --frames 0,24,48,72 --sheet sheet.png --columns 4 --tile-width 480` writes a contact sheet (`--frame 45 --out frames` writes one PNG). Check the opening, each beat after its move lands, and the close.
+4. **`nakkash check scene.json`** and mend what it prints: each `E` or `W` line is something broken. The `MEASURED` line under them counts numbers, not faults. Ask for one when a frame leaves you in doubt, `nakkash check scene.json --measure=contrast,text_hold`, and decide by the film: letters that bleed off the frame, a cut every six frames or faint type behind a title may be the very idea ([D493](../design/decisions/D493-check-says-what-is-broken-and-measures-the-rest.md)).
+5. **Inspect frames and motion:** `nakkash render scene.json --frames 0,24,48,72 --sheet sheet.png --columns 4 --tile-width 480` writes a contact sheet (`--frame 45 --out frames` writes one PNG). Look at the opening, each beat after its move lands, both sides of every cut, and the close: what reads, what is cut off by accident, what stands empty. The frames decide, not the check.
 6. **Render and watch:** pin external fonts with `nakkash fonts fetch scene.json`, render with `nakkash render scene.json --quality precise --dither --out film.mp4`, and watch the encoded video (not only single stills) to judge real motion, pacing, and legibility before finishing.
 
-External assets — live footage, 3D renders, or numbered picture sequences ([D426](../design/decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md)) — feed straight into a scene as `video` layers. For multi-beat or parametric scenes, author scenes in TypeScript with `@nakkash/sdk` (`bun add @nakkash/sdk` or `npm install @nakkash/sdk`, [D365](../design/decisions/D365-typescript-sdk-for-parametric-scene-authoring.md)) and run `bun run film.ts --verify` ([D368](../design/decisions/D368-sdk-single-command-verify-and-native-contact-sheets.md)) instead of writing ad-hoc scene generators. When starting from a template instead, `nakkash check scene.json --baseline template.json` prints only what your edits added, and `nakkash edit` reports the same way.
+External assets — live footage, 3D renders, or numbered picture sequences ([D426](../design/decisions/D426-a-video-layer-plays-a-numbered-picture-sequence.md)) — feed straight into a scene as `video` layers. For multi-beat or parametric scenes, author scenes in TypeScript with `@nakkash/sdk` (`bun add @nakkash/sdk` or `npm install @nakkash/sdk`, [D365](../design/decisions/D365-typescript-sdk-for-parametric-scene-authoring.md)) and run `bun run film.ts --verify` ([D368](../design/decisions/D368-sdk-single-command-verify-and-native-contact-sheets.md)) instead of writing ad-hoc scene generators. When starting from a template instead, `nakkash check scene.json --baseline template.json` prints only what your edits added, measurements too, and `nakkash edit` reports the same way.
 
-## What `check` measures
+## What `check` finds and measures
 
-These are the limits the check holds every scene to. They are measured, and an agent can rely on them.
+**Broken.** These lines are faults in any film. Only an `E` makes `check` exit 1.
 
-| Rule | Limit | What to write |
+| Rule | What it finds | What to write |
 |---|---|---|
-| `offscreen` (error) | a layer that draws stays inside the canvas | Keep what is read inside the frame. A layer may wait wholly off the canvas and push in or out, or cross the edge in motion for up to 0.5 s; it may not rest across the edge. Under a pivot that pushes in (its scale rising above where its track starts, or above 1 when it starts lower), in the layer's composition or one around it, a layer is measured where the pivot's starting scale, at least 1, puts it, so a push-in may crop what sits next to its focus. |
-| `unsafe` | inside the title-safe area, 5% in from each side | Keep text and logos inside it: on 1080x1920, x 54 to 1026 and y 96 to 1824. Text wider than it is reported too; its fix scales it to fit. |
-| `judder` | 11 px a frame on a 1080-px-tall canvas (scaled by height), for 1/8 s | A fast move needs `"mblur":true`; the fix says so. |
-| `easing` | a move's peak speed at least 1.4 times its mean | Give moves a curve (`out-cubic`, `in-out-cubic`, `out-back`), not `linear`. |
-| `text_hold` | readable for its characters at 20 a second, and at least 0.5 s | Hold a line of 30 characters for 1.5 s once it has landed. |
-| `crowd` | at most 4 layers moving on their own at once | Stagger entrances; let a composition or a pivot carry a group. |
-| `overlap` | two read texts' glyphs do not run into each other | Leave room between lines in separate layers, descenders included. Text of two beats in a matched push (the recipe below, same preset, curve and frames) is not compared while they push. |
-| `contrast` (error) | 4.5:1 against what is behind, 3:1 at 24 px and up (of a 1080 px short side) | Light text on dark ground or the reverse; check text over pictures. |
-| `flash` (error) | a quarter of the frame flashing at most 3 times a second | No strobing cuts or flicker. |
-| `no_frame` | a `video` layer's clip has a frame for all the time the layer shows | Cut the layer's `span` to its clip, slow the clip with `stretch`, or use a longer one: past its end the layer draws nothing. |
-| `upscale` | a picture or a clip drawn at most 2 times its own size, through its box, scale, pivots and compositions | Use a larger file, or push in less. |
-| `still` | in a scene of 10 s and up, the picture never stands still for more than 1.5 s | Keep one thing alive through a hold, bring the next picture in earlier, or cut the hold. |
-| `small_text` | the largest text on screen is at least 32 px (of a 1080 px short side), but for 1 s or less | Push in on what is to be read, enlarge it, or say it in a line of its own. |
-| `pin` (error) | a `corner-pin`'s corners make a quad: not crossed, bent in, flat, or out of the layer's sight | Name corner pivots in order, top left then clockwise; `"pivots":"screen"` reads `screen-tl`, `-tr`, `-br`, `-bl`. |
+| `flash` (`E`) | a quarter of the frame flashing more than 3 times a second, which can cause seizures | No strobing cuts or flicker. |
+| `pin` (`E`) | a `corner-pin` whose corners make no quad, crossed, bent in, flat, or out of the layer's sight, so the layer draws nothing | Name corner pivots in order, top left then clockwise; `"pivots":"screen"` reads `screen-tl`, `-tr`, `-br`, `-bl`. |
+| `no_frame` (`W`) | a `video` layer that shows at a time its clip has no frame for, so it draws nothing | Cut the layer's `span` to its clip, slow the clip with `stretch`, or use a longer one. |
 
-A layer that breaks a rule on purpose, such as a prop meant to bleed past the frame, says so: `"check":{"offscreen":"intended"}`. The check then leaves that rule's findings on it, and on the layers inside it, out ([D132](../design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)).
+**Measured.** These are numbers past a reference, told as `M` lines when you ask with `--measure`, or with `--measure=contrast,judder` for some. The references are common practice, not limits of nakkash. An `edit:` at the end of a line is the edit that would bring the number within its reference.
+
+| Rule | What it measures | Reference |
+|---|---|---|
+| `contrast` | how strongly a text stands out from what is behind it | 4.5:1, 3:1 at 24 px and up (of a 1080 px short side) |
+| `text_hold` | how long a line can be read once it has landed | its characters at 20 a second, and at least 0.5 s |
+| `small_text` | the largest text on screen, for more than 1 s | 32 px (of a 1080 px short side) |
+| `overlap` | two read texts whose glyphs run into each other | no overlap; beats in a matched push are not compared |
+| `offscreen` | how far a layer that draws reaches past the canvas | none, but for up to 0.5 s in motion; under a pivot that pushes in, measured at the pivot's starting scale |
+| `unsafe` | how far text or a logo reaches past the title-safe area | 5% in from each side: on 1080x1920, x 54 to 1026 and y 96 to 1824 |
+| `judder` | px a layer moves in one frame without `"mblur":true`, for 1/8 s or more | 11 on a 1080-px-tall canvas |
+| `easing` | a move's peak speed over its mean | 1.4; 1 is constant speed |
+| `crowd` | layers moving on their own at once | 4 |
+| `still` | how long the picture does not change at all, in a scene of 10 s and up | 1.5 s |
+| `upscale` | how many times its own size a picture or a clip is drawn | 2 |
+
+Words that must be read are where they earn a look: a price, a name, the line the film turns on. A layer can leave a measurement out of the list for good with `"check":{"offscreen":"intended"}`; no scene needs it.
 
 ## Moves
 

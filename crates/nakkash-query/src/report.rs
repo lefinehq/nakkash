@@ -13,10 +13,26 @@ pub enum Severity {
     /// Something is probably unintended but the scene still works.
     #[strum(serialize = "W")]
     Warning,
+    /// A number a scene was measured at, told without a verdict: nothing
+    /// is broken, and whether it suits the scene is its maker's to say
+    /// ([`Report::told`]).
+    #[strum(serialize = "M")]
+    Measured,
 }
 
 /// The identity of a rule, printed as its short name, such as `offscreen`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::Display)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    strum::Display,
+    strum::EnumString,
+    strum::EnumIter,
+    strum::VariantNames,
+)]
 #[strum(serialize_all = "snake_case")]
 pub enum Code {
     /// A visible node leaves the canvas.
@@ -61,6 +77,16 @@ pub enum Code {
     ///
     /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Pin,
+}
+
+impl Code {
+    /// Whether what this rule finds is broken in any scene, whatever its
+    /// maker meant: a layer that draws nothing where it is shown, or
+    /// flashing that is not safe to watch. Every other rule measures a
+    /// choice, such as where a layer stands or how fast it moves.
+    pub fn broken(self) -> bool {
+        matches!(self, Code::Pin | Code::NoFrame | Code::Flash)
+    }
 }
 
 /// What a finding measured, as the report prints it after the frames.
@@ -176,7 +202,13 @@ impl fmt::Display for Violation {
             write!(f, " (the same on {})", copies.join(", "))?;
         }
         if let Some(fix) = &self.fix {
-            write!(f, "; fix: {fix}")?;
+            // An edit that brings a measured number within its reference
+            // mends nothing, so it is not called a fix.
+            let name = match self.severity {
+                Severity::Measured => "edit",
+                Severity::Error | Severity::Warning => "fix",
+            };
+            write!(f, "; {name}: {fix}")?;
         }
         Ok(())
     }
@@ -306,6 +338,32 @@ impl Report {
                 .add(b.measure);
         }
         Known { worst }
+    }
+
+    /// This report as a scene checked for itself is told: what is broken
+    /// ([`Code::broken`]) keeps its severity, and every other finding is
+    /// [`Severity::Measured`]. A scene compared with the master or the
+    /// template it was made from keeps the severities, since what it is
+    /// compared with says what was meant.
+    #[must_use]
+    pub fn told(mut self) -> Report {
+        for v in &mut self.violations {
+            if !v.code.broken() {
+                v.severity = Severity::Measured;
+            }
+        }
+        self
+    }
+
+    /// How many findings each rule has, for the rules that have any.
+    pub fn counts(&self) -> Vec<(Code, usize)> {
+        <Code as strum::IntoEnumIterator>::iter()
+            .map(|code| {
+                let found = self.violations.iter().filter(|v| v.code == code);
+                (code, found.count())
+            })
+            .filter(|&(_, n)| n > 0)
+            .collect()
     }
 
     /// Whether any violation is an error (warnings do not count).

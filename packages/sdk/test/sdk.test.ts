@@ -191,6 +191,7 @@ describe("runner parsers and example", () => {
       checkedCount: 20,
       errors: [],
       warnings: [],
+      measurements: [],
     });
     const res = parseCheckOutput(
       'E title: contrast 2.1 below 3.0\n  fix: title fill=#FFFFFF\nW judder bar 10-20f 90px/f >11; fix: bar mblur=true\n',
@@ -256,6 +257,34 @@ describe("runner parsers and example", () => {
     expect(jsonParsed?.errors[0]?.code).toBe("offscreen");
     expect(jsonParsed?.errors[0]?.layer).toBe("card");
     expect(jsonParsed?.errors[0]?.fix).toBe('card at="center 540"');
+    expect(jsonParsed?.measured).toEqual({});
+
+    const measured = parseCheckJson(
+      JSON.stringify({
+        ok: true,
+        passed: 1,
+        violations: [],
+        measured: { offscreen: 1 },
+        measurements: [
+          {
+            severity: "M",
+            code: "offscreen",
+            fix: 'card at="center 540"',
+            line: 'M offscreen card 0-10f +20px; edit: card at="center 540"',
+          },
+        ],
+      }),
+    );
+    expect(measured?.errors).toEqual([]);
+    expect(measured?.measured).toEqual({ offscreen: 1 });
+    expect(measured?.measurements[0]?.severity).toBe("M");
+
+    const lines = parseCheckOutput(
+      'M offscreen card 0-10f +20px; edit: card at="center 540"\nMEASURED 2: easing 2; list them with --measure\nOK 1\n',
+    );
+    expect(lines.checkedCount).toBe(1);
+    expect(lines.errors.length + lines.warnings.length).toBe(0);
+    expect(lines.measurements[0]?.fix).toBe('card at="center 540"');
   });
 
   test("two-beat example scales cleanly between 1x and 2x", () => {

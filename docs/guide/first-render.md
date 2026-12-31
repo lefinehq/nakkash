@@ -40,7 +40,7 @@ The [scene format](../design/scene-format.md) explains every key.
 nakkash check my-film/launch.json
 ```
 
-`check` measures the scene without drawing a video: layers leaving the frame, text too faint or too brief to read, moves that judder, flashing. Each finding is one line, and a line with `fix:` gives the edit that fixes it. The command exits 1 when it finds an error, so a script or an agent can stop on it.
+`check` reads the scene without drawing a video and prints what is broken, such as unsafe flashing or a clip that ran out, one line each. It exits 1 when something is, so a script or an agent can stop on it. It also measures contrast, reading time, speed and position: `--measure` lists every number past its reference, with the edit that would bring it back. Those are facts about the scene, not faults.
 
 ## 3. Ask where things are
 
@@ -62,7 +62,7 @@ Edit the file by hand, or with one-line edits that change one value and keep the
 nakkash edit my-film/launch.json 'title text="Hello, motion"' 'kicker fill=#E9C46A'
 ```
 
-`edit` saves the scene only when it is still valid, and prints what the edit added to the check: it exits 1 only when the edit made a new error.
+`edit` saves the scene only when it is still valid, and prints what the edit added to the check: it exits 1 only when the edit broke something.
 
 ## 5. Look at a few frames
 
@@ -91,4 +91,4 @@ For a small scene, encoding takes far longer than drawing when the file is AV1. 
 
 - [Getting started](getting-started.md): why nakkash works this way, and every command with an example.
 - [Gallery](gallery.md): films rendered from scenes that use more of the format.
-- [Writing a video from scratch](from-scratch.md): the loop an agent follows, and the numbers `check` holds a scene to.
+- [Writing a video from scratch](from-scratch.md): the loop an agent follows, and what `check` finds and measures.

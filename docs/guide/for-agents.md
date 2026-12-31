@@ -8,7 +8,7 @@ The commands assume `nakkash` is on your `PATH` ([Install](install.md)). A test 
 
 ## Install the skill
 
-The agent skill teaches the loop below and the limits `check` holds a scene to. The binary carries it, so no checkout is needed:
+The agent skill teaches the loop below and what `check` finds and measures. The binary carries it, so no checkout is needed:
 
 ```sh
 nakkash skill install --to project
@@ -131,11 +131,22 @@ nakkash check scene.json
 ```
 
 ```text
-E offscreen card 0-149f +120px; fix: card at="center 826"
+MEASURED 1: offscreen 1; list them with --measure
 OK 1
 ```
 
-Each problem is one line: the severity (`E` error, `W` warning), the rule, the layer, the frames, how far off, and a `fix:` that is an edit line. `OK 1` counts the checks that passed. The agent applies the fix as written:
+What is broken, such as unsafe flashing or a clip that ran out, is an `E` (error) or `W` (warning) line of its own. Here nothing is: one number is past its reference, and whether that suits the scene is its maker's to say ([D493](../design/decisions/D493-check-says-what-is-broken-and-measures-the-rest.md)). `OK 1` counts the checks that found nothing. Asked for, the number is one line: the rule, the layer, the frames, how far, and an `edit:` that would bring it within its reference:
+
+```sh
+nakkash check scene.json --measure
+```
+
+```text
+M offscreen card 0-149f +120px; edit: card at="center 826"
+OK 1
+```
+
+The card was meant to stand whole, so the agent applies the edit as written:
 
 ```sh
 nakkash edit scene.json 'card at="center 826"'
@@ -145,7 +156,7 @@ nakkash edit scene.json 'card at="center 826"'
 OK 2
 ```
 
-`edit` changes only the values it names, saves the scene only when it is still valid, and prints what the edit added to the check: nothing here. The rules and their limits are in [Edits and checks](../design/edits-and-checks.md#checks).
+`edit` changes only the values it names, saves the scene only when it is still valid, and prints what the edit added to the check: nothing here. The rules and their references are in [Edits and checks](../design/edits-and-checks.md#checks).
 
 ## Ask without rendering
 
@@ -167,7 +178,7 @@ A time is frames (`45f`) or seconds (`1.5s`). When the agent must look, one fram
 | Code | Meaning |
 |---|---|
 | 0 | Done, and nothing new is wrong. |
-| 1 | A check found an error: `check` found one, or `edit` added one ([Troubleshooting](troubleshooting.md#exit-codes)). |
+| 1 | Something is broken: `check` found an error, or `edit` added one ([Troubleshooting](troubleshooting.md#exit-codes)). |
 | 2 | The input is unusable: a missing file, a bad time or edit line, or a skill file that differs. |
 
 Results go to stdout and logs to stderr, so a script reads stdout as it is. `--log info --log-format json` writes each log line as one JSON object:
