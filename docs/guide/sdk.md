@@ -80,14 +80,14 @@ OK 17
 sheet: …/verify-sheet.png (4 tiles, frames: 18,45,78,105, 9ms)
 ```
 
-The sheet is one picture with frames from each beat, labelled with their time and beat, so one look shows the whole film. A problem is one line, with its fix where there is one. With the headline at 420 px, the check prints this, on one line:
+The sheet is one picture with frames from each beat, labelled with their time and beat, so one look shows the whole film. What is broken is one line each. What was measured is counted, and `--measure` lists it. With the headline at 420 px, `node film.ts --measure` prints this, on one line:
 
 ```text
-W unsafe beat-open/headline 1-59f +96px;
-  fix: beat-open/headline scale=0.54
+M unsafe beat-open/headline 1-59f +96px;
+  edit: beat-open/headline scale=0.54
 ```
 
-The headline runs past the safe area. Make the change in `film.ts`, on the layer `headline` of the beat `open`: the scene is written anew on every run. The rules are in [Edits and checks](../design/edits-and-checks.md#checks). An error stops a render, and a warning does not.
+The headline runs past the safe area. If that is not what you want, make the change in `film.ts`, on the layer `headline` of the beat `open`: the scene is written anew on every run. The rules are in [Edits and checks](../design/edits-and-checks.md#checks). An error stops a render, and a warning does not.
 
 | To | Add |
 |---|---|

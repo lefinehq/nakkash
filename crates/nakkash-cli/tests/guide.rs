@@ -182,10 +182,8 @@ fn the_page_for_agents_shows_what_nakkash_prints() {
             layout: Layout::Blocks { prefix: "nakkash " },
             steps: &[
                 ok(&["skill", "install", "--to", "project"]),
-                Step {
-                    args: &["check", "scene.json"],
-                    code: 1,
-                },
+                ok(&["check", "scene.json"]),
+                ok(&["check", "scene.json", "--measure"]),
                 ok(&["edit", "scene.json", "card at=\"center 826\""]),
                 ok(&["at", "examples/launch.json", "0.5s", "kicker", "title"]),
             ],

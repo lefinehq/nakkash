@@ -31,7 +31,78 @@ pub mod vary;
 
 use std::process::ExitCode;
 
-use nakkash_engine::Report;
+use nakkash_engine::{Code, Report};
+
+/// Which measurements are listed line by line. What is broken always is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Listed {
+    /// None: they are only counted.
+    #[default]
+    Broken,
+    /// All of them.
+    All,
+    /// Those of these rules.
+    Rules(Vec<Code>),
+}
+
+impl Listed {
+    /// Whether what `code` finds is listed.
+    pub fn lists(&self, code: Code) -> bool {
+        code.broken()
+            || match self {
+                Listed::Broken => false,
+                Listed::All => true,
+                Listed::Rules(rules) => rules.contains(&code),
+            }
+    }
+
+    /// Takes out of `report` the measurements that are not listed.
+    pub fn split(&self, report: &mut Report) -> Report {
+        let (kept, rest) = std::mem::take(&mut report.violations)
+            .into_iter()
+            .partition(|v| self.lists(v.code));
+        report.violations = kept;
+        Report {
+            violations: rest,
+            passed: 0,
+        }
+    }
+}
+
+/// Prints `report` as a scene checked for itself is told
+/// ([`Report::told`]): what is broken, the measurements `listed`, and one
+/// `MEASURED` line counting those that are not. What `base`, the report of
+/// an earlier version of the scene, already has is counted on a `KNOWN`
+/// line. Exits 1 only when something is broken.
+pub fn print_told(report: Report, base: &Report, listed: &Listed) -> ExitCode {
+    let mut report = report.told();
+    let known = report.since(base);
+    if known > 0 {
+        println!("KNOWN {known}");
+    }
+    let rest = listed.split(&mut report);
+    for v in &report.violations {
+        println!("{v}");
+    }
+    if !rest.violations.is_empty() {
+        let counts: Vec<String> = rest
+            .counts()
+            .iter()
+            .map(|(code, n)| format!("{code} {n}"))
+            .collect();
+        println!(
+            "MEASURED {}: {}; list them with --measure",
+            rest.violations.len(),
+            counts.join(", ")
+        );
+    }
+    println!("OK {}", report.passed);
+    if report.has_errors() {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
 
 /// Prints what `report` found that `base`, the report of an earlier version
 /// of the scene, does not already have, after a line `KNOWN 3` counting what

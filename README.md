@@ -45,7 +45,7 @@ nakkash skill install --to project          # Codex and other agents that read .
 
 Then ask for a video:
 
-> Use the nakkash skill to make a 6-second title that says "Launch Week" on a dark background. Check the scene, fix what the check reports, then render it to launch.mp4.
+> Use the nakkash skill to make a 6-second title that says "Launch Week" on a dark background. Check the scene, look at a sheet of its frames, then render it to launch.mp4.
 
 For a whole film from a short brief, add the [`nakkash-film`](skills/nakkash-film/SKILL.md) skill. It directs the argument, the words, the cuts and the pace, and brings eight cuts to build on:
 
@@ -62,7 +62,7 @@ More skills to add the same way:
 - [`nakkash-data`](skills/nakkash-data/SKILL.md) turns a small table into a chart film.
 - [`nakkash-sound`](skills/nakkash-sound/SKILL.md) makes sound effects and lays each on its frame.
 
-The agent writes the scene, `nakkash check` answers with one line per problem and its fix, and the agent applies it. For parametric multi-beat scenes in TypeScript (Bun or Node 22+), install [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) (`bun add @nakkash/sdk` or `npm install @nakkash/sdk`). [For agents](docs/guide/for-agents.md) shows the whole loop.
+The agent writes the scene, `nakkash check` answers with one line for each thing that is broken, and a contact sheet shows the agent the rest. For parametric multi-beat scenes in TypeScript (Bun or Node 22+), install [`@nakkash/sdk`](https://www.npmjs.com/package/@nakkash/sdk) (`bun add @nakkash/sdk` or `npm install @nakkash/sdk`). [For agents](docs/guide/for-agents.md) shows the whole loop.
 
 ## What you can make
 
@@ -78,7 +78,7 @@ The agent writes the scene, `nakkash check` answers with one line per problem an
 ## What it does
 
 - **Scenes are data.** A few lines say what should happen; nakkash works out every frame.
-- **Made for agents.** One-line edits, checks that answer in numbers, and no frames to look at.
+- **Made for agents.** One-line edits, checks that answer in numbers, and one sheet to look at.
 - **Native rendering.** Float-precision compositing, true motion blur, H.264/HEVC/ProRes/AV1 straight out.
 - **Existing work comes in.** `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt` and `.moti` templates, `.comp`, `.setting` and `.drfx` compositions of nodes, and Lottie files (`.json`, `.lottie`) import as scenes. Imports are partial: each one prints what it carried over and what it left out ([compatibility](docs/compatibility.md)).
 

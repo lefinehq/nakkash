@@ -9,7 +9,7 @@ What to do when a command fails or a render is not what you expected. Most answe
 | Code | Meaning |
 |---|---|
 | 0 | The command did what it was asked. |
-| 1 | A check found an error: for example `check` found one, `edit` made a new one, or a variant of `batch` was refused or failed. |
+| 1 | A check failed: for example `check` found something broken, `edit` broke something, or a variant of `batch` was refused or failed. |
 | 2 | The input is unusable: a file, a time or an edit line that could not be read or is not valid, or a file `skill install` would write over without `--force`. |
 
 ## Reading an error
@@ -18,17 +18,17 @@ What to do when a command fails or a render is not what you expected. Most answe
 error: card.rect: `300xx` is not a valid rectangle; expected `<width>x<height> [r<radius>]`, e.g. `300x400 r24`
 ```
 
-After `error:`, the part before the next colon is where the problem is: the layer `card`, its key `rect`. Then what is wrong, then what the key accepts, with an example. Fix the value, or apply the `fix:` a check line gives with `nakkash edit`.
+After `error:`, the part before the next colon is where the problem is: the layer `card`, its key `rect`. Then what is wrong, then what the key accepts, with an example. Fix the value, or apply the `fix:` or `edit:` a check line gives with `nakkash edit`.
 
 ## `check` finds problems in a scene I did not write
 
-A template may fail its own check before anyone edits it. Check your version against it, and only what your edits added is printed, after a `KNOWN` line counting what was left out:
+A template may be broken or far past a reference before anyone edits it. Check your version against it, and only what your edits added is printed, measurements too, after a `KNOWN` line counting what was left out:
 
 ```sh
 nakkash check my-scene.json --baseline template.json
 ```
 
-`edit` reports the same way against the scene before the edit, so it exits 1 only when the edit made a new error ([Edits and checks](../design/edits-and-checks.md)).
+`edit` reports the same way against the scene before the edit, so it exits 1 only when the edit broke something ([Edits and checks](../design/edits-and-checks.md)).
 
 ## A font is missing
 

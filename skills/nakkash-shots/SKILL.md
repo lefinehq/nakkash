@@ -48,7 +48,7 @@ nakkash slots shots/snap-zoom.json
 
 - Words and colours are `slots`. Pictures are layers or compositions, named under "Replace"; put your screens there at the same size, as `image` or `video` layers or drawn.
 - The names and numbers inside are invented sample data. Take none into a film.
-- Longer words need room: run `nakkash check` after every change. `intended` marks cover the original pictures only; look again at yours.
+- Longer words need room: draw a frame after every change and look at it; `nakkash check --measure=overlap,offscreen` tells which texts now meet or leave the frame.
 - Keep the timing of the main move. Change the hold after it.
 
 ## Put it in a film
