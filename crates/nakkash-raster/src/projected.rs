@@ -1168,25 +1168,22 @@ fn is_affine(map: &Homography) -> bool {
 
 /// Smallest power of two `>= x` for positive finite `x`.
 fn ceil_pow2(x: f64) -> f64 {
-    let bits = x.to_bits();
-    let exp = ((bits >> 52) & 0x7ff) as i32 - 1023;
-    let mantissa = bits & 0x000f_ffff_ffff_ffff;
-    if exp == -1023 {
-        2.0_f64.powi(x.log2().ceil() as i32)
-    } else {
-        let e = if mantissa == 0 { exp } else { exp + 1 };
-        f64::from_bits(((e + 1023) as u64) << 52)
-    }
+    let floor = floor_pow2(x);
+    // A power of two has one bit pattern, so the comparison is exact.
+    if floor < x { floor * 2.0 } else { floor }
 }
 
-/// Largest power of two `<= x` for positive finite `x`.
+/// Largest power of two `<= x` for positive finite `x`, and 0 for 0. Read
+/// from the bits: `powi` below the normal range gives 0 or the power
+/// depending on how the compiler evaluates it.
 fn floor_pow2(x: f64) -> f64 {
     let bits = x.to_bits();
-    let exp = ((bits >> 52) & 0x7ff) as i32 - 1023;
-    if exp == -1023 {
-        2.0_f64.powi(x.log2().floor() as i32)
+    let exponent = bits & (0x7ff << 52);
+    if exponent == 0 {
+        // Below the normal range the highest set bit is the power itself.
+        f64::from_bits(bits.checked_ilog2().map_or(0, |bit| 1 << bit))
     } else {
-        f64::from_bits(((exp + 1023) as u64) << 52)
+        f64::from_bits(exponent)
     }
 }
 

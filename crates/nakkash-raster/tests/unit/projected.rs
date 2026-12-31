@@ -2208,6 +2208,12 @@ fn pow2_helpers_round_exact_and_fractional_scales() {
     let sub = f64::MIN_POSITIVE * 0.25;
     assert_eq!(ceil_pow2(sub), sub);
     assert_eq!(floor_pow2(sub), sub);
+    let between = f64::MIN_POSITIVE * 0.375;
+    assert_eq!(floor_pow2(between), sub);
+    assert_eq!(ceil_pow2(between), sub * 2.0);
+    let below_normal = f64::MIN_POSITIVE * 0.75;
+    assert_eq!(ceil_pow2(below_normal), f64::MIN_POSITIVE);
+    assert_eq!((floor_pow2(0.0), ceil_pow2(0.0)), (0.0, 0.0));
 }
 
 #[test]
