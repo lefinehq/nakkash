@@ -240,6 +240,7 @@ fn a_drop_shadow_falls_where_its_direction_points() {
             ParamValue::Number(3.0),
             ParamValue::Number(0.0),
             ParamValue::Choice(layer),
+            ParamValue::Choice(0),
         ];
         let mut pixels = impulse(11, 11, 5, 5);
         drop_shadow(&mut pixels, &values, &ONE);
@@ -256,7 +257,7 @@ fn a_drop_shadow_falls_where_its_direction_points() {
 }
 
 #[test]
-fn a_sharp_drop_shadow_truncates_its_layer_offset_toward_zero() {
+fn a_snapped_sharp_shadow_moves_by_whole_px() {
     let values = |direction: f32, distance: f32, softness: f32| {
         [
             ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
@@ -265,6 +266,7 @@ fn a_sharp_drop_shadow_truncates_its_layer_offset_toward_zero() {
             ParamValue::Number(distance),
             ParamValue::Number(softness),
             ParamValue::Choice(0),
+            ParamValue::Choice(1),
         ]
     };
     let close_vec = |got: Vec2, want: (f64, f64)| {
@@ -307,7 +309,7 @@ fn a_sharp_drop_shadow_truncates_its_layer_offset_toward_zero() {
 }
 
 #[test]
-fn a_soft_drop_shadow_and_inner_shadow_keep_their_subpixel_offset() {
+fn any_other_shadow_moves_as_far_as_it_says() {
     let rad = 135.0f32.to_radians();
     let want = (f64::from(rad.sin() * 5.0), f64::from(-rad.cos() * 5.0));
     let close_vec = |got: Vec2, want: (f64, f64)| {
@@ -316,15 +318,21 @@ fn a_soft_drop_shadow_and_inner_shadow_keep_their_subpixel_offset() {
             "{got:?} is not {want:?}"
         );
     };
-    let soft = [
-        ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
-        ParamValue::Number(1.0),
-        ParamValue::Number(135.0),
-        ParamValue::Number(5.0),
-        ParamValue::Number(4.0),
-        ParamValue::Choice(0),
-    ];
-    close_vec(drop_shadow_plan(&soft, &ONE).offset, want);
+    let drop = |softness: f32, snap: u8| {
+        let values = [
+            ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+            ParamValue::Number(1.0),
+            ParamValue::Number(135.0),
+            ParamValue::Number(5.0),
+            ParamValue::Number(softness),
+            ParamValue::Choice(0),
+            ParamValue::Choice(snap),
+        ];
+        drop_shadow_plan(&values, &ONE).offset
+    };
+    close_vec(drop(0.0, 0), want);
+    close_vec(drop(4.0, 0), want);
+    close_vec(drop(4.0, 1), want);
     let sharp_inner = inner_values([0.0, 0.0, 0.0], 1.0, 135.0, 5.0, 0.0, "normal");
     close_vec(inner_shadow_plan(&sharp_inner, &ONE).offset, want);
 }
@@ -456,7 +464,7 @@ fn a_soft_inner_shadow_is_the_drop_shadows_blur_turned_inside_out() {
     );
     let mut drop = inner_values([1.0, 1.0, 1.0], 1.0, 135.0, 4.0, 9.0, "normal");
     common(&mut drop);
-    drop.push(ParamValue::Choice(1));
+    drop.extend([ParamValue::Choice(1), ParamValue::Choice(0)]);
     let mut alone = layer.clone();
     drop_shadow(&mut alone, &drop, &ONE);
     for y in 6..34 {

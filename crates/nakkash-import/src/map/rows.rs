@@ -1240,6 +1240,16 @@ pub(crate) const BLOAT_CENTER: &str = "Bloat Center";
 /// What it says.
 const BLOAT_CENTERS: &[(i64, &str)] = &[(0, "box"), (1, "mean")];
 
+/// Whether a shadow without softness moves by whole px. The original's does
+/// and no project says so ([D509]): the name is ours, for the formats whose
+/// shadows do not.
+///
+/// [D509]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D509-a-sharp-shadow-may-move-by-whole-px.md
+pub(crate) const SHADOW_SNAP: &str = "Shadow Snap";
+
+/// What it says.
+const SHADOW_SNAPS: &[(i64, &str)] = &[(0, "off"), (1, "px")];
+
 /// What a blur averages: the values as they are, or light.
 const BLUR_SPACES: &[(i64, &str)] = &[(0, "gamma"), (1, "linear")];
 const EDGES: &[(i64, &str)] = &[(0, "transparent"), (1, "repeat")];
@@ -10474,6 +10484,12 @@ pub(super) static KINDS: &[Kind] = &[
                 To::Setting("layer", SHADOW_ONLY),
                 Number,
                 Absent,
+            ),
+            row(
+                SHADOW_SNAP,
+                To::Setting("snap", SHADOW_SNAPS),
+                Number,
+                Missing::Number(1.0),
             ),
             row(
                 "ADBE Force CPU GPU",

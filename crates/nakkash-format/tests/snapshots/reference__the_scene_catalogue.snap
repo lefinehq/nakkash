@@ -13148,6 +13148,15 @@ expression: text
           ],
           "default": "shown",
           "doc": "whether the layer is drawn over its shadow, or only the shadow"
+        },
+        {
+          "name": "snap",
+          "choices": [
+            "off",
+            "px"
+          ],
+          "default": "off",
+          "doc": "whether a shadow without softness moves by whole px of the layer, cut towards 0 on each axis"
         }
       ],
       "input": null,

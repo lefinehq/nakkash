@@ -1,0 +1,1 @@
+- `drop-shadow` has a setting `snap`: with `px` a shadow without softness moves by whole px. An imported `.aep` project asks for it, since its original draws them so (D509).

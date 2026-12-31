@@ -863,19 +863,20 @@ pub(crate) fn box_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     blurred_in_box(pixels, space, plan.edges, |pixels| blur(pixels, &plan));
 }
 
-/// Where a `drop-shadow` moves its copy in layer space, before the layer's
+/// Where a shadow moves its copy in layer space, before the layer's
 /// transform: `distance` px towards `direction_deg` (degrees clockwise from
-/// up), truncated toward zero per axis when `softness <= 0.0` ([D509]).
-pub(crate) fn drop_shadow_towards(direction_deg: f32, distance: f32, softness: f32) -> Vec2 {
+/// up), with `snap` by whole px on each axis, cut towards 0 ([D509]).
+///
+/// [D509]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D509-a-sharp-shadow-may-move-by-whole-px.md
+pub(crate) fn shadow_towards(direction_deg: f32, distance: f32, snap: bool) -> Vec2 {
     let direction = direction_deg.to_radians();
-    let raw = Vec2::new(
+    let towards = Vec2::new(
         f64::from(direction.sin() * distance),
         f64::from(-direction.cos() * distance),
     );
-    if softness <= 0.0 {
-        Vec2::new(raw.x.trunc(), raw.y.trunc())
-    } else {
-        raw
+    match snap {
+        true => Vec2::new(towards.x.trunc(), towards.y.trunc()),
+        false => towards,
     }
 }
 
@@ -883,27 +884,17 @@ pub(crate) fn drop_shadow_towards(direction_deg: f32, distance: f32, softness: f
 /// `color`, `opacity`, `direction`, `distance` and `softness`: the colour,
 /// the opacity, the move of `distance` px towards `direction` (degrees
 /// clockwise from up) through the layer's transform, as a vector of the
-/// grid, and the blur of `softness` ([`SIGMA_PER_SOFTNESS`]). When
-/// `truncate_sharp` is set and `softness <= 0.0`, the layer-space offset is
-/// truncated toward zero per axis before applying the transform ([D509]).
-fn shadow_steps(
-    values: &[ParamValue],
-    space: &Space,
-    truncate_sharp: bool,
-) -> ([f32; 3], f32, Vec2, Blur) {
+/// grid, and the blur of `softness` ([`SIGMA_PER_SOFTNESS`]). With `snap` a
+/// shadow without softness moves by whole px ([`shadow_towards`]).
+fn shadow_steps(values: &[ParamValue], space: &Space, snap: bool) -> ([f32; 3], f32, Vec2, Blur) {
     let (color, opacity) = (rgb(values, 0), number(values, 1));
-    let (direction_deg, distance, raw_softness) =
-        (number(values, 2), number(values, 3), number(values, 4));
-    let softness = raw_softness * SIGMA_PER_SOFTNESS;
-    let towards = if truncate_sharp {
-        drop_shadow_towards(direction_deg, distance, raw_softness)
-    } else {
-        let direction = direction_deg.to_radians();
-        Vec2::new(
-            f64::from(direction.sin() * distance),
-            f64::from(-direction.cos() * distance),
-        )
-    };
+    let softness = number(values, 4);
+    let towards = shadow_towards(
+        number(values, 2),
+        number(values, 3),
+        snap && softness <= 0.0,
+    );
+    let softness = softness * SIGMA_PER_SOFTNESS;
     let linear = Affine::new({
         let [a, b, c, d, ..] = space.transform.as_coeffs();
         [a, b, c, d, 0.0, 0.0]
@@ -915,12 +906,11 @@ fn shadow_steps(
 }
 
 /// `drop-shadow`'s steps: the layer's alpha in `color` at `opacity`, moved
-/// `distance` px towards `direction` (degrees clockwise from up, truncated
-/// toward zero per axis in layer space when `softness <= 0.0` per [D509]),
-/// blurred by `softness` ([`SIGMA_PER_SOFTNESS`]), and drawn behind the
-/// layer, or alone.
+/// `distance` px towards `direction` (degrees clockwise from up, by whole px
+/// with `snap`, [`shadow_towards`]), blurred by `softness`
+/// ([`SIGMA_PER_SOFTNESS`]), and drawn behind the layer, or alone.
 pub(crate) fn drop_shadow_plan(values: &[ParamValue], space: &Space) -> Shadow {
-    let (color, opacity, offset, blur) = shadow_steps(values, space, true);
+    let (color, opacity, offset, blur) = shadow_steps(values, space, choice(values, 6) == 1);
     Shadow {
         color,
         opacity,
