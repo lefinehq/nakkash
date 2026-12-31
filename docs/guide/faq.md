@@ -14,7 +14,7 @@ The scene is data, not code: it says what should happen, and nakkash works out e
 
 ## Is it ready to use?
 
-`v1.2.0` ships prebuilt binaries for macOS Apple Silicon and Linux x86_64, as well as source builds ([Install](install.md)). The format is versioned and only changes in the open: a scene written today stays valid, and older versions are read through migrations ([D36](../design/decisions/D036-the-format-only-changes-in-the-open.md)). A release may correct how something draws, such as an effect that did not match the original; the [changelog](../../CHANGELOG.md) lists each such change. What is built and what is planned is listed in [Features](../design/features.md) and the [Roadmap](../design/roadmap.md).
+`v1.3.0` ships prebuilt binaries for macOS Apple Silicon and Linux x86_64, as well as source builds ([Install](install.md)). The format is versioned and only changes in the open: a scene written today stays valid, and older versions are read through migrations ([D36](../design/decisions/D036-the-format-only-changes-in-the-open.md)). A release may correct how something draws, such as an effect that did not match the original; the [changelog](../../CHANGELOG.md) lists each such change. What is built and what is planned is listed in [Features](../design/features.md) and the [Roadmap](../design/roadmap.md).
 
 ## Which platforms does it run on?
 

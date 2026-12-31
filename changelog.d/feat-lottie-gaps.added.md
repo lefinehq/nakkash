@@ -1,2 +1,0 @@
-- Shapes take a `bloat`: it swells the sides of the outlines above it as their points move in, and with a negative amount puckers them ([D451](docs/design/decisions/D451-a-bloat-swells-the-sides-of-an-outline.md)). Projects and Lottie files that use the filter import with it.
-- A `path` takes `direction`, `forward` or `reversed`, as rectangles, ellipses and stars take theirs ([D452](docs/design/decisions/D452-what-the-originals-own-frames-of-small-projects-settle.md)).

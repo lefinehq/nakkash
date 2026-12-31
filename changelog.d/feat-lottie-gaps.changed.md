@@ -1,1 +1,0 @@
-- A `zigzag` turns its corners with the outline: a vertex moves across the line between its neighbours, and smooth ridges bend evenly through it ([D452](docs/design/decisions/D452-what-the-originals-own-frames-of-small-projects-settle.md)).

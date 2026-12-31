@@ -1,1 +1,0 @@
-- `lens-flare` now applies `blend` after clamping and screening the flare, scales flare radius linearly with `brightness` down to an optical floor, and renders `prime-105` with a smooth spikeless, ringless glow and subtle coaxial ghosts (D526).

@@ -1,9 +1,0 @@
-- A composition of nodes imports its scenes: solid letters with bevels, cylinders, ambient, directional, point and spot lights, materials and cameras (`Renderer3D`, `Merge3D`, `Text3D`, `Shape3D`, `SoftClip`) ([D458](docs/design/decisions/D458-scenes-of-letters-and-lights-in-space.md)).
-- A `text` layer may be a solid (`extrude`), and a solid's bevel may go outward (`bevel-out`), be as deep as it says (`bevel-depth`) and run round the back too (`bevel-back`); its sides may shine in a colour of their own (`side-specular-color`, `side-shininess`) ([D458](docs/design/decisions/D458-scenes-of-letters-and-lights-in-space.md)).
-- Lights fade by the `falloff` `inverse` or `square-law`, a spot may fade out past its edge (`cone-spill`), and a material has a `specular-color` ([D458](docs/design/decisions/D458-scenes-of-letters-and-lights-in-space.md)).
-- A camera cuts what is nearer than `near` and fades what is between `opaque-at` and `clear-at` ([D461](docs/design/decisions/D461-a-camera-cuts-what-is-too-near-and-fades-what-is-far.md)).
-- A 3D layer may be rolled round a cylinder (`roll`) ([D462](docs/design/decisions/D462-a-3d-layer-may-be-rolled-round-a-cylinder.md)).
-- The effects `prism` and `row-slip`, and a `block` size for `mosaic` ([D460](docs/design/decisions/D460-a-prism-and-blocks-of-a-size.md), [D464](docs/design/decisions/D464-rows-slip-as-a-television-shows-them.md)).
-- The colours of a text's `gradient` may move ([D457](docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md)).
-- A composition of nodes imports `Glow`, `SoftGlow`, `Shadow`, `LumaKeyer`, `ErodeDilate`, `TV`, `Duplicate` and the wheel of a `ColorCorrector` ([D463](docs/design/decisions/D463-glows-a-key-of-light-and-the-tint-of-a-wheel.md)).
-- An expression of a composition of nodes that reads the size of a text (`DataWindow`) is computed, from the text as it is set ([D457](docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md)).

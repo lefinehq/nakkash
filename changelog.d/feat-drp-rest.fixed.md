@@ -1,4 +1,0 @@
-- A 3D layer close to the camera is drawn as fine as it lands, not enlarged from a smaller picture ([D459](docs/design/decisions/D459-a-layer-close-to-the-camera-is-drawn-as-large-as-it-lands.md)).
-- A mask on a tool of a composition of nodes cuts what the tool draws, also where it moves px (a blur, blocks, rows that slip) ([D460](docs/design/decisions/D460-a-prism-and-blocks-of-a-size.md)).
-- The keys of what a composition of nodes computes at each frame come within 0.01 px of it, not within 1 % of how far it goes ([D457](docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md)).
-- What an expression reads of a text's size is that of the text as written, not of one shrunk into a box that is not known yet ([D457](docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md)).

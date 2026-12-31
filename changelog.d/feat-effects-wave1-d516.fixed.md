@@ -1,1 +1,0 @@
-- Fixed a border bleed regression when a widened adjusting layer wraps an earlier adjusting layer with edge-clamping, neighbour-reading, grid-indexed, or original-reading effects (D516).

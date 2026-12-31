@@ -106,9 +106,9 @@ Then open `launch.json`, change a word or a colour, and render again.
 <details>
 <summary>Binaries, platforms and building from source</summary>
 
-**Status:** `v1.2.0` — prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), [crates.io](https://crates.io/crates/nakkash) (`cargo install --locked nakkash`), zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions/D073-the-project-is-named-nakkash.md)).
+**Status:** `v1.3.0` — prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), [crates.io](https://crates.io/crates/nakkash) (`cargo install --locked nakkash`), zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions/D073-the-project-is-named-nakkash.md)).
 
-Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), install from [crates.io](https://crates.io/crates/nakkash), download a `v1.2.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases) (`nakkash-v1.2.0-<target>.tar.gz` verified with `SHA256SUMS.txt`; run `nakkash codecs fetch` on Linux to enable H.264).
+Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), install from [crates.io](https://crates.io/crates/nakkash), download a `v1.3.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases) (`nakkash-v1.3.0-<target>.tar.gz` verified with `SHA256SUMS.txt`; run `nakkash codecs fetch` on Linux to enable H.264).
 
 Or run directly from a checkout without installing:
 

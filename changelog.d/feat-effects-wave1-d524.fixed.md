@@ -1,1 +1,0 @@
-- Under `kerning: "font"`, hard line and paragraph endings now kern their closing non-blank glyph against the font's space glyph via `GPOS` `kern` (including variable-font `GDEF` variation deltas and `FeatureVariations`) or legacy `kern` fallback, matching project files' stored line widths and alignments (D524).

@@ -1,1 +1,0 @@
-- Removed grid-pixel particle size floors/cutoffs and integrated small particle splats (`radius < 4 px`) over each pixel square clipped to the particle's support box using `4x4` midpoint quadrature with sub-cell edge anti-aliasing, resolving `relation-supersample-102` (D499).

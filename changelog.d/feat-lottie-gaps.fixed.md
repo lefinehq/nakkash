@@ -1,6 +1,0 @@
-- Imported projects match the original's own frames in more places ([D452](docs/design/decisions/D452-what-the-originals-own-frames-of-small-projects-settle.md)):
-  - Rectangles, ellipses and stars that run the other way do so: trims start at the right end, and shapes cut holes in each other.
-  - A skew along an axis leans the right way.
-  - Gradients that fade keep their colours, and those with a moved midpoint follow the original's curve.
-  - A zigzag without a stored size is as high as the original's.
-  - A layer whose matte was taken off is drawn, where it could keep the whole project from importing.

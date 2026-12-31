@@ -1,1 +1,0 @@
-- A layer that stands still under a costly effect, such as a card's blurred shadow, is worked out once and kept for the frames after it, within the memory budget and with the same pixels. A mask that covers the whole frame, such as a wipe that ended, no longer costs a cut in every frame ([D453](docs/design/decisions/D453-a-still-drawing-is-kept-from-one-frame-to-the-next.md)).
