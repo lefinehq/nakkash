@@ -237,9 +237,14 @@ const fn number_row(
 }
 
 /// The slant a group's `skew` of `skew` degrees along `skew-axis` `axis`
-/// gives: points move along the axis, turned `axis` degrees counter-clockwise
-/// from across, in proportion to how far they stand from it, so with the axis
-/// at 0 a positive skew leans a top forward (to the right, as an italic does).
+/// gives: points move along the axis, turned `axis` degrees clockwise from
+/// across, in proportion to how far they stand from it, so with the axis at
+/// 0 a positive skew leans a top forward (to the right, as an italic does).
+/// Projects count the axis the other way, and an import writes its opposite
+/// ([D452], [D520]).
+///
+/// [D452]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D452-what-the-originals-own-frames-of-small-projects-settle.md
+/// [D520]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D520-the-skew-axis-of-a-group-and-of-letters-stays-clockwise.md
 /// The skew is held within -85 and 85 degrees, where the slant stays finite.
 pub fn slant(skew: f64, axis: f64) -> kurbo::Affine {
     if skew == 0.0 {
@@ -249,7 +254,7 @@ pub fn slant(skew: f64, axis: f64) -> kurbo::Affine {
     // y grows downwards: a top above the anchor has y below 0, so it moves
     // forward by a negative factor.
     let lean = -skew.clamp(-85.0, 85.0).to_radians().tan();
-    turn.inverse() * kurbo::Affine::skew(lean, 0.0) * turn
+    turn * kurbo::Affine::skew(lean, 0.0) * turn.inverse()
 }
 
 /// The shear the transform effect's `skew` of `skew` degrees across
@@ -686,7 +691,7 @@ const GROUP_ROWS: [PropertySpec; 7] = transform!(
         "skew-axis",
         0.0,
         None,
-        "the direction `skew` slants along, in degrees counter-clockwise from across",
+        "the direction `skew` slants along, in degrees clockwise from across",
     ),
 );
 

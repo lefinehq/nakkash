@@ -980,7 +980,7 @@ expression: text
           "range": null,
           "broadcast": false,
           "spatial": false,
-          "doc": "the direction `skew` slants along, in degrees counter-clockwise from across"
+          "doc": "the direction `skew` slants along, in degrees clockwise from across"
         }
       ],
       "settings": [],
@@ -17192,7 +17192,7 @@ expression: text
           "range": null,
           "broadcast": false,
           "spatial": false,
-          "doc": "the direction a part slants along, in degrees counter-clockwise from across"
+          "doc": "the direction a part slants along, in degrees clockwise from across"
         },
         {
           "name": "opacity",
