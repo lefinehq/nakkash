@@ -1075,7 +1075,7 @@ A footage item's `sspc` record stores its colour depth (`u16` at `0x3E`), alpha 
 
 ## Spatial motion path speed handles
 
-On a spatial motion path timed by a `speed(...)` curve, any handle whose rise leaves `[0, length]` is scaled back along its tangent ray so the speed at the key is preserved while the handle ordinate lands on `[0, length]` ([D519](decisions/D519-ray-scale-overshooting-spatial-speed-handles.md)).
+On a motion path, a handle that covers more than the path within its reach is cut back along its tangent, so the speed at the key stays and the point never passes an end. The import writes the reach it is left with ([D436](decisions/D436-an-imported-point-does-not-leave-its-path.md)).
 
 | Belief | Evidence | Held, 2026-12-30 |
 |---|---|---|

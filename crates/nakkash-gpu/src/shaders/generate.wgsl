@@ -205,8 +205,8 @@ fn grid(@builtin(global_invocation_id) gid: vec3<u32>) {
     let cell = params.spots[0].zw;
     let width = params.k.x;
     let px = params.k.zw;
-    let lx = line((p.at.x - 0.5) - anchor.x, cell.x, width, px.x);
-    let ly = line((p.at.y - 0.5) - anchor.y, cell.y, width, px.y);
+    let lx = line(p.at.x - anchor.x, cell.x, width, px.x);
+    let ly = line(p.at.y - anchor.y, cell.y, width, px.y);
     var on = then(lx + ly, -product(lx, ly));
     if params.flag != 0u {
         on = 1.0 - on;

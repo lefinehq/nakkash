@@ -371,10 +371,11 @@ fn a_spatial_3d_speed_span_ray_scales_without_overshooting() {
     a.spatial = Some(handles([0.0; 3], [0.0; 3]));
     b.spatial = a.spatial.clone();
     let stream = Stream::Animated(vec![a, b]);
-    let ease = nakkash_scene::Ease::along_path(
+    let ease = nakkash_scene::Ease::from_curve(
         nakkash_format::Curve::Speed {
             out_speed: 3000.0,
-            out_reach: 0.5,
+            // As long as its speed takes to cover the 500 px.
+            out_reach: 1.0 / 6.0,
             in_speed: 0.0,
             in_reach: 0.5,
         },

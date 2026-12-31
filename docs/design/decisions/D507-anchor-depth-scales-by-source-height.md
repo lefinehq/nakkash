@@ -23,6 +23,8 @@ The remaining corpus samples with non-zero `anchor-z` (`m648` and `m739`) are sh
 - In `crates/nakkash-import/src/bake/host.rs`, set `unit = [width, height, height]` for `ADBE Anchor Point` on sourced layers.
 - In `crates/nakkash-import/src/motn/layers/place.rs`, divide synthetic `ADBE Anchor Point` depth by `unit[1]` (`anchor[2].scaled(-1.0 / unit[1], 0.0)`).
 
+- What writes such a point for another kind of file divides its depth by the height too: a picture rolled round a cylinder and a plane turned in space of a composition of nodes (`nodes/layers/scene.rs`, `nodes/layers/depth.rs`), and a Lottie layer in space (`lottie/layers.rs`). They wrote px, and stood as many times too deep as their picture is high: three of the 111 titles measured against the original drew nothing.
+
 **Why.** `Convert::Sized { size, .. }` already computes `factor(2) = size[1]` (the source height), while `Convert::Point` and scale vectors keep `factor(2) = 1.0`. Carrying that factor in `Convert::Depth(f64)` keeps import, expression baking, spatial speed splitting, export round-tripping, and `.motn` lowering consistent through one rule with no layer-kind special cases.
 
 **What is verified.** Unit tests cover:

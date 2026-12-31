@@ -236,7 +236,7 @@ fn a_grid_draws_its_lines_or_its_cells() {
 }
 
 #[test]
-fn a_grid_centres_lines_on_anchor_pixels_and_matches_border_widths() {
+fn a_grid_draws_its_lines_as_wide_as_its_border_about_its_anchor() {
     let run = |w: u16,
                h: u16,
                anchor: [f32; 2],
@@ -270,14 +270,19 @@ fn a_grid_centres_lines_on_anchor_pixels_and_matches_border_widths() {
         }
     }
 
-    // Border 1 draws a half-alpha line centred on x = 10.
-    let one = run(20, 20, [0.0, 0.0], [0.0, 0.0], 10.0, 10.0, 1.0, 1);
-    close(one.get(10, 5), [0.5, 0.0, 0.0, 0.5]);
-    close(one.get(9, 5), [0.0; 4]);
-    close(one.get(11, 5), [0.0; 4]);
+    // Half a px, about the middle of the column x = 10: half seen.
+    let thin = run(20, 20, [0.5, 0.5], [0.0, 0.0], 10.0, 10.0, 0.5, 1);
+    close(thin.get(10, 5), [0.5, 0.0, 0.0, 0.5]);
+    close(thin.get(9, 5), [0.0; 4]);
+    close(thin.get(11, 5), [0.0; 4]);
 
-    // Border 2 with step 2 (stripes-map-04): odd rows lit, even rows empty.
-    let two = run(10, 10, [-4.625, 1.0], [1960.0, 3.0], 1.0, 1.0, 2.0, 0);
+    // 1 px about the edge between two columns: half of each.
+    let edge = run(20, 20, [0.0, 0.0], [0.0, 0.0], 10.0, 10.0, 1.0, 1);
+    close(edge.get(9, 5), [0.5, 0.0, 0.0, 0.5]);
+    close(edge.get(10, 5), [0.5, 0.0, 0.0, 0.5]);
+
+    // 1 px every 2 (stripes-map-04): odd rows lit, even rows empty.
+    let two = run(10, 10, [-4.125, 1.5], [1960.5, 3.5], 1.0, 1.0, 1.0, 0);
     for y in 0..10 {
         let want = if y % 2 == 1 {
             [1.0, 0.0, 0.0, 1.0]
@@ -287,8 +292,8 @@ fn a_grid_centres_lines_on_anchor_pixels_and_matches_border_widths() {
         close(two.get(5, y), want);
     }
 
-    // Border 4 with step 6 (stripes-map-05): 3 px lit around y ≡ 1 mod 6, 3 px empty.
-    let four = run(10, 10, [-4.625, 1.0], [1960.0, 7.0], 1.0, 1.0, 4.0, 0);
+    // 3 px every 6 (stripes-map-05): 3 px lit around y ≡ 1 mod 6, 3 px empty.
+    let four = run(10, 10, [-4.125, 1.5], [1960.5, 7.5], 1.0, 1.0, 3.0, 0);
     for y in 0..10 {
         let want = if [0, 1, 2, 6, 7, 8].contains(&y) {
             [1.0, 0.0, 0.0, 1.0]
@@ -298,8 +303,8 @@ fn a_grid_centres_lines_on_anchor_pixels_and_matches_border_widths() {
         close(four.get(5, y), want);
     }
 
-    // Border 12 with step 192: 11 rows (15..=25) centred on anchor y = 20.
-    let twelve = run(10, 40, [-100.0, 20.0], [1000.0, 212.0], 1.0, 1.0, 12.0, 0);
+    // 11 px every 192: 11 rows (15..=25) about the middle of the row y = 20.
+    let twelve = run(10, 40, [-99.5, 20.5], [1000.5, 212.5], 1.0, 1.0, 11.0, 0);
     for y in 15..=25 {
         close(twelve.get(5, y), [1.0, 0.0, 0.0, 1.0]);
     }
@@ -313,7 +318,7 @@ fn a_grid_matches_its_2x_supersampled_average() {
         transform: Affine::scale(2.0),
         ..ONE
     };
-    for border in [1.0f32, 2.0, 2.8, 5.0] {
+    for border in [0.0f32, 0.4, 1.0, 2.8, 5.0] {
         let values = [
             At([1.3, 2.7]),
             At([0.0, 0.0]),

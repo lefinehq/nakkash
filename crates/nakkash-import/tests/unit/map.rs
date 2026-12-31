@@ -1464,8 +1464,9 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
-    /// A grid's lines are 1 px thinner than its border says, about the
-    /// middle of the px its points name; its cells keep their size.
+    /// A grid's lines are 1 px thinner than its border says, and half as
+    /// wide below 2 px, about the middle of the px its points name; its
+    /// cells keep their size.
     #[test]
     fn a_grid_takes_its_lines_as_they_are_drawn() {
         let point = |x: f64, y: f64| Control::Point {
@@ -1492,6 +1493,14 @@ mod effects {
                     ],
                 ),
                 group("ADBE Grid", vec![]),
+                group(
+                    "ADBE Grid",
+                    vec![Child::Property(number("ADBE Grid-0006", 1.0))],
+                ),
+                group(
+                    "ADBE Grid",
+                    vec![Child::Property(number("ADBE Grid-0006", 0.0))],
+                ),
             ],
             vec![("ADBE Grid", definition)],
         )
@@ -1499,6 +1508,9 @@ mod effects {
         let fx = &import.json["layers"][0]["fx"];
         assert_eq!(fx[0]["grid"], 1, "{fx}");
         assert_eq!(fx[1]["grid"], 4, "the definition's own border: {fx}");
+        // A line 1 px wide is half seen, not lost.
+        assert_eq!(fx[2]["grid"], 0.5, "{fx}");
+        assert_eq!(fx[3]["grid"], 0, "{fx}");
         let number = |i: usize, key: &str, dim: usize| {
             let n = fx[i][key][dim].as_f64();
             n.unwrap_or_else(|| panic!("{key} {dim} of {fx}"))

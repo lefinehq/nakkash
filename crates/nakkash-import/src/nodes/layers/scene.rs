@@ -841,7 +841,8 @@ impl Lowering<'_> {
         let [across, down] = [radius / round, high / tall].map(|side| side * scene.unit);
         let still = |name: &str, value: Kept| Property::new(name, Stream::Static(value)).into();
         transform_of(&mut rolled).children = vec![
-            still("ADBE Anchor Point", Kept::Vector3([0.5, 0.5, round])),
+            // The depth of an anchor is in shares of the height ([D507]).
+            still("ADBE Anchor Point", Kept::Vector3([0.5, 0.5, round / tall])),
             still("ADBE Position", Kept::Vector3([0.0; 3])),
             still("ADBE Scale", Kept::Vector3([across, down, across])),
             still("ADBE Rotate Y", Kept::Number(90.0)),
