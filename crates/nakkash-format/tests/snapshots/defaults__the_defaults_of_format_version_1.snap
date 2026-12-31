@@ -842,6 +842,7 @@ drop-shadow direction = Number(135.0)
 drop-shadow distance = Number(5.0)
 drop-shadow softness = Number(0.0)
 drop-shadow layer = "shown"
+drop-shadow snap = "off"
 grain amount = Number(0.08)
 grain size = Number(1.0)
 grain softness = Number(0.0)
