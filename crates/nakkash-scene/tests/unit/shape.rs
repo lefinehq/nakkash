@@ -200,6 +200,21 @@ fn counterclockwise_walks_the_same_corners_the_other_way() {
 }
 
 #[test]
+fn a_reversed_path_runs_from_its_end() {
+    let points = |direction: &str| -> Vec<Point> {
+        let path = format!(
+            r##"{{"path":"M0,0 L10,0 L10,20","direction":"{direction}"}},{{"stroke":"#FFFFFF"}}"##
+        );
+        let draws = draws_of(&path);
+        let ends = draws[0].outline.elements().iter();
+        ends.filter_map(PathEl::end_point).collect()
+    };
+    let mut back = points("reversed");
+    back.reverse();
+    assert_eq!(points("forward"), back);
+}
+
+#[test]
 fn points_count_by_their_whole_part() {
     assert_eq!(corners(r#"{"star":4.9,"type":"polygon"}"#).len(), 4);
     let none = draws_of(r##"{"star":0.5},{"fill":"#FFFFFF"}"##);
@@ -207,7 +222,7 @@ fn points_count_by_their_whole_part() {
 }
 
 #[test]
-fn roundness_sets_handles_along_the_circle_a_quarter_arc_long() {
+fn roundness_sets_handles_along_the_circle_by_the_way_to_the_next_point() {
     let n = 4.0;
     let (r, ri) = (100.0, 40.0);
     let draws = draws_of(
@@ -216,14 +231,14 @@ fn roundness_sets_handles_along_the_circle_a_quarter_arc_long() {
     let PathEl::CurveTo(leaving, arriving, inner) = draws[0].outline.elements()[1] else {
         panic!("a curve: {:?}", draws[0].outline.elements());
     };
-    let quarter = |radius: f64| radius * std::f64::consts::TAU / (4.0 * n);
+    let reach = |radius: f64| KAPPA / 2.0 * 2.0 * radius * (std::f64::consts::PI / n).sin();
     // The first point is straight up: its handle runs right, along the circle.
-    near(leaving, Point::new(0.5 * quarter(r), -r));
+    near(leaving, Point::new(0.5 * reach(r), -r));
     // The first inner corner is 45° on; a negative roundness turns its handle back.
     let angle = (-45.0_f64).to_radians();
     near(inner, Point::new(ri * angle.cos(), ri * angle.sin()));
     let along = Vec2::new(-angle.sin(), angle.cos());
-    near(arriving, inner - along * (-0.25 * quarter(ri)));
+    near(arriving, inner - along * (-0.25 * reach(ri)));
 }
 
 #[test]

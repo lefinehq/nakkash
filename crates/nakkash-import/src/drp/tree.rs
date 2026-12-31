@@ -7,7 +7,7 @@ use std::fmt;
 use nakkash_format::fmt_num;
 
 use super::Project;
-use super::model::{Placed, Settings, Speed, Timeline, TimelineKind, TrackKind};
+use super::model::{Placed, Scaling, Settings, Speed, Timeline, TimelineKind, TrackKind};
 
 /// What is said of a grade.
 const GRADE: &str = "a colour grade (not read)";
@@ -44,6 +44,7 @@ impl Project {
             TimelineKind::Timeline => "timeline",
             TimelineKind::Compound => "compound clip",
             TimelineKind::Multicam => "multicam clip",
+            TimelineKind::Worked => "clip of tracks for nodes",
         };
         let [width, height] = timeline.size;
         writeln!(
@@ -72,6 +73,9 @@ impl Project {
             }
             if let Some(angle) = &track.angle {
                 write!(f, ", angle {angle:?}")?;
+            }
+            if track.off {
+                write!(f, ", off")?;
             }
             if track.switches != 0 {
                 write!(f, ", switches {}", track.switches)?;
@@ -105,12 +109,21 @@ impl Project {
         if let Some(kind) = &clip.kind {
             write!(f, ", {kind}")?;
         }
+        if clip.off {
+            write!(f, ", off")?;
+        }
         if let Some(angle) = &clip.angle {
             write!(f, ", angle {angle:?}")?;
         }
-        match clip.speed {
+        match &clip.speed {
             Speed::Own => {}
-            Speed::Times(times) => write!(f, ", {} times as fast", fmt_num(times))?,
+            Speed::Along(points) => match points.as_slice() {
+                [[from, shows], [to, last]] => {
+                    let times = (last - shows) / (to - from);
+                    write!(f, ", {} times as fast", fmt_num(times))?;
+                }
+                points => write!(f, ", its speed changed at {} points", points.len())?,
+            },
             Speed::Curve => write!(f, ", its speed on a curve")?,
         }
         writeln!(f)?;
@@ -133,14 +146,48 @@ impl fmt::Display for Settings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let usual = Settings::default();
         let pair = |[x, y]: [f64; 2]| format!("[{}, {}]", fmt_num(x), fmt_num(y));
-        if self.zoom != usual.zoom {
-            writeln!(f, "      zoom {}", pair(self.zoom))?;
+        if self.scaling != usual.scaling {
+            let how = match self.scaling {
+                Scaling::Fit => "fitted",
+                Scaling::Own => "px on px",
+                Scaling::Fill => "filling the frame",
+                Scaling::Stretch => "drawn out to the frame",
+            };
+            writeln!(f, "      laid {how}")?;
         }
-        if self.position != usual.position {
-            writeln!(f, "      position {}", pair(self.position))?;
+        for (name, own, usual) in [
+            ("zoom", self.zoom, usual.zoom),
+            ("position", self.position, usual.position),
+            ("about", self.anchor, usual.anchor),
+            ("leaning away by", self.lean, usual.lean),
+            ("fades over", self.fades, usual.fades),
+        ] {
+            if own != usual {
+                writeln!(f, "      {name} {}", pair(own))?;
+            }
         }
-        if self.crop_right > 0.0 {
-            writeln!(f, "      cut on the right {}", fmt_num(self.crop_right))?;
+        if self.rotation != usual.rotation {
+            let turned = fmt_num(self.rotation);
+            writeln!(f, "      turned {turned} degrees against the clock")?;
+        }
+        for (on, how) in self.flip.iter().zip(["across", "upside down"]) {
+            if *on {
+                writeln!(f, "      mirrored {how}")?;
+            }
+        }
+        for (cut, side) in self.crop.iter().zip(["left", "top", "right", "bottom"]) {
+            if *cut > 0.0 {
+                writeln!(f, "      cut on the {side} {}", fmt_num(*cut))?;
+            }
+        }
+        if self.softness != usual.softness {
+            writeln!(f, "      cut softly {}", fmt_num(self.softness))?;
+        }
+        if self.crop_stays {
+            writeln!(f, "      the cut stays where it is in the frame")?;
+        }
+        if self.opacity != usual.opacity {
+            writeln!(f, "      opacity {}", fmt_num(self.opacity))?;
         }
         if self.composite != usual.composite {
             writeln!(f, "      composite mode {}", self.composite)?;

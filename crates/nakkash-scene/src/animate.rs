@@ -181,8 +181,9 @@ impl AnimatorState {
 /// How many turns each of `n` parts waits in `order`: `first` waits `k`
 /// turns for part `k`, `last` the reverse, `center` the distance from the
 /// middle part (half a turn for the two middle parts of an even count),
-/// `edges` the distance from the nearer end, and `random` a shuffle of the
-/// reading order picked by `seed`.
+/// `edges` the distance from the nearer end, `random` a shuffle of the
+/// reading order picked by `seed`, and `drawn` and `scattered` what the
+/// numbers of [`DRAWS`] make of it.
 ///
 /// # Panics
 /// If `order` is not one of [`ORDERS`], the `order` choices of an animator
@@ -198,9 +199,40 @@ pub fn waits(order: &str, seed: f64, n: usize) -> Vec<f64> {
         "center" => index.map(|k| (k - middle).abs()).collect(),
         "edges" => index.map(|k| middle - (k - middle).abs()).collect(),
         "random" => shuffled(n, seed).into_iter().map(|k| k as f64).collect(),
+        "drawn" => {
+            let mut left: Vec<usize> = (0..n).collect();
+            let mut waits = vec![0.0; n];
+            for turn in 0..n {
+                let from = usize::from(DRAWS[turn % DRAWS.len()]) % n;
+                waits[left.remove(from % left.len())] = turn as f64;
+            }
+            waits
+        }
+        "scattered" => (0..n)
+            .map(|k| {
+                let share = f64::from(DRAWS[k % DRAWS.len()]) / f64::from(HIGHEST_DRAW);
+                share * (n as f64 - 1.0)
+            })
+            .collect(),
         order => unreachable!("no order `{order}`"),
     }
 }
+
+/// The numbers the orders `drawn` and `scattered` go by, from 0 to
+/// [`HIGHEST_DRAW`], read from the frames of the original of a composition of
+/// nodes whose letters take turns so ([D456]). They are part of the format:
+/// changing one moves every scene with such an order.
+///
+/// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+const DRAWS: [u16; 64] = [
+    27439, 25299, 1318, 23605, 27852, 23924, 17048, 22521, 32399, 23217, 8471, 9449, 23706, 8222,
+    32427, 1182, 7916, 8060, 7962, 13686, 27066, 26744, 14192, 7644, 27973, 27984, 9161, 18815,
+    16630, 2558, 3503, 5682, 3824, 22267, 21580, 14629, 30498, 12198, 17914, 13507, 10943, 23691,
+    6784, 21225, 12063, 10486, 16387, 17619, 17683, 27434, 14273, 6603, 4467, 3402, 14330, 13356,
+    11222, 2896, 26817, 28348, 8582, 23147, 3902, 23145,
+];
+/// The highest number of [`DRAWS`] there may be.
+const HIGHEST_DRAW: u16 = 32767;
 
 /// `0..n` in an order picked by `seed`: Fisher-Yates from the last place
 /// down, driven by SplitMix64 seeded with the seed's bits, so every
@@ -241,12 +273,9 @@ impl Shuffles {
 /// What one glyph accumulates from the animators before it is placed.
 struct Effect {
     offset: Vec2,
-    anchor: Vec2,
-    scale: Vec2,
-    rotate: f64,
-    /// How far it slants, in degrees, and along which direction.
-    skew: f64,
-    skew_axis: f64,
+    /// How it stands about each anchor of [`ABOUT`], the first applied
+    /// first.
+    stands: [Stand; 4],
     /// The tracking it adds after itself, before itself, and on each side
     /// of itself where it has a neighbour on its line, in px.
     tracking: Tracks,
@@ -321,11 +350,7 @@ pub(crate) fn glyph_states(
             let text = &node.content.text;
             run.glyphs.iter().map(move |g| Effect {
                 offset: Vec2::ZERO,
-                anchor: Vec2::ZERO,
-                scale: Vec2::new(1.0, 1.0),
-                rotate: 0.0,
-                skew: 0.0,
-                skew_axis: 0.0,
+                stands: [Stand::default(); 4],
                 tracking: Tracks::default(),
                 anchored: Tracks::default(),
                 anchored_at: Tracks::default(),
@@ -546,6 +571,9 @@ fn eased(v: f64, high: f64, low: f64) -> f64 {
 /// each axis its own, every other value the first.
 fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect) {
     let amount = amounts.x;
+    let about = item.setting("about");
+    let about = ABOUT.iter().position(|(name, _)| *name == about);
+    let about = about.expect("every anchor has a row");
     let toward = |from: f64, to: f64, amount: f64| from + (to - from) * amount;
     // Colours and widths blend, so a negative choice cannot overshoot them.
     let blend = amount.clamp(0.0, 1.0);
@@ -558,21 +586,26 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
         };
         match prop {
             p if p == props::ANIMATOR_POSITION => effect.offset += across(vec(), amounts),
-            p if p == props::ANIMATOR_ANCHOR => effect.anchor += across(vec(), amounts),
+            p if p == props::ANIMATOR_ANCHOR => {
+                effect.stands[about].anchor += across(vec(), amounts)
+            }
             p if p == props::ANIMATOR_SCALE => {
                 let s = vec();
-                effect.scale = Vec2::new(
-                    effect.scale.x * toward(1.0, s.x, amounts.x),
-                    effect.scale.y * toward(1.0, s.y, amounts.y),
-                );
+                let scale = &mut effect.stands[about].scale;
+                scale.x *= toward(1.0, s.x, amounts.x);
+                scale.y *= toward(1.0, s.y, amounts.y);
             }
-            p if p == props::ANIMATOR_ROTATE => effect.rotate += item.number(prop) * amount,
-            p if p == props::ANIMATOR_SKEW => effect.skew += item.number(prop) * amount,
+            p if p == props::ANIMATOR_ROTATE => {
+                effect.stands[about].rotate += item.number(prop) * amount;
+            }
+            p if p == props::ANIMATOR_SKEW => {
+                effect.stands[about].skew += item.number(prop) * amount;
+            }
             p if p == props::ANIMATOR_SKEW_AXIS => {
-                effect.skew_axis += item.number(prop) * amount;
+                effect.stands[about].skew_axis += item.number(prop) * amount;
             }
             // Opacities move from the glyph's current value toward each
-            // animator's value in order (D443), so a later animator can reveal
+            // animator's value in order (D510), so a later animator can reveal
             // a glyph an earlier one hid.
             p if p == props::ANIMATOR_OPACITY => {
                 effect.state.opacity =
@@ -623,10 +656,10 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
             // Depth is a single number, chosen as every other value is.
             p if p == props::ANIMATOR_Z => effect.state.depth += item.number(prop) * amount,
             p if p == props::ANIMATOR_ROTATE_X => {
-                effect.state.rotate_x += item.number(prop) * amount;
+                effect.stands[about].rotate_x += item.number(prop) * amount;
             }
             p if p == props::ANIMATOR_ROTATE_Y => {
-                effect.state.rotate_y += item.number(prop) * amount;
+                effect.stands[about].rotate_y += item.number(prop) * amount;
             }
             // When each part moves, not what it does.
             p if p == props::ANIMATOR_STAGGER || p == props::ANIMATOR_SEED => {}
@@ -694,6 +727,66 @@ fn swap(node: &TextNode, effects: &mut [Effect]) {
     }
 }
 
+/// What an animator turns the glyphs it chooses about, by the names of its
+/// `about`: what the text says (`anchor-by`), or their word, their line or
+/// the whole text, of which each turns as one ([D456]).
+///
+/// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+const ABOUT: [(&str, Option<AnchorBy>); 4] = [
+    ("own", None),
+    ("word", Some(AnchorBy::Word)),
+    ("line", Some(AnchorBy::Line)),
+    ("all", Some(AnchorBy::All)),
+];
+
+/// How large, how slanted and how turned a glyph stands about one anchor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Stand {
+    /// How far the anchor is moved.
+    anchor: Vec2,
+    scale: Vec2,
+    rotate: f64,
+    skew: f64,
+    skew_axis: f64,
+    rotate_x: f64,
+    rotate_y: f64,
+}
+
+impl Default for Stand {
+    fn default() -> Stand {
+        Stand {
+            anchor: Vec2::ZERO,
+            scale: Vec2::new(1.0, 1.0),
+            rotate: 0.0,
+            skew: 0.0,
+            skew_axis: 0.0,
+            rotate_x: 0.0,
+            rotate_y: 0.0,
+        }
+    }
+}
+
+impl Stand {
+    /// Whether it leaves a glyph as it is.
+    fn is_rest(&self) -> bool {
+        let rest = Stand::default();
+        Stand {
+            anchor: rest.anchor,
+            skew_axis: rest.skew_axis,
+            ..*self
+        } == rest
+    }
+
+    /// Scales, slants and turns about `pivot`, in that order.
+    fn about(&self, pivot: Vec2) -> Affine {
+        Affine::translate(pivot)
+            * Affine::rotate(self.rotate.to_radians())
+            * slant(self.skew, self.skew_axis)
+            * Affine::scale_non_uniform(self.scale.x, self.scale.y)
+            * Affine::translate(-pivot)
+    }
+}
+
 /// Turns each glyph's accumulated effect into its transform: tracking
 /// after a glyph shifts the glyphs after it on its line, tracking before
 /// it shifts the glyph itself and those after it, tracking around it goes
@@ -757,7 +850,18 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
         };
         line_offsets[l] = line_offsets[l - 1] + gap;
     }
-    let anchors = anchors(node, parts);
+    // Every glyph's anchor of each kind any of them turns about.
+    let anchors: Vec<Vec<Point>> = ABOUT
+        .iter()
+        .enumerate()
+        .map(|(at, (_, by))| match by {
+            None => anchors(node, parts),
+            Some(by) if effects.iter().any(|e| !e.stands[at].is_rest()) => {
+                anchors_by(node, parts, *by)
+            }
+            Some(_) => Vec::new(),
+        })
+        .collect();
     // Along an outline, each line's extent across and its glyphs, in order.
     let mut extents: Vec<Option<(f64, f64)>> = vec![None; lines];
     let mut counts = vec![0; lines];
@@ -790,25 +894,41 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
         });
         for g in &run.glyphs {
             let effect = &mut effects[at];
-            let pivot = anchors[at].to_vec2() + effect.anchor;
+            let [own, wider @ ..] = effect.stands;
+            let pivot = anchors[0][at].to_vec2() + own.anchor;
             effect.state.tracked = shifts[at] + realign;
             let line_shift = line_offsets[run.line];
             let moved = effect.offset.x + shifts[at] + realign + line_shift.x;
             effect.state.transform = Affine::translate(
                 effect.offset + Vec2::new(shifts[at] + realign, 0.0) + line_shift,
-            ) * Affine::translate(pivot)
-                * Affine::rotate(effect.rotate.to_radians())
-                * slant(effect.skew, effect.skew_axis)
-                * Affine::scale_non_uniform(effect.scale.x, effect.scale.y)
-                * Affine::translate(-pivot)
+            ) * own.about(pivot)
                 * Affine::translate(Vec2::new(effect.room, 0.0));
+            effect.state.rotate_x = own.rotate_x;
+            effect.state.rotate_y = own.rotate_y;
+            let mut hinge = effect.state.transform * pivot.to_point();
+            for (stand, anchors) in wider.iter().zip(&anchors[1..]) {
+                if stand.is_rest() {
+                    continue;
+                }
+                let pivot = anchors[at].to_vec2() + stand.anchor;
+                let turned = stand.about(pivot);
+                effect.state.transform = turned * effect.state.transform;
+                hinge = turned * hinge;
+                if stand.rotate_x != 0.0 || stand.rotate_y != 0.0 {
+                    // In depth a glyph turns about one point: the widest.
+                    effect.state.rotate_x += stand.rotate_x;
+                    effect.state.rotate_y += stand.rotate_y;
+                    hinge = pivot.to_point();
+                }
+            }
             if let Some((along, line, perpendicular)) = on_path {
                 let middle = g.x + g.advance / 2.0;
                 let onto = along::onto(along, line, perpendicular, middle, moved, nth[run.line]);
                 effect.state.transform = onto * effect.state.transform;
             }
             if effect.state.rotate_x != 0.0 || effect.state.rotate_y != 0.0 {
-                effect.state.pivot = effect.state.transform * pivot.to_point();
+                effect.state.pivot =
+                    on_path.map_or(hinge, |_| effect.state.transform * pivot.to_point());
             }
             nth[run.line] += 1;
             at += 1;
@@ -824,6 +944,11 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
 /// from its glyphs' first start to their last end, and down by fractions
 /// of the size of the part's first glyph.
 pub fn anchors(node: &TextNode, parts: &Parts) -> Vec<Point> {
+    anchors_by(node, parts, node.content.whole.anchor_by)
+}
+
+/// [`anchors`], where each glyph takes its anchor from what `by` says.
+fn anchors_by(node: &TextNode, parts: &Parts, by: AnchorBy) -> Vec<Point> {
     let whole = &node.content.whole;
     let glyphs: Vec<(&nakkash_text::Glyph, f64)> = node
         .layout
@@ -834,7 +959,7 @@ pub fn anchors(node: &TextNode, parts: &Parts) -> Vec<Point> {
     // The part each glyph takes its anchor from, as a key shared by its glyphs.
     let part = |i: usize| -> (u8, usize) {
         let own = (0, i);
-        match whole.anchor_by {
+        match by {
             AnchorBy::Char => own,
             AnchorBy::Word => parts.glyphs[i].index[2].map_or(own, |w| (1, w)),
             AnchorBy::Line => parts.glyphs[i].index[3].map_or(own, |l| (2, l)),

@@ -62,7 +62,7 @@ fn a_damaged_setting_is_named() {
 fn a_bundle_of_what_is_not_drawn_says_why() {
     let file = archive(&[(
         "Space.setting",
-        b"{ Tools = { View = Renderer3D { }, Hint = Note { } } }",
+        b"{ Tools = { View = pRender { }, Hint = Note { } } }",
     )]);
     let bundle = read(&file).expect("reads");
     let error = bundle
@@ -71,6 +71,6 @@ fn a_bundle_of_what_is_not_drawn_says_why() {
         .expect_err("nothing to draw");
     assert_eq!(
         error.message,
-        "the project holds no composition to import (Space: it ends in tools that give no picture nakkash draws: `Renderer3D`)"
+        "the project holds no composition to import (Space: it ends in tools that give no picture nakkash draws: `pRender`)"
     );
 }

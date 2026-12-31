@@ -150,8 +150,8 @@ fn only_a_picture_drawn_small_without_a_turn_goes_on_the_grid(#[case] placed: Af
 fn a_picture_halved_on_the_grid_is_the_tent_mean_of_its_pixels() {
     // A 4x1 row, white, black, white, black, halved onto target x 2..4:
     // each target pixel's tent reaches two picture pixels either side of
-    // its centre, weighing the four nearest 1/8, 3/8, 3/8, 1/8. Past the
-    // picture's sides is transparent, so its edges fade over one pixel.
+    // its centre, weighing the four nearest 1/8, 3/8, 3/8, 1/8, of which
+    // three are the picture's.
     let row = Image::new(
         4,
         1,
@@ -160,20 +160,34 @@ fn a_picture_halved_on_the_grid_is_the_tent_mean_of_its_pixels() {
     let picture = Picture::from_image(&row.unwrap()).unwrap();
     let placed = Affine::translate((2.0, 0.0)) * Affine::scale_non_uniform(0.5, 1.0);
     let grid = picture.on_grid(placed, (8, 1)).unwrap();
-    assert_eq!((grid.x, grid.y, grid.width, grid.height), (1, 0, 4, 1));
+    assert_eq!((grid.x, grid.y, grid.width, grid.height), (2, 0, 2, 1));
+    // 3/8 + 1/8 white of the 7/8 on the picture, then 3/8 of 7/8.
     assert_eq!(
         grid_pixels(&grid),
-        [
-            // Centre at picture -1: 1/8 of the first white.
-            [32, 32, 32, 32],
-            // Centre at 1: 3/8 + 1/8 white of 7/8 on the picture.
-            [128, 128, 128, 223],
-            // Centre at 3: 3/8 white of 7/8.
-            [96, 96, 96, 223],
-            // Centre at 5: 1/8 of the last black.
-            [0, 0, 0, 32],
-        ]
+        [[146, 146, 146, 255], [109, 109, 109, 255]]
     );
+}
+
+/// A picture ends where a rectangle of its size would: a pixel it covers in
+/// part shows that part of it, and nothing past its sides shows at all,
+/// whichever way it is flipped.
+#[rstest]
+#[case::on_the_grid(2.0, 0.5, &[(2, 255), (3, 255)])]
+#[case::between_pixels(2.25, 0.5, &[(2, 191), (3, 255), (4, 64)])]
+#[case::flipped(4.25, -0.5, &[(2, 191), (3, 255), (4, 64)])]
+#[case::thinner_than_a_pixel(2.25, 0.1, &[(2, 102)])]
+fn a_small_picture_covers_its_edge_pixels_as_a_rectangle_does(
+    #[case] x: f64,
+    #[case] scale: f64,
+    #[case] covers: &[(i64, u8)],
+) {
+    let white = Image::new(4, 1, vec![255; 16]).unwrap();
+    let placed = Affine::translate((x, 0.0)) * Affine::scale_non_uniform(scale, 1.0);
+    let picture = Picture::from_image(&white).unwrap();
+    let grid = picture.on_grid(placed, (8, 1)).unwrap();
+    let drawn: Vec<(i64, [u8; 4])> = (grid.x..).zip(grid_pixels(&grid)).collect();
+    let expected: Vec<(i64, [u8; 4])> = covers.iter().map(|&(x, a)| (x, [a; 4])).collect();
+    assert_eq!(drawn, expected);
 }
 
 #[test]
@@ -205,10 +219,10 @@ fn a_fine_pattern_on_the_grid_averages_and_keeps_an_edge_sharp() {
     assert_eq!(
         row,
         [
-            [0, 0, 0, 223],
+            [0, 0, 0, 255],
             [32, 32, 32, 255],
             [223, 223, 223, 255],
-            [223, 223, 223, 223]
+            [255, 255, 255, 255]
         ]
     );
 }

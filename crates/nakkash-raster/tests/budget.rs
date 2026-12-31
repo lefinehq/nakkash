@@ -316,7 +316,7 @@ fn a_far_reaching_shadow_widens_the_grid_only_where_the_layer_draws(
 
 /// A shrunk layer (`whole_scale`, D76) or a 3D projected layer whose stack
 /// contains a far-reaching spilling effect bounds its `projected::Plan` region
-/// step by step ([D433]) rather than allocating an 8192 × 8192 float buffer.
+/// step by step ([D500]) rather than allocating an 8192 × 8192 float buffer.
 /// Found by the scene fuzzer (`70890c59239d` `l0`, `stopped by its time limit`,
 /// left open by D187): sharpen 4000, drop-shadow 4000 (softness 0) and
 /// directional-blur 860 at quarter scale on a 54 × 40 canvas held 4096 MiB of
@@ -373,7 +373,7 @@ fn projected_and_whole_scale_far_spilling_effects_stay_within_budget(
 }
 
 /// Giant off-canvas untapered strokes, dashed strokes, and tapered dashed
-/// strokes cull to the painter's view ([D437]) so they stay bounded in both
+/// strokes cull to the painter's view ([D504]) so they stay bounded in both
 /// working memory and runtime. Covers the geometry of open fuzz cases
 /// `limit-time-stroke-17` (10^11-tall 100-point star) and `limit-memory-dash-16`
 /// (2e6-unit dashed ellipse just past D188's 1 px cutoff).
@@ -448,7 +448,7 @@ fn giant_off_canvas_strokes_and_dashes_stay_within_budget() {
 }
 
 /// Giant `particles` and `particle-world` frames stay bounded by the
-/// scale-invariant overdraw cap (`MOST_OVERDRAW`, [D455]) rather than
+/// scale-invariant overdraw cap (`MOST_OVERDRAW`, [D522]) rather than
 /// evaluating billions of pixels across all 20,000 live particles.
 #[test]
 fn giant_particles_stay_within_time_and_memory_budget() {

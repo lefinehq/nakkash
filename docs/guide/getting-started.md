@@ -10,9 +10,9 @@ nakkash works on the scene itself:
 
 - **The scene is data.** A scene says what should happen ("five cards fade up, six frames apart"), not where every element is on every frame. The [example scene](../../examples/launch.json) that [Your first render](first-render.md) walks through is eight lines of JSON.
 - **Edits are small.** `nakkash edit scene.json 'title fill=#FF0000'` changes one value and keeps the rest of the file as it was.
-- **Checks speak in numbers, not pictures.** `nakkash check` reports layers leaving the frame, text too faint or too brief to read, and flashing, each with the fix, so an agent never has to look at frames to find out.
+- **Checks speak in numbers, not pictures.** `nakkash check` reports what is broken, such as unsafe flashing or a clip that ran out, and measures contrast, reading time, speed and position for whoever asks. Whether the film works, its frames say: one contact sheet shows them.
 - **Rendering is native.** Layers are composited at float precision in the blending space the project uses (linear-light blending is planned), with true motion blur, and encoded straight to H.264, HEVC, ProRes or AV1.
-- **Existing projects come in.** nakkash imports `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt`, `.moti`, `.moef` and `.motr` templates, and `.comp` and `.setting` compositions of nodes, also those in a `.drfx`, so work that already exists can become a programmable workflow. Imports are partial, and each prints what it left out (see [compatibility](../compatibility.md)).
+- **Existing projects come in.** nakkash imports `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt`, `.moti`, `.moef` and `.motr` templates, `.comp` and `.setting` compositions of nodes, also those in a `.drfx`, and Lottie files (`.json`, `.lottie`), so work that already exists can become a programmable workflow. Imports are partial, and each prints what it left out (see [compatibility](../compatibility.md)).
 
 ## What you can build with it
 
@@ -27,7 +27,7 @@ After the first build (which compiles the workspace once), from the repository r
 
 ```
 cargo run -q -p nakkash-cli -- check examples/launch.json
-OK 20
+OK 21
 
 cargo run -q -p nakkash-cli -- render examples/launch.json --out launch.mp4
 120 frames written to launch.mp4 (H.264, web, 1920x1080, 30 fps, 4 s)
@@ -43,7 +43,7 @@ Build the `nakkash` tool and point it at the example scene, editing a copy in a 
 
 ```
 cargo run -q -p nakkash-cli -- check examples/launch.json
-OK 20
+OK 21
 
 cargo run -q -p nakkash-cli -- at examples/launch.json 1s title
 title x=960 y=580 w=1173.58 h=222.63
@@ -67,10 +67,10 @@ When `--out` is a video file (`.mp4` or `.mov`), the frames are encoded in order
 
 `render --gpu` opts into GPU acceleration through `wgpu` (Metal on macOS, Vulkan or DX12 elsewhere), holding device memory within a budget ([D74](../design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md), [D181](../design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md)) and redrawing any faulted frame on the CPU ([D182](../design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md)). `fidelity --gpu` measures the frames the GPU draws against a CPU ledger ([D183](../design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md)).
 
-`check` exits 1 when it finds an error. `check --baseline template.json` prints only what the earlier version, such as the template before your edits, does not already have, so the exit code gates your changes alone. `edit` saves a valid scene and prints what the edit added to the check the same way, so it exits 1 only when the edit made a new error. Every command exits 2 when the file, the time or the edit line is unusable.
+`check` exits 1 when something is broken; `--measure` lists what it measured, none of which fails. `check --baseline template.json` prints only what the earlier version, such as the template before your edits, does not already have, so the exit code gates your changes alone. `edit` saves a valid scene and prints what the edit added to the check the same way, so it exits 1 only when the edit broke something. Every command exits 2 when the file, the time or the edit line is unusable.
 
 `skill install` puts the agent skills the binary carries into an agent's skills folder: `--to project` for `.agents/skills` in the current folder, `--to home` for the one in your home folder, or `--dir <folder>`. It never writes over a file that differs unless given `--force`, and `--dry-run` writes nothing ([For agents](for-agents.md)).
 
-`import` turns an `.aep`, `.prproj`, `.fcpxml`, `.motn` or `.drp` project, a `.mogrt`, `.moti`, `.moef` or `.motr` template, or a `.comp` or `.setting` composition of nodes, also one in a `.drfx`, into a scene and prints what it mapped, defaulted, ignored or could not support yet; it tells the format by what the file holds. `export` writes an edited scene back into the `.aep` project it came from.
+`import` turns an `.aep`, `.prproj`, `.fcpxml`, `.motn` or `.drp` project, a `.mogrt`, `.moti`, `.moef` or `.motr` template, a `.comp` or `.setting` composition of nodes, also one in a `.drfx`, or a Lottie file (`.json`, `.lottie`) into a scene and prints what it mapped, defaulted, ignored or could not support yet; it tells the format by what the file holds. `export` writes an edited scene back into the `.aep` project it came from.
 
 `trace picture.png -o scene.json` turns a flat-colour picture into shape layers, one a colour, their boundaries shared, with the ink on top as tapered strokes; `--report` draws the result again and measures it against the picture ([Tracing a picture](trace.md)).

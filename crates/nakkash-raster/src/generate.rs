@@ -18,7 +18,7 @@ use crate::pen::Pen;
 use crate::pixels::Pixels;
 
 /// The point in `values[i]`.
-fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
+pub(crate) fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
     match values[i] {
         ParamValue::Point(p) => p,
         _ => unreachable!("`Effect::new` checks the parameter types"),
@@ -26,7 +26,7 @@ fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
 }
 
 /// The alpha of colour `values[i]`.
-fn alpha(values: &[ParamValue], i: usize) -> f32 {
+pub(crate) fn alpha(values: &[ParamValue], i: usize) -> f32 {
     match values[i] {
         ParamValue::Color(c) => c.a,
         _ => unreachable!("`Effect::new` checks the parameter types"),
@@ -38,7 +38,7 @@ fn alpha(values: &[ParamValue], i: usize) -> f32 {
 /// straight colour and its place in the grid (column, row); `paint` gives
 /// the straight colour and alpha the pixel takes, the alpha as a share of
 /// the layer's there.
-fn each_in_layer(
+pub(crate) fn each_in_layer(
     pixels: &mut Pixels,
     back: ToLayer,
     paint: impl Fn([f32; 2], [f32; 4], [u32; 2]) -> [f32; 4] + Sync,
@@ -455,7 +455,7 @@ impl VenetianBlinds {
     }
 
     /// Projected widths of one output pixel's horizontal and vertical edges
-    /// along the stripe normal `across`, sorted `[major, minor]` (D451).
+    /// along the stripe normal `across`, sorted `[major, minor]` (D518).
     pub fn pixel_step(&self) -> [f32; 2] {
         let [ia, ib, ic, id] = self.back.linear();
         let cos = f64::from(self.across[0]);
@@ -554,7 +554,7 @@ fn blinds_2box(along: f32, width: f32, completion: f32, a0: f32, b0: f32) -> f32
 }
 
 /// Average coverage of `venetian-blinds` over the Minkowski sum of the output
-/// pixel's projected edges (`sx`, `sy`) and the `feather` box (D451).
+/// pixel's projected edges (`sx`, `sy`) and the `feather` box (D518).
 fn blinds_shown(along: f32, width: f32, completion: f32, sx: f32, sy: f32, feather: f32) -> f32 {
     let c = completion.clamp(0.0, 1.0);
     if c <= 0.0 {
@@ -609,7 +609,7 @@ pub(crate) fn venetian_blinds_plan(values: &[ParamValue], space: &Space) -> Vene
 
 /// `venetian-blinds`: the layer cut into stripes `width` px wide, running
 /// across `direction` (0° upright stripes, turning clockwise) from the
-/// centre of the layer's box aligned to integer pixel centres (D197, D451),
+/// centre of the layer's box aligned to integer pixel centres (D197, D518),
 /// each hidden from one side by `completion`, box-filtered over each pixel's
 /// layer footprint and a soft edge `feather` px wide. See [`VenetianBlinds`].
 pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
@@ -626,7 +626,7 @@ pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space:
     } = plan;
     each_in_layer(pixels, back, |[x, y], under, _| {
         // Counted from the centre of the layer's box, anchored on integer
-        // pixel coordinates (D197, D451).
+        // pixel coordinates (D197, D518).
         let along = ((x - 0.5) - cx) * cos + ((y - 0.5) - cy) * sin;
         let shown = blinds_shown(along, width, completion, sx, sy, feather);
         [under[0], under[1], under[2], shown]

@@ -326,6 +326,7 @@ fn key(time: f64, value: f64, speed: f64) -> Keyframe {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 

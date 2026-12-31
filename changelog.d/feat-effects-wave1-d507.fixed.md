@@ -1,0 +1,1 @@
+- 3D `anchor-z` values on layers with a source now scale by source height across `.aep` import, expression baking, `.aep` export write-back, and `.motn` import instead of remaining in normalized source fractions (D507).

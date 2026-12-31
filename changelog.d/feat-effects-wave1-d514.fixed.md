@@ -1,0 +1,2 @@
+- Fixed `lens` to size `CC Lens` radii by the layer effect-space diagonal (`0.005 * hypot(width, height)` per unit of `Size`) and use the quadratic radial convergence curve `s * (1 - convergence * s^2)` (D514).
+- Fixed `shape-warp` `bulge` to use the corner-preserving 2D cubic Bezier envelope with exact depressed-cubic inverse sampling along the warp axis and `9/16` lateral scaling (D514).

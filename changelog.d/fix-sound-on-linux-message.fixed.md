@@ -1,0 +1,1 @@
+- On Linux without the H.264 library, a scene with sound was refused in `.mp4` with the advice to write `.mov`, and in `.mov` with the advice to write `.mp4`. Both now name the step that leads to a file: `nakkash codecs fetch` once, then `.mov`. They also come before the sound is mixed and a frame is drawn.

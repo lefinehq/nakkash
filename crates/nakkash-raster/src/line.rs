@@ -261,7 +261,7 @@ impl Pair {
 pub(crate) fn sample(pixels: &Pixels, edges: Edges, x: f64, y: f64) -> Pixel {
     match edges {
         Edges::Transparent => pixels.sample(x, y),
-        Edges::Repeat => pixels.sample_repeating(x, y),
+        Edges::Repeat | Edges::Mirror => pixels.sample_repeating(x, y),
     }
 }
 

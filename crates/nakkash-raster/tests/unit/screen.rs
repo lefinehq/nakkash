@@ -125,6 +125,43 @@ fn under_a_scale_a_screen_stroke_keeps_its_width(#[case] scale: f64) {
 }
 
 #[rstest]
+#[case::near(0.5, 1.0)]
+#[case::far(3.0, 1.0)]
+#[case::near_on_a_large_canvas(0.5, 2.0)]
+#[case::far_on_a_small_canvas(3.0, 0.5)]
+fn on_a_projected_plane_a_canvas_stroke_is_as_wide_at_every_depth(
+    #[case] depth: f64,
+    #[case] scale: f64,
+) {
+    let c = f64::from(SIDE) / 2.0;
+    let about = Affine::translate((c, c)) * Affine::scale(scale) * Affine::translate((-c, -c));
+    let reach = 40.0 * depth / scale;
+    let drawn = draw(vec![moved(
+        about,
+        vec![projected(
+            at_depth(depth),
+            vec![stroke(
+                across(c - reach, c + reach),
+                style(3.0, WidthSpace::Canvas),
+            )],
+        )],
+    )]);
+    let seen = ink_down(&drawn, SIDE / 2);
+    assert!((seen - 3.0 * scale).abs() < 0.1, "{seen} px");
+}
+
+#[test]
+fn on_a_flat_layer_a_canvas_stroke_is_a_layer_stroke() {
+    let c = f64::from(SIDE) / 2.0;
+    let about = Affine::translate((c, c)) * Affine::scale(2.0) * Affine::translate((-c, -c));
+    let [canvas, layer] = [WidthSpace::Canvas, WidthSpace::Layer].map(|space| {
+        let line = stroke(across(c - 30.0, c + 30.0), style(4.0, space));
+        draw(vec![moved(about, vec![line])])
+    });
+    assert_eq!(canvas.pixels(), layer.pixels());
+}
+
+#[rstest]
 #[case(0.5)]
 #[case(1.0)]
 #[case(2.0)]

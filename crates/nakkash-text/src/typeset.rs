@@ -610,9 +610,13 @@ impl Typesetter {
                 true => style.size * text.small_caps_scale,
                 false => style.size,
             } * style.script.scale();
-            let kern =
-                self.profiles
-                    .kern(face, &self.fonts.faces()[face], *first, *second, font_size);
+            let kern = match style.optical_pairs.get(&(*first, *second)) {
+                Some(kern) => kern / 1000.0,
+                None => {
+                    self.profiles
+                        .kern(face, &self.fonts.faces()[face], *first, *second, font_size)
+                }
+            };
             if kern != 0.0 {
                 let scale = style.horizontal_scale * style.script.scale();
                 let size = font_size * style.horizontal_scale;
@@ -1078,9 +1082,9 @@ impl Reader<'_> {
     }
 
     /// Kerns a hard line's logically closing glyph against the font's space
-    /// glyph when metric kerning is active ([D457]).
+    /// glyph when metric kerning is active ([D524]).
     ///
-    /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-paragraph-end-glyphs-kern-against-space.md
+    /// [D524]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D524-paragraph-end-glyphs-kern-against-space.md
     fn apply_trailing_space_kern(&self, clusters: &mut [ClusterInfo], runs: &mut [GlyphRun]) {
         let Some((cluster_idx, _)) = clusters
             .iter()
@@ -1119,7 +1123,6 @@ impl Reader<'_> {
             return;
         }
         clusters[cluster_idx].advance += delta;
-        runs[run_idx].glyphs[g_idx].advance += delta;
         for glyph in &mut runs[run_idx].glyphs[g_idx + 1..] {
             glyph.x += delta;
         }

@@ -1,0 +1,11 @@
+# title: May is the month for lemons
+# unit: crates picked a month
+# source: Sample data, 2025
+month,crates
+January,184
+February,236
+March,415
+April,628
+May,871
+June,540
+July,297

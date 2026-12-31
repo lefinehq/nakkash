@@ -31,7 +31,8 @@ use objc2_video_toolbox::{
     kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
     kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
     kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix,
-    kVTProfileLevel_H264_High_AutoLevel, kVTProfileLevel_HEVC_Main_AutoLevel,
+    kVTEncodeFrameOptionKey_ForceKeyFrame, kVTProfileLevel_H264_High_AutoLevel,
+    kVTProfileLevel_HEVC_Main_AutoLevel,
 };
 
 /// The ticks of a frame: the timescale is the frame rate times this, so a
@@ -92,7 +93,8 @@ pub struct Settings {
     /// From 0 (smallest) to 1 (closest to the frames): the constant
     /// quality aimed at when there is no [`Settings::average_bitrate`].
     pub quality: f32,
-    /// A keyframe at least this often, in frames.
+    /// A keyframe at least this often, in frames: every multiple of it is
+    /// one, and a cut in the picture may add others.
     pub keyframe_interval: u32,
     /// Bits a second to aim at on average, in place of the quality. The
     /// system's encoders spend less on frames that need less.
@@ -371,15 +373,25 @@ impl Encoder {
         let shown = unsafe { CMTime::new(frame as i64 * FRAME_TICKS, self.timescale) };
         // SAFETY: making a time value has no preconditions.
         let duration = unsafe { CMTime::new(FRAME_TICKS, self.timescale) };
-        // SAFETY: `buffer` is an image buffer; no frame properties are
-        // passed; the frame's reference is its number, which the callback
+        // The system's encoders pass their own interval by a frame or two,
+        // so the keyframe that ends one is asked for.
+        let ends = frame.is_multiple_of(u64::from(self.settings.keyframe_interval.max(1)));
+        let forced = (ends && self.settings.codec != Codec::ProRes4444).then(|| {
+            // SAFETY: reading a constant of the framework.
+            let key = unsafe { kVTEncodeFrameOptionKey_ForceKeyFrame };
+            let yes: &CFType = CFBoolean::new(true);
+            CFDictionary::<CFString, CFType>::from_slices(&[key], &[yes])
+        });
+        // SAFETY: `buffer` is an image buffer; the frame properties, when
+        // there are any, are keyed by a string with the boolean the
+        // framework documents for it; the frame's reference is its number, which the callback
         // reads as a number and never follows; no flags are asked for.
         let status = unsafe {
             self.session.encode_frame(
                 &buffer,
                 shown,
                 duration,
-                None,
+                forced.as_deref().map(|forced| forced.as_opaque()),
                 frame as usize as *mut c_void,
                 ptr::null_mut(),
             )

@@ -172,7 +172,10 @@ fn styled(document: &TextDocument) -> StyledText {
         .collect();
     text.runs = runs;
     text.frame = match document.frame {
-        nakkash_import::TextFrame::Point => TextFrame::Point,
+        // Hanging is the import's to resolve: it is point text to set.
+        nakkash_import::TextFrame::Point | nakkash_import::TextFrame::Hung { .. } => {
+            TextFrame::Point
+        }
         nakkash_import::TextFrame::Box {
             left,
             top,

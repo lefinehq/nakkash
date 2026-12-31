@@ -21,7 +21,7 @@ use kurbo::{Point, Vec2};
 use nakkash_format::Curve;
 use nakkash_scene::PathSpan;
 
-use crate::model::{Color, Ease, Interpolation, Keyframe, Stream, Value};
+use crate::model::{Color, Ease, Interpolation, Keyframe, Path, Stream, Value, Vertex};
 
 impl Stream {
     /// The value at `time`, in composition seconds.
@@ -109,8 +109,16 @@ fn keyed(keys: &[Keyframe], time: f64) -> Value {
     // time; the eases' speeds are per second whichever way it runs.
     let seconds = (next.time - key.time).abs();
     let p = (along(time) - along(key.time)) / seconds;
+    let eased = |dim: usize, a: f64, b: f64| {
+        nakkash_scene::Ease::from_curve(curve(key, next, dim), b - a, seconds).sample(a, b, p)
+    };
+    if let (Value::Path(from), Value::Path(to)) = (&key.value, &next.value)
+        && let Some(path) = between(from, to, eased)
+    {
+        return Value::Path(path);
+    }
     let (Some(from), Some(to)) = (key.value.numbers(), next.value.numbers()) else {
-        // Paths and text step at each key.
+        // Text steps at each key.
         return key.value.clone();
     };
     if key.spatial.is_some() && from.len() >= 2 {
@@ -124,11 +132,30 @@ fn keyed(keys: &[Keyframe], time: f64) -> Value {
         .iter()
         .zip(&to)
         .enumerate()
-        .map(|(dim, (&a, &b))| {
-            nakkash_scene::Ease::from_curve(curve(key, next, dim), b - a, seconds).sample(a, b, p)
-        })
+        .map(|(dim, (&a, &b))| eased(dim, a, b))
         .collect();
     key.value.with_numbers(&numbers)
+}
+
+/// The path between `from` and `to`, each number `eased` on its own, as the
+/// scene's path keys are. None where one has more vertices than the other
+/// or only one is closed: such a path steps.
+fn between(from: &Path, to: &Path, eased: impl Fn(usize, f64, f64) -> f64) -> Option<Path> {
+    if from.closed != to.closed || from.vertices.len() != to.vertices.len() {
+        return None;
+    }
+    let pair = |a: [f64; 2], b: [f64; 2]| [eased(0, a[0], b[0]), eased(0, a[1], b[1])];
+    let vertices = from.vertices.iter().zip(&to.vertices);
+    Some(Path {
+        closed: from.closed,
+        vertices: vertices
+            .map(|(a, b)| Vertex {
+                point: pair(a.point, b.point),
+                in_tangent: pair(a.in_tangent, b.in_tangent),
+                out_tangent: pair(a.out_tangent, b.out_tangent),
+            })
+            .collect(),
+    })
 }
 
 /// The point at progress `p` along the flat motion path from `key` to
@@ -156,7 +183,7 @@ fn spatial(
             handle(key.spatial.as_ref().map(|s| &s.out_tangent)),
             handle(next.spatial.as_ref().map(|s| &s.in_tangent)),
         ],
-        curve(key, next, 0),
+        curve_along(key, next),
         seconds,
     );
     let (point, covered) = span.sample(p);
@@ -250,21 +277,26 @@ fn component(handle: Option<&[f64]>, dim: usize) -> f64 {
 /// The point with depth at progress `p` along the motion path in space
 /// from `key` to `next`, timed by its one ease along the path's length.
 fn in_space(key: &Keyframe, next: &Keyframe, seconds: f64, p: f64) -> Vec<f64> {
+    let path = motion_path(key, next);
+    let ease = nakkash_scene::Ease::from_curve(curve_along(key, next), path.length, seconds);
+    path.at_length(ease.sample(0.0, path.length, p)).to_vec()
+}
+
+/// The motion path from `key` to `next`, in space.
+fn motion_path(key: &Keyframe, next: &Keyframe) -> Path3 {
     let point = |k: &Keyframe| {
         let n = k.value.numbers().unwrap_or_default();
         [0, 1, 2].map(|dim| n.get(dim).copied().unwrap_or(0.0))
     };
     let handle = |h: Option<&Vec<f64>>| [0, 1, 2].map(|dim| component(h.map(Vec::as_slice), dim));
-    let path = Path3::new(
+    Path3::new(
         point(key),
         point(next),
         [
             handle(key.spatial.as_ref().map(|s| &s.out_tangent)),
             handle(next.spatial.as_ref().map(|s| &s.in_tangent)),
         ],
-    );
-    let ease = nakkash_scene::Ease::along_path(curve(key, next, 0), path.length, seconds);
-    path.at_length(ease.sample(0.0, path.length, p)).to_vec()
+    )
 }
 
 /// A cubic bézier in space, measured along its length: the motion path of
@@ -394,14 +426,18 @@ fn norm(v: [f64; 3]) -> f64 {
 }
 
 /// The curve of dimension `dim` from `key` to `next`, in the project's units
-/// a second: `hold`, `linear`, or the eases on both sides as speeds, the
-/// first ease for every dimension where the project keeps one. A linear side
+/// a second: `hold`, the cubic of the share of the way where the format keeps
+/// one ([`Keyframe::progress`]), `linear`, or the eases on both sides as
+/// speeds, the first ease for every dimension where the project keeps one. A linear side
 /// reaches nowhere into the span. The map writes the same curve, so a baked
 /// expression reads what the scene draws.
 pub(crate) fn curve(key: &Keyframe, next: &Keyframe, dim: usize) -> Curve {
     let linear = |i: Interpolation| i == Interpolation::Linear;
     if key.out_interpolation == Interpolation::Hold {
         return Curve::Hold;
+    }
+    if let Some(&[x1, y1, x2, y2]) = key.progress.get(dim).or_else(|| key.progress.first()) {
+        return Curve::Bezier(x1, y1, x2, y2);
     }
     if linear(key.out_interpolation) && linear(next.in_interpolation) {
         return Curve::Linear;
@@ -420,6 +456,38 @@ pub(crate) fn curve(key: &Keyframe, next: &Keyframe, dim: usize) -> Curve {
         out_reach,
         in_speed,
         in_reach,
+    }
+}
+
+/// The curve of a point that moves along its motion path from `key` to
+/// `next`, its speeds along that path: [`curve`], each side's reach no
+/// longer than its speed takes to cover the whole path. The original does
+/// not let such a point pass the path's end or start before its start
+/// ([D436]); a value that is not a point may.
+///
+/// [D436]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D436-an-imported-point-does-not-leave-its-path.md
+pub(crate) fn curve_along(key: &Keyframe, next: &Keyframe) -> Curve {
+    let whole = curve(key, next, 0);
+    let Curve::Speed {
+        out_speed,
+        out_reach,
+        in_speed,
+        in_reach,
+    } = whole
+    else {
+        return whole;
+    };
+    let length = motion_path(key, next).length;
+    let seconds = (next.time - key.time).abs();
+    let within = |speed: f64, reach: f64| match length > 0.0 && speed * reach * seconds > length {
+        true => length / (speed * seconds),
+        false => reach,
+    };
+    Curve::Speed {
+        out_speed,
+        out_reach: within(out_speed, out_reach),
+        in_speed,
+        in_reach: within(in_speed, in_reach),
     }
 }
 

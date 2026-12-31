@@ -30,6 +30,11 @@ struct Params {
     down: vec4<f32>,
     offset: vec4<f32>,
     normal: vec4<f32>,
+    specular_colour: vec4<f32>,
+    // The way the camera looks, and how near a surface starts to show.
+    way: vec4<f32>,
+    // Where it is whole, where it is gone, and whether depths count.
+    shown: vec4<f32>,
 }
 
 // One light, placed less the eye: `shade::Light`.
@@ -43,6 +48,7 @@ struct Light {
     position: vec3<f32>,
     cone_feather: f32,
     direction: vec3<f32>,
+    cone_spill: f32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -101,6 +107,13 @@ fn fade(falloff: u32, d: f32, r: f32) -> f32 {
     if falloff == FALLOFF_INVERSE_SQUARE {
         return r * r / (r * r + d * d);
     }
+    if falloff == FALLOFF_INVERSE {
+        return r / max(d, 1e-3);
+    }
+    if falloff == FALLOFF_SQUARE_LAW {
+        let t = r / max(d, 1e-3);
+        return t * t;
+    }
     // FALLOFF_NONE
     return 1.0;
 }
@@ -133,7 +146,11 @@ fn incident(light: Light, point: vec3<f32>, normal: vec3<f32>) -> Incident {
         let cone_half = light.cone / 2.0;
         let feather = min(light.cone_feather, cone_half);
         var inside = 0.0;
-        if feather > 0.0 {
+        if angle > cone_half && light.cone_spill > 0.0 {
+            let end = cos(radians(min(cone_half + light.cone_spill, 180.0)));
+            let edge = cos(radians(cone_half));
+            inside = max((cos(radians(angle)) - end) / (edge - end), 0.0);
+        } else if feather > 0.0 {
             inside = 1.0 - step_smooth(cone_half - feather, cone_half, angle);
         } else if angle <= cone_half {
             inside = 1.0;
@@ -152,8 +169,11 @@ fn unit_or(v: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
     return fallback;
 }
 
-// `shade::shade`, with the eye at the origin.
+// `shade::lit`, with the eye at the origin.
 fn shade_colour(point: vec3<f32>, colour: vec3<f32>) -> vec3<f32> {
+    if params.lights == 0u {
+        return colour;
+    }
     let normal = params.normal.xyz;
     let v = unit_or(-point, normal);
     var n = normal;
@@ -189,9 +209,24 @@ fn shade_colour(point: vec3<f32>, colour: vec3<f32>) -> vec3<f32> {
         rim += light.colour * (k * grazing * behind);
     }
     let out = colour * (params.ambient * ambient + params.diffuse * diffuse)
-        + params.specular * specular
+        + params.specular * params.specular_colour.xyz * specular
         + params.rim * rim;
-    return clamp(out, vec3(0.0), vec3(1.0));
+    return max(out, vec3(0.0));
+}
+
+// `shade::Depths::share`: how much of a surface shows at `point`.
+fn share(point: vec3<f32>) -> f32 {
+    if params.shown.z == 0.0 {
+        return 1.0;
+    }
+    let depth = dot(point, params.way.xyz);
+    if depth <= params.way.w * (1.0 + 1e-6) {
+        return 0.0;
+    }
+    if params.shown.x == params.shown.y {
+        return 1.0;
+    }
+    return step_smooth(params.shown.y, params.shown.x, depth);
 }
 
 // A channel from 0 to 1 as the whole 8-bit level `Pixels::to_pixmap`
@@ -214,7 +249,10 @@ fn shade(@builtin(global_invocation_id) gid: vec3<u32>) {
         let x = f32(i % params.width) + 0.5;
         let y = f32(i / params.width) + 0.5;
         let point = params.across.xyz * x + params.down.xyz * y + params.offset.xyz;
-        p = vec4(shade_colour(point, p.rgb / a) * a, a);
+        // `shade::faded`: light brighter than white stays white as it fades.
+        let shown = share(point);
+        let left = min(shade_colour(point, p.rgb / a) * shown, vec3(1.0));
+        p = vec4(left, max(shown, max(left.r, max(left.g, left.b)))) * a;
     }
     if params.bytes != 0u {
         // `Pixels::to_pixmap` then `from_pixmap`: each colour kept within

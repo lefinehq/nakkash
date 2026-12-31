@@ -125,9 +125,9 @@ pub struct Taper {
     pub wave: Wave,
 }
 
-/// The tolerance, in device px, that the rasteriser flattens strokes to
-/// (`vello_common`'s `TOL`); a tapered outline is sampled to the same.
-pub const DEVICE_TOLERANCE: f64 = 0.25;
+/// The tolerance, in device px, that outlines are flattened to; a tapered
+/// one is sampled to the same.
+pub const DEVICE_TOLERANCE: f64 = crate::fine::CLOSE;
 
 /// The most samples one stretch between two flattened points is split into
 /// by halving, as a depth: 2^16 samples, far past any width a frame shows.
@@ -137,9 +137,8 @@ const MOST_HALVINGS: u32 = 16;
 const MOST_ARC_POINTS: usize = 1024;
 
 /// The tolerance in an outline's own units that comes to
-/// [`DEVICE_TOLERANCE`] on the device under `transform`, as the rasteriser
-/// works its stroke tolerance out: never coarser than the device tolerance
-/// in the outline's units.
+/// [`DEVICE_TOLERANCE`] on the device under `transform`: never coarser than
+/// the device tolerance in the outline's units.
 pub fn tolerance(transform: Affine) -> f64 {
     DEVICE_TOLERANCE / stretch(transform).max(1.0)
 }
@@ -338,11 +337,11 @@ const MOST_SPLITS: usize = 4096;
 const FINEST_SHARE: f64 = 1.0 / (1u64 << 20) as f64;
 
 /// The most wave knots one outline generates across all its visible stretches
-/// (D434). Binds only when visible length spans far more waves than a frame
+/// (D501). Binds only when visible length spans far more waves than a frame
 /// resolves or under an unbounded view / after [`MOST_SPLITS`] runs out.
 const MOST_WAVE_KNOTS: usize = 32_768;
 
-/// The most refinement halvings one outline adds in [`Pen::refine`] (D434).
+/// The most refinement halvings one outline adds in [`Pen::refine`] (D501).
 const MOST_REFINES: usize = 65_536;
 
 /// [`outline`] as `view` shows it (D194): what of `path` lies outside the
@@ -406,14 +405,14 @@ pub fn outline_in(
 }
 
 /// The most times the curves of one untapered or dashed stroke are halved, all
-/// together, to find what of them a view shows ([D437]).
+/// together, to find what of them a view shows ([D504]).
 ///
-/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+/// [D504]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D504-strokes-and-dashes-cull-to-their-view.md
 const MOST_STROKE_SPLITS: usize = 65_536;
 
-/// What of a stroked path a [`View`] needs the rasteriser to draw ([D437]).
+/// What of a stroked path a [`View`] needs the rasteriser to draw ([D504]).
 ///
-/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+/// [D504]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D504-strokes-and-dashes-cull-to-their-view.md
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum SeenStroke {
     /// Nothing of the stroke reaches the view's window.
@@ -739,19 +738,19 @@ fn seg_is_finite(seg: PathSeg) -> bool {
     }
 }
 
-/// Culls `path` under `style` to what `view` can show ([D437]), preserving
+/// Culls `path` under `style` to what `view` can show ([D504]), preserving
 /// exact dash phases and closed-subpath seams.
 ///
-/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+/// [D504]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D504-strokes-and-dashes-cull-to-their-view.md
 pub(crate) fn cull_stroke(path: &BezPath, style: &StrokeStyle, view: View) -> SeenStroke {
     cull_stroke_with(path, style, view, 0.0)
 }
 
 /// Culls a dashed stroke for [`outline_in`] while keeping visible dashes up to
 /// the viewport's longer side whole so their taper ramps and cycle waves stay
-/// intact ([D437]).
+/// intact ([D504]).
 ///
-/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+/// [D504]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D504-strokes-and-dashes-cull-to-their-view.md
 fn dash_in(
     path: &BezPath,
     style: &StrokeStyle,
@@ -778,9 +777,9 @@ fn dash_in(
 }
 
 /// Shared view culling core for untapered strokes, dashed strokes, and
-/// pre-dashing inside [`outline_in`] ([D437]).
+/// pre-dashing inside [`outline_in`] ([D504]).
 ///
-/// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-strokes-and-dashes-cull-to-their-view.md
+/// [D504]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D504-strokes-and-dashes-cull-to-their-view.md
 fn cull_stroke_with(
     path: &BezPath,
     style: &StrokeStyle,

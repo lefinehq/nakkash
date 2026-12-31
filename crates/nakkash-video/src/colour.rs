@@ -8,14 +8,17 @@
 //! (the fidelity notes, `docs/research/2026-11-14-fidelity-first-sample.md`,
 //! show the reference renders are read so).
 //!
-//! Only the matrix and the range change the numbers: the primaries and the
-//! transfer are those of the pixels the rest of nakkash draws with, as an
-//! unmanaged project keeps footage, so they are read and left alone.
+//! In a clip of standard range only the matrix and the range change the
+//! numbers: the primaries and the transfer are those of the pixels the rest
+//! of nakkash draws with, as an unmanaged project keeps footage, so they
+//! are read and left alone. A clip of high range is converted
+//! ([`crate::hdr`]).
 
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::avc::Signal;
 use crate::container::{FourCc, Track};
+use crate::hdr::Hdr;
 
 /// How a clip's Y′CbCr samples map to RGB.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -26,6 +29,8 @@ pub(crate) struct Colour {
     pub(crate) full_range: bool,
     /// Where each chroma sample sits among the luma samples.
     pub(crate) site: Site,
+    /// What its levels stand for, when that is light of high range.
+    pub(crate) hdr: Option<Hdr>,
 }
 
 /// The matrix coefficients this crate converts.
@@ -103,6 +108,8 @@ impl Site {
 /// has one (`nclx` does, QuickTime's `nclc` does not).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Tagged {
+    primaries: u16,
+    transfer: u16,
     matrix: u16,
     full_range: Option<bool>,
 }
@@ -115,13 +122,18 @@ fn tagged(extensions: &[(FourCc, Vec<u8>)]) -> Option<Tagged> {
         .filter(|(kind, _)| kind == b"colr")
         .find_map(|(_, body)| {
             let kind = body.get(0..4)?;
-            let matrix = u16::from_be_bytes([*body.get(8)?, *body.get(9)?]);
+            let code = |at: usize| Some(u16::from_be_bytes([*body.get(at)?, *body.get(at + 1)?]));
+            let (primaries, transfer, matrix) = (code(4)?, code(6)?, code(8)?);
             match kind {
                 b"nclx" => Some(Tagged {
+                    primaries,
+                    transfer,
                     matrix,
                     full_range: Some(body.get(10)? & 0x80 != 0),
                 }),
                 b"nclc" => Some(Tagged {
+                    primaries,
+                    transfer,
                     matrix,
                     full_range: None,
                 }),
@@ -139,18 +151,25 @@ impl Colour {
     /// not convert.
     pub(crate) fn of(track: &Track, signal: Option<Signal>, site: Option<u32>) -> Result<Colour> {
         let tagged = tagged(&track.extensions);
-        let from_box = match tagged {
+        let boxed = match tagged {
             Some(t) => Matrix::of(t.matrix)?,
             None => None,
         };
-        let from_stream = match signal.and_then(|s| s.description) {
+        let streamed = match signal.and_then(|s| s.description) {
             Some([_, _, matrix]) => Matrix::of(u16::from(matrix))?,
             None => None,
         };
+        let matrix = boxed.or(streamed);
+        let from_box = |code: fn(Tagged) -> u16| tagged.map(code).filter(|&code| code != 2);
+        let from_stream = |at: usize| signal.and_then(|s| s.description).map(|d| u16::from(d[at]));
+        let transfer = from_box(|t| t.transfer).or(from_stream(1));
+        let primaries = from_box(|t| t.primaries).or(from_stream(0));
+        let hdr = transfer.and_then(|transfer| Hdr::of(transfer, primaries.unwrap_or(2)));
         let standard = track.width <= 720 && track.height <= 576;
-        let matrix = from_box.or(from_stream).unwrap_or(match standard {
-            true => Matrix::Bt601,
-            false => Matrix::Bt709,
+        let matrix = matrix.unwrap_or(match (hdr, standard) {
+            (Some(_), _) => Matrix::Bt2020,
+            (None, true) => Matrix::Bt601,
+            (None, false) => Matrix::Bt709,
         });
         let full_range = tagged
             .and_then(|t| t.full_range)
@@ -160,6 +179,7 @@ impl Colour {
             matrix,
             full_range,
             site: Site::of(site.unwrap_or(0)),
+            hdr,
         })
     }
 }

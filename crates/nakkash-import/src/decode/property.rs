@@ -289,6 +289,7 @@ impl Decoder {
             hidden: flags.hidden,
             children,
             mask: None,
+            number: None,
         })
     }
 
@@ -339,6 +340,7 @@ impl Decoder {
                     });
                 Child::Group(Group {
                     mask,
+                    number: None,
                     ..self.group(scan, match_name, timing)?
                 })
             }
@@ -642,6 +644,7 @@ fn keyframe(
         continuous: item.flags & KeyItem::CONTINUOUS != 0,
         auto_bezier: item.flags & KeyItem::AUTO_BEZIER != 0,
         roving: item.flags & KeyItem::ROVING != 0,
+        progress: Vec::new(),
     })
 }
 

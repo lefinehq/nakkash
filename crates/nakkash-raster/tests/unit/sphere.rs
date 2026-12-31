@@ -24,6 +24,7 @@ fn sphere(c: Vec3, r: f64) -> SphereDraw {
             [-c[0], -c[1], -c[2], 1.0],
         ],
         radius: r,
+        sweep: None,
         zoom: ZOOM,
         centre: [f64::from(SIDE) / 2.0; 2],
         color: [1.0; 4],
@@ -186,6 +187,8 @@ const MATTE: Material = Material {
     rim_power: 2.0,
     bands: 0,
     band_softness: 0.0,
+    specular_color: [1.0; 3],
+    two_sided: 1.0,
 };
 
 /// A white sun shining along `direction` in space.
@@ -200,6 +203,10 @@ fn sun(direction: Vec3) -> Light {
         radius: 100.0,
         cone: 90.0,
         cone_feather: 0.0,
+        cone_spill: 0.0,
+        shadow: 0.0,
+        shadow_softness: 0.0,
+        shadow_bias: 1.0,
     }
 }
 
@@ -208,6 +215,9 @@ fn sun(direction: Vec3) -> Light {
 fn lit(z: f64, r: f64, lights: Vec<Light>, material: Material) -> SphereDraw {
     SphereDraw {
         lighting: Some(Arc::new(Lighting {
+            depths: None,
+            casters: [].into(),
+            own: None,
             world: [
                 [1.0, 0.0, 0.0, 0.0],
                 [0.0, 1.0, 0.0, 0.0],
@@ -264,6 +274,9 @@ fn a_stretched_sphere_is_shaded_by_its_carried_normal() {
             [0.0, 0.0, -2.0 * z, 1.0],
         ],
         lighting: Some(Arc::new(Lighting {
+            depths: None,
+            casters: [].into(),
+            own: None,
             world: [
                 [1.0, 0.0, 0.0, 0.0],
                 [0.0, 1.0, 0.0, 0.0],
@@ -318,4 +331,53 @@ fn a_sphere_node_draws_at_either_quality(#[case] quality: Quality) {
         "{r} {g} {b}"
     );
     assert_eq!(drawn.pixel(2, 2).unwrap()[3], 0);
+}
+
+#[test]
+fn a_swept_sphere_shows_its_inside_where_its_front_is_gone() {
+    let whole = lit(600.0, 100.0, vec![sun([0.0, 0.0, 1.0])], MATTE);
+    let back = SphereDraw {
+        sweep: Sweep::of(180.0, 360.0),
+        ..whole.clone()
+    };
+    let (x, y) = (100.5, 100.5);
+    let (near, far) = (whole.px(x, y, 1.0).unwrap(), back.px(x, y, 1.0).unwrap());
+    assert!((near.1 - 500.0).abs() < 1.0, "{}", near.1);
+    assert!((far.1 - 700.0).abs() < 1.0, "{}", far.1);
+    // The light falls on the inside, lit as a front unless it is one-sided:
+    // then as the outside behind it, which is turned away.
+    assert!(far.0[0] > 0.9, "{:?}", far.0);
+    let material = Material {
+        two_sided: 0.0,
+        ..MATTE
+    };
+    let dark = SphereDraw {
+        sweep: back.sweep,
+        ..lit(600.0, 100.0, vec![sun([0.0, 0.0, 1.0])], material)
+    };
+    let (px, _) = dark.px(x, y, 1.0).unwrap();
+    assert_eq!(px, [0.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn a_quarter_of_a_sphere_is_cut_down_its_middle_with_a_soft_edge() {
+    // From the right to the front: the right half of what is seen.
+    let quarter = SphereDraw {
+        sweep: Sweep::of(0.0, 90.0),
+        ..sphere([0.0, 0.0, 600.0], 100.0)
+    };
+    let drawn = quarter.draw(Affine::translate((0.3, 0.0)), SIDE, SIDE);
+    let alpha = |x: usize| drawn.data()[usize::from(SIDE) * 100 + x][3];
+    assert_eq!(alpha(110), 1.0);
+    assert_eq!(alpha(90), 0.0);
+    let edge = alpha(100);
+    assert!((edge - 0.7).abs() < 0.07, "{edge}");
+}
+
+#[test]
+fn all_the_way_round_is_no_sweep() {
+    assert_eq!(Sweep::of(0.0, 360.0), None);
+    assert_eq!(Sweep::of(-90.0, 300.0), None);
+    let none = Sweep::of(40.0, 40.0).unwrap();
+    assert!(!none.holds([1.0, 0.0, 0.0]) && !none.holds([0.0, 0.0, -1.0]));
 }

@@ -37,7 +37,7 @@ A request is in scope only if it passes all three tests:
   - font files
   - fonts fetched from open-licensed sources and locked with `nakkash fonts fetch` ([D39](decisions/D039-fonts-are-resolved-before-a-render.md))
 - **Images:** PNG and JPEG pictures, and PDF, `.ai` and EPS vector footage ([D70](decisions/D070-vector-footage-is-drawn-from-its-outlines.md), [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md)). WebP and SVG are not read.
-- **Video footage:** clips played in video layers ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md); see [Compatibility](../compatibility.md)).
+- **Video footage:** clips played in Lottie import ([D441](decisions/D441-a-lottie-file-imports-as-its-player-draws-it.md)), video layers ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md); see [Compatibility](../compatibility.md)).
 - **Audio:** WAV, MP3, FLAC and Ogg Vorbis, told by their first bytes, not their names. AAC (`.m4a`, and the sound of video files) will come through the operating system (audio plan step 4).
 - **Data and variables:** a template's slots are filled per variant, through `nakkash batch` (a manifest of edits, [D52](decisions/D052-a-batch-makes-every-variant-from-one-master.md)), `nakkash vary --axis rows=<file>` (a CSV or JSON file of rows, [D78](decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md)), or an instance (`nakkash slots --as-instance`, then `nakkash edit '$headline=…'`, [D91](decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md)). There is no `render --data` and no `data` key.
 
@@ -58,7 +58,7 @@ Everything [shipped](features.md#shipped):
 - motion blur
 - 2.5D depth with a camera, lights, spheres and extruded solids ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)–[D161](decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md), [D191](decisions/D191-extrude-casts-a-layers-alpha-outline-into-a-lit-solid.md))
 - the core effects, and particles, retiming and distortion (see [Features](features.md#shipped))
-- video layers ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md))
+- Lottie import ([D441](decisions/D441-a-lottie-file-imports-as-its-player-draws-it.md)), video layers ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md))
 - an opt-in GPU path for previews ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md))
 - basic audio, and effects and animation that read it ([D56](decisions/D056-audio-layers-mixed-at-48-khz-and-read-by-effects.md))
 - checks
@@ -76,13 +76,12 @@ Everything [shipped](features.md#shipped):
 
 ## Later (planned, not in v1)
 
-Shipped since this list was first written (2026-11-13), and moved to the lists above: creating videos from scratch ([D72](decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)), reading `.aep` files without the tool ([D30](decisions/D030-read-aep-projects-directly.md)), writing variants back to the tool's format ([D45](decisions/D045-export-patches-the-project-it-came-from.md)), video layers ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md)), lights and materials ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)–[D161](decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md)), particles, retiming and distortion, and GPU acceleration ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)).
+Shipped since this list was first written (2026-11-13), and moved to the lists above: creating videos from scratch ([D72](decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)), reading `.aep` files without the tool ([D30](decisions/D030-read-aep-projects-directly.md)), writing variants back to the tool's format ([D45](decisions/D045-export-patches-the-project-it-came-from.md)), Lottie import ([D441](decisions/D441-a-lottie-file-imports-as-its-player-draws-it.md)), video layers ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md)), lights and materials ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)–[D161](decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md)), particles, retiming and distortion, and GPU acceleration ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)).
 
 | Item | Why it waits |
 |---|---|
 | True 3D models (glTF) | 2.5D planes, lights, spheres and extruded solids cover most motion graphics |
 | LUTs, HDR | Extended tier; compositing is already 32-bit float (`--quality precise`), and frames are packed to 8 bits a channel |
-| Lottie import | A route to existing animations, but not core |
 | Caption import (SRT, VTT) | Captions can already be built from text layers |
 | GIF output | Low priority, and a separate encoder |
 | Live preview (a player that reloads as the scene changes) | Agents don't need it, but people will |

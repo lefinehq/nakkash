@@ -1,0 +1,17 @@
+{"nakkash":1,"size":"480x270","fps":30,"dur":"1s","bg":"#0B0D12",
+"comps":{
+"words":{"size":"400x60","dur":"1s","layers":[
+{"id":"label","text":"ROUND AND ROUND","font":"InterVariable-ExtraBold 40","fill":"#FFD166","at":"center center"}]},
+"room":{"size":"480x270","dur":"1s","layers":[
+{"id":"eye","camera":true,"zoom":400,"position":[240,135],"near":40,"opaque-at":380,"clear-at":120,"anim":{"near":"40 -> 60 @0-1s","opaque-at":"380 -> 360 @0-1s","clear-at":"120 -> 100 @0-1s"}},
+{"id":"sky","light":"ambient","color":"#4250C8","intensity":0.4},
+{"id":"lamp","light":"point","falloff":"inverse","radius":300,"position":[120,40],"z":-200},
+{"id":"site","light":"spot","falloff":"square-law","radius":320,"cone":40,"cone-spill":12,"position":[300,60],"z":-260,"target":[240,135],"anim":{"cone-spill":"12 -> 24 @0-1s"}},
+{"id":"solid","text":"NAK","font":"InterVariable-ExtraBold 90","fill":"#5D63E0","at":"240 100","3d":true,"extrude":30,"bevel-out":3,"bevel-depth":5,"bevel-back":4,"bevel-shape":"flat","side":"#2B2F7A","specular":0.8,"specular-color":"#FFE0B0","side-specular-color":"#80FFEE","side-shininess":12,"anim":{"rotate-y":"-35 -> 35 @0-1s","bevel-out":"3 -> 5 @0-1s","bevel-depth":"5 -> 8 @0-1s","bevel-back":"4 -> 7 @0-1s","specular-color":"#FFE0B0 -> #FFFFFF @0-1s","side-specular-color":"#80FFEE -> #FF80AA @0-1s","side-shininess":"12 -> 40 @0-1s"}},
+{"id":"ring","comp":"words","at":"240 215","3d":true,"roll":360,"anim":{"rotate-y":"0 -> 120 @0-1s","roll":"360 -> 300 @0-1s"}}]}},
+"layers":[
+{"id":"room","comp":"room","at":"center center"},
+{"id":"thrown","text":"PRISM","font":"InterVariable-ExtraBold 30","fill":"#FFFFFF","at":"70 24","fx":[{"prism":20,"strength":0.8,"center":[0,0],"softness":0.5}]},
+{"id":"slid","text":"TV","font":"InterVariable-ExtraBold 30","fill":"#FFFFFF","at":"430 24","fx":[{"row-slip":4,"drop":6,"skew":10,"amplitude":3,"waves":2,"phase":0.25}]},
+{"id":"blocks","rect":"60x40","fill":"#EF476F","at":"40 240","rotate":10,"fx":[{"mosaic":4,"block":9}]},
+{"id":"graded","text":"MOVES","font":"InterVariable-ExtraBold 30","at":"420 240","style":{"gradient":{"stops":["#FF5A36","#7A2BFF"]}},"animate":[{"gradient":[{"stop":"#FF5A36","anim":{"offset":"0 -> 0.5 @0-1s"}},{"stop":"#7A2BFF","offset":1}]}]}]}

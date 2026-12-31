@@ -6,6 +6,7 @@ use vello_cpu::kurbo::{Affine, Point, Rect};
 use vello_cpu::peniko::ImageAlphaType;
 use vello_cpu::{PixelMetadata, Pixmap};
 
+use crate::across::Cut;
 use crate::blend::BlendMode;
 use crate::memory;
 use crate::par;
@@ -13,12 +14,88 @@ use crate::par;
 /// One pixel: premultiplied red, green, blue and alpha, each 0 to 1.
 pub type Pixel = [f32; 4];
 
+/// A box of whole pixels: its left, top, right and bottom.
+pub(crate) type PixelBox = [usize; 4];
+
+/// `share`, kept within 0 to 1, as the nearest of 256 levels, half a level
+/// up: what `(share * 255.0).round() as u8` gives, nothing for what is no
+/// number, without the call `round` is where the target has no instruction
+/// for it. Taking the whole levels off leaves their fraction exactly.
+pub(crate) fn level(share: f32) -> u8 {
+    let levels = share.clamp(0.0, 1.0) * 255.0;
+    let whole = levels as u8;
+    whole + u8::from(levels - f32::from(whole) >= 0.5)
+}
+
+/// What a canvas takes of `pixel` ([`Pixels::lay`]): its opacity within 0
+/// to 1 and its colours within its opacity, nothing of what is no number,
+/// and no negative zero. Taking it twice is taking it once.
+pub(crate) fn laid(pixel: Pixel) -> Pixel {
+    let within = |c: f32, most: f32| match c > 0.0 {
+        true => c.min(most),
+        // Zero, below it, or no number.
+        false => 0.0,
+    };
+    let [r, g, b, a] = pixel;
+    let a = within(a, 1.0);
+    [within(r, a), within(g, a), within(b, a), a]
+}
+
+/// The box that holds both `a` and `b`.
+fn joined(a: PixelBox, b: PixelBox) -> PixelBox {
+    let empty = |[x0, y0, x1, y1]: PixelBox| x0 >= x1 || y0 >= y1;
+    match (empty(a), empty(b)) {
+        (true, _) => b,
+        (_, true) => a,
+        _ => [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ],
+    }
+}
+
+/// The box of the items of `data`, rows of `width`, that `drawn` holds
+/// for; empty when it holds for none.
+pub(crate) fn box_of<T: Sync>(
+    data: &[T],
+    width: usize,
+    drawn: impl Fn(&T) -> bool + Sync,
+) -> PixelBox {
+    par::rows_reduce(
+        data,
+        width,
+        |y, row| {
+            let first = row.iter().position(&drawn)?;
+            let last = row.iter().rposition(&drawn)?;
+            Some([first, y, last + 1, y + 1])
+        },
+        |a, b| match (a, b) {
+            (Some(a), Some(b)) => Some(joined(a, b)),
+            (a, b) => a.or(b),
+        },
+    )
+    .unwrap_or([0; 4])
+}
+
 /// A frame-sized grid of pixels, row by row from the top.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Pixels {
     width: u16,
     height: u16,
     data: Vec<Pixel>,
+    /// A box outside which every pixel is clear, each of its bits zero,
+    /// where one is known: what is laid from here is laid only there
+    /// ([`Pixels::lay`]). `None` once anything may have been written.
+    within: Option<PixelBox>,
+}
+
+impl PartialEq for Pixels {
+    /// Whether they hold the same pixels, whatever is known of where.
+    fn eq(&self, other: &Pixels) -> bool {
+        (self.width, self.height) == (other.width, other.height) && self.data == other.data
+    }
 }
 
 impl Clone for Pixels {
@@ -32,6 +109,7 @@ impl Clone for Pixels {
             width: self.width,
             height: self.height,
             data,
+            within: self.within,
         }
     }
 }
@@ -45,13 +123,60 @@ impl Drop for Pixels {
 }
 
 impl Pixels {
+    /// Whether `other` holds the same bits: stricter than `==`, which
+    /// takes the two zeros for one.
+    pub(crate) fn same_bits(&self, other: &Pixels) -> bool {
+        let bits = |p: &Pixel| p.map(f32::to_bits);
+        (self.width, self.height) == (other.width, other.height)
+            && (self.data.iter().map(bits)).eq(other.data.iter().map(bits))
+    }
+
     /// `width` by `height` transparent pixels.
     pub fn transparent(width: u16, height: u16) -> Pixels {
         Pixels {
             width,
             height,
             data: memory::cleared(usize::from(width) * usize::from(height)),
+            within: Some([0; 4]),
         }
+    }
+
+    /// Clear pixels but for those in the box `within`, each the one `make`
+    /// gives for its index in the grid.
+    pub(crate) fn boxed(
+        width: u16,
+        height: u16,
+        within: PixelBox,
+        make: impl Fn(usize) -> Pixel + Sync,
+    ) -> Pixels {
+        let [x0, y0, x1, y1] = within;
+        let wide = usize::from(width);
+        // Rows drawn on from edge to edge are written once, rather than
+        // cleared and written over.
+        let mut pixels = if x0 == 0 && x1 == wide {
+            let drawn = y0 * wide..y1 * wide;
+            Pixels::made(width, height, |i| match drawn.contains(&i) {
+                true => make(i),
+                false => [0.0; 4],
+            })
+        } else {
+            let mut pixels = Pixels::transparent(width, height);
+            let rows = &mut pixels.data[y0 * wide..y1 * wide];
+            par::rows(
+                rows,
+                wide,
+                || (),
+                |y, row, ()| {
+                    let first = (y0 + y) * wide + x0;
+                    for (x, pixel) in row[x0..x1].iter_mut().enumerate() {
+                        *pixel = make(first + x);
+                    }
+                },
+            );
+            pixels
+        };
+        pixels.within = Some(within);
+        pixels
     }
 
     /// `width` by `height` pixels, each the one `make` gives for its index,
@@ -63,6 +188,7 @@ impl Pixels {
             width,
             height,
             data,
+            within: None,
         }
     }
 
@@ -81,13 +207,17 @@ impl Pixels {
             width,
             height,
             data,
+            within: None,
         }
     }
 
     /// The pixels of a drawn pixmap.
     pub(crate) fn from_pixmap(pixmap: &Pixmap) -> Pixels {
         let bytes = pixmap.data();
-        Pixels::made(pixmap.width(), pixmap.height(), |i| {
+        let (width, height) = (pixmap.width(), pixmap.height());
+        let wide = usize::from(width);
+        let within = box_of(bytes, wide, |p| [p.r, p.g, p.b, p.a] != [0; 4]);
+        Pixels::boxed(width, height, within, |i| {
             let p = bytes[i];
             [p.r, p.g, p.b, p.a].map(|c| f32::from(c) / 255.0)
         })
@@ -96,10 +226,9 @@ impl Pixels {
     /// The pixels as a pixmap, each channel rounded to 8 bits and kept
     /// within its alpha, as premultiplied pixels must be.
     pub(crate) fn to_pixmap(&self) -> Pixmap {
-        let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
         let data = self.bytes(|[r, g, b, a]| {
-            let a = byte(a);
-            let channel = |c: f32| byte(c).min(a);
+            let a = level(a);
+            let channel = |c: f32| level(c).min(a);
             [channel(r), channel(g), channel(b), a]
         });
         Pixmap::from_parts(
@@ -114,12 +243,11 @@ impl Pixels {
     /// channel, row by row: an image's bytes. Each channel is kept within
     /// 0 to 1, and a colour within its alpha, before it is rounded.
     pub(crate) fn to_rgba8(&self) -> Vec<u8> {
-        let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
         self.bytes(|[r, g, b, a]| {
             let a = a.clamp(0.0, 1.0);
-            match byte(a) {
+            match level(a) {
                 0 => [0; 4],
-                alpha => [byte(r / a), byte(g / a), byte(b / a), alpha],
+                alpha => [level(r / a), level(g / a), level(b / a), alpha],
             }
         })
     }
@@ -155,7 +283,7 @@ impl Pixels {
                     };
                     let [r, g, b, a] = self.data[at];
                     let a = a.clamp(0.0, 1.0);
-                    let alpha = (a * 255.0).round() as u8;
+                    let alpha = level(a);
                     px.copy_from_slice(&match alpha {
                         0 => [0; 4],
                         alpha => [byte(r / a), byte(g / a), byte(b / a), alpha],
@@ -197,8 +325,66 @@ impl Pixels {
             (source.width, source.height),
             "laid pixels are the canvas's size"
         );
+        debug_assert!(
+            source.clear_beyond(),
+            "nothing is written past the box pixels are known to draw in"
+        );
+        let all = [0, 0, usize::from(self.width), usize::from(self.height)];
+        // Clear pixels leave what is below as it is, unless the mode changes
+        // it there too: only the box the source may draw in is laid.
+        let within = source.within.filter(|_| !mode.keeps_below());
+        self.lay_box(source.data(), all, within.unwrap_or(all), mode, amount);
+    }
+
+    /// What a clear canvas holds once these are laid on it as they are,
+    /// source-over: what it takes of each ([`laid`]), worked out in place.
+    pub(crate) fn laid_on_nothing(mut self) -> Pixels {
+        let wide = usize::from(self.width);
+        let all = [0, 0, wide, usize::from(self.height)];
+        let [x0, y0, x1, y1] = self.within.unwrap_or(all);
+        let rows = &mut self.data[y0 * wide..y1 * wide];
+        par::rows(
+            rows,
+            wide,
+            || (),
+            |_, row, ()| {
+                for pixel in &mut row[x0..x1] {
+                    *pixel = laid(*pixel);
+                }
+            },
+        );
+        self
+    }
+
+    /// [`Pixels::lay`] of a drawing kept cut to the box it draws in.
+    pub(crate) fn lay_cut(
+        &mut self,
+        source: &Cut,
+        mode: BlendMode,
+        amount: impl Fn(usize) -> f32 + Sync,
+    ) {
+        if mode.keeps_below() {
+            return self.lay(&source.whole(), mode, amount);
+        }
+        let within = source.within();
+        self.lay_box(source.data(), within, within, mode, amount);
+    }
+
+    /// Lays the part `within` of `source`, whose pixels fill the box `held`
+    /// of this grid, on these pixels, as [`Pixels::lay`] says.
+    fn lay_box(
+        &mut self,
+        source: &[Pixel],
+        held: PixelBox,
+        within: PixelBox,
+        mode: BlendMode,
+        amount: impl Fn(usize) -> f32 + Sync,
+    ) {
         let everywhere = mode.keeps_below();
-        par::each_with(&mut self.data, &source.data, |i, below, &[r, g, b, a]| {
+        let wide = usize::from(self.width);
+        self.within = self.within.map(|own| joined(own, within));
+        let [x0, y0, x1, y1] = within;
+        let lay = |i: usize, below: &mut Pixel, &[r, g, b, a]: &Pixel| {
             // A level that is not a number covers nothing: such a pixel is
             // left out, never laid (and never a panic in the clamps below).
             let a = if a.is_nan() { 0.0 } else { a.clamp(0.0, 1.0) };
@@ -209,7 +395,34 @@ impl Pixels {
             }
             let within = |c: f32| if c.is_nan() { 0.0 } else { c.clamp(0.0, a) * k };
             *below = mode.lay(*below, [within(r), within(g), within(b), a * k]);
-        });
+        };
+        let rows = &mut self.data[y0 * wide..y1 * wide];
+        par::rows(
+            rows,
+            wide,
+            || (),
+            |y, row, ()| {
+                let first = (y0 + y) * wide + x0;
+                let start = (y0 + y - held[1]) * (held[2] - held[0]) + x0 - held[0];
+                let from = &source[start..start + (x1 - x0)];
+                for (x, (below, pixel)) in row[x0..x1].iter_mut().zip(from).enumerate() {
+                    lay(first + x, below, pixel);
+                }
+            },
+        );
+    }
+
+    /// Whether every pixel outside the box these are known to draw in is
+    /// clear, as it must be.
+    fn clear_beyond(&self) -> bool {
+        let Some([x0, y0, x1, y1]) = self.within else {
+            return true;
+        };
+        let wide = usize::from(self.width);
+        self.data.iter().enumerate().all(|(i, p)| {
+            p.map(f32::to_bits) == [0; 4]
+                || (x0..x1).contains(&(i % wide)) && (y0..y1).contains(&(i / wide))
+        })
     }
 
     /// Its width in pixels.
@@ -229,6 +442,7 @@ impl Pixels {
 
     /// Every pixel, to change in place.
     pub fn data_mut(&mut self) -> &mut [Pixel] {
+        self.within = None;
         &mut self.data
     }
 
@@ -304,7 +518,7 @@ impl Pixels {
         };
         let across = footprint(back);
         par::rows(
-            &mut out.data,
+            out.data_mut(),
             width,
             || (),
             |y, row, ()| {
@@ -358,7 +572,7 @@ impl Pixels {
         }
         let width = usize::from(self.width);
         let across = footprint(back);
-        par::each(&mut out.data, |i, pixel| {
+        par::each(out.data_mut(), |i, pixel| {
             let (x, y) = ((i % width) as f64, (i / width) as f64);
             *pixel = self.sample_across(back, across, x, y);
         });
@@ -463,6 +677,7 @@ impl Pixels {
     /// Each pixel moved from this one towards `other`'s by the share
     /// `amount` gives for it, from 0 (this one) to 1 (`other`'s).
     pub fn mix(&mut self, other: &Pixels, amount: impl Fn(usize) -> f32 + Sync) {
+        self.within = None;
         par::each_with(&mut self.data, &other.data, |i, pixel, to| {
             let t = amount(i).clamp(0.0, 1.0);
             for c in 0..4 {

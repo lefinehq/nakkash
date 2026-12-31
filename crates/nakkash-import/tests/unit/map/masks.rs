@@ -11,6 +11,7 @@ use crate::test_support::build::{comp, group, layer, project, property};
 fn mask(settings: MaskSettings, properties: Vec<crate::model::Property>) -> Child {
     Child::Group(crate::model::Group {
         mask: Some(settings),
+        number: None,
         ..group(
             "ADBE Mask Atom",
             properties.into_iter().map(Child::Property).collect(),
@@ -136,6 +137,7 @@ fn keyed_mask_paths_take_the_vertex_count_of_the_largest() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let shape = property(
         "ADBE Mask Shape",
@@ -167,6 +169,7 @@ fn a_mask_opacity_is_a_fraction_in_the_project_static_or_keyed() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let (masks, unsupported) = imported(vec![
         mask(

@@ -31,7 +31,7 @@ fn every_mode_has_exactly_one_row() {
     }
     // Every variant: separable, non-separable, add, linear light, subtract,
     // and the stencils and silhouettes.
-    assert_eq!(BLEND_MODES.len(), 23);
+    assert_eq!(BLEND_MODES.len(), 35);
 }
 
 #[test]
@@ -46,10 +46,22 @@ fn only_the_float_canvas_lays_the_modes_vello_lacks() {
         [
             "linear-light",
             "subtract",
+            "divide",
+            "linear-burn",
+            "vivid-light",
+            "pin-light",
+            "hard-mix",
+            "lighter-color",
+            "darker-color",
+            "lighter-luma",
+            "hue-clamped",
+            "saturation-clamped",
+            "color-clamped",
+            "luminosity-clamped",
             "stencil-alpha",
             "stencil-luma",
             "silhouette-alpha",
-            "silhouette-luma"
+            "silhouette-luma",
         ]
     );
     let keeping: Vec<&str> = BLEND_MODES
@@ -57,7 +69,15 @@ fn only_the_float_canvas_lays_the_modes_vello_lacks() {
         .filter(|s| s.mode.keeps_below())
         .map(|s| s.name)
         .collect();
-    assert_eq!(keeping, floats[2..]);
+    assert_eq!(
+        keeping,
+        [
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+        ]
+    );
 }
 
 #[test]
@@ -107,6 +127,68 @@ fn subtract_takes_the_layer_away_down_to_black() {
     assert_eq!(lay(0.25, 0.75), 0.0);
 }
 
+/// What `mode` makes of the colour `s` over `b`.
+fn laid(mode: BlendMode, b: [f32; 3], s: [f32; 3]) -> [f32; 3] {
+    let [r, g, b, a] = mode.lay([b[0], b[1], b[2], 1.0], [s[0], s[1], s[2], 1.0]);
+    assert_eq!(a, 1.0);
+    [r, g, b]
+}
+
+#[test]
+fn the_modes_of_one_channel_follow_their_rules() {
+    // Over 0.4, laid 0.8 and 0.1.
+    for (mode, light, dark) in [
+        (BlendMode::Divide, 0.5, 1.0),
+        (BlendMode::LinearBurn, 0.2, 0.0),
+        (BlendMode::VividLight, 1.0, 0.0),
+        (BlendMode::PinLight, 0.6, 0.2),
+        (BlendMode::HardMix, 1.0, 0.0),
+    ] {
+        for (s, expected) in [(0.8, light), (0.1, dark)] {
+            let [made, ..] = laid(mode, [0.4; 3], [s; 3]);
+            assert!((made - expected).abs() < 1e-5, "{mode:?} of {s}: {made}");
+        }
+    }
+}
+
+#[test]
+fn a_lighter_and_a_darker_colour_are_whole_ones() {
+    let (red, blue) = ([0.9, 0.1, 0.1], [0.1, 0.1, 0.8]);
+    assert_eq!(laid(BlendMode::LighterColor, red, blue), red);
+    assert_eq!(laid(BlendMode::LighterColor, blue, red), red);
+    assert_eq!(laid(BlendMode::DarkerColor, red, blue), blue);
+    // More in all, and yet of less luma.
+    let green = [0.0, 0.6, 0.0];
+    assert_eq!(laid(BlendMode::LighterColor, green, blue), blue);
+    assert_eq!(laid(BlendMode::LighterLuma, green, blue), green);
+}
+
+#[test]
+fn the_clamped_modes_keep_the_luma_until_a_channel_is_full() {
+    let near = |made: [f32; 3], expected: [f32; 3]| {
+        let off = made.iter().zip(expected).map(|(a, b)| (a - b).abs());
+        assert!(off.fold(0.0, f32::max) < 1e-5, "{made:?}");
+    };
+    // A grey has no hue and counts as a red, of the same luma.
+    let grey = laid(BlendMode::SaturationClamped, [0.5; 3], [0.4, 0.2, 0.2]);
+    let d = 0.5 - 0.2126 * 0.2;
+    near(grey, [0.2 + d, d, d]);
+    // Blue brought to the luma of white is white where it is full.
+    near(
+        laid(BlendMode::ColorClamped, [1.0; 3], [0.0, 0.0, 1.0]),
+        [1.0 - 0.114, 1.0 - 0.114, 1.0],
+    );
+    near(
+        laid(BlendMode::LuminosityClamped, [0.0, 0.0, 1.0], [1.0; 3]),
+        [1.0 - 0.114, 1.0 - 0.114, 1.0],
+    );
+    // A colour of the same hue stays as it is.
+    near(
+        laid(BlendMode::HueClamped, [0.2, 0.4, 0.6], [0.1, 0.2, 0.3]),
+        [0.2, 0.4, 0.6],
+    );
+}
+
 #[test]
 fn modes_map_to_their_vello_mix_and_compose() {
     assert_eq!(
@@ -153,6 +235,16 @@ fn steep_and_steep_below_match_their_measured_slopes() {
             "color",
             "luminosity",
             "linear-light",
+            "divide",
+            "vivid-light",
+            "pin-light",
+            "hard-mix",
+            "lighter-color",
+            "darker-color",
+            "lighter-luma",
+            "hue-clamped",
+            "saturation-clamped",
+            "color-clamped",
         ]
     );
     let steep_below: Vec<&str> = BLEND_MODES
@@ -169,6 +261,14 @@ fn steep_and_steep_below_match_their_measured_slopes() {
             "saturation",
             "color",
             "luminosity",
+            "divide",
+            "vivid-light",
+            "hard-mix",
+            "lighter-color",
+            "darker-color",
+            "lighter-luma",
+            "hue-clamped",
+            "saturation-clamped",
         ]
     );
 }

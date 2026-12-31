@@ -321,6 +321,12 @@ pub enum CheckRule {
     Contrast,
     /// The text's glyphs run into another text's.
     Overlap,
+    /// The layer's clip has no frame for some of the time the layer shows.
+    NoFrame,
+    /// The layer's picture or clip is drawn far above its own size.
+    Upscale,
+    /// The text is all there is to read and too small for a phone.
+    SmallText,
 }
 
 /// The one word a rule in a layer's `check` is set to ([D132]).
@@ -357,7 +363,7 @@ pub enum AutoOrient {
 }
 
 /// The blend modes a layer takes, `normal` first, which is the default.
-pub const BLEND_MODES: [&str; 23] = [
+pub const BLEND_MODES: [&str; 35] = [
     "normal",
     "multiply",
     "screen",
@@ -377,6 +383,18 @@ pub const BLEND_MODES: [&str; 23] = [
     "add",
     "linear-light",
     "subtract",
+    "divide",
+    "linear-burn",
+    "vivid-light",
+    "pin-light",
+    "hard-mix",
+    "lighter-color",
+    "darker-color",
+    "lighter-luma",
+    "hue-clamped",
+    "saturation-clamped",
+    "color-clamped",
+    "luminosity-clamped",
     "stencil-alpha",
     "stencil-luma",
     "silhouette-alpha",
@@ -499,6 +517,12 @@ pub struct CompContent {
     /// over its layers, validated as any composition is. `None` when it
     /// writes none, and draws the composition every such layer shares.
     pub instance: Option<Box<Comp>>,
+    /// It is drawn where it lands, however large that is, rather than on its
+    /// own px and resampled ([D445]). Unlike a collapsed one it stays cut to
+    /// its canvas and by itself.
+    ///
+    /// [D445]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D445-a-composition-may-be-drawn-where-it-lands-and-stay-whole.md
+    pub continuous: bool,
 }
 
 /// An image layer's picture and where it goes.
@@ -519,7 +543,7 @@ pub struct ImageContent {
     pub crop: Option<kurbo::Rect>,
     /// How the picture, or its `crop`, fills the box.
     pub fit: MediaFit,
-    /// How the raster picture's alpha channel is interpreted (D446).
+    /// How the raster picture's alpha channel is interpreted (D513).
     pub alpha: MediaAlpha,
     /// Vector footage is drawn through the layer's transform at the
     /// output's resolution every frame, rather than once into a picture of
@@ -541,7 +565,7 @@ pub struct VideoContent {
     pub frame: kurbo::Rect,
     /// How each frame fills the box.
     pub fit: MediaFit,
-    /// How each frame's alpha channel is interpreted (D446).
+    /// How each frame's alpha channel is interpreted (D513).
     pub alpha: MediaAlpha,
     /// The frames a second a picture sequence plays at; a clip plays at its
     /// own ([D426]).

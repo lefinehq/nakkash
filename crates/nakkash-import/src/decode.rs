@@ -321,10 +321,16 @@ impl Decoder {
                 null: ldta.is_on(Ldta::NULL),
                 adjustment: ldta.is_on(Ldta::ADJUSTMENT),
                 collapse: ldta.is_on(Ldta::COLLAPSE),
+                continuous: false,
                 orient: ldta.auto_orient(),
             },
             blend_mode: ldta.blend_mode.into(),
-            track_matte: ldta.track_matte.into(),
+            // A file that names matte layers and none here has no matte: the
+            // kind is left from a matte that was taken off.
+            track_matte: match ldta.matte_layer {
+                Some(0) => crate::model::TrackMatte::None,
+                _ => ldta.track_matte.into(),
+            },
             matte_layer: ldta.matte_layer.and_then(id),
             properties: self.group(scan.require_list(property::TDGP)?, String::new(), timing)?,
         })

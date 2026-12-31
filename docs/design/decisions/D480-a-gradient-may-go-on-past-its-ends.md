@@ -1,0 +1,5 @@
+### D480. A gradient may go on past its ends
+
+- **Decision:** a `gradient-fill` and a `gradient-stroke` take `past-ends`: `hold` (the default, the end colours, as before), `repeat`, the gradient again, or `mirror`, again with every other one backwards. The importer of compositions of nodes writes it for a background whose gradient repeats, still or moving.
+- **Why:** a background of stripes is a gradient a few px long that repeats over the whole frame. The importer wrote each repeat out as stops, 250 of them in one title, and the rasteriser reads a gradient's colours from a table of at most 4096 steps over its whole length, 1024 here: each step was two px wide, and stripes 7.7 px from dark to light lost their peaks (146 levels of 172). Repeated, the table holds one stripe. It also needs no bound on the repeats, and a gradient that moves may repeat.
+- **Rejected:** a larger table, which costs memory for every gradient and only moves the bound; cutting the shape into bands, whose edges would show.

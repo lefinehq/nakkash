@@ -20,6 +20,7 @@ mod av1;
 pub mod colour;
 #[cfg(feature = "fetch")]
 pub mod fetch;
+mod fit;
 #[cfg_attr(
     target_os = "macos",
     allow(
@@ -36,6 +37,7 @@ mod toolbox;
 mod video;
 
 pub use colour::{Ayuv16, Planes};
+pub use fit::check_fit;
 pub use h264::CodecLibraries;
 pub use rate::{
     BUDGET_SECONDS, Bitrate, Budget, FileSize, MAX_BITRATE, MIN_BITRATE, RateControl, SIZE_MARGIN,

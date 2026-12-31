@@ -1,0 +1,127 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "160f",
+  "bg": "#FFB59B",
+  "labels": {"press": "48f", "arrive": "62f"},
+  "slots": {"left": {"text": "Walk"}, "right": {"text": "Ride"}, "slow": {"text": "38 min"}, "fast": {"text": "11 min"}, "from": "#FF9C7D", "to": "#F7D154", "ink": "#3A1710"},
+  "layers": [
+    {"id": "ground", "at": "960 540", "shapes": [{"rect": [1920, 1080]}, {"fill": "$from", "anim": {"color": [["58f", "$from", "in-out-cubic"], ["84f", "$to"]]}}]},
+    {
+      "id": "result",
+      "text": "$slow",
+      "font": "Inter Variable 250 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [960, 350],
+      "style": {"align": "center", "tracking": -40},
+      "span": "0f-60f"
+    },
+    {
+      "id": "result-new",
+      "text": "$fast",
+      "font": "Inter Variable 250 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [960, 350],
+      "style": {"align": "center", "tracking": -40},
+      "span": "60f-160f",
+      "mblur": true,
+      "in": "rise 90px 18f out-back(1.6)"
+    },
+    {"id": "control", "pivot": true, "position": [960, 720], "anim": {"scale": [["46f", 1, "out-cubic"], ["50f", 0.975, "out-back(2)"], ["66f", 1]]}},
+    {"id": "track", "rect": "1640x430 r215", "at": "0 0", "fill": "#FFFFFF66", "parent": "control"},
+    {
+      "id": "thumb",
+      "rect": "796x390 r195",
+      "at": "-402 0",
+      "fill": "#FFFFFF",
+      "parent": "control",
+      "mblur": true,
+      "fx": [{"drop-shadow": 14, "direction": 180, "softness": 50, "opacity": 0.22, "color": "#5A1E10"}],
+      "anim": {"x": "-402 -> 402 @50f-62f cubic(.3,0,.15,1)"}
+    },
+    {
+      "id": "left",
+      "text": "$left",
+      "font": "Inter Variable 140 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [-402, 50],
+      "style": {"align": "center"},
+      "parent": "control"
+    },
+    {
+      "id": "right",
+      "text": "$right",
+      "font": "Inter Variable 140 600",
+      "fill": "$ink",
+      "anchor": [0, 0],
+      "position": [232, 50],
+      "style": {"align": "center"},
+      "parent": "control",
+      "anim": {"x": "402 -> 232 @50f-66f cubic(.3,0,.15,1)"}
+    },
+    {
+      "id": "bike",
+      "at": "588 -8",
+      "shapes": [
+        {
+          "group": [
+            {"path": "M-120,40 L-50,-70 L70,-70 L120,40"},
+            {"path": "M-50,-70 L-10,40 L70,-70"},
+            {"path": "M-10,40 L-120,40"},
+            {"path": "M70,-70 L58,-108 L96,-108"},
+            {"path": "M-72,-96 L-28,-96"},
+            {"trim": 1, "anim": {"end": "0 -> 1 @66f-92f out-cubic"}},
+            {"stroke": "$ink", "width": 16, "cap": "round", "join": "round"}
+          ]
+        },
+        {
+          "group": [
+            {"ellipse": [150, 150]},
+            {"path": "M-75,0 L75,0"},
+            {"path": "M0,-75 L0,75"},
+            {"trim": 1, "anim": {"end": "0 -> 1 @62f-86f out-cubic"}},
+            {"stroke": "$ink", "width": 16, "cap": "round", "join": "round"}
+          ],
+          "position": [-120, 40],
+          "anim": {"rotate": "0 -> 540 @62f-150f out-cubic"}
+        },
+        {
+          "group": [
+            {"ellipse": [150, 150]},
+            {"path": "M-75,0 L75,0"},
+            {"path": "M0,-75 L0,75"},
+            {"trim": 1, "anim": {"end": "0 -> 1 @62f-86f out-cubic"}},
+            {"stroke": "$ink", "width": 16, "cap": "round", "join": "round"}
+          ],
+          "position": [120, 40],
+          "anim": {"rotate": "0 -> 540 @62f-150f out-cubic"}
+        }
+      ],
+      "parent": "control",
+      "span": "62f-160f",
+      "scale": 0.82
+    },
+    {
+      "id": "cursor",
+      "shapes": [{"path": "M0,0 L0,58 L14,46 L24,69 L36,64 L26,42 L45,42 Z"}, {"fill": "#17120F"}, {"stroke": "#FFFFFF", "width": 9, "cap": "round", "join": "round"}],
+      "scale": 2.2,
+      "anchor": [0, 0],
+      "mblur": true,
+      "span": "0f-160f",
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {
+        "position": [
+          {"t": "6f", "v": [1900, 1240], "curve": "cubic(.3,0,.1,1)", "path": [[-60, -260], [160, 120]]},
+          {"t": "40f", "v": [1470, 850]},
+          {"t": "92f", "v": [1470, 850], "curve": "cubic(.6,0,.4,1)"},
+          {"t": "118f", "v": [1500, 1240]}
+        ],
+        "scale": [["44f", 2.2, "out-cubic"], ["48f", 1.85, "out-cubic"], ["58f", 2.2]]
+      }
+    }
+  ]
+}

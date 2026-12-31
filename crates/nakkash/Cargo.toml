@@ -23,8 +23,8 @@ doc = false
 ml = ["nakkash-cli/ml"]
 
 [dependencies]
-nakkash-cli = { version = "1.1.0", path = "../nakkash-cli" }
-nakkash-machine = { version = "1.1.0", path = "../nakkash-machine" }
+nakkash-cli = { version = "1.2.0", path = "../nakkash-cli" }
+nakkash-machine = { version = "1.2.0", path = "../nakkash-machine" }
 
 [lints]
 workspace = true

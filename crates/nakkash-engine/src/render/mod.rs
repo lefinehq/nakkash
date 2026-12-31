@@ -37,7 +37,8 @@ use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
     BlendMode, Blending, Clip, Color, DrawStyle, EchoSample, Effect, FillRule, Frame, Heard,
     Homography, ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, ParamValue,
-    PathDraw, Picture, Projection, Shared, SolidDraw, SphereDraw, shade, time_displace_steps,
+    PathDraw, Picture, Projection, RollDraw, Shared, SolidDraw, SphereDraw, Sweep, shade, shadow,
+    time_displace_steps,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -405,17 +406,58 @@ fn depth_order(a: &Body, b: &Body) -> Option<std::cmp::Ordering> {
     }
 }
 
-/// How deep a node is extruded when it is a solid ([D161]): a 3D `rect` or
-/// `shapes` node whose `extrude` is above 0 now.
+/// How deep a node is extruded when it is a solid ([D161]): a 3D `rect`,
+/// `shapes` or `text` node whose `extrude` is above 0 now.
 ///
 /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
 fn extruded(node: &NodeState) -> Option<f64> {
     let solid = matches!(
         node.content,
-        ContentState::Rect(_) | ContentState::Shapes(_)
+        ContentState::Rect(_) | ContentState::Shapes(_) | ContentState::Text { .. }
     );
     let extrude = node.number(Prop::EXTRUDE);
     (solid && node.space.is_some() && extrude > 0.0).then_some(extrude)
+}
+
+/// How far round a node is rolled, in radians ([D462]): a 3D `rect`, image,
+/// video or composition node whose `roll` is not 0 now.
+///
+/// [D462]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D462-a-3d-layer-may-be-rolled-round-a-cylinder.md
+fn turned_round(node: &NodeState) -> Option<f64> {
+    let boxed = matches!(
+        node.content,
+        ContentState::Rect(_)
+            | ContentState::Image(_)
+            | ContentState::Video { .. }
+            | ContentState::Comp(..)
+    );
+    let turn = node.number(Prop::ROLL).to_radians();
+    let shows = turn != 0.0 && node.local_bounds.area() > 0.0;
+    (boxed && node.space.is_some() && shows).then_some(turn)
+}
+
+/// The cylinder a node is rolled round, seen through `seen`.
+fn roll(node: &NodeState, seen: Sight<'_>, turn: f64) -> Option<Arc<RollDraw>> {
+    let world = node.space?;
+    let view = seen.view;
+    let to_camera = view.matrix * world;
+    Some(Arc::new(RollDraw {
+        from_camera: to_camera.inverse().to_cols_array_2d(),
+        to_camera: to_camera.to_cols_array_2d(),
+        zoom: view.zoom,
+        centre: view.centre.to_array(),
+        from_parent: to_group(node, world, view).inverse(),
+        bounds: node.local_bounds,
+        turn,
+        near: view.depths.map_or(0.0, |depths| depths.near),
+    }))
+}
+
+/// The box of the outline of a solid's walls, which may stand out from what
+/// it draws.
+fn walled(node: &NodeState) -> nakkash_raster::kurbo::Rect {
+    let out = node.number(Prop::BEVEL_OUT).max(0.0);
+    node.local_bounds.inflate(out, out)
 }
 
 /// The 3D nodes `run` of `state`, in list order, in the order they draw.
@@ -451,9 +493,31 @@ fn back_to_front(state: &FrameState, run: &[usize]) -> Vec<Vec<usize>> {
             }
             if let Some(extrude) = extruded(node) {
                 use nakkash_scene::solid::Slab;
+                let bounds = walled(node);
                 let slab = Slab::of(&state.view, world, bounds, extrude);
                 return Seen {
                     footprint: Slab::footprint(&state.view, world, bounds, extrude),
+                    depth: slab.depth(),
+                    shape: Body::Slab(slab),
+                };
+            }
+            if let Some(turn) = turned_round(node) {
+                use nakkash_scene::solid::Slab;
+                // A cylinder stands in the box it fills.
+                let (radius, middle) = (bounds.width() / turn, bounds.center().x);
+                let (half, deep) = (radius.abs(), 2.0 * radius.abs());
+                let bounds = nakkash_raster::kurbo::Rect::new(
+                    middle - half,
+                    bounds.y0,
+                    middle + half,
+                    bounds.y1,
+                );
+                let to_axis = f64::from(radius < 0.0) * -deep;
+                let world =
+                    world * glam::DMat4::from_translation(glam::DVec3::new(0.0, 0.0, to_axis));
+                let slab = Slab::of(&state.view, world, bounds, deep);
+                return Seen {
+                    footprint: Slab::footprint(&state.view, world, bounds, deep),
                     depth: slab.depth(),
                     shape: Body::Slab(slab),
                 };
@@ -863,6 +927,7 @@ fn layer_at(
                             let seen_k = Sight {
                                 view: &m_k.view,
                                 lights: &m_k.lights,
+                                casters: &m_k.casters,
                             };
                             let collapse_k = nakkash_scene::pin::collapses(compiled, &m_k.node);
                             let sample_node = layer_at(
@@ -949,7 +1014,7 @@ fn dof_blur(
             .centre
             .z
     } else if let Some(extrude) = extruded(node) {
-        nakkash_scene::solid::Slab::of(seen.view, world, node.local_bounds, extrude).depth()
+        nakkash_scene::solid::Slab::of(seen.view, world, walled(node), extrude).depth()
     } else {
         seen.view.depth(world, node.local_bounds.center())
     };
@@ -1072,6 +1137,7 @@ fn attach_inputs(
                             Sight {
                                 view: &m_src.view,
                                 lights: &m_src.lights,
+                                casters: &m_src.casters,
                             },
                             &m_src.node,
                             false,
@@ -1273,15 +1339,19 @@ const MOVED_GROWTH: u32 = 2;
 ///   `Projection::samples` for a 3D one): its picture is the same at every
 ///   moment, so this is the same drawing, held once.
 /// - A `comp` layer, or one with effects, is drawn once at the frame and
-///   moved the same way, up to [`MOVED_GROWTH`] times its samples. Its
-///   content is its composition's, which blurs by its own shutter, as a
-///   nested composition's does in the projects the import reads.
+///   moved the same way, up to [`MOVED_GROWTH`] times its samples. A
+///   composition's content blurs by its own shutter, as a nested
+///   composition's does in the projects the import reads. What else changes
+///   inside the layer over the shutter, its shapes, glyphs and masks, is
+///   averaged over the moments first, and the effects run once, over that
+///   ([`content_over_shutter`], [D434]).
 /// - A layer with an effect whose drawing runs on with time
 ///   (`ItemKind::timed`, such as particles) is drawn at each moment as a
 ///   shape is, effects and all, up to [`MOVED_GROWTH`] times its samples:
 ///   moved once, its particles would stand still over the shutter.
 ///
 /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
+/// [D434]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D434-what-moves-inside-a-layer-with-effects-blurs-too.md
 fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Result<Option<Node>> {
     let graph = sources.graph;
     let comp = at.graph(graph);
@@ -1325,7 +1395,8 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     // So is a solid: its walls are cast from the camera too ([D161]).
     //
     // [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
-    let solid = extruded(frame_node).is_some();
+    // And a rolled layer.
+    let solid = extruded(frame_node).is_some() || turned_round(frame_node).is_some();
     // An effect whose drawing runs on with time, such as particles, draws
     // something else at every moment, which a drawing moved as a whole
     // cannot show: its layer is drawn at each moment, at its time then.
@@ -1363,12 +1434,26 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         let Some(Node::Layer(drawn)) = at_frame()? else {
             return Ok(None);
         };
+        let sampled: Vec<Rc<NodeMoment>> = shutter.moments(state.frame, n).map(moment).collect();
+        let collapse = nakkash_scene::pin::collapses(node, frame_node);
+        let changing = changes(frame_node, &sampled);
+        let drawn = match changing {
+            true => Layer {
+                children: vec![content_over_shutter(
+                    sources, node, frame_node, &drawn, collapse, &sampled,
+                )?],
+                masks: Vec::new(),
+                shared: None,
+                ..drawn
+            },
+            false => drawn,
+        };
         // A 3D node is laid through its plane at each moment, as a whole
         // map: its plane at the frame may be edge-on and have no inverse.
         if let Some(projection) = drawn.projection.clone() {
-            let samples: Vec<Homography> = shutter
-                .moments(state.frame, n)
-                .filter_map(|frame| moment(frame).node.plane.map(homography))
+            let samples: Vec<Homography> = sampled
+                .iter()
+                .filter_map(|m| m.node.plane.map(homography))
                 .collect();
             // A still 3D layer keeps its frame projection without redundant
             // samples ([D211], [D342]).
@@ -1386,10 +1471,14 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 ..drawn
             })));
         }
-        let sampled: Vec<Rc<NodeMoment>> = shutter.moments(state.frame, n).map(moment).collect();
-        let transforms_still = sampled
-            .iter()
-            .all(|m| m.node.transform == frame_node.transform);
+        // What a collapsed layer draws has landed, moves and all, before its
+        // effects run ([D434]).
+        //
+        // [D434]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D434-what-moves-inside-a-layer-with-effects-blurs-too.md
+        let transforms_still = (changing && collapse)
+            || sampled
+                .iter()
+                .all(|m| m.node.transform == frame_node.transform);
         // A corner pin is laid through its corners at each moment too,
         // paired with the layer's move then ([D89]).
         //
@@ -1467,6 +1556,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         let seen = Sight {
             view: &at_moment.view,
             lights: &at_moment.lights,
+            casters: &at_moment.casters,
         };
         if let Some(Node::Layer(drawn)) = layer_at(
             sources,
@@ -1514,6 +1604,86 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
             shutter: true,
             ..Layer::new(samples)
         })
+    }))
+}
+
+/// Whether what `node` draws, or a mask that cuts it, is another at any of
+/// `sampled`'s moments than at the frame. What a composition draws is not
+/// compared: its layers blur by its own shutter.
+fn changes(node: &NodeState, sampled: &[Rc<NodeMoment>]) -> bool {
+    let comp = matches!(node.content, ContentState::Comp(..));
+    sampled
+        .iter()
+        .filter(|m| m.node.shown)
+        .any(|m| m.node.mask != node.mask || (!comp && m.node.content != node.content))
+}
+
+/// The content of `drawn`, the layer of `node` at the frame, averaged over
+/// the moments `sampled`, for its effects to run over once ([D434]): each
+/// moment's content cut by its masks then, at `1/n`, added in a shutter
+/// ([`Layer::shutter`]).
+///
+/// The layer's own move is left to the caller, unless it is collapsed: its
+/// effects then run where it has landed, so each moment lands by its own.
+///
+/// [D434]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D434-what-moves-inside-a-layer-with-effects-blurs-too.md
+fn content_over_shutter(
+    sources: Sources<'_>,
+    compiled: &GraphNode,
+    node: &NodeState,
+    drawn: &Layer,
+    collapse: bool,
+    sampled: &[Rc<NodeMoment>],
+) -> Result<Node> {
+    let share = 1.0 / sampled.len() as f32;
+    let comp = matches!(node.content, ContentState::Comp(..));
+    let onto = drawn.transform.inverse();
+    let mut samples = Vec::with_capacity(sampled.len());
+    for m in sampled {
+        // Outside its span the layer moves with its drawing at the frame, as
+        // a layer drawn at each moment does.
+        let from = match m.node.shown {
+            true => &m.node,
+            false => node,
+        };
+        let alone = NodeState {
+            content: match comp {
+                true => node.content.clone(),
+                false => from.content.clone(),
+            },
+            mask: from.mask.clone(),
+            transform: match collapse {
+                true => m.node.transform,
+                false => node.transform,
+            },
+            fx: Vec::new(),
+            pins: Vec::new(),
+            ..node.clone()
+        };
+        let seen = Sight {
+            view: &m.view,
+            lights: &m.lights,
+            casters: &m.casters,
+        };
+        let (layer, _) =
+            drawing_up_to(sources, compiled, seen, &alone, collapse, None, true, false)?;
+        if let Some(Node::Layer(layer)) = layer {
+            samples.push(Node::Layer(Layer {
+                transform: match collapse {
+                    true => onto * layer.transform,
+                    false => Affine::IDENTITY,
+                },
+                projection: None,
+                opacity: share,
+                blend: BlendMode::Add,
+                rasterized: false,
+                ..layer
+            }));
+        }
+    }
+    Ok(Node::Layer(Layer {
+        shutter: true,
+        ..Layer::new(samples)
     }))
 }
 
@@ -1628,11 +1798,11 @@ fn glyph_travel(from: &NodeMoment, to: &NodeMoment) -> f64 {
 /// softness, a glow's radius) grow with the layer's own magnification and do
 /// not shrink with it; neither its parents' scale nor its rotation moves
 /// them. Points stay where they are on the canvas. A flat `continuous`
-/// image layer with effects ([D450]) runs them in unscaled composition
+/// image layer with effects ([D517]) runs them in unscaled composition
 /// space (`Affine::IDENTITY`).
 ///
 /// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
-/// [D450]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D450-continuous-image-layers-run-effects-after-transform.md
+/// [D517]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D517-continuous-image-layers-run-effects-after-transform.md
 fn effect_space(node: &NodeState) -> Affine {
     if matches!(node.content, ContentState::Image(_)) {
         return Affine::IDENTITY;
@@ -1647,11 +1817,11 @@ fn effect_space(node: &NodeState) -> Affine {
 /// canvas it sits in only when `collapse` says so: a composition's layers
 /// drawn straight into it ([D54]), a shape or text layer's effects run
 /// over it after its transform ([D120]), or a flat `continuous` image
-/// layer's effects run over it in composition coordinates ([D450]).
+/// layer's effects run over it in composition coordinates ([D517]).
 ///
 /// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md
 /// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
-/// [D450]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D450-continuous-image-layers-run-effects-after-transform.md
+/// [D517]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D517-continuous-image-layers-run-effects-after-transform.md
 #[allow(clippy::too_many_arguments)]
 fn drawing_up_to(
     sources: Sources<'_>,
@@ -1692,7 +1862,8 @@ fn drawing_up_to(
         }
         ContentState::Shapes(draws) => shape::draws(draws),
         ContentState::Text { text, glyphs } => {
-            text::draws(text, glyphs, node.space.map(|world| (view, world)))
+            let space = node.space.map(|world| (view, world));
+            text::draws(text, glyphs, space, extruded(node).is_some())
         }
         ContentState::Image(content) => {
             bounds = Some(content.frame);
@@ -1789,9 +1960,10 @@ fn drawing_up_to(
                 Ok(children)
             })?;
             shared = Some(instance);
-            // An uncollapsed composition is drawn as pixels on
-            // its own grid, then resamples them where it lands ([D122]).
-            rasterized = true;
+            // An uncollapsed composition is drawn as pixels on its own grid,
+            // then resamples them where it lands ([D122]), unless it asks
+            // to be drawn there.
+            rasterized = !compiled.continuous;
             children
         }
         ContentState::Comp(_, None)
@@ -1849,9 +2021,10 @@ fn drawing_up_to(
             ));
         }
     };
-    if children.is_empty() {
+    if children.is_empty() && !fx_slice.iter().any(|item| item.kind.outline.is_some()) {
         // Effects change what the layer drew, so without content there is
-        // nothing for them to change.
+        // nothing for them to change, but for those that paint along an
+        // outline: what they paint is their own.
         return Ok((None, EchoSpace::Local));
     }
     // A collapsed shape or text layer's effects run in its effect space,
@@ -1899,8 +2072,10 @@ fn drawing_up_to(
         ));
     }
     let solid = extruded(node).and_then(|extrude| solid(node, compiled, seen, extrude));
+    let rolled = turned_round(node).and_then(|turn| roll(node, seen, turn));
     let projection = lit_projection(node, seen).map(|projection| Projection {
         solid: solid.clone(),
+        roll: rolled,
         ..projection
     });
     if solid.is_some() && !effects.is_empty() {
@@ -1992,6 +2167,7 @@ fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
     let mut joined = inner.clone();
     joined.view = *view;
     joined.lights = seen.lights.to_vec();
+    joined.casters = seen.casters.to_vec();
     for inside in &mut joined.nodes {
         let Some(own) = inside.space else {
             continue;
@@ -2052,6 +2228,7 @@ fn sphere(node: &NodeState, seen: Sight<'_>) -> Option<(SphereDraw, Affine)> {
     let draw = SphereDraw {
         from_camera: (view.matrix * world).inverse().to_cols_array_2d(),
         radius: node.number(Prop::RADIUS),
+        sweep: Sweep::of(node.number(Prop::SWEEP_START), node.number(Prop::SWEEP_END)),
         zoom: view.zoom,
         centre: view.centre.to_array(),
         color,
@@ -2060,7 +2237,7 @@ fn sphere(node: &NodeState, seen: Sight<'_>) -> Option<(SphereDraw, Affine)> {
     Some((draw, to_group))
 }
 
-/// The solid a 3D `rect` or `shapes` node extruded `extrude` px is
+/// The solid a 3D `rect`, `shapes` or `text` node extruded `extrude` px is
 /// ([D161]), seen through `seen`: how the canvas's rays reach its own
 /// space, and its back's map to the coordinates its plane lands in. `None`
 /// for a node with no place in space.
@@ -2077,9 +2254,8 @@ fn solid(
     let to_group = to_group(node, world, view);
     let back =
         view.plane(world * glam::DMat4::from_translation(glam::DVec3::new(0.0, 0.0, extrude)));
-    let side = node.values[Prop::SIDE.index()]
-        .as_color()
-        .expect("a colour row");
+    let color = |prop: Prop| node.values[prop.index()].as_color().expect("a colour row");
+    let [bevel, out] = [Prop::BEVEL, Prop::BEVEL_OUT].map(|prop| node.number(prop));
     Some(Arc::new(SolidDraw {
         from_camera: (view.matrix * world).inverse().to_cols_array_2d(),
         zoom: view.zoom,
@@ -2087,10 +2263,19 @@ fn solid(
         from_parent: to_group.inverse(),
         back: Homography::from(to_group) * homography(back),
         extrude,
-        bevel: node.number(Prop::BEVEL),
+        bevel,
+        bevel_out: out,
+        // As deep as it is wide unless it says.
+        bevel_depth: Some(node.number(Prop::BEVEL_DEPTH))
+            .filter(|deep| *deep > 0.0)
+            .unwrap_or(bevel + out),
+        bevel_back: node.number(Prop::BEVEL_BACK),
         profile: nakkash_raster::profile_index(compiled.bevel_shape.name)
             .expect("the format's and the rasteriser's bevel tables are in step"),
-        side,
+        side: color(Prop::SIDE),
+        side_specular: color(Prop::SIDE_SPECULAR_COLOR),
+        side_shininess: node.number(Prop::SIDE_SHININESS),
+        near: view.depths.map_or(0.0, |depths| depths.near),
     }))
 }
 
@@ -2126,6 +2311,8 @@ struct Sight<'a> {
     view: &'a View,
     /// The lights; none draws them unlit.
     lights: &'a [nakkash_scene::Light],
+    /// What casts shadows in their light.
+    casters: &'a [nakkash_scene::shadow::Caster],
 }
 
 impl<'a> Sight<'a> {
@@ -2134,17 +2321,20 @@ impl<'a> Sight<'a> {
         Sight {
             view: &state.view,
             lights: &state.lights,
+            casters: &state.casters,
         }
     }
 }
 
 /// How a 3D node that draws is laid onto its canvas, as [`projection`],
-/// and shaded by the lights of `seen` ([D159]) when there are any.
+/// and shaded by the lights of `seen` ([D159]) when there are any, as far as
+/// its camera shows it.
 ///
 /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
 fn lit_projection(node: &NodeState, seen: Sight<'_>) -> Option<Projection> {
     let projection = projection(node)?;
-    let (Some(world), false) = (node.space, seen.lights.is_empty()) else {
+    let plain = seen.lights.is_empty() && seen.view.depths.is_none();
+    let (Some(world), false) = (node.space, plain) else {
         return Some(projection);
     };
     Some(Projection {
@@ -2172,6 +2362,10 @@ fn lighting(node: &NodeState, world: glam::DMat4, seen: Sight<'_>) -> shade::Lig
             radius: light.radius,
             cone: light.cone,
             cone_feather: light.cone_feather,
+            cone_spill: light.cone_spill,
+            shadow: light.shadow,
+            shadow_softness: light.shadow_softness,
+            shadow_bias: light.shadow_bias,
         })
         .collect();
     let eye = seen
@@ -2180,7 +2374,19 @@ fn lighting(node: &NodeState, world: glam::DMat4, seen: Sight<'_>) -> shade::Lig
         .inverse()
         .transform_point3(glam::DVec3::ZERO);
     let number = |prop: Prop| node.number(prop);
+    // The way the camera looks, in the composition's space.
+    let way = seen.view.matrix.inverse().z_axis.truncate();
+    let depths = seen.view.depths.map(|shown| shade::Depths {
+        way: v3(way.normalize_or(glam::DVec3::Z)),
+        near: shown.near,
+        opaque: shown.opaque,
+        clear: shown.clear,
+    });
+    let me = nakkash_scene::shadow::Caster::of(node);
     shade::Lighting {
+        casters: seen.casters.iter().map(caster).collect(),
+        own: seen.casters.iter().position(|c| me == Some(*c)),
+        depths,
         world: world.to_cols_array_2d(),
         eye: v3(eye),
         lights,
@@ -2194,7 +2400,38 @@ fn lighting(node: &NodeState, world: glam::DMat4, seen: Sight<'_>) -> shade::Lig
             rim_power: number(Prop::RIM_POWER),
             bands: number(Prop::BANDS).round().max(0.0) as u32,
             band_softness: number(Prop::BAND_SOFTNESS),
+            specular_color: {
+                let color = node.values[Prop::SPECULAR_COLOR.index()].as_color();
+                let [r, g, b, _] = color.expect("a colour row");
+                [r, g, b]
+            },
+            // What is seen of a solid is its outside.
+            two_sided: match extruded(node) {
+                Some(_) => 1.0,
+                None => number(Prop::TWO_SIDED),
+            },
         },
+    }
+}
+
+/// What casts a shadow, as the rasteriser has it ([D488]).
+///
+/// [D488]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D488-a-spot-light-casts-shadows.md
+fn caster(caster: &nakkash_scene::shadow::Caster) -> shadow::Caster {
+    use nakkash_scene::shadow::Form;
+    shadow::Caster {
+        from_world: caster.world.inverse().to_cols_array_2d(),
+        form: match caster.form {
+            Form::Sphere {
+                radius,
+                sweep: [start, end],
+            } => shadow::Form::Ball {
+                radius,
+                sweep: Sweep::of(start, end),
+            },
+            Form::Rect { size, corner } => shadow::Form::Sheet { size, corner },
+        },
+        opacity: caster.opacity,
     }
 }
 

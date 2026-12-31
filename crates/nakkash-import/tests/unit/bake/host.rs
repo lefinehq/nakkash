@@ -210,6 +210,7 @@ fn a_2d_layers_transform_reads_in_two_components_a_3d_layers_in_three() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }]);
     let transformed = |id, name| {
         layer(
@@ -669,4 +670,40 @@ fn percent_sliders_read_in_percent_from_their_definitions() {
     assert_eq!(read_num("TEST-0005"), (37.0, 1.0));
     assert_eq!(read_num("TEST-0006"), (0.4, 1.0));
     assert_eq!(read_num("TEST-0007"), (2.5, 1.0));
+}
+
+/// A star's outer radius is its seventh property and a transform's opacity
+/// its seventh, whatever the project leaves out.
+#[test]
+fn a_shape_property_keeps_its_number() {
+    let star = group(
+        "ADBE Vector Shape - Star",
+        vec![
+            Child::Property(property("ADBE Vector Star Outer Radius", number(80.0))),
+            Child::Property(property("ADBE Vector Star Points", number(4.0))),
+        ],
+    );
+    let contents = group("ADBE Root Vectors Group", vec![Child::Group(star)]);
+    let layer = Layer {
+        kind: LayerKind::Shape,
+        ..layer(1, "Shape", vec![Child::Group(contents)])
+    };
+    let project = project(vec![(5, "Main", comp(vec![layer], 2.0))]);
+    let (host, _) = ProjectHost::new(&project, &super::super::Layouts::default());
+    let main = child(&host, PROJECT, Select::Name("Main"));
+    let shape = child(&host, main, Select::Name("Shape"));
+    let contents = child(&host, shape, Select::Name("ADBE Root Vectors Group"));
+    let star = child(&host, contents, Select::Index(1));
+    let read = |index| {
+        let node = child(&host, star, Select::Index(index));
+        assert_eq!(
+            host.attribute(node, "propertyIndex"),
+            Some(Val::Number(index as f64))
+        );
+        host.value_at(node, 0.0, false)
+    };
+    assert_eq!(read(3), Ok(Val::Number(4.0)));
+    assert_eq!(read(7), Ok(Val::Number(80.0)));
+    // One left out reads its rest.
+    assert_eq!(read(6), Ok(Val::Number(50.0)));
 }

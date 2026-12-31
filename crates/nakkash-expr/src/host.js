@@ -222,11 +222,59 @@ var $NumberProp = $decorate({
 // length, its characters by index and every string method, with the
 // property's own methods beside them.
 var $TextProp = $decorate(Object.create(String.prototype));
+// A path: its vertices and tangents under `$path`, read through the calls
+// the language has. A property that is one reads them at a time as well.
+var $Path = {};
+var $PathProp = $decorate({});
+["points", "inTangents", "outTangents", "isClosed"].forEach(function (part) {
+  var of = function (path) {
+    var v = path.$path[part];
+    return $isArr(v) ? v.map(function (p) { return p.slice(); }) : v;
+  };
+  $Path[part] = function () { return of(this); };
+  $PathProp[part] = function (t) {
+    return of(t === undefined ? this : __valueAt(this.$id, $v(t), this.$own));
+  };
+});
+// The place at `share` of a path's length and the direction it runs there.
+// Each side is measured over straight pieces, as fine as a curve is drawn.
+var $PIECES = 64;
+function $along(path, share) {
+  var d = path.$path, n = d.points.length, places = [d.points[0]], ends = [0];
+  for (var i = 0; i < (d.isClosed ? n : n - 1); i++) {
+    var j = (i + 1) % n, a = d.points[i], b = d.points[j], o = d.outTangents[i], e = d.inTangents[j];
+    for (var k = 1; k <= $PIECES; k++) {
+      var t = k / $PIECES, u = 1 - t, at = [0, 1].map(function (x) {
+        return u * u * u * a[x] + 3 * u * u * t * (a[x] + o[x]) + 3 * u * t * t * (b[x] + e[x]) + t * t * t * b[x];
+      });
+      var last = places[places.length - 1], step = Math.hypot(at[0] - last[0], at[1] - last[1]);
+      if (step > 0) { places.push(at); ends.push(ends[ends.length - 1] + step); }
+    }
+  }
+  if (places.length < 2) return { place: places[0] || [0, 0], way: [0, 0] };
+  var whole = ends[ends.length - 1], to = Math.min(Math.max(share, 0), 1) * whole, low = 1, high = ends.length - 1;
+  while (low < high) { var mid = (low + high) >> 1; if (ends[mid] < to) low = mid + 1; else high = mid; }
+  var from = places[low - 1], next = places[low], long = ends[low] - ends[low - 1], part = (to - ends[low - 1]) / long;
+  return {
+    place: [0, 1].map(function (x) { return from[x] + (next[x] - from[x]) * part; }),
+    way: [0, 1].map(function (x) { return (next[x] - from[x]) / long; })
+  };
+}
+[["pointOnPath", function (at) { return at.place; }],
+ ["tangentOnPath", function (at) { return at.way; }],
+ ["normalOnPath", function (at) { return [-at.way[1], at.way[0]]; }]].forEach(function (call) {
+  $Path[call[0]] = function (share) { return call[1]($along(this, share === undefined ? 0.5 : $v(share))); };
+  $PathProp[call[0]] = function (share, t) {
+    var path = t === undefined ? this : __valueAt(this.$id, $v(t), this.$own);
+    return $Path[call[0]].call(path, share);
+  };
+});
 function $prop(id) {
   var own = id === __this();
   var v = __valueAt(id, $now(id, own), own), o;
   if ($isArr(v)) { o = v.slice(); Object.setPrototypeOf(o, $ArrayProp); }
   else if (typeof v === "string") { o = new String(v); Object.setPrototypeOf(o, $TextProp); o.$value = v; }
+  else if (v && v.$path) { o = Object.create($PathProp); o.$path = v.$path; }
   else { o = Object.create($NumberProp); o.$value = v; }
   Object.defineProperty(o, "$id", { value: id });
   Object.defineProperty(o, "$own", { value: own });
@@ -387,13 +435,15 @@ function createPath(points, inTangents, outTangents, isClosed) {
     var p = $v(list[i]);
     return $isArr(p) ? [Number($v(p[0])), Number($v(p[1]))] : [0, 0];
   };
-  var path = { points: [], inTangents: [], outTangents: [], closed: isClosed === undefined ? true : !!$v(isClosed), $path: true };
+  var path = { points: [], inTangents: [], outTangents: [], isClosed: isClosed === undefined ? true : !!$v(isClosed) };
   for (var i = 0; i < points.length; i++) {
     path.points.push(pair(points, i));
     path.inTangents.push(i < inTangents.length ? pair(inTangents, i) : [0, 0]);
     path.outTangents.push(i < outTangents.length ? pair(outTangents, i) : [0, 0]);
   }
-  return path;
+  var made = Object.create($Path);
+  made.$path = path;
+  return made;
 }
 function posterizeTime(fps) { fps = $v(fps); if (fps > 0) $time = Math.floor($time * fps + 1e-9) / fps; return fps; }
 function seedRandom(offset, timeless) { __seedRandom($v(offset), !!timeless); }

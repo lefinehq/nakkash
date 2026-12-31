@@ -1,0 +1,15 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: aa6c18d5d728c17c
+  forward [1 0 0 1 80 100] 80,100 | 0,0 | 1,1 | 0 | 1 | 1
+  reversed [1 0 0 1 240 100] 240,100 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 11: aa6c18d5d728c17c
+  forward [1 0 0 1 80 100] 80,100 | 0,0 | 1,1 | 0 | 1 | 1
+  reversed [1 0 0 1 240 100] 240,100 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 23: aa6c18d5d728c17c
+  forward [1 0 0 1 80 100] 80,100 | 0,0 | 1,1 | 0 | 1 | 1
+  reversed [1 0 0 1 240 100] 240,100 | 0,0 | 1,1 | 0 | 1 | 1

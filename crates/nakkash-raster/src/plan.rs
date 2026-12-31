@@ -43,6 +43,8 @@ use crate::vector::{self, VectorBlur};
 pub enum Plan {
     /// A blur: box passes along rows, then along columns.
     Blur(Blur),
+    /// A blur of light: sRGB decoded first and encoded again after.
+    LightBlur(Blur),
     /// The bright parts blurred and combined with the layer.
     Glow(Glow),
     /// The layer's alpha, coloured, moved and blurred, behind the layer.
@@ -357,7 +359,13 @@ pub struct PlanSpec {
 pub const PLANS: &[PlanSpec] = &[
     PlanSpec {
         name: "gaussian-blur",
-        plan: |values, space| Plan::Blur(blur::gaussian_blur_plan(values, space)),
+        plan: |values, space| {
+            let plan = blur::gaussian_blur_plan(values, space);
+            match blur::averages_light(values) {
+                true => Plan::LightBlur(plan),
+                false => Plan::Blur(plan),
+            }
+        },
     },
     PlanSpec {
         name: "box-blur",
@@ -581,10 +589,16 @@ impl Effect {
         {
             return None;
         }
-        PLANS
-            .iter()
-            .find(|row| row.name == name)
-            .map(|row| (row.plan)(self.values(), space))
+        let row = PLANS.iter().find(|row| row.name == name)?;
+        let plan = (row.plan)(self.values(), space);
+        // Edges that repeat are those of the layer's box, not of the grid,
+        // which takes more than the passes ([D455]). That is so in any
+        // space: whether an effect has a plan comes from its values alone.
+        //
+        // [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+        let repeats = matches!(&plan, Plan::Blur(blur) | Plan::LightBlur(blur)
+            if blur.edges != Edges::Transparent && (blur.rows.any() || blur.columns.any()));
+        (!repeats).then_some(plan)
     }
 
     /// Whether it has a row in [`PLANS`].

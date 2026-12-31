@@ -1,0 +1,90 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "114f",
+  "bg": "#E4D8C2",
+  "comps": {
+    "row": {
+      "size": "1520x150",
+      "dur": "114f",
+      "slots": {"time": {"text": "09:40"}, "to": {"text": "Moda"}, "quay": {"text": "Quay 1"}, "tone": {"color": "#F5F0E6"}, "ink": {"color": "#10292E"}},
+      "layers": [
+        {"id": "plate", "rect": "1520x150 r28", "at": "center center", "fill": "$tone"},
+        {"id": "time", "text": "$time", "font": "Inter Variable 68 600", "fill": "$ink", "at": "190 75"},
+        {"id": "to", "text": "$to", "font": "Inter Variable 52 500", "fill": "$ink", "at": "760 75"},
+        {"id": "quay", "text": "$quay", "font": "Inter Variable 44 500", "fill": "$ink", "at": "1330 75"}
+      ]
+    }
+  },
+  "layers": [
+    {"id": "band-1", "pivot": true, "mblur": true, "position": [0, 285], "anim": {"x": "0 -> -1820 @44f-62f in-out-quart"}},
+    {
+      "id": "morning-1",
+      "comp": "row",
+      "at": "960 0",
+      "overrides": {"$time": "09:10", "$to": "Karaköy", "$quay": "Quay 2"},
+      "parent": "band-1",
+      "span": "0f-62f"
+    },
+    {
+      "id": "evening-1",
+      "comp": "row",
+      "at": "2780 0",
+      "overrides": {"$time": "16:20", "$to": "Karaköy", "$quay": "Quay 3"},
+      "parent": "band-1",
+      "span": "44f-114f"
+    },
+    {"id": "band-2", "pivot": true, "mblur": true, "position": [0, 455], "anim": {"x": "0 -> -1820 @36f-54f in-out-quart"}},
+    {
+      "id": "morning-2",
+      "comp": "row",
+      "at": "960 0",
+      "overrides": {"$time": "09:40", "$to": "Moda", "$quay": "Quay 1", "$tone": "#F2603C"},
+      "parent": "band-2",
+      "span": "0f-54f"
+    },
+    {
+      "id": "evening-2",
+      "comp": "row",
+      "at": "2780 0",
+      "overrides": {"$time": "16:45", "$to": "Moda", "$quay": "Quay 1", "$tone": "#F2603C"},
+      "parent": "band-2",
+      "span": "36f-114f"
+    },
+    {"id": "band-3", "pivot": true, "mblur": true, "position": [0, 625], "anim": {"x": "0 -> -1820 @41f-59f in-out-quart"}},
+    {
+      "id": "morning-3",
+      "comp": "row",
+      "at": "960 0",
+      "overrides": {"$time": "10:05", "$to": "Üsküdar", "$quay": "Quay 4"},
+      "parent": "band-3",
+      "span": "0f-59f"
+    },
+    {
+      "id": "evening-3",
+      "comp": "row",
+      "at": "2780 0",
+      "overrides": {"$time": "17:10", "$to": "Üsküdar", "$quay": "Quay 2"},
+      "parent": "band-3",
+      "span": "41f-114f"
+    },
+    {"id": "band-4", "pivot": true, "mblur": true, "position": [0, 795], "anim": {"x": "0 -> -1820 @50f-68f in-out-quart"}},
+    {
+      "id": "morning-4",
+      "comp": "row",
+      "at": "960 0",
+      "overrides": {"$time": "10:30", "$to": "Bostancı", "$quay": "Quay 3"},
+      "parent": "band-4",
+      "span": "0f-68f"
+    },
+    {
+      "id": "evening-4",
+      "comp": "row",
+      "at": "2780 0",
+      "overrides": {"$time": "17:35", "$to": "Bostancı", "$quay": "Quay 4"},
+      "parent": "band-4",
+      "span": "50f-114f"
+    }
+  ]
+}

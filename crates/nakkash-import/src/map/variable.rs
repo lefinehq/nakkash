@@ -1020,6 +1020,11 @@ fn palette(scene: &mut Json, ids: &mut Ids, slots: &mut Map<String, Json>) -> us
         .filter(|place| place.shown)
         .filter_map(|place| {
             let color = at(scene, &place.steps).and_then(colour_of)?;
+            // A background nothing is painted on is no colour of the scene:
+            // black words would follow it.
+            if place.background && color[3] <= 0.0 {
+                return None;
+            }
             Some(Use {
                 steps: place.steps,
                 color,

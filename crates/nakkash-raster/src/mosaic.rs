@@ -6,7 +6,11 @@
 //! scale with the layer. A pixel belongs to the block its centre falls in;
 //! a block's mean is over every pixel of the grid that belongs to it,
 //! transparent ones too, so a block half covered comes out half as opaque.
+//! With a `block`, each is a square of that side instead, from the box's
+//! top left corner, and the last ones are cut by its edges ([D460]).
 //! Pixels outside the box keep what they hold.
+//!
+//! [D460]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D460-a-prism-and-blocks-of-a-size.md
 
 use vello_cpu::kurbo::{Affine, Point, Rect};
 
@@ -36,8 +40,12 @@ pub struct Mosaic {
     pub transform: Affine,
     /// The layer's box; `None` for the frame's, as the layer sees it.
     pub bounds: Option<Rect>,
-    /// How many blocks across and down, each at least 1.
+    /// How many blocks across and down, each at least 1, where they have no
+    /// side of their own.
     pub blocks: [u32; 2],
+    /// The side of each block in the layer's px, from the box's top left
+    /// corner; 0 for blocks that divide the box.
+    pub block: f64,
     /// How each block's colour is chosen.
     pub color: BlockColor,
 }
@@ -51,6 +59,8 @@ pub struct Cells {
     to: Affine,
     /// The box the blocks divide, in the layer's own coordinates.
     area: Rect,
+    /// Where the layer's box ends, which the last blocks may reach past.
+    ends: [f64; 2],
     /// How many blocks across and down.
     blocks: [u32; 2],
     /// The grid's width and height.
@@ -61,7 +71,7 @@ pub struct Cells {
 /// there.
 pub const MOST_BLOCKS: u32 = 4000;
 
-/// `mosaic`'s plan from its values: `columns`, `rows`, then `color`.
+/// `mosaic`'s plan from its values: `columns`, `rows`, `block`, then `color`.
 pub(crate) fn mosaic_plan(values: &[ParamValue], space: &Space) -> Mosaic {
     let count = |i| (number(values, i).round().clamp(1.0, MOST_BLOCKS as f32)) as u32;
     Mosaic {
@@ -69,7 +79,8 @@ pub(crate) fn mosaic_plan(values: &[ParamValue], space: &Space) -> Mosaic {
         transform: space.transform,
         bounds: space.layer_box(),
         blocks: [count(0), count(1)],
-        color: match choice(values, 2) {
+        block: f64::from(number(values, 2)).max(0.0),
+        color: match choice(values, 3) {
             0 => BlockColor::Mean,
             _ => BlockColor::Center,
         },
@@ -84,11 +95,30 @@ impl Mosaic {
             bounds: self.bounds,
             ..Space::default()
         };
+        let whole = distortion_box(&space, width, height);
+        let sides = [whole.width(), whole.height()];
+        // Blocks of a side of their own, as many as cover the box.
+        let blocks = match self.block > 0.0 {
+            true => sides.map(|side| {
+                (side / self.block)
+                    .ceil()
+                    .clamp(1.0, f64::from(MOST_BLOCKS)) as u32
+            }),
+            false => self.blocks,
+        };
+        let area = match self.block > 0.0 {
+            true => Rect::from_origin_size(
+                whole.origin(),
+                <(f64, f64)>::from(blocks.map(|n| f64::from(n) * self.block)),
+            ),
+            false => whole,
+        };
         Cells {
             back: self.back,
             to: self.transform,
-            area: distortion_box(&space, width, height),
-            blocks: self.blocks,
+            area,
+            ends: [whole.x1, whole.y1],
+            blocks,
             size: [width, height],
         }
     }
@@ -136,7 +166,7 @@ impl Cells {
         };
         let n = f64::from(self.blocks[axis]);
         let k = ((v - start) / length * n).floor();
-        (k >= 0.0 && k < n).then_some(k as u32)
+        (k >= 0.0 && k < n && v < self.ends[axis]).then_some(k as u32)
     }
 
     /// The block pixel `i` of the grid belongs to, as an index row by row;

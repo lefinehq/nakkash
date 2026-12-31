@@ -537,9 +537,9 @@ pub(crate) fn timecode(pixels: &mut Pixels, values: &[ParamValue], space: &Space
 }
 
 /// Whether `spotlight` amplifies 8-bit input rounding past `fast` quality's
-/// two-level bound ([D435]).
+/// two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn spotlight_steep(values: &[ParamValue]) -> bool {
     let cone_deg = number(values, 3).clamp(0.0, 360.0);
     let light_rgb = rgb(values, 5);
@@ -550,9 +550,9 @@ pub(crate) fn spotlight_steep(values: &[ParamValue]) -> bool {
 }
 
 /// Whether `vignette` amplifies 8-bit input rounding past `fast` quality's
-/// two-level bound ([D435]).
+/// two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn vignette_steep(values: &[ParamValue]) -> bool {
     let amount = number(values, 0);
     let fov_deg = number(values, 1).clamp(0.0, 120.0);
@@ -561,9 +561,9 @@ pub(crate) fn vignette_steep(values: &[ParamValue]) -> bool {
 }
 
 /// Whether `cartoon` amplifies 8-bit input rounding past `fast` quality's
-/// two-level bound ([D435]).
+/// two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn cartoon_steep(values: &[ParamValue]) -> bool {
     let edge_opacity = number(values, 7).clamp(0.0, 1.0);
     let edge_enhancement = number(values, 8).clamp(-100.0, 100.0);

@@ -1,0 +1,2 @@
+- A stroke effect along a mask, and an audio spectrum or waveform, is drawn on a layer that has no content of its own.
+- An expression that reads a property of a shape by its number gets that property, also where the project leaves out others before it ([D450](docs/design/decisions/D450-a-shape-property-keeps-its-number.md)).

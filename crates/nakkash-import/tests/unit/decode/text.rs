@@ -130,6 +130,7 @@ fn reads_text_runs_styles_and_the_stored_layout() {
                     advances: vec![],
                     width: 101.0,
                     glyphs: vec![20, 11, 2],
+                    spaces: vec![],
                 }]
             ),
             (
@@ -141,6 +142,7 @@ fn reads_text_runs_styles_and_the_stored_layout() {
                     advances: vec![],
                     width: 80.0,
                     glyphs: vec![43, 27],
+                    spaces: vec![],
                 }]
             ),
         ]
@@ -165,6 +167,17 @@ fn reads_stored_advances_and_lines_without_an_origin() {
         ),
         (vec![10.0, 22.5], 0.0, [0.0, 0.0], 0)
     );
+}
+
+#[test]
+fn reads_the_space_after_each_glyph() {
+    let cache = "<< /99 /PC /6 [ << /99 /L /6 [ << /99 /S /15 << /0 4 >> /6 [ << /99 /G /5 [ 7 8 9 3 ] \
+                 /6 << /0 [ << /3 -9.5 >> << >> << /3 4.25 >> ] /1 [ 1 1 2 ] >> >> ] >> ] >> ] >>";
+    let document = text_document("abc\r", &[(4, "")], &[(4, "")], cache);
+    let documents = read_body(&["Inter-Bold"], &[], &[document]).unwrap();
+    let segment = &documents[0].lines[0].segments[0];
+    assert_eq!(segment.glyphs, [7, 8, 9, 3]);
+    assert_eq!(segment.spaces, [-9.5, 0.0, 4.25, 4.25]);
 }
 
 #[test]

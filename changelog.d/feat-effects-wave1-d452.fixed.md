@@ -1,1 +1,0 @@
-- Spatial motion paths with `speed(...)` curves now ray-scale overshooting handles back into `[0, length]` along their tangent rays while preserving leaving and arriving speeds, fixing overshoot on fast spatial eases (D452).

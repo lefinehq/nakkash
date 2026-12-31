@@ -8,8 +8,8 @@ use nakkash_format::item::props;
 use nakkash_format::property::Prop;
 use nakkash_raster::kurbo::{Point, Vec2};
 use nakkash_raster::{
-    Cap, Color, Dashes, DrawStyle, FillRule, Gradient, GradientShape, Join, Node, Paint, PathDraw,
-    Stop, StrokeStyle, Taper, TaperEnd, TaperUnits, Wave, WaveUnits, WidthSpace,
+    Cap, Color, Dashes, DrawStyle, FillRule, Gradient, GradientShape, Join, Node, Paint, PastEnds,
+    PathDraw, Stop, StrokeStyle, Taper, TaperEnd, TaperUnits, Wave, WaveUnits, WidthSpace,
 };
 use nakkash_scene::{ItemState, ShapeDraw};
 
@@ -282,6 +282,9 @@ impl Run {
             shape,
             stops,
             transform: nakkash_raster::kurbo::Affine::IDENTITY,
+            straight: paint.setting("mix") == "straight",
+            past: PastEnds::named(paint.setting("past-ends"))
+                .expect("the format's and the rasteriser's tables are in step"),
         })))
     }
 }

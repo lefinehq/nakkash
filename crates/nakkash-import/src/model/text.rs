@@ -44,6 +44,37 @@ pub struct Run<S> {
 pub enum TextFrame {
     /// Point text: each paragraph is one line, starting at the layer's origin.
     Point,
+    /// Point text that hangs by the top of its lines, which stands as high
+    /// as its font says: known, as the size of its letters is, once the
+    /// import has the font ([D455]).
+    ///
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    Hung {
+        /// How much of that height is above the layer's anchor: 1 for a text
+        /// that hangs from its top, a half for one about its middle.
+        by: f64,
+        /// Whether it hangs by the whole of its lines, from the font's ascent
+        /// to its descent ([D456]).
+        ///
+        /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+        whole: bool,
+        /// Whether its last animator moves what it hangs by, in px as if that
+        /// height were all of a line's ([D457]).
+        ///
+        /// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+        moves: bool,
+        /// Whether it is set around a circle about the layer's origin, which
+        /// is as much larger or smaller as the text hangs off it ([D456]).
+        ///
+        /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+        round: bool,
+        /// How much of the width of its lines is left of where they would
+        /// start or, less than 0, right of it: 0 for one that stands where
+        /// its paragraphs say ([D460]).
+        ///
+        /// [D460]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D460-a-prism-and-blocks-of-a-size.md
+        aside: f64,
+    },
     /// Box text: lines wrap inside a box, in layer pixels.
     Box {
         /// The left edge.
@@ -158,6 +189,10 @@ pub struct ComposedSegment {
     pub width: f64,
     /// The glyph ids of its glyph runs, in order (inferred).
     pub glyphs: Vec<u32>,
+    /// The space after each of those glyphs beyond its own advance, in
+    /// pixels, where the project stores it: tracking, and the kern of
+    /// optically kerned characters (inferred).
+    pub spaces: Vec<f64>,
 }
 
 coded! {

@@ -2,6 +2,8 @@
 
 Zero-dependency TypeScript scene builder and CLI runner for the [`nakkash`](https://github.com/lefinehq/nakkash) video engine, runnable directly under **Bun** and **Node 22+**.
 
+New here? Start with the guide, [Films in TypeScript](https://github.com/lefinehq/nakkash/blob/development/docs/guide/sdk.md).
+
 ## Install
 
 ```bash

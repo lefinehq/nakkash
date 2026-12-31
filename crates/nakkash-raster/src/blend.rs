@@ -20,6 +20,8 @@
 use nakkash_format::{Diagnostic, Result};
 use vello_cpu::peniko::{self, Compose, Mix};
 
+use crate::composite;
+
 /// How a layer combines with the layers below it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum BlendMode {
@@ -62,6 +64,33 @@ pub enum BlendMode {
     LinearLight,
     /// Takes the layer's colour away from the colour below, down to 0.
     Subtract,
+    /// The colour below divided by the layer's.
+    Divide,
+    /// Darkens by both colours: `b + s - 1`, down to 0.
+    LinearBurn,
+    /// A colour burn by twice a dark layer's colour, a dodge by a light one's.
+    VividLight,
+    /// The darker of the colours where the layer is dark, the lighter where
+    /// it is light.
+    PinLight,
+    /// Each channel full where both colours add up to 1 or more, else empty.
+    HardMix,
+    /// Whichever colour has the larger sum of its channels.
+    LighterColor,
+    /// Whichever colour has the smaller sum of its channels.
+    DarkerColor,
+    /// Whichever colour has the higher luma of HD video.
+    LighterLuma,
+    /// As [`BlendMode::Hue`], but by the weights of HD video, the hue of a
+    /// grey layer red, and with channels that pass an end stopped there.
+    HueClamped,
+    /// As [`BlendMode::Saturation`], the same way.
+    SaturationClamped,
+    /// As [`BlendMode::Color`], but by the weights of SD video, and with
+    /// channels that pass an end stopped there.
+    ColorClamped,
+    /// As [`BlendMode::Luminosity`], the same way.
+    LuminosityClamped,
     /// Keeps what is below where the layer has alpha, and clears it where
     /// the layer has none.
     StencilAlpha,
@@ -283,6 +312,69 @@ pub const BLEND_MODES: &[BlendSpec] = &[
     )
     .with_slopes(2.0, 1.0),
     floats_only("subtract", BlendMode::Subtract, Laying::Over(subtract)),
+    // `b / s`: unbounded as `s -> 0`.
+    floats_only("divide", BlendMode::Divide, Laying::Over(divide))
+        .with_slopes(f32::INFINITY, f32::INFINITY),
+    floats_only(
+        "linear-burn",
+        BlendMode::LinearBurn,
+        Laying::Over(linear_burn),
+    ),
+    // A burn or a dodge by twice the layer's colour.
+    floats_only(
+        "vivid-light",
+        BlendMode::VividLight,
+        Laying::Over(vivid_light),
+    )
+    .with_slopes(f32::INFINITY, f32::INFINITY),
+    floats_only("pin-light", BlendMode::PinLight, Laying::Over(pin_light)).with_slopes(2.0, 1.0),
+    // The next four step from one colour to another.
+    floats_only("hard-mix", BlendMode::HardMix, Laying::Over(hard_mix))
+        .with_slopes(f32::INFINITY, f32::INFINITY),
+    floats_only(
+        "lighter-color",
+        BlendMode::LighterColor,
+        Laying::Over(lighter_color),
+    )
+    .with_slopes(f32::INFINITY, f32::INFINITY),
+    floats_only(
+        "darker-color",
+        BlendMode::DarkerColor,
+        Laying::Over(darker_color),
+    )
+    .with_slopes(f32::INFINITY, f32::INFINITY),
+    floats_only(
+        "lighter-luma",
+        BlendMode::LighterLuma,
+        Laying::Over(lighter_luma),
+    )
+    .with_slopes(f32::INFINITY, f32::INFINITY),
+    // Unbounded where the colour that is stretched is grey.
+    floats_only(
+        "hue-clamped",
+        BlendMode::HueClamped,
+        Laying::Over(hue_clamped),
+    )
+    .with_slopes(f32::INFINITY, 5.0),
+    floats_only(
+        "saturation-clamped",
+        BlendMode::SaturationClamped,
+        Laying::Over(saturation_clamped),
+    )
+    .with_slopes(4.0, f32::INFINITY),
+    // A channel of the one, and the difference of two luminosities.
+    floats_only(
+        "color-clamped",
+        BlendMode::ColorClamped,
+        Laying::Over(color_clamped),
+    )
+    .with_slopes(2.0, 1.0),
+    floats_only(
+        "luminosity-clamped",
+        BlendMode::LuminosityClamped,
+        Laying::Over(luminosity_clamped),
+    )
+    .with_slopes(1.0, 2.0),
     floats_only(
         "stencil-alpha",
         BlendMode::StencilAlpha,
@@ -563,12 +655,98 @@ fn luminosity(b: Rgb, s: Rgb) -> Rgb {
     set_lum(b, lum(s))
 }
 
+/// The weights of the colours in the luma of HD video, and of SD video.
+const HD: [f32; 3] = [0.2126, 0.7152, 0.0722];
+const SD: [f32; 3] = [0.299, 0.587, 0.114];
+
+/// `c` moved to the luma `of` has by `weights`, each channel stopped at 0
+/// and 1.
+fn stopped(c: Rgb, of: Rgb, weights: [f32; 3]) -> Rgb {
+    let luma = |[r, g, b]: Rgb| weights[0] * r + weights[1] * g + weights[2] * b;
+    let d = luma(of) - luma(c);
+    c.map(|v| (v + d).clamp(0.0, 1.0))
+}
+
+/// As [`set_sat`], with a grey taken as a red.
+fn stretched(c: Rgb, s: f32) -> Rgb {
+    match sat(c) > 0.0 {
+        true => set_sat(c, s),
+        false => [s, 0.0, 0.0],
+    }
+}
+
+fn hue_clamped(b: Rgb, s: Rgb) -> Rgb {
+    stopped(stretched(s, sat(b)), b, HD)
+}
+
+fn saturation_clamped(b: Rgb, s: Rgb) -> Rgb {
+    stopped(stretched(b, sat(s)), b, HD)
+}
+
+fn color_clamped(b: Rgb, s: Rgb) -> Rgb {
+    stopped(s, b, SD)
+}
+
+fn luminosity_clamped(b: Rgb, s: Rgb) -> Rgb {
+    stopped(b, s, SD)
+}
+
 fn linear_light(b: Rgb, s: Rgb) -> Rgb {
     each(b, s, |b, s| (b + 2.0 * s - 1.0).clamp(0.0, 1.0))
 }
 
 fn subtract(b: Rgb, s: Rgb) -> Rgb {
     each(b, s, |b, s| (b - s).max(0.0))
+}
+
+fn divide(b: Rgb, s: Rgb) -> Rgb {
+    each(b, s, |b, s| match s > 0.0 {
+        true => (b / s).min(1.0),
+        // Nothing divided by nothing is still nothing.
+        false if b <= 0.0 => 0.0,
+        false => 1.0,
+    })
+}
+
+fn linear_burn(b: Rgb, s: Rgb) -> Rgb {
+    each(b, s, composite::linear_burn)
+}
+
+fn vivid_light(b: Rgb, s: Rgb) -> Rgb {
+    each(b, s, composite::vivid_light)
+}
+
+fn pin_light(b: Rgb, s: Rgb) -> Rgb {
+    each(b, s, composite::pin_light)
+}
+
+/// Less than a level of 16 bits: sums this close are the same.
+const LEVEL: f32 = 1e-5;
+
+fn hard_mix(b: Rgb, s: Rgb) -> Rgb {
+    each(b, s, |b, s| f32::from(u8::from(b + s >= 1.0 - LEVEL)))
+}
+
+fn lighter_color(b: Rgb, s: Rgb) -> Rgb {
+    match s.iter().sum::<f32>() >= b.iter().sum::<f32>() - LEVEL {
+        true => s,
+        false => b,
+    }
+}
+
+fn lighter_luma(b: Rgb, s: Rgb) -> Rgb {
+    let luma = |c: Rgb| c.iter().zip(HD).map(|(v, weight)| v * weight).sum::<f32>();
+    match luma(s) >= luma(b) - LEVEL {
+        true => s,
+        false => b,
+    }
+}
+
+fn darker_color(b: Rgb, s: Rgb) -> Rgb {
+    match s.iter().sum::<f32>() <= b.iter().sum::<f32>() + LEVEL {
+        true => s,
+        false => b,
+    }
 }
 
 /// The weights a stencil reads a layer's brightness by: those of the

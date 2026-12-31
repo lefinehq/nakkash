@@ -132,6 +132,7 @@ fn keyframe<T>(
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 

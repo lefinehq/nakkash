@@ -246,3 +246,75 @@ fn sampling_non_finite_or_far_coordinates_is_transparent() {
         );
     }
 }
+
+#[test]
+fn a_level_is_the_share_rounded() {
+    let rounded = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+    // Every share within 64 steps of where a level turns into the next.
+    for half in 0..=255u8 {
+        let turn = ((f32::from(half) + 0.5) / 255.0).to_bits();
+        for bits in turn - 64..turn + 64 {
+            let share = f32::from_bits(bits);
+            assert_eq!(level(share), rounded(share), "{share:e}");
+        }
+    }
+    // One in 1021 of every number there is, and what is no number.
+    for bits in (0..=u32::MAX).step_by(1021) {
+        let share = f32::from_bits(bits);
+        assert_eq!(level(share), rounded(share), "{share:e}");
+    }
+    assert_eq!(level(f32::NAN), 0);
+}
+
+#[test]
+fn a_moved_drawing_draws_where_it_lands() {
+    let spot = Pixels::boxed(9, 7, [1, 1, 3, 3], |_| [1.0; 4]);
+    let there = Affine::translate((4.0, 2.0));
+    for moved in [spot.transformed(there), spot.transformed_reference(there)] {
+        let mut canvas = Pixels::transparent(9, 7);
+        canvas.lay(&moved, BlendMode::Normal, |_| 1.0);
+        assert_eq!(canvas.get(5, 3), [1.0; 4]);
+    }
+}
+
+#[test]
+fn laying_only_the_box_drawn_in_is_laying_every_pixel() {
+    let spot = |within: PixelBox, level: f32| {
+        Pixels::boxed(9, 7, within, |i| {
+            let (x, y) = (i % 9, i / 9);
+            [level, 0.1 * x as f32, 0.1 * y as f32, 0.9].map(|c| c * level)
+        })
+    };
+    // The same pixels with no box known: laid px by px over the whole grid.
+    let unknown = |pixels: &Pixels| Pixels::from_data(9, 7, pixels.data().to_vec());
+    for spec in crate::blend::BLEND_MODES {
+        let mode = BlendMode::named(spec.name).expect("a mode");
+        for below in [spot([2, 1, 6, 4], 0.7), Pixels::transparent(9, 7)] {
+            for source in [
+                spot([4, 3, 9, 7], 0.5),
+                spot([0, 0, 1, 1], 1.0),
+                spot([0, 2, 9, 5], 0.8),
+                Pixels::transparent(9, 7),
+            ] {
+                let amount = |i: usize| 1.0 - 0.01 * i as f32;
+                let mut boxed = below.clone();
+                boxed.lay(&source, mode, amount);
+                let mut whole = unknown(&below);
+                whole.lay(&unknown(&source), mode, amount);
+                assert!(boxed.same_bits(&whole), "{}", spec.name);
+                assert!(boxed.clear_beyond(), "{}", spec.name);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_box_is_forgotten_once_anything_may_be_written() {
+    let mut pixels = Pixels::transparent(4, 3);
+    assert_eq!(pixels.within, Some([0; 4]));
+    pixels.data_mut()[5] = [1.0; 4];
+    assert_eq!(pixels.within, None);
+    let mut mixed = Pixels::transparent(4, 3);
+    mixed.mix(&pixels, |_| 0.5);
+    assert!(mixed.clear_beyond());
+}

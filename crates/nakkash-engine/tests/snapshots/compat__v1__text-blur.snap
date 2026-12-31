@@ -2,14 +2,14 @@
 source: crates/nakkash-engine/tests/compat.rs
 expression: meaning
 ---
-frame 0: 53f88b28f1e4498f
+frame 0: a6824d33aa16cef2
   focus [1 0 0 1 240 110.37] 240,90 | 0,-20.37 | 1,1 | 0 | 1 | 1
   streak [1 0 0 1 240 181.64] 240,170 | 0,-11.64 | 1,1 | 0 | 1 | 1
 
-frame 11: 02797c5958d37cd2
+frame 11: 4a0fdf1d70b6d4ce
   focus [1 0 0 1 240 110.37] 240,90 | 0,-20.37 | 1,1 | 0 | 1 | 1
   streak [1 0 0 1 240 181.64] 240,170 | 0,-11.64 | 1,1 | 0 | 1 | 1
 
-frame 23: 962daa7a22694a42
+frame 23: 3f15a08cadcd38e4
   focus [1 0 0 1 240 110.37] 240,90 | 0,-20.37 | 1,1 | 0 | 1 | 1
   streak [1 0 0 1 240 181.64] 240,170 | 0,-11.64 | 1,1 | 0 | 1 | 1

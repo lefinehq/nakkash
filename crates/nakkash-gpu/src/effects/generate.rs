@@ -357,7 +357,7 @@ impl Gpu {
     }
 
     /// Records `blinds` on `grid`. Stripe edges are box-filtered over each
-    /// pixel's projected footprint and feather width (D451), so a turned layer
+    /// pixel's projected footprint and feather width (D518), so a turned layer
     /// gives every point.
     pub(crate) fn venetian_blinds(
         &self,

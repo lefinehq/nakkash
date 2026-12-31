@@ -7,6 +7,7 @@
 use nakkash_format::item::{ANIMATORS, EFFECTS, FINISH, ItemKind, MASKS, SELECTORS, SHAPES};
 
 use super::keys::Convert;
+use crate::layered::{own_camera, own_gradient, own_merge, own_offset, own_text};
 
 /// Where a property goes.
 #[derive(Debug, Clone, Copy)]
@@ -305,6 +306,9 @@ const LINE_JOINS: &[(i64, &str)] = &[(1, "miter"), (2, "round"), (3, "bevel")];
 const ZIGZAG_POINTS: &[(i64, &str)] = &[(1, "corner"), (2, "smooth")];
 const FILL_RULES: &[(i64, &str)] = &[(1, "nonzero"), (2, "evenodd")];
 const GRADIENT_TYPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
+const OFFSET_LOOPS: &[(i64, &str)] = &[(1, "keep"), (2, "cut")];
+const MERGE_STARTS: &[(i64, &str)] = &[(1, "sweep"), (2, "foot")];
+const PAST_ENDS: &[(i64, &str)] = &[(1, "hold"), (2, "repeat"), (3, "mirror")];
 
 /// The properties that hold one frame of their layer's composition, in
 /// seconds, by the scene kind they belong to: what an effect works out over
@@ -629,11 +633,27 @@ const GRADIENT_STROKE_IN_SHARES: [Row; 31] =
 /// The rows of a gradient stroke whose taper lengths are in px.
 const GRADIENT_STROKE_IN_PX: [Row; 31] = joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Number));
 
+/// The levels of a map in a composition of nodes, by their numbers there.
+const PLAIN_LEVELS: &[(i64, &str)] = &[
+    (0, "red"),
+    (1, "green"),
+    (2, "blue"),
+    (3, "alpha"),
+    (4, "luminance"),
+];
+
 const STAR_TYPES: &[(i64, &str)] = &[(1, "star"), (2, "polygon")];
-/// A shape's direction: 1 is the default, clockwise, and 3 reverses it. The
-/// meaning of 2, which some paths, rectangles and ellipses store, is not
-/// known, so it is reported.
-const SHAPE_DIRECTIONS: &[(i64, &str)] = &[(1, "clockwise"), (3, "counterclockwise")];
+/// The direction a shape runs in, whose buttons stand beside the shape's name:
+/// its property is stored hidden, and counts all the same.
+pub(super) const SHAPE_DIRECTION: &str = "ADBE Vector Shape Direction";
+const SHAPE_DIRECTIONS: &[(i64, &str)] = &[
+    (1, "clockwise"),
+    // The first of the two buttons, pressed.
+    (2, "clockwise"),
+    (3, "counterclockwise"),
+];
+/// The same buttons on a path, which has a way it was drawn.
+const PATH_DIRECTIONS: &[(i64, &str)] = &[(1, "forward"), (2, "forward"), (3, "reversed")];
 /// Trim Multiple Shapes: simultaneously cuts each outline the same way,
 /// individually cuts them one after another as one line.
 const TRIM_MODES: &[(i64, &str)] = &[(1, "each"), (2, "joined")];
@@ -794,6 +814,8 @@ const MATTE_LEVELS: &[(i64, &str)] = &[
     (9, "full"),
     (10, "off"),
 ];
+/// What stays of a layer whose alpha is replaced.
+const MATTE_KEEPS: &[(i64, &str)] = &[(0, "color"), (1, "light")];
 /// The levels a channel is taken from, by the project's codes.
 const SHIFT_LEVELS: &[(i64, &str)] = &[
     (1, "alpha"),
@@ -860,8 +882,9 @@ const ON_OFF: &[(i64, &str)] = &[(1, "on"), (0, "off")];
 /// Whether a colour cycle runs smoothly between its stops.
 const INTERPOLATIONS: &[(i64, &str)] = &[(1, "on"), (0, "off")];
 const MAP_BEHAVIOURS: &[(i64, &str)] = &[(1, "center"), (2, "stretch"), (3, "tile")];
-const MAP_EDGES: &[(i64, &str)] = &[(0, "clear"), (1, "wrap")];
-const TILE_EDGES: &[(i64, &str)] = &[(0, "repeat"), (1, "mirror")];
+const MAP_EDGES: &[(i64, &str)] = &[(0, "clear"), (1, "wrap"), (2, "repeat")];
+/// The last is of a composition of nodes (D476).
+const TILE_EDGES: &[(i64, &str)] = &[(0, "repeat"), (1, "mirror"), (2, "hold")];
 const TILE_SHIFTS: &[(i64, &str)] = &[(0, "vertical"), (1, "horizontal")];
 const DISPLACEMENTS: &[(i64, &str)] = &[
     (1, "turbulent"),
@@ -1209,7 +1232,19 @@ const OVERFLOWS: &[(i64, &str)] = &[
     (4, "clip"),
 ];
 const DIMENSIONS: &[(i64, &str)] = &[(1, "both"), (2, "horizontal"), (3, "vertical")];
+
+/// What a bloat moves an outline about, which no layered project says: the
+/// name is ours, for a format whose player takes another middle.
+pub(crate) const BLOAT_CENTER: &str = "Bloat Center";
+
+/// What it says.
+const BLOAT_CENTERS: &[(i64, &str)] = &[(0, "box"), (1, "mean")];
+
+/// What a blur averages: the values as they are, or light.
+const BLUR_SPACES: &[(i64, &str)] = &[(0, "gamma"), (1, "linear")];
 const EDGES: &[(i64, &str)] = &[(0, "transparent"), (1, "repeat")];
+/// The same of a blur, with the one our own files of timelines need.
+const BLUR_EDGES: &[(i64, &str)] = &[(0, "transparent"), (1, "repeat"), (2, "mirror")];
 const MINIMAX_OPERATIONS: &[(i64, &str)] = &[
     (1, "minimum"),
     (2, "maximum"),
@@ -1279,7 +1314,7 @@ const STREAK_TYPES: &[Choices] = &[
 ];
 /// CC Lens' radius per unit of its Size, as a share of the diagonal of the
 /// layer's effect space: Size 100 spans that diagonal, so its radius is half
-/// of it (D156, D447). The effect space is the layer's source, else its
+/// of it (D156, D514). The effect space is the layer's source, else its
 /// composition, so a shape layer's lens is sized by its composition
 /// whatever the shape's own extent.
 const LENS_RADIUS_PER_SIZE: f64 = 0.01 / 2.0;
@@ -1527,8 +1562,8 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
 ];
 
 use Convert::{
-    Angles, Color, FromRest, Level, LightAngle, Number, OfDiagonal, OfWidth, Path, Percent, Point,
-    PointPercent, Times,
+    Angles, Color, FromRest, Less, Level, LightAngle, Number, OfDiagonal, OfWidth, Path, Percent,
+    PixelMiddle, Point, PointPercent, Shade, Times,
 };
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
@@ -2249,8 +2284,11 @@ const DEPTH_OF_FIELD_OFF: &str = "a setting of depth of field, which is off on t
 const IRIS_SHAPE: &str = "iris aperture shape, drawn as a Gaussian blur";
 
 /// A camera's options when depth of field is off (`ADBE Camera Options Group`).
-pub(super) static CAMERA_OPTIONS: [Row; 12] = [
+pub(super) static CAMERA_OPTIONS: [Row; 15] = [
     row("ADBE Camera Zoom", To::Prop("zoom"), Number, CameraZoom),
+    row(own_camera::NEAR, To::Prop("near"), Number, Absent),
+    row(own_camera::OPAQUE, To::Prop("opaque-at"), Number, Absent),
+    row(own_camera::CLEAR, To::Prop("clear-at"), Number, Absent),
     row(
         "ADBE Camera Depth of Field",
         To::OnlyDefault("depth of field (drawn sharp)"),
@@ -2310,8 +2348,11 @@ pub(super) static CAMERA_OPTIONS: [Row; 12] = [
 ];
 
 /// A camera's options when depth of field is on (`ADBE Camera Options Group`).
-pub(super) static CAMERA_OPTIONS_DOF: [Row; 12] = [
+pub(super) static CAMERA_OPTIONS_DOF: [Row; 15] = [
     row("ADBE Camera Zoom", To::Prop("zoom"), Number, CameraZoom),
+    row(own_camera::NEAR, To::Prop("near"), Number, Absent),
+    row(own_camera::OPAQUE, To::Prop("opaque-at"), Number, Absent),
+    row(own_camera::CLEAR, To::Prop("clear-at"), Number, Absent),
     row(
         "ADBE Camera Depth of Field",
         To::Ignore("enables camera depth of field"),
@@ -2402,7 +2443,7 @@ const VECTOR_TRANSFORM: [Row; 7] = [
     row(
         "ADBE Vector Skew Axis",
         To::Prop("skew-axis"),
-        Number,
+        Times(-1.0),
         Absent,
     ),
 ];
@@ -2983,10 +3024,10 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row(
-                "ADBE Vector Shape Direction",
-                To::OnlyDefault("reversed path direction"),
+                SHAPE_DIRECTION,
+                To::Setting("direction", SHAPE_DIRECTIONS),
                 Number,
-                Missing::Number(1.0),
+                Absent,
             ),
         ],
         parts: &[],
@@ -3010,10 +3051,10 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row(
-                "ADBE Vector Shape Direction",
-                To::OnlyDefault("reversed path direction"),
+                SHAPE_DIRECTION,
+                To::Setting("direction", SHAPE_DIRECTIONS),
                 Number,
-                Missing::Number(1.0),
+                Absent,
             ),
         ],
         parts: &[],
@@ -3074,7 +3115,7 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row(
-                "ADBE Vector Shape Direction",
+                SHAPE_DIRECTION,
                 To::Setting("direction", SHAPE_DIRECTIONS),
                 Number,
                 Absent,
@@ -3090,10 +3131,10 @@ pub(super) static KINDS: &[Kind] = &[
         rows: &[
             row("ADBE Vector Shape", To::Prop("path"), Path, Absent),
             row(
-                "ADBE Vector Shape Direction",
-                To::OnlyDefault("reversed path direction"),
+                SHAPE_DIRECTION,
+                To::Setting("direction", PATH_DIRECTIONS),
                 Number,
-                Missing::Number(1.0),
+                Absent,
             ),
         ],
         parts: &[],
@@ -3163,6 +3204,12 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Vector Grad Type",
                 To::Setting("type", GRADIENT_TYPES),
+                Number,
+                Absent,
+            ),
+            row(
+                own_gradient::PAST_ENDS,
+                To::Setting("past-ends", PAST_ENDS),
                 Number,
                 Absent,
             ),
@@ -3268,12 +3315,20 @@ pub(super) static KINDS: &[Kind] = &[
         match_name: "ADBE Vector Filter - Merge",
         item: "merge",
         table: &SHAPES,
-        rows: &[row(
-            "ADBE Vector Merge Type",
-            To::Setting("mode", MERGE_MODES),
-            Number,
-            Absent,
-        )],
+        rows: &[
+            row(
+                "ADBE Vector Merge Type",
+                To::Setting("mode", MERGE_MODES),
+                Number,
+                Absent,
+            ),
+            row(
+                own_merge::START,
+                To::Setting("start", MERGE_STARTS),
+                Number,
+                Absent,
+            ),
+        ],
         parts: &[],
         switch: None,
     },
@@ -3295,6 +3350,7 @@ pub(super) static KINDS: &[Kind] = &[
         item: "repeater",
         table: &SHAPES,
         rows: &[
+            row(own_text::STAGGER, To::Prop("stagger"), Number, Absent),
             row(
                 "ADBE Vector Repeater Copies",
                 To::Prop("copies"),
@@ -3433,7 +3489,7 @@ pub(super) static KINDS: &[Kind] = &[
                 "ADBE Vector Zigzag Size",
                 To::Prop("size"),
                 Number,
-                Missing::Number(10.0),
+                Missing::Number(5.0),
             ),
             row(
                 "ADBE Vector Zigzag Detail",
@@ -3444,6 +3500,27 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Vector Zigzag Points",
                 To::Setting("points", ZIGZAG_POINTS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Vector Filter - PB",
+        item: "bloat",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector PuckerBloat Amount",
+                To::Prop("amount"),
+                Percent,
+                Absent,
+            ),
+            row(
+                BLOAT_CENTER,
+                To::Setting("center", BLOAT_CENTERS),
                 Number,
                 Absent,
             ),
@@ -3465,6 +3542,12 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Vector Offset Line Join",
                 To::Setting("join", LINE_JOINS),
+                Number,
+                Absent,
+            ),
+            row(
+                own_offset::LOOPS,
+                To::Setting("loops", OFFSET_LOOPS),
                 Number,
                 Absent,
             ),
@@ -3631,7 +3714,12 @@ pub(super) static KINDS: &[Kind] = &[
             row("ADBE Text Rotation X", To::Prop("rotate-x"), Number, Absent),
             row("ADBE Text Rotation Y", To::Prop("rotate-y"), Number, Absent),
             row("ADBE Text Skew", To::Prop("skew"), Number, Absent),
-            row("ADBE Text Skew Axis", To::Prop("skew-axis"), Number, Absent),
+            row(
+                "ADBE Text Skew Axis",
+                To::Prop("skew-axis"),
+                Times(-1.0),
+                Absent,
+            ),
             row("ADBE Text Blur", To::Prop("blur"), Point, Absent),
             row("ADBE Text Opacity", To::Prop("opacity"), Percent, Absent),
             row("ADBE Text Fill Color", To::Prop("fill"), Color, Absent),
@@ -3702,6 +3790,9 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
+            row(own_text::STAGGER, To::Prop("stagger"), Number, Absent),
+            row(own_text::TURNS, To::Setting("order", TURNS), Number, Absent),
+            row(own_text::ABOUT, To::Setting("about", ABOUT), Number, Absent),
         ],
         parts: &[
             ("ADBE Text Selectors", Part::Items),
@@ -8012,17 +8103,17 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
-            row("ADBE Grid-0001", To::Prop("anchor"), Point, Parameter),
+            row("ADBE Grid-0001", To::Prop("anchor"), PixelMiddle, Parameter),
             row(
                 "ADBE Grid-0002",
                 To::Setting("size", GRID_SIZES),
                 Number,
                 Absent,
             ),
-            row("ADBE Grid-0003", To::Prop("corner"), Point, Parameter),
+            row("ADBE Grid-0003", To::Prop("corner"), PixelMiddle, Parameter),
             row("ADBE Grid-0004", To::Prop("width"), Number, Parameter),
             row("ADBE Grid-0005", To::Prop("height"), Number, Parameter),
-            row("ADBE Grid-0006", To::Prop("border"), Number, Parameter),
+            row("ADBE Grid-0006", To::Prop("border"), Less(1.0), Parameter),
             row(
                 "ADBE Grid-0007",
                 To::Ignore("a group of parameters"),
@@ -9539,13 +9630,43 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Gaussian Blur 2-0003",
-                To::Setting("edges", EDGES),
+                To::Setting("edges", BLUR_EDGES),
                 Number,
                 Absent,
             ),
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // The blur of a web player, which averages light: the match name is
+    // ours, for no effect of a layered project does.
+    Kind {
+        match_name: "LightBlur",
+        item: "gaussian-blur",
+        table: &EFFECTS,
+        rows: &[
+            row("LightBlur-0001", To::Prop("blurriness"), Number, Parameter),
+            row(
+                "LightBlur-0002",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "LightBlur-0003",
+                To::Setting("edges", EDGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "LightBlur-Space",
+                To::Setting("space", BLUR_SPACES),
                 Number,
                 Absent,
             ),
@@ -9759,6 +9880,191 @@ pub(super) static KINDS: &[Kind] = &[
                 Parameter,
             ),
         ],
+        parts: &[],
+        switch: None,
+    },
+    // Of a composition of nodes: one that throws light, and one of blocks
+    // of a size (D460).
+    Kind {
+        match_name: "PrismBlur",
+        item: "prism",
+        table: &EFFECTS,
+        rows: &[
+            row("PrismBlur-Distance", To::Prop("distance"), Number, Absent),
+            row("PrismBlur-Strength", To::Prop("strength"), Number, Absent),
+            row("PrismBlur-Center", To::Prop("center"), Point, Absent),
+            row("PrismBlur-Softness", To::Prop("softness"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Of a composition of nodes: the alpha of another picture (D490).
+    Kind {
+        match_name: "AlphaOf",
+        item: "set-matte",
+        table: &EFFECTS,
+        rows: &[
+            row("AlphaOf-Picture", To::Input, Number, Absent),
+            row(
+                "AlphaOf-Times",
+                To::Setting("composite", OFF_ON),
+                Number,
+                Absent,
+            ),
+            row(
+                "AlphaOf-Keeps",
+                To::Setting("keeps", MATTE_KEEPS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Of a composition of nodes: a move by a map (D466).
+    Kind {
+        match_name: "MapMove",
+        item: "displacement-map",
+        table: &EFFECTS,
+        rows: &[
+            row("MapMove-Map", To::Input, Number, Absent),
+            row("MapMove-Across", To::Prop("horizontal"), Number, Absent),
+            row("MapMove-Down", To::Prop("vertical"), Number, Absent),
+            row(
+                "MapMove-AcrossRest",
+                To::Prop("horizontal-rest"),
+                Number,
+                Absent,
+            ),
+            row(
+                "MapMove-DownRest",
+                To::Prop("vertical-rest"),
+                Number,
+                Absent,
+            ),
+            row(
+                "MapMove-AcrossFrom",
+                To::Setting("horizontal-from", PLAIN_LEVELS),
+                Number,
+                Absent,
+            ),
+            row(
+                "MapMove-DownFrom",
+                To::Setting("vertical-from", PLAIN_LEVELS),
+                Number,
+                Absent,
+            ),
+            row("MapMove-Zoom", To::Prop("zoom"), Number, Absent),
+            row("MapMove-Center", To::Prop("center"), Point, Absent),
+            row(
+                "MapMove-ZoomFrom",
+                To::Setting("zoom-from", PLAIN_LEVELS),
+                Number,
+                Absent,
+            ),
+            row(
+                "MapMove-Edges",
+                To::Setting("edges", MAP_EDGES),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Of a composition of nodes: a sheet in space (D474).
+    Kind {
+        match_name: "Sheet",
+        item: "sheet",
+        table: &EFFECTS,
+        rows: &[
+            row("Sheet-Map", To::Input, Number, Absent),
+            row("Sheet-Relief", To::Prop("relief"), Number, Absent),
+            row("Sheet-Lift", To::Prop("lift"), Number, Absent),
+            row("Sheet-Twist", To::Prop("twist"), Number, Absent),
+            row("Sheet-Scale", To::Prop("scale"), Number, Absent),
+            row("Sheet-Distance", To::Prop("distance"), Number, Absent),
+            row("Sheet-Zoom", To::Prop("zoom"), Number, Absent),
+            row("Sheet-Columns", To::Prop("columns"), Number, Absent),
+            row("Sheet-Rows", To::Prop("rows"), Number, Absent),
+            row("Sheet-Up", To::Prop("light-elevation"), Number, Absent),
+            row("Sheet-Right", To::Prop("light-azimuth"), Number, Absent),
+            row("Sheet-Diffuse", To::Prop("diffuse"), Number, Absent),
+            row("Sheet-Shine", To::Prop("specular"), Number, Absent),
+            row("Sheet-Sharp", To::Prop("shininess"), Number, Absent),
+            row("Sheet-Light", To::Prop("light-color"), Color, Absent),
+            row(
+                "Sheet-Lighting",
+                To::Setting("lighting", &[(0, "on"), (1, "off")]),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Of a composition of nodes: a noise (D465).
+    Kind {
+        match_name: "SimplexNoise",
+        item: "simplex-noise",
+        table: &EFFECTS,
+        rows: &[
+            row("SimplexNoise-Width", To::Prop("scale-x"), Number, Absent),
+            row("SimplexNoise-Height", To::Prop("scale-y"), Number, Absent),
+            row("SimplexNoise-Center", To::Prop("center"), Point, Absent),
+            row("SimplexNoise-Turn", To::Prop("rotation"), Number, Absent),
+            row("SimplexNoise-Depth", To::Prop("depth"), Number, Absent),
+            row("SimplexNoise-Detail", To::Prop("detail"), Number, Absent),
+            row(
+                "SimplexNoise-Contrast",
+                To::Prop("contrast"),
+                Number,
+                Absent,
+            ),
+            row(
+                "SimplexNoise-Brightness",
+                To::Prop("brightness"),
+                Number,
+                Absent,
+            ),
+            row("SimplexNoise-Low", To::Prop("low"), Shade, Absent),
+            row("SimplexNoise-High", To::Prop("high"), Shade, Absent),
+            row(
+                "SimplexNoise-Layers",
+                To::Setting("layers", &[(0, "plain"), (1, "folded")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "SimplexNoise-Polarity",
+                To::Setting("polarity", &[(0, "normal"), (1, "inverted")]),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "RowSlip",
+        item: "row-slip",
+        table: &EFFECTS,
+        rows: &[
+            row("RowSlip-Across", To::Prop("across"), Number, Absent),
+            row("RowSlip-Drop", To::Prop("drop"), Number, Absent),
+            row("RowSlip-Skew", To::Prop("skew"), Number, Absent),
+            row("RowSlip-Amplitude", To::Prop("amplitude"), Number, Absent),
+            row("RowSlip-Waves", To::Prop("waves"), Number, Absent),
+            row("RowSlip-Phase", To::Prop("phase"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "MosaicBlur",
+        item: "mosaic",
+        table: &EFFECTS,
+        rows: &[row("MosaicBlur-Block", To::Prop("block"), Number, Absent)],
         parts: &[],
         switch: None,
     },
@@ -10412,6 +10718,13 @@ pub(super) static KINDS: &[Kind] = &[
                 To::Setting("edges", EDGES),
                 Number,
                 Parameter,
+            ),
+            // Of a composition of nodes: the shape of what it looks over.
+            row(
+                "ADBE Minimax-Disc",
+                To::Setting("window", &[(0, "box"), (1, "disc")]),
+                Number,
+                Absent,
             ),
             row(
                 "ADBE Force CPU GPU",
@@ -11410,6 +11723,17 @@ const RANGE_ORDERS: &[(i64, &str)] = &[(0, "first"), (1, "random")];
 /// A text animator's `char-align` by the project's code, in the order its
 /// menu lists them: left (or top), center, right (or bottom), and adjust
 /// kerning.
+const TURNS: &[(i64, &str)] = &[
+    (0, "first"),
+    (1, "last"),
+    (2, "center"),
+    (3, "edges"),
+    (4, "drawn"),
+    (5, "scattered"),
+];
+
+const ABOUT: &[(i64, &str)] = &[(0, "own"), (1, "word"), (2, "line")];
+
 const CHARACTER_ALIGNMENTS: &[(i64, &str)] =
     &[(1, "left"), (2, "center"), (3, "right"), (4, "kerning")];
 

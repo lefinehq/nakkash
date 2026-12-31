@@ -15,7 +15,8 @@ fn text_draws(layer: &str, frame: f64) -> Vec<Node> {
     let state = session.frame(frame).unwrap();
     match &state.nodes[0].content {
         ContentState::Text { text, glyphs } => {
-            draws(text, glyphs, state.nodes[0].space.map(|w| (&state.view, w)))
+            let space = state.nodes[0].space.map(|w| (&state.view, w));
+            draws(text, glyphs, space, false)
         }
         other => panic!("not text: {other:?}"),
     }
@@ -409,4 +410,85 @@ fn a_shrunk_text_draws_its_glyphs_and_stroke_at_the_fitted_size() {
     };
     assert!((stroke.width - 4.0 * s).abs() < 1e-4, "{}", stroke.width);
     assert!((f64::from(glyphs_of(&fitted[1]).size) - 40.0 * s).abs() < 1e-3);
+}
+
+#[test]
+fn a_box_lies_behind_the_letters() {
+    let nodes = text_draws(
+        r##""text":"Hi yo","font":"Inter Variable 20","style":{"box":{"around":"word",
+            "pad":[4,2],"round":3,"fill":"#112233","stroke":"#FFFFFF","stroke-width":2}}"##,
+        0.0,
+    );
+    // Two words, each filled and edged, and then the letters.
+    let kinds: Vec<&str> = nodes
+        .iter()
+        .map(|node| match node {
+            Node::Path(path) if matches!(path.style, DrawStyle::Fill(_)) => "fill",
+            Node::Path(_) => "edge",
+            Node::Glyphs(_) => "letters",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(kinds, ["fill", "edge", "fill", "edge", "letters"]);
+}
+
+#[test]
+fn a_gradient_is_laid_over_each_letter_anew() {
+    let nodes = text_draws(
+        r##""text":"Hi","font":"Inter Variable 20","style":{"gradient":{
+            "stops":["#FF0000",[0.25,"#00FF00"],"#0000FF"],"angle":90,"around":"char"}}"##,
+        0.0,
+    );
+    assert_eq!(nodes.len(), 2);
+    let ends: Vec<(Point, Point)> = nodes
+        .iter()
+        .map(|node| match &glyphs_of(node).paint {
+            Paint::Gradient(gradient) => {
+                assert_eq!(gradient.stops.len(), 3);
+                match gradient.shape {
+                    GradientShape::Linear { start, end } => (start, end),
+                    _ => panic!("a line"),
+                }
+            }
+            Paint::Solid(_) => panic!("a gradient"),
+        })
+        .collect();
+    // Down through the middle of each letter.
+    for (start, end) in &ends {
+        assert!((start.x - end.x).abs() < 1e-9 && end.y > start.y);
+    }
+    assert!(ends[1].0.x > ends[0].0.x);
+}
+
+#[rstest]
+#[case::default("", Join::Miter)]
+#[case::round(r#","stroke-join":"round""#, Join::Round)]
+#[case::bevel(r#","stroke-join":"bevel""#, Join::Bevel)]
+fn a_stroke_joins_as_its_style_says(#[case] key: &str, #[case] join: Join) {
+    let nodes = text_draws(
+        &format!(r##""text":"H","font":"Inter Variable 20","style":{{"stroke":"#FF0000"{key}}}"##),
+        0.0,
+    );
+    let DrawStyle::Stroke(stroke) = &glyphs_of(&nodes[0]).style else {
+        panic!("a stroke first");
+    };
+    assert_eq!(stroke.join, join);
+}
+
+#[rstest]
+#[case::default("", nakkash_raster::WidthSpace::Layer)]
+#[case::screen(r#","stroke-space":"screen""#, nakkash_raster::WidthSpace::Screen)]
+#[case::canvas(r#","stroke-space":"canvas""#, nakkash_raster::WidthSpace::Canvas)]
+fn a_stroke_is_measured_as_its_style_says(
+    #[case] key: &str,
+    #[case] space: nakkash_raster::WidthSpace,
+) {
+    let nodes = text_draws(
+        &format!(r##""text":"H","font":"Inter Variable 20","style":{{"stroke":"#FF0000"{key}}}"##),
+        0.0,
+    );
+    let DrawStyle::Stroke(stroke) = &glyphs_of(&nodes[0]).style else {
+        panic!("a stroke first");
+    };
+    assert_eq!(stroke.space, space);
 }

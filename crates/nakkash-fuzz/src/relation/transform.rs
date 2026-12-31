@@ -339,7 +339,7 @@ fn point_lit_extrude(item: &Map<String, Value>) -> bool {
 
 /// Whether `item`, an effect in an `fx` list, is a `channel-combiner` whose
 /// conversion is non-linear or discontinuous across anti-aliased edge
-/// mixtures ([D431]).
+/// mixtures ([D498]).
 ///
 /// Anti-aliasing at 1× mixes adjacent fills and strokes inside one pixel
 /// before `channel-combiner` runs, whereas at 2× the colours stay on
@@ -353,7 +353,7 @@ fn point_lit_extrude(item: &Map<String, Value>) -> bool {
 /// a mean of 0.52 at 1×, dropping to 0.25 at 2×, 0.06 at 4× and 0.02 at
 /// 10×). Linear modes commute with 2 × 2 averaging and stay compared.
 ///
-/// [D431]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D431-supersample-leaves-out-non-linear-channel-combiner.md
+/// [D498]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D498-supersample-leaves-out-non-linear-channel-combiner.md
 fn nonlinear_channel_combiner(item: &Map<String, Value>) -> bool {
     let Some(from) = item.get("channel-combiner").and_then(Value::as_str) else {
         return false;
@@ -419,7 +419,7 @@ const MOST_NESTING: usize = 64;
 /// Every root layer moved into a composition shown at twice its size on a
 /// canvas twice the size; none when the scene draws something of
 /// [`ON_THE_GRID`], a non-linear `channel-combiner`
-/// (`nonlinear_channel_combiner`, [D431]), dashes finer than
+/// (`nonlinear_channel_combiner`, [D498]), dashes finer than
 /// [`LEAST_DASH_REPEAT`] or an extrusion a point light shades
 /// (`point_lit_extrude`), and none when its camera draws a 3D layer
 /// (`drawn_in_depth`). The instance collapses its composition, so its
@@ -428,7 +428,7 @@ const MOST_NESTING: usize = 64;
 /// drawing at a finer grid.
 ///
 /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
-/// [D431]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D431-supersample-leaves-out-non-linear-channel-combiner.md
+/// [D498]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D498-supersample-leaves-out-non-linear-channel-combiner.md
 pub fn supersample(scene: &Value) -> Option<Other> {
     if drawn_on_the_grid(scene) || drawn_in_depth(scene) {
         return None;

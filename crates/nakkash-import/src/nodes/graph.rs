@@ -15,6 +15,13 @@ const MAX_STEPS: usize = 64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Id(usize);
 
+impl Id {
+    /// Its place as a number.
+    pub(super) fn number(self) -> u32 {
+        u32::try_from(self.0).unwrap_or(u32::MAX)
+    }
+}
+
 /// One output of a tool.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct Port {
@@ -199,6 +206,12 @@ impl<'c> Graph<'c> {
             }
         }
         used
+    }
+
+    /// Whether something is wired to the input `name` of `id`.
+    pub(super) fn wired(&self, id: Id, name: &str) -> bool {
+        let mut inputs = self.tool(id).inputs.iter();
+        inputs.any(|input| input.name == name && input.link.is_some())
     }
 
     /// Whether a group around `id` publishes the input `name` of it.

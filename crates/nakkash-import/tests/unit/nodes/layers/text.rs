@@ -8,10 +8,6 @@ use super::*;
 use crate::nodes::layers::Lowered;
 use crate::nodes::layers::tests::{lowered, notes, top, value};
 
-/// What a text is named for that does not hang from its bottom.
-const READING: &str =
-    "T: how high a text stands that hangs from its top or middle (by its capitals)";
-
 /// A text with `inputs`, and `more` tools.
 fn text(inputs: &str, more: &str) -> Lowered {
     lowered(&format!(
@@ -52,24 +48,35 @@ fn a_text_stays_text() {
         value(layer, "ADBE Position", 0.0),
         Some(Kept::Vector3([50.0, 25.0, 0.0]))
     );
-    // Half a capital above the foot of its one line.
+    // On the foot of its one line, less half of what its font says.
     assert_eq!(
         value(layer, "ADBE Anchor Point", 0.0),
-        Some(Kept::Vector3([0.0, -8.0 * CAPITAL, 0.0]))
+        Some(Kept::Vector3([0.0, 0.0, 0.0]))
     );
-    assert_eq!(notes(&made), [READING]);
+    assert_eq!(
+        made_of.frame,
+        TextFrame::Hung {
+            by: 0.5,
+            whole: false,
+            moves: false,
+            round: false,
+            aside: 0.0,
+        }
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[rstest]
-#[case::its_left(-1, 0, Justification::Left, (16.0 - 16.0 * CAPITAL) / 2.0)]
+#[case::its_left(-1, 0, Justification::Left, 8.0, 0.5)]
 // The foot of its last line, whatever the font.
-#[case::its_right_bottom(1, 1, Justification::Right, 16.0)]
-#[case::its_top(0, -1, Justification::Center, -16.0 * CAPITAL)]
+#[case::its_right_bottom(1, 1, Justification::Right, 16.0, 0.0)]
+#[case::its_top(0, -1, Justification::Center, 0.0, 1.0)]
 fn a_text_hangs_from_the_side_it_says(
     #[case] across: i8,
     #[case] up: i8,
     #[case] justification: Justification,
     #[case] anchor: f64,
+    #[case] by: f64,
 ) {
     let made = text(
         &format!(
@@ -87,6 +94,16 @@ fn a_text_hangs_from_the_side_it_says(
         panic!("an anchor");
     };
     assert!((y - anchor).abs() < 1e-9, "{y}");
+    assert_eq!(
+        document(&made, 0.0).frame,
+        TextFrame::Hung {
+            by,
+            whole: false,
+            moves: false,
+            round: false,
+            aside: 0.0,
+        }
+    );
 }
 
 #[test]
@@ -136,31 +153,16 @@ fn a_modifier_on_the_words_gives_the_words_alone() {
         "Follow = StyledTextFollower { Inputs = { Text = Input { Value = \"Hello\" } } },",
     );
     assert_eq!(document(&made, 0.0).text, "Hello");
-    assert_eq!(
-        notes(&made),
-        [
-            "T: a `StyledTextFollower` modifier on its words (the words alone)",
-            READING,
-        ]
-    );
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[test]
-fn shading_elements_after_the_first_are_named_whole() {
+fn what_of_a_text_is_not_drawn_is_named() {
     let made = text(
-        "StyledText = Input { Value = \"Hello\" }, Enabled2 = Input { Value = 1 },
-         Thickness2 = Input { Value = 0.08 }, Red2 = Input { Value = 1 },
-         LayoutWidth = Input { Value = 1.2 }",
+        "StyledText = Input { Value = \"Hello\" }, LayoutWidth = Input { Value = 1.2 }",
         "",
     );
-    assert_eq!(
-        notes(&made),
-        [
-            "T: shading element 2, such as an outline or a shadow (left out)",
-            READING,
-            "T: `LayoutWidth` of a `TextPlus`",
-        ]
-    );
+    assert_eq!(notes(&made), ["T: `LayoutWidth` of a `TextPlus`"]);
 }
 
 #[test]
@@ -181,7 +183,7 @@ fn an_expression_may_count() {
         [at(0.0), at(4.0), at(5.0), at(19.0)],
         ["0%", "0%", "1%", "3%"]
     );
-    assert_eq!(notes(&made), [READING]);
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[test]
@@ -234,5 +236,141 @@ fn a_text_that_changes_its_font_is_one_for_each() {
             ("OpenSans-Bold".to_owned(), 0.4, end)
         ]
     );
-    assert_eq!(notes(&made), [READING]);
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_layout_that_grows_scales_the_text() {
+    let made = text(
+        "StyledText = Input { Value = \"Hello\" }, Size = Input { Value = 0.1 },
+         LayoutSize = Input { SourceOp = \"Grows\", Source = \"Value\" }",
+        "Grows = BezierSpline { KeyFrames = { [0] = { 0.5, Flags = { Linear = true } },
+             [10] = { 1, Flags = { Linear = true } } } },",
+    );
+    let scale = |frame: f64| {
+        let scale = value(&top(&made)[0], "ADBE Scale", frame / 10.0).expect("a scale");
+        scale.numbers().expect("numbers")[0]
+    };
+    let grown = scale(10.0) / scale(0.0);
+    assert!((grown - 2.0).abs() < 1e-6, "{grown}");
+}
+
+#[test]
+fn a_text_lies_over_the_colour_behind_it() {
+    let made = text(
+        "StyledText = Input { Value = \"Hello\" }, Red = Input { Value = 0.5 },
+         Alpha = Input { Value = 0.25 }",
+        "",
+    );
+    let layers = top(&made);
+    assert_eq!(layers.len(), 2);
+    assert_eq!(layers[0].kind, LayerKind::Text);
+    assert_eq!(
+        value(&layers[1], "ADBE Opacity", 0.0),
+        Some(Kept::Number(0.25))
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn lines_spread_from_what_the_text_hangs_by() {
+    let made = text(
+        "StyledText = Input { Value = \"One\\nTwo\" }, Size = Input { Value = 0.1 },
+         VerticalTopCenterBottom = Input { Value = 1 },
+         LineSpacing = Input { SourceOp = \"Apart\", Source = \"Value\" }",
+        "Apart = BezierSpline { KeyFrames = {
+             [0] = { 1, Flags = { Linear = true } }, [10] = { 2 } } },",
+    );
+    // Lines of 16 px that end 32 px apart, the last where it was.
+    let layer = &top(&made)[0];
+    let at = |name: &str| value(layer, name, 1.0);
+    assert_eq!(
+        [at("ADBE Text Line Spacing"), at("ADBE Text Position 3D")],
+        [
+            Kept::Vector3([0.0, 16.0, 0.0]),
+            Kept::Vector3([0.0, -16.0, 0.0])
+        ]
+        .map(Some)
+    );
+    assert_eq!(
+        at("ADBE Anchor Point"),
+        Some(Kept::Vector3([0.0, 16.0, 0.0]))
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[rstest]
+#[case::around(2, "", 5)]
+#[case::along(
+    3,
+    "Path = Input { Value = Polyline { Points = { { X = -0.4, Y = 0 }, { X = 0.4, Y = 0.1 } } } }",
+    2
+)]
+fn a_text_is_set_along_an_outline(#[case] layout: u32, #[case] path: &str, #[case] points: usize) {
+    let made = text(
+        &format!(
+            "StyledText = Input {{ Value = \"Hello\" }}, LayoutType = Input {{ Value = {layout} }}, {path}"
+        ),
+        "",
+    );
+    let layer = &top(&made)[0];
+    let Some(Kept::Path(outline)) = value(layer, "ADBE Mask Shape", 0.0) else {
+        panic!("an outline");
+    };
+    assert_eq!(outline.vertices.len(), points);
+    assert_eq!(value(layer, "ADBE Text Path", 0.0), Some(Kept::Mask(1)));
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn a_text_around_a_circle_goes_with_it() {
+    let made = text(
+        "StyledText = Input { Value = \"Hello\" }, LayoutType = Input { Value = 2 },
+         LayoutWidth = Input { Value = 0.4 }, HorizontalLeftCenterRight = Input { Value = -1 }",
+        "",
+    );
+    let layer = &top(&made)[0];
+    let Some(Kept::Path(outline)) = value(layer, "ADBE Mask Shape", 0.0) else {
+        panic!("an outline");
+    };
+    // From its foot by its left: 0.4 widths of 200 px across.
+    assert_eq!(outline.vertices[0].point, [0.0, 40.0]);
+    assert_eq!(outline.vertices[1].point, [-40.0, 0.0]);
+    let TextFrame::Hung { round, .. } = document(&made, 0.0).frame else {
+        panic!("a text that hangs");
+    };
+    assert!(round);
+    // Its left is at the top, half of the way around.
+    let Some(Kept::Number(first)) = value(layer, "ADBE Text First Margin", 0.0) else {
+        panic!("a margin");
+    };
+    assert!((first - 40.0 * std::f64::consts::PI).abs() < 0.1, "{first}");
+}
+
+#[rstest]
+#[case::its_top(1, 0.0, [100.0, 5.0])]
+#[case::its_bottom(1, 1.0, [100.0, 95.0])]
+#[case::across(2, 1.0, [160.0, 50.0])]
+#[case::neither(3, 1.0, [100.0, 50.0])]
+fn a_text_is_scrolled_through_its_frame(
+    #[case] way: u32,
+    #[case] at: f64,
+    #[case] expected: [f64; 2],
+) {
+    let made = text(
+        &format!(
+            "StyledText = Input {{ Value = \"Hello\" }}, Size = Input {{ Value = 0.25 }},
+             LayoutType = Input {{ Value = 1 }}, LayoutWidth = Input {{ Value = 0.5 }},
+             LayoutHeight = Input {{ Value = 0.5 }}, Scroll = Input {{ Value = {way} }},
+             ScrollPosition = Input {{ Value = {at} }}"
+        ),
+        "",
+    );
+    let Some(Kept::Vector3([x, y, _])) = value(&top(&made)[0], "ADBE Position", 0.0) else {
+        panic!("a position");
+    };
+    assert!(
+        (x - expected[0]).abs() < 1e-9 && (y - expected[1]).abs() < 1e-9,
+        "{x} {y}"
+    );
 }

@@ -6,6 +6,41 @@ The project was named motion until 2026-11-17, when it became nakkash ([D73](doc
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
+Every scene that 1.1.0 reads, 1.2.0 reads. Three things draw differently: a clip stored on its side is shown upright, so take out a rotation you added to correct one; HLG and PQ clips are shown in standard range; and `simple-choker` also chokes a translucent matte. A clip that nakkash finds no frame in is now an error, where it drew nothing. Video files have more keyframes. For users of the crates, `CheckRule` has three more variants, `nakkash_query`'s `Code` four, and `nakkash_video`'s `Track` one more field. The entries under Changed and Fixed say how.
+
+### Added
+
+- Films can be written in TypeScript: `@nakkash/sdk` is on npm, for Bun and Node 22 or newer, with [a guide](docs/guide/sdk.md) and a part in the agent skill.
+- H.265 clips (`hvc1`, `hev1`) play on macOS, through the system's decoder. HLG and PQ clips, as phones record them, are shown in standard range, as macOS shows them ([D431](docs/design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md)).
+- `nakkash render --keyframe-every 0.5s` puts a keyframe in a video file at least that often, so a player or an editor jumps to any moment at once; a batch variant takes it as `keyframe_every` ([D430](docs/design/decisions/D430-a-video-has-a-keyframe-every-so-many-seconds.md)).
+- `nakkash check` reports a `video` layer that shows when its clip has no frame, and so draws nothing: `W no_frame shot 30-79f 1.7s >0` ([D428](docs/design/decisions/D428-a-video-layer-with-nothing-to-draw-is-reported.md)).
+- `nakkash check` reports a picture or a clip drawn at more than 2 times its own size, through its box, scale, pivots and compositions: `W upscale shot 12-40f 3x >2` ([D429](docs/design/decisions/D429-a-picture-drawn-far-above-its-own-size-is-reported.md)).
+- `nakkash check` reports a film of 10 s and longer whose picture does not change at all for more than 1.5 s: `W still scene 899-999f 1.7s >1.5` ([D432](docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md)).
+- `nakkash check` reports a stretch in which every text on screen is too small to read on a phone: `W small_text eta 120-300f 22px <32` ([D432](docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md)).
+- `nakkash-film`, an agent skill, directs a film from an open brief: the argument, the words on screen, eight cuts as ready scenes, a pace pass and a review of the export. It is adapted from Cinetic Studio by Leonxlnx, under the MIT licence. `nakkash skill install` brings it with the others, and `nakkash skill install nakkash-film` alone.
+- `nakkash-launch`, an agent skill, makes a launch video from the project in the folder, or from a website, without a brief: it reads the code or the page, plans the film, and delivers the video, a poster and a caption. It is adapted from brag by Shunit Haviv Hakimi, under the MIT licence.
+- `nakkash-shots`, an agent skill with twenty-two known film shots as ready scenes, such as a crane shot, a snap zoom and a logo close, and a TypeScript script that places one in a film under names of its own. The techniques were learned from video-shotcraft by Wei Yihao.
+- `nakkash-data`, an agent skill that turns a small table into a chart film: a count, bars, a line, a race, shares, a before and after, or stairs. Its TypeScript script prints what each frame must say, to compare with the table. It is adapted from motion-skills by iart.ai, under the MIT licence.
+- `nakkash-sound`, an agent skill that gives a film its sound: effects made from words by earshot by Leon Lin, each loudest on the frame it belongs to and set against the music, and a mix at web loudness. Its loudness meter is held to the EBU Tech 3341 test signals.
+
+### Changed
+
+- A video file has a keyframe at least every 1 s at `draft`, 2 s at `web` and 0.5 s at `master`, where it had one every 240 frames in each. On a 19.5 s film the files are 3 % smaller to 9 % larger ([D430](docs/design/decisions/D430-a-video-has-a-keyframe-every-so-many-seconds.md)).
+
+### Removed
+
+- Removed the Python-based `nakkash-gradient-bg` built-in agent skill and its Python scripts (`skills/nakkash-gradient-bg/`).
+
+### Fixed
+
+- `simple-choker` blurs the matte and keeps its top third, so a translucent matte is choked too: a box that fades in under one no longer shows too early ([D427](docs/design/decisions/D427-a-choke-blurs-the-matte-and-keeps-its-top-third.md)).
+- `@nakkash/sdk` finds the pictures, clips, sounds and fonts a scene names by a relative path: they are read from the folder the program runs in, or from `cwd`. They were looked for in a temporary folder, and not found unless the scene was kept with `--write` (`packages/sdk`, `1.1.1`).
+- A clip stored on its side, as phones store upright video, is shown upright, in every codec ([D431](docs/design/decisions/D431-h-265-footage-decodes-through-the-system-decoder.md)).
+- Seeking back in a clip with open groups of pictures to a frame passed over on the way finds it. It was an error, `the decoder gave no picture for a sample`.
+- An MP4 clip in fragments (`moof`), as screen recorders write them, plays. It drew nothing, and the render ended with success. A clip with no frame at all is an error ([D428](docs/design/decisions/D428-a-video-layer-with-nothing-to-draw-is-reported.md)).
+
 ## [1.1.0] - 2026-12-25
 
 Every scene that 1.0.0 reads, 1.1.0 reads. Some draw differently, because an effect did not match the original: `light-burst` no longer adds the layer to its rays, `stereo-3d` shifts each eye by `convergence` and swaps the right way round, the feather of a mask is about a quarter wider, the lean of faux italic text follows its stretch, letters of fonts with CFF outlines are 0.7 % larger, pictures drawn smaller than their size are sharper, and `vortex` and `textured-quad` particles, `displacement-map` over transparency or on an adjusting layer, `blob`, and `hue-saturation` with `colorize` changed. The entries under Fixed say how. Compare a frame before you render an old scene again.

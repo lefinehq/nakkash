@@ -83,7 +83,7 @@ fn backend(
     length_size: usize,
     colour: Colour,
 ) -> Result<Box<dyn Decoder>> {
-    crate::toolbox::Avc::new(record, length_size, track.width, track.height, colour)
+    crate::toolbox::System::avc(record, length_size, (track.width, track.height), colour)
         .map(|d| Box::new(d) as Box<dyn Decoder>)
 }
 

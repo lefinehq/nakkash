@@ -50,6 +50,15 @@ fn blinking() -> String {
     )
 }
 
+/// The video crate's test clip, 32 by 16 px and 1 s long, with `keys`.
+fn clip(keys: &str) -> String {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../nakkash-video/tests/fixtures/rgb.mov"
+    );
+    format!(r#"{{"id":"clip","video":"{file}","at":"center center",{keys}}}"#)
+}
+
 #[rstest]
 #[case::offscreen(
     r##"{"id":"card","rect":"300x100","fill":"#FFFFFF","at":"center 1100"}"##,
@@ -77,6 +86,8 @@ fn blinking() -> String {
     "contrast"
 )]
 #[case::flash(&blinking(), "flash")]
+#[case::no_frame(&clip(r#""box":[64,32]"#), "no_frame")]
+#[case::upscale(&clip(r#""box":[96,48],"span":"0s-1s""#), "upscale")]
 fn each_planted_defect_trips_its_rule_and_no_other(#[case] layers: &str, #[case] rule: &str) {
     assert_eq!(tripped(layers), BTreeSet::from([rule.to_string()]));
 }
@@ -88,6 +99,7 @@ fn the_same_scenes_without_their_defects_trip_nothing() {
         r##"{"id":"card","rect":"100x100","fill":"#FFFFFF","at":"300 center","anim":{"x":"300 -> 500 @0-60f out-cubic"}}"##,
         r##"{"id":"title","text":"Launch Week","font":"Inter Variable 96 700","fill":"#FFFFFF","at":"center center"}"##,
         &sliding(4),
+        &clip(r#""box":[64,32],"span":"0s-1s""#),
     ] {
         assert_eq!(tripped(calm), BTreeSet::new(), "{calm}");
     }

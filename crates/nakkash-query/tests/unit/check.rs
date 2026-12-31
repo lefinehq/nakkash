@@ -425,19 +425,19 @@ const DRIFT: &str = r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"180f","b
 #[test]
 fn a_layer_placed_by_position_is_fixed_by_its_position() {
     // `at` would clash with its `position`; the fix moves that instead, in
-    // its own coordinates: 69 px past the right edge, back to 1824.
+    // its own coordinates: 63 px past the right edge, back to 1824.
     let r = check_json(BY_POSITION);
-    assert_eq!(fix_of(&r, "title"), Some("title position=[155,600]"), "{r}");
+    assert_eq!(fix_of(&r, "title"), Some("title position=[161,600]"), "{r}");
 }
 
 #[rstest]
-// Centred, 1762.8 px of words in a 1728 px safe area: 17.4 px past each
+// Centred, 1755.6 px of words in a 1728 px safe area: 13.8 px past each
 // side. It needs no move.
-#[case::centred_in_the_canvas(960, Code::Unsafe, 18.0, "title scale=0.98")]
-// The shipped fix: on the canvas, still 95.4 px past the safe area.
-#[case::where_a_move_alone_left_it(1038, Code::Unsafe, 96.0, r#"title at="960 520" scale=0.98"#)]
-// The repro: 27 px past the canvas.
-#[case::past_the_canvas(1065, Code::Offscreen, 27.0, r#"title at="960 520" scale=0.98"#)]
+#[case::centred_in_the_canvas(960, Code::Unsafe, 14.0, "title scale=0.98")]
+// The shipped fix: on the canvas, still 91.8 px past the safe area.
+#[case::where_a_move_alone_left_it(1038, Code::Unsafe, 92.0, r#"title at="963 520" scale=0.98"#)]
+// The repro: 23 px past the canvas.
+#[case::past_the_canvas(1065, Code::Offscreen, 23.0, r#"title at="963 520" scale=0.98"#)]
 fn text_wider_than_the_safe_area_is_unsafe_and_its_fix_scales_it(
     #[case] x: u32,
     #[case] code: Code,
@@ -450,7 +450,7 @@ fn text_wider_than_the_safe_area_is_unsafe_and_its_fix_scales_it(
         [("title".into(), code, 0..=59, Measure::Overshoot(amount))],
         "{r}"
     );
-    // Moving cannot bring it in: the fix scales it to fit, and centres it.
+    // Moving cannot bring it in: the fix scales it to fit, and moves it in.
     assert_eq!(fix_of(&r, "title"), Some(fix), "{r}");
 }
 
@@ -464,7 +464,7 @@ fn a_shape_wider_than_the_safe_area_still_bleeds() {
 #[test]
 fn a_title_under_a_drifting_pivot_gets_a_fix() {
     // The repro gave no fix; the drift only moves the pivot. The sweep of
-    // the words and the drift, 1913 px, is wider than the safe area, so the
+    // the words and the drift, 1906 px, is wider than the safe area, so the
     // fix scales them too.
     let r = check_json(DRIFT);
     assert_eq!(
@@ -473,12 +473,12 @@ fn a_title_under_a_drifting_pivot_gets_a_fix() {
             "title".into(),
             Code::Offscreen,
             37..=179,
-            Measure::Overshoot(284.0)
+            Measure::Overshoot(280.0)
         )]
     );
     assert_eq!(
         fix_of(&r, "title"),
-        Some(r#"title at="706 500" scale=0.9"#),
+        Some(r#"title at="709 500" scale=0.9"#),
         "{r}"
     );
 }
@@ -1489,7 +1489,7 @@ fn a_camera_off_the_canvas_is_not_checked(#[case] layers: &str) {
 /// A light is not measured by the layout rules: it draws nothing, and its
 /// world transform holds its 3D orientation, so a 2D fix line computed for
 /// it fails to clear or moves it further off (`relation-fix-clears-light-19`,
-/// [D436]).
+/// [D503]).
 #[rstest]
 #[case::point_light_with_orient_and_anchor(
     r#"{"id":"l1","light":"point","at":"center 300","anchor":[62.01,89.18],"orient":[-120,-158,86]}"#

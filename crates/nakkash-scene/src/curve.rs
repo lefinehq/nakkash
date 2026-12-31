@@ -71,12 +71,12 @@ impl Ease {
     /// handle's rise exceeds `length`, it is scaled back along its tangent ray
     /// so the speed at the key is preserved while the rise lands on `length`
     /// (`reach' = reach * (length / rise)`). A negative rise is clamped to `0`
-    /// so a spatial speed curve does not leave backwards ([D452]).
+    /// so a spatial speed curve does not leave backwards ([D519]).
     ///
     /// Non-speed curves (`Bezier`, `Shaped`, `Spring`, …) are left untouched
     /// so an explicitly authored overshooting curve still extends past the end.
     ///
-    /// [D452]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D452-ray-scale-overshooting-spatial-speed-handles.md
+    /// [D519]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D519-ray-scale-overshooting-spatial-speed-handles.md
     pub fn along_path(curve: Curve, length: f64, seconds: f64) -> Ease {
         match curve {
             Curve::Speed {

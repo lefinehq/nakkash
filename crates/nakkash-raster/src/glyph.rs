@@ -1,5 +1,5 @@
-//! Glyph outlines as paths, for the strokes the rasteriser's own glyph runs
-//! cannot draw.
+//! Glyph outlines as paths, so their curves are broken as finely as those of
+//! every other path ([`crate::fine`]).
 //!
 //! The rasteriser strokes a glyph before its [`GlyphDraw::glyph_transform`],
 //! so a stretched or slanted glyph gets a stroke stretched and slanted with
@@ -10,15 +10,16 @@
 
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
-use skrifa::{FontRef, GlyphId, MetadataProvider};
+use skrifa::raw::TableProvider as _;
+use skrifa::{FontRef, GlyphId, MetadataProvider, Tag};
 use vello_cpu::kurbo::{Affine, BezPath};
 
 use crate::list::GlyphDraw;
 
 /// The outline of each glyph of `draw` where it is drawn, shaped by its
 /// glyph transform, in the layer's coordinates. A glyph with no outline,
-/// such as a space, gives none; `None` when the font cannot be read or a
-/// glyph is not an outline of it.
+/// such as a space, gives none; `None` when the font cannot be read, a
+/// glyph is not an outline of it, or the font draws some in colours.
 pub(crate) fn outlines(draw: &GlyphDraw) -> Option<Vec<BezPath>> {
     let font = FontRef::from_index(draw.font.data.data(), draw.font.index).ok()?;
     let coords: Vec<NormalizedCoord> = draw
@@ -26,6 +27,14 @@ pub(crate) fn outlines(draw: &GlyphDraw) -> Option<Vec<BezPath>> {
         .iter()
         .map(|&c| NormalizedCoord::from_bits(c))
         .collect();
+    // A coloured glyph may have an outline too, which is not what it shows.
+    let coloured = [b"COLR", b"CBDT", b"sbix"];
+    if coloured
+        .iter()
+        .any(|tag| font.data_for_tag(Tag::new(tag)).is_some())
+    {
+        return None;
+    }
     let location = LocationRef::new(&coords);
     let glyphs = font.outline_glyphs();
     // Outlines are y-up; the glyph's own transform shapes them about its origin.

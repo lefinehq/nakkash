@@ -10,7 +10,6 @@ imported `Out`
   footage without a file it can use (1):
     /shoot/photo.png (image, 640x1080): image footage it cannot find
   unsupported:
-    how high a text stands that hangs from its top or middle (by its capitals) (1): Title/Words
     image footage it cannot find (drawn as nothing) (1): Out/Photo
     the size of its files, which it does not state (taken as its picture's) (1): composition
 {
@@ -97,7 +96,7 @@ imported `Out`
       "text": "$styledtext",
       "anchor": [
         0,
-        -14.933333
+        0
       ],
       "position": "$place",
       "font": "OpenSans-Bold 51.2",

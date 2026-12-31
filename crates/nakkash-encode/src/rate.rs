@@ -8,6 +8,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use nakkash_format::units::Time;
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::video::{Codec, VideoQuality, VideoSpec};
@@ -209,7 +210,7 @@ fn significant(value: f64) -> String {
 
 /// How a video file is encoded: its codec, its quality, and the bitrate it
 /// aims at when it is not the quality's constant quality.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VideoSettings {
     /// The codec.
     pub codec: Codec,
@@ -222,6 +223,10 @@ pub struct VideoSettings {
     /// first: an encoder that can change its rate as it goes then steers
     /// its bits so the whole video lands on [`VideoSettings::bitrate`].
     pub frames: Option<u64>,
+    /// A keyframe at least this often, from `--keyframe-every`; the
+    /// quality's own interval when `None`
+    /// ([`VideoQuality::keyframe_seconds`]).
+    pub keyframe_every: Option<Time>,
 }
 
 impl VideoSettings {
@@ -232,7 +237,19 @@ impl VideoSettings {
             quality: codec.default_quality(),
             bitrate: None,
             frames: None,
+            keyframe_every: None,
         }
+    }
+
+    /// The most frames from one keyframe to the next at `fps` frames a
+    /// second: the interval rounded down, so no gap is longer, and never
+    /// under one frame.
+    pub fn keyframe_interval(&self, fps: f64) -> u32 {
+        let every = self
+            .keyframe_every
+            .unwrap_or(Time::Seconds(self.quality.keyframe_seconds()));
+        // The system's encoders count frames in 31 bits.
+        every.to_frames(fps).floor().clamp(1.0, f64::from(i32::MAX)) as u32
     }
 
     /// How the encoder of a `spec`-sized video spends its bits.
@@ -388,6 +405,19 @@ impl Budget {
 }
 
 impl VideoQuality {
+    /// The longest a video at this quality goes without a keyframe, in
+    /// seconds ([D430]): a player or an editor that jumps to a moment
+    /// decodes from the keyframe before it.
+    ///
+    /// [D430]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D430-a-video-has-a-keyframe-every-so-many-seconds.md
+    pub fn keyframe_seconds(self) -> f64 {
+        match self {
+            VideoQuality::Draft => 1.0,
+            VideoQuality::Web => 2.0,
+            VideoQuality::Master => 0.5,
+        }
+    }
+
     /// Bits a pixel a frame each quality's video is held under, so noise
     /// such as film grain, which no encoder can predict, cannot make a file
     /// of any size: at 1080p and 30 fps, 62.2 million pixels a second.

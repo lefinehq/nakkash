@@ -44,6 +44,20 @@ fn soft_light_one(b: f32, s: f32) -> f32 {
     return b + (2.0 * s - 1.0) * (d - b);
 }
 
+fn divide_one(b: f32, s: f32) -> f32 {
+    if s > 0.0 {
+        return min(b / s, 1.0);
+    }
+    // Nothing divided by nothing is still nothing.
+    if b <= 0.0 {
+        return 0.0;
+    }
+    return 1.0;
+}
+
+// Less than a level of 16 bits: sums this close are the same.
+const LEVEL: f32 = 1e-5;
+
 fn separable(mode: u32, b: f32, s: f32) -> f32 {
     switch mode {
         case MODE_MULTIPLY: { return b * s; }
@@ -59,6 +73,21 @@ fn separable(mode: u32, b: f32, s: f32) -> f32 {
         case MODE_EXCLUSION: { return b + s - 2.0 * b * s; }
         case MODE_LINEAR_LIGHT: { return clamp(b + 2.0 * s - 1.0, 0.0, 1.0); }
         case MODE_SUBTRACT: { return max(b - s, 0.0); }
+        case MODE_DIVIDE: { return divide_one(b, s); }
+        case MODE_LINEAR_BURN: { return max(b + s - 1.0, 0.0); }
+        case MODE_VIVID_LIGHT: {
+            if s <= 0.5 {
+                return color_burn_one(b, 2.0 * s);
+            }
+            return color_dodge_one(b, 2.0 * s - 1.0);
+        }
+        case MODE_PIN_LIGHT: {
+            if s <= 0.5 {
+                return min(b, 2.0 * s);
+            }
+            return max(b, 2.0 * s - 1.0);
+        }
+        case MODE_HARD_MIX: { return select(0.0, 1.0, b + s >= 1.0 - LEVEL); }
         default: { return s; }
     }
 }
@@ -99,6 +128,29 @@ fn set_sat(c: vec3<f32>, s: f32) -> vec3<f32> {
     return vec3(0.0);
 }
 
+// The weights of the colours in the luma of HD video, and of SD video.
+const HD: vec3<f32> = vec3(0.2126, 0.7152, 0.0722);
+const SD: vec3<f32> = vec3(0.299, 0.587, 0.114);
+
+// `c` moved to the luma `other` has by `weights`, each channel stopped at 0
+// and 1.
+fn stopped(c: vec3<f32>, other: vec3<f32>, weights: vec3<f32>) -> vec3<f32> {
+    let d = dot(other, weights) - dot(c, weights);
+    return clamp(c + vec3(d), vec3(0.0), vec3(1.0));
+}
+
+// As `set_sat`, with a grey taken as a red.
+fn stretched(c: vec3<f32>, s: f32) -> vec3<f32> {
+    if sat(c) > 0.0 {
+        return set_sat(c, s);
+    }
+    return vec3(s, 0.0, 0.0);
+}
+
+fn total(c: vec3<f32>) -> f32 {
+    return c.r + c.g + c.b;
+}
+
 fn mixed(mode: u32, b: vec3<f32>, s: vec3<f32>) -> vec3<f32> {
     switch mode {
         case MODE_NORMAL: { return s; }
@@ -106,6 +158,13 @@ fn mixed(mode: u32, b: vec3<f32>, s: vec3<f32>) -> vec3<f32> {
         case MODE_SATURATION: { return set_lum(set_sat(b, sat(s)), lum(b)); }
         case MODE_COLOR: { return set_lum(s, lum(b)); }
         case MODE_LUMINOSITY: { return set_lum(b, lum(s)); }
+        case MODE_LIGHTER_COLOR: { return select(b, s, total(s) >= total(b) - LEVEL); }
+        case MODE_DARKER_COLOR: { return select(b, s, total(s) <= total(b) + LEVEL); }
+        case MODE_LIGHTER_LUMA: { return select(b, s, dot(s, HD) >= dot(b, HD) - LEVEL); }
+        case MODE_HUE_CLAMPED: { return stopped(stretched(s, sat(b)), b, HD); }
+        case MODE_SATURATION_CLAMPED: { return stopped(stretched(b, sat(s)), b, HD); }
+        case MODE_COLOR_CLAMPED: { return stopped(s, b, SD); }
+        case MODE_LUMINOSITY_CLAMPED: { return stopped(b, s, SD); }
         default: {
             return vec3(separable(mode, b.r, s.r), separable(mode, b.g, s.g), separable(mode, b.b, s.b));
         }

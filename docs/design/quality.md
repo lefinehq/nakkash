@@ -32,9 +32,9 @@ Public quality claims rest on their votes, not on ours.
 
 | # | Layer | What it catches | How |
 |---|---|---|---|
-| 0 | **Gates** | Clips that can't ship | Automatic pass/fail: text inside the title-safe area, flashing limits, loudness, text contrast, no missing glyphs, the right format |
+| 0 | **Gates** | Clips that can't ship | Automatic pass/fail: flashing limits, layers that draw nothing, loudness, no missing glyphs, the right format |
 | 1 | **Fidelity** | Engine regressions | Automatic pixel comparison against golden images; people review the difference images |
-| 2 | **Craft lint** | Timing, easing, judder, text hold, layout | Computed exactly from the scene, with no rendering; doubles as feedback to the agent |
+| 2 | **Craft lint** | Timing, easing, judder, text hold, layout, contrast | Measured exactly from the scene and told on request, without a verdict: a number an agent or a designer asks for ([D493](decisions/D493-check-says-what-is-broken-and-measures-the-rest.md)) |
 | 3 | **Requirements** | Whether the clip does what the brief asked | Per-brief predicates, the same `assert` checks agents use |
 | 4 | **Human verdict** | Taste and ranking | Blind pairwise votes, ranked with confidence intervals |
 
@@ -61,7 +61,7 @@ These are the places where browser-based rendering loses quality.
 
 ## Craft lint
 
-Every rule is computed from the scene, at every frame. Each rule is marked with the strength of its evidence. Rules backed only by convention give warnings, never errors.
+Every rule is computed from the scene, at every frame. Each rule is marked with the strength of its evidence. None of them fails a scene checked for itself, except flashing: a film may break any of them on purpose, and most good ones break some ([D493](decisions/D493-check-says-what-is-broken-and-measures-the-rest.md)). A generated variant is held to its master by them.
 
 | Rule | Starting limit | Basis |
 |---|---|---|

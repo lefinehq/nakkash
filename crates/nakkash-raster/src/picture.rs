@@ -70,7 +70,7 @@ impl Picture {
 
     /// Reads a picture file's bytes (PNG, JPEG, TIFF, WebP or BMP),
     /// recognised by how they start, interpreting its alpha channel as
-    /// `alpha` says (D446). Colours are taken as sRGB.
+    /// `alpha` says (D513). Colours are taken as sRGB.
     ///
     /// # Errors
     /// As [`Picture::decode`].
@@ -88,7 +88,7 @@ impl Picture {
     }
 
     /// A picture of `image`'s pixels, interpreting its alpha channel as
-    /// `alpha` says (D446).
+    /// `alpha` says (D513).
     ///
     /// # Errors
     /// An out-of-range diagnostic for an image above 65535 pixels a side,
@@ -193,8 +193,11 @@ impl Picture {
     /// draws it under full size along at least one axis. Each target pixel
     /// is the tent-weighted mean of the picture's pixels within one target
     /// pixel of its centre (or one picture pixel, where it is drawn larger),
-    /// so it reads every pixel under it and no more; past the picture's
-    /// sides is transparent. Only the target pixels in `target` are made.
+    /// so it reads every pixel under it and no more; a target pixel the
+    /// picture covers in part has that part of the mean ([D437]). Only the
+    /// target pixels in `target` are made.
+    ///
+    /// [D437]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D437-a-small-picture-covers-its-edge-pixels-as-a-rectangle-does.md
     pub(crate) fn on_grid(&self, placed: Affine, target: (u32, u32)) -> Option<OnGrid> {
         let [a, b, c, d, e, f] = placed.as_coeffs();
         let turned = b.abs() > 1e-9 * a.abs() || c.abs() > 1e-9 * d.abs();
@@ -298,7 +301,7 @@ struct Taps {
     /// Each target pixel's range in `weights`.
     spans: Vec<std::ops::Range<usize>>,
     /// The weights, in order, each target pixel's summing to the share of
-    /// its tent that falls on the picture.
+    /// it the picture covers.
     weights: Vec<f32>,
 }
 
@@ -308,8 +311,9 @@ impl Taps {
     /// pixels it reaches within `0..target`; `None` when it reaches none.
     fn along(size: usize, scale: f64, offset: f64, target: u32) -> Option<Taps> {
         let ends = [offset, offset + scale * size as f64];
-        let low = (ends[0].min(ends[1]).floor() as i64 - 1).max(0);
-        let high = (ends[0].max(ends[1]).ceil() as i64 + 1).min(i64::from(target));
+        let (least, most) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
+        let low = (least.floor() as i64).max(0);
+        let high = (most.ceil() as i64).min(i64::from(target));
         if low >= high {
             return None;
         }
@@ -327,13 +331,17 @@ impl Taps {
             let weight = |j: i64| (1.0 - ((j as f64 + 0.5 - centre) / radius).abs()).max(0.0);
             let reach =
                 (centre - radius - 0.5).ceil() as i64..=(centre + radius - 0.5).floor() as i64;
-            let total: f64 = reach.clone().map(weight).sum();
             let inside = *reach.start().max(&0)..=*reach.end().min(&(size as i64 - 1));
+            // The mean is of the picture's own pixels, and the picture's
+            // side cuts it as a rectangle's cuts its fill.
+            let total: f64 = inside.clone().map(weight).sum();
+            let covered = (most.min(pixel as f64 + 1.0) - least.max(pixel as f64)).max(0.0);
             let start = taps.weights.len();
-            let reads = total > 0.0 && inside.start() <= inside.end();
+            let reads = total > 0.0 && covered > 0.0;
             if reads {
+                let share = covered / total;
                 taps.weights
-                    .extend(inside.clone().map(|j| (weight(j) / total) as f32));
+                    .extend(inside.clone().map(|j| (weight(j) * share) as f32));
             }
             taps.starts
                 .push(if reads { *inside.start() as usize } else { 0 });

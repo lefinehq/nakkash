@@ -72,6 +72,7 @@ fn flat_colours_come_back_within_a_level_in_every_matrix_range_and_depth() {
                 matrix,
                 full_range,
                 site: Site { x: 0, y: 1 },
+                hdr: None,
             };
             for rgb in colours {
                 let eight = flat(coded(rgb, colour, 8), 8, colour, |v| v as u8);
@@ -96,6 +97,7 @@ fn black_and_white_land_exactly_and_overshoot_clamps() {
         matrix: Matrix::Bt709,
         full_range: false,
         site: Site { x: 0, y: 1 },
+        hdr: None,
     };
     let frame = |y| flat([y, 128, 128], 8, colour, |v| v as u8).pixels[..4].to_vec();
     assert_eq!(frame(16), [0, 0, 0, 255]);
@@ -124,6 +126,7 @@ fn a_chroma_step_blends_over_the_pixels_between_samples() {
         matrix: Matrix::Bt709,
         full_range: false,
         site: Site { x: 0, y: 1 },
+        hdr: None,
     };
     let luma = vec![126u8; 4 * 2];
     let chroma = [128u8, 128, 128, 240];

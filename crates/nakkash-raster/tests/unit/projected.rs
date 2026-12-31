@@ -447,6 +447,7 @@ fn motion_blur_samples_average_as_the_flat_moves_do() {
     let laid = draw(
         vec![Node::Layer(Layer {
             projection: Some(Projection {
+                roll: None,
                 matrix: Homography::from(at),
                 samples: moves.iter().map(|m| Homography::from(*m * at)).collect(),
                 lighting: None,
@@ -774,14 +775,42 @@ fn a_plane_that_draws_everywhere_ends_short_of_its_horizon() {
 #[test]
 fn the_buffer_is_capped_in_scale_and_side() {
     let extent = Extent::Box(Rect::new(0.0, 0.0, 100.0, 100.0));
-    // Magnified eight times: drawn at four.
+    // Magnified eight times, all of it needed: drawn at four, as it would
+    // take more than two frames otherwise.
     let near = Homography::from(Affine::scale(8.0));
-    let plan = Plan::new(extent, Some(0.0), &[near], 1000, 1000).unwrap();
+    let plan = Plan::new(extent, None, &[near], 200, 200).unwrap();
     assert_eq!(plan.local.as_coeffs()[0], MAX_SCALE);
     // Far wider than the cap: its scale falls to fit.
     let wide = Extent::Box(Rect::new(0.0, 0.0, 40_000.0, 10.0));
     let plan = Plan::new(wide, None, &[Homography::IDENTITY], 100, 100).unwrap();
     assert!(f64::from(plan.width) <= MAX_SIDE, "{}", plan.width);
+}
+
+#[test]
+fn what_the_frame_sees_of_a_near_plane_is_drawn_as_large_as_it_lands() {
+    let extent = Extent::Box(Rect::new(0.0, 0.0, 1000.0, 1000.0));
+    let near = Homography::from(Affine::scale(20.0));
+    let plan = Plan::new(extent, Some(0.0), &[near], 400, 300).unwrap();
+    assert_eq!(plan.local.as_coeffs()[0], 20.0);
+    // Little more than the frame, not the 20,000 px the layer is across.
+    assert!(plan.width <= 420 && plan.height <= 320);
+    // One that leans away takes no more than two frames for its near end.
+    let map = camera(
+        300.0,
+        Point::new(200.0, 150.0),
+        Point::ZERO,
+        0.0,
+        80.0,
+        300.0,
+    );
+    let wide = Extent::Box(Rect::new(-500.0, -500.0, 500.0, 500.0));
+    let plan = Plan::new(wide, Some(0.0), &[map], 400, 300).unwrap();
+    let scale = plan.local.as_coeffs()[0];
+    let px = plan.region.area() * scale * scale;
+    assert!(
+        scale <= MAX_SCALE || px <= 2.01 * 400.0 * 300.0,
+        "{scale} {px}"
+    );
 }
 
 #[rstest]

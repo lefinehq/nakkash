@@ -111,6 +111,41 @@ fn a_codec_without_a_decoder_is_named() {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
+fn h265_says_it_decodes_on_macos_only() {
+    let e = Clip::open(&fixture("hevc-count.mp4")).err().unwrap();
+    assert!(e.message.contains("H.265"), "{}", e.message);
+    assert!(e.message.contains("macOS only"), "{}", e.message);
+    assert!(!decodes(*b"hvc1") && !decodes(*b"hev1"));
+}
+
+#[test]
+fn a_frame_turns_by_quarters() {
+    // 3 by 2 pixels, numbered row by row.
+    let frame = Frame {
+        width: 3,
+        height: 2,
+        pixels: (0..6).flat_map(|n| [n; 4]).collect(),
+    };
+    let turned = |swapped, across, down| {
+        let turn = Turn {
+            swapped,
+            across,
+            down,
+        };
+        let turned = frame.clone().turned(turn);
+        assert_eq!(turn.size((3, 2)), (turned.width, turned.height));
+        turned.pixels.chunks(4).map(|p| p[0]).collect::<Vec<_>>()
+    };
+    assert_eq!(turned(false, false, false), [0, 1, 2, 3, 4, 5]);
+    assert_eq!(turned(false, true, true), [5, 4, 3, 2, 1, 0]);
+    // A quarter clockwise, one the other way, and mirrored.
+    assert_eq!(turned(true, true, false), [3, 0, 4, 1, 5, 2]);
+    assert_eq!(turned(true, false, true), [2, 5, 1, 4, 0, 3]);
+    assert_eq!(turned(false, true, false), [2, 1, 0, 5, 4, 3]);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
 fn h264_says_it_needs_the_system_decoder_elsewhere() {
     let e = Clip::open(&fixture("h264-count.mp4")).err().unwrap();
     assert!(e.message.contains("H.264"), "{}", e.message);
@@ -150,6 +185,25 @@ fn h264_says_it_needs_the_system_decoder_elsewhere() {
 /// ffmpeg -i quad.ppm -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" $Q $T \
 ///   -color_range tv -movflags +write_colr -bsf:v h264_metadata=matrix_coefficients=6 \
 ///   h264-box-wins.mp4
+/// for R in 90 -90 180; do
+///   ffmpeg -display_rotation $R -i h264-bt709.mp4 -c copy h264-turned$R.mp4; done
+/// ```
+///
+/// and those of H.265 with libx265, `chart.rgb` being four quadrants of
+/// 16-bit HLG levels, 75 % and 50 % grey over (62, 50, 42) % and
+/// (10, 60, 10) %:
+///
+/// ```text
+/// Y="-c:v libx265 -preset medium -tag:v hvc1"
+/// K="keyint=8:min-keyint=8:scenecut=0"
+/// ffmpeg -f lavfi -i "$COUNT" -frames:v 20 $Y \
+///   -x265-params "qp=4:bframes=2:$K:open-gop=0" hevc-count.mp4
+/// ffmpeg -f lavfi -i "$COUNT" -frames:v 20 $Y \
+///   -x265-params "qp=4:bframes=3:$K:open-gop=1" hevc-opengop.mp4
+/// HLG="setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc:range=tv"
+/// ffmpeg -f rawvideo -pix_fmt rgb48le -s 64x32 -r 30 -stream_loop 1 -i chart.rgb \
+///   -vf "scale=out_color_matrix=bt2020nc:out_range=tv,format=yuv420p10le,$HLG" \
+///   -frames:v 2 $Y -x265-params qp=2 hevc-hlg.mp4
 /// ```
 #[cfg(target_os = "macos")]
 mod h264 {
@@ -182,7 +236,7 @@ mod h264 {
 
     #[test]
     fn each_frame_shows_from_its_time_to_the_next_with_and_without_an_edit_list() {
-        for name in ["h264-count.mp4", "h264-count-noedit.mp4"] {
+        for name in ["h264-count.mp4", "h264-count-noedit.mp4", "hevc-count.mp4"] {
             let c = clip(name);
             assert_eq!(c.size(), (64, 32));
             assert!(
@@ -208,7 +262,12 @@ mod h264 {
 
     #[test]
     fn seeking_anywhere_gives_the_frames_of_a_straight_pass() {
-        for name in ["h264-count.mp4", "h264-opengop.mp4"] {
+        for name in [
+            "h264-count.mp4",
+            "h264-opengop.mp4",
+            "hevc-count.mp4",
+            "hevc-opengop.mp4",
+        ] {
             let c = clip(name);
             let middle = |n: usize| (n as f64 + 0.5) * FRAME;
             for n in 0..20 {
@@ -228,6 +287,48 @@ mod h264 {
         for n in 0..20 {
             let c = clip("h264-opengop.mp4");
             assert_eq!(at(&c, (n as f64 + 0.5) * FRAME), Some(n), "frame {n}");
+        }
+    }
+
+    /// The pixel in the middle of each quadrant, row by row.
+    fn quadrants(frame: &Frame) -> [[u8; 3]; 4] {
+        let (w, h) = (frame.width as usize, frame.height as usize);
+        [(1, 1), (3, 1), (1, 3), (3, 3)].map(|(x, y)| {
+            let at = (h * y / 4 * w + w * x / 4) * 4;
+            [0, 1, 2].map(|c| frame.pixels[at + c])
+        })
+    }
+
+    #[test]
+    fn a_clip_stored_on_its_side_is_shown_upright() {
+        let (red, green) = ([200, 60, 40], [40, 170, 80]);
+        let (blue, yellow) = ([50, 80, 210], [230, 210, 60]);
+        for (name, size, expected) in [
+            ("h264-bt709.mp4", (64, 32), [red, green, blue, yellow]),
+            ("h264-turned90.mp4", (32, 64), [green, yellow, red, blue]),
+            ("h264-turned-90.mp4", (32, 64), [blue, red, yellow, green]),
+            ("h264-turned180.mp4", (64, 32), [yellow, blue, green, red]),
+        ] {
+            let c = clip(name);
+            assert_eq!(c.size(), size, "{name}");
+            let frame = c.frame(0).unwrap();
+            assert_eq!((frame.width, frame.height), size, "{name}");
+            for (shown, expected) in quadrants(&frame).iter().zip(expected) {
+                let off = (0..3).map(|i| shown[i].abs_diff(expected[i])).max();
+                assert!(off <= Some(3), "{name}: {shown:?} for {expected:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_high_range_h265_clip_is_shown_in_standard_range() {
+        // The clip as macOS 26 converts it to standard range: `hdr`'s own
+        // tests hold more levels to it, without a codec between.
+        let frame = clip("hevc-hlg.mp4").frame(1).unwrap();
+        let expected = [[155; 3], [98; 3], [138, 91, 77], [0, 125, 1]];
+        for (shown, expected) in quadrants(&frame).iter().zip(expected) {
+            let off = (0..3).map(|i| shown[i].abs_diff(expected[i])).max();
+            assert!(off <= Some(4), "{shown:?} for {expected:?}");
         }
     }
 
@@ -410,4 +511,23 @@ fn frames_go_by_their_index_in_the_order_they_show() {
     assert_eq!(c.shown_at(1.0), None);
     let error = c.frame(10).unwrap_err();
     assert_eq!(error.kind, Kind::OutOfRange);
+}
+
+/// Every pair of frames of an open group, the second asked for right after
+/// the first of a clip just opened.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_frame_is_the_same_whatever_was_asked_for_before() {
+    for name in ["h264-opengop.mp4", "hevc-opengop.mp4"] {
+        let straight = clip(name);
+        let all: Vec<_> = (0..20).map(|n| straight.frame(n).unwrap()).collect();
+        for first in 0..20 {
+            for (second, expected) in all.iter().enumerate() {
+                let c = clip(name);
+                c.frame(first).unwrap();
+                let frame = c.frame(second).unwrap();
+                assert!(frame == *expected, "{name}: {second} after {first}");
+            }
+        }
+    }
 }

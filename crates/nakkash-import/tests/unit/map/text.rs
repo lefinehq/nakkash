@@ -12,7 +12,7 @@ use crate::test_support::sample_document;
 fn written(change: impl FnOnce(&mut CharacterStyle)) -> Vec<(&'static str, Json)> {
     let mut style = sample_document().characters[0].style.clone();
     change(&mut style);
-    character(&style, Platform::Mac)
+    character(&style, &StoredKerns::new(), Platform::Mac)
         .into_iter()
         .filter(|(name, value)| !is_default(name, value))
         .collect()
@@ -39,10 +39,10 @@ fn a_faux_italic_leans_as_its_platform_and_outlines_do(
 ) {
     let mut style = sample_document().characters[0].style.clone();
     style.outlines = outlines;
-    let upright = character(&style, platform);
+    let upright = character(&style, &StoredKerns::new(), platform);
     assert_eq!(value_of(&upright, "faux-italic"), Some(json!(false)));
     style.faux_italic = true;
-    let leaning = character(&style, platform);
+    let leaning = character(&style, &StoredKerns::new(), platform);
     assert_eq!(value_of(&leaning, "faux-italic"), Some(leans));
 }
 
@@ -123,7 +123,8 @@ fn runs_of(document: &TextDocument) -> (Vec<Json>, Vec<String>) {
     let (runs, uses) = runs(
         document,
         base,
-        &character(base, Platform::Mac),
+        &character(base, &StoredKerns::new(), Platform::Mac),
+        &StoredKerns::new(),
         Platform::Mac,
     );
     (runs, uses.into_iter().cloned().collect())
@@ -165,4 +166,52 @@ fn baseline_option_maps_to_script_when_off_default(
     let mut doc = sample_document();
     doc.characters[0].style.baseline_option = option;
     assert!(unsupported_features(&doc).is_empty());
+}
+
+/// `text` optically kerned at 100 px and tracking 20, its stored line
+/// holding `spaces`, with `change` applied to its style.
+fn kerned(text: &str, spaces: &[f64], change: impl FnOnce(&mut CharacterStyle)) -> TextDocument {
+    let mut document = sample_document();
+    document.text = text.into();
+    let run = &mut document.characters[0];
+    run.range = 0..text.len();
+    run.style.kerning = Kerning::Optical;
+    run.style.size = 100.0;
+    run.style.tracking = 20.0;
+    run.style.caps = Caps::Normal;
+    change(&mut run.style);
+    document.lines = vec![ComposedLine {
+        origin: [0.0, 0.0],
+        baseline: 0.0,
+        segments: vec![crate::model::ComposedSegment {
+            // The closing break is a character of the line.
+            characters: text.encode_utf16().count() + 1,
+            origin: [0.0, 0.0],
+            advances: vec![],
+            width: 0.0,
+            glyphs: vec![1; spaces.len()],
+            spaces: spaces.to_vec(),
+        }],
+    }];
+    document
+}
+
+#[rstest]
+#[case::tracking_is_taken_away("AT ", &[-6.0, -1.0, 2.0, 2.0], |_: &mut CharacterStyle| {}, json!({"AT": -80, "T ": -30}))]
+#[case::capitals_as_drawn("at", &[-6.0, 2.0, 2.0], |s: &mut CharacterStyle| s.caps = Caps::All, json!({"AT": -80}))]
+#[case::set_wide("AT", &[-12.0, 4.0, 4.0], |s: &mut CharacterStyle| s.horizontal_scale = 2.0, json!({"AT": -80}))]
+#[case::two_capitals_for_one("ßa", &[1.0, 2.0, 2.0], |s: &mut CharacterStyle| s.caps = Caps::All, json!({}))]
+#[case::small_capitals("at", &[-6.0, 2.0, 2.0], |s: &mut CharacterStyle| s.caps = Caps::Small, json!({}))]
+#[case::a_ligature("fit", &[-6.0, 2.0, 2.0], |_: &mut CharacterStyle| {}, json!({}))]
+#[case::the_font_kerns("AT", &[-6.0, 2.0, 2.0], |s: &mut CharacterStyle| s.kerning = Kerning::Metrics, Json::Null)]
+fn optical_text_keeps_the_kerns_its_project_stores(
+    #[case] text: &str,
+    #[case] spaces: &[f64],
+    #[case] change: fn(&mut CharacterStyle),
+    #[case] pairs: Json,
+) {
+    let document = kerned(text, spaces, change);
+    let kerns = stored_kerns(&document);
+    let keys = character(&document.characters[0].style, &kerns, Platform::Mac);
+    assert_eq!(value_of(&keys, "optical-pairs").unwrap_or_default(), pairs);
 }

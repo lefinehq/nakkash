@@ -6,6 +6,7 @@
 //! is where the two agree again: a new alpha the colours are multiplied by
 //! is the picture over black, cut to that alpha, whatever its own was.
 
+use super::arithmetic::Sum;
 use super::computed::Wants;
 use super::effect::{affect, levels};
 use super::place::{Move, Spot, number};
@@ -17,12 +18,14 @@ use crate::nodes::graph::{Id, Source};
 /// The effect that takes each channel from another, with how it counts
 /// them: alpha, red, green, blue, all of one, and none.
 const SHIFT: &str = "ADBE Shift Channels";
-const ALPHA: usize = 3;
+pub(super) const ALPHA: usize = 3;
+/// The channels [`shift`] takes for an alpha as bright as what is red.
+pub(super) const BY_RED: [f64; 4] = [2.0, 2.0, 3.0, 4.0];
 const FULL: f64 = 9.0;
 const OFF: f64 = 10.0;
 
 /// Black, and nothing of it see-through.
-const BLACK: Color = Color {
+pub(super) const BLACK: Color = Color {
     r: 0.0,
     g: 0.0,
     b: 0.0,
@@ -32,7 +35,7 @@ const BLACK: Color = Color {
 /// Where a channel comes from: of a picture, by its place in red, green,
 /// blue and alpha.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Taken {
+pub(super) enum Taken {
     /// The background.
     Own(usize),
     /// The foreground.
@@ -60,7 +63,83 @@ impl Lowering<'_> {
     /// The picture `id` makes of the channels of two others.
     pub(super) fn recombined(&mut self, id: Id) -> Option<Picture> {
         let own = [Taken::Own(0), Taken::Own(1), Taken::Own(2)];
-        match self.channels(id) {
+        if let Some(sum) = Sum::numbered(self.fixed(id, "Operation", 0.0)) {
+            return self.counted(id, sum);
+        }
+        let from = self.channels(id);
+        let same = matches!(from, Some([r, g, b, Taken::Own(ALPHA)]) if [r, g, b] == own);
+        if self
+            .graph
+            .input(id, "EffectMask")
+            .is_some_and(|i| i.link.is_some())
+        {
+            if self.fixed(id, "MultiplyByMask", 0.0) != 0.0 {
+                let picture = self.taken_from(id, from)?;
+                return Some(self.masked_by(id, picture));
+            }
+            if !same {
+                let new = self.taken_from(id, from)?;
+                return Some(self.where_masked(id, new));
+            }
+            // Where it does nothing it does not matter where.
+            self.seen(id, &["EffectMask", "ApplyMaskInverted"]);
+        }
+        self.taken_from(id, from)
+    }
+
+    /// What `sum` makes of the background and the foreground of `id`, where
+    /// its mask is.
+    fn counted(&mut self, id: Id, sum: Sum) -> Option<Picture> {
+        let mut plain = self.number(id, "Blend", 1.0).still() == Some(1.0);
+        for (at, side) in ["Red", "Green", "Blue", "Alpha"].iter().enumerate() {
+            plain &= self.fixed(id, &format!("Process{side}"), 1.0) != 0.0
+                && self.fixed(id, &format!("To{side}"), at as f64) == at as f64;
+        }
+        if !plain {
+            return self.unlike(id);
+        }
+        let first = self.wired(id, "Background")?;
+        // Without a foreground both are the background.
+        let two = matches!(self.graph.source(id, "Foreground"), Source::Tool(_));
+        let second = self.wired(id, if two { "Foreground" } else { "Background" })?;
+        if matches!(sum, Sum::Blended(BlendMode::Divide)) {
+            self.note(id, "a colour divided by nothing (white)");
+        }
+        let sum = self.summed(id, first, second, sum);
+        let masked = matches!(self.graph.source(id, "EffectMask"), Source::Tool(_));
+        if !masked {
+            return Some(sum);
+        }
+        Some(match self.fixed(id, "MultiplyByMask", 0.0) != 0.0 {
+            true => self.masked_by(id, sum),
+            false => self.where_masked(id, sum),
+        })
+    }
+
+    /// `new`, what `id` makes of the picture it takes, where its mask is, and
+    /// that picture elsewhere.
+    pub(super) fn where_masked(&mut self, id: Id, new: Picture) -> Picture {
+        let Source::Tool(mask) = self.read(id, "EffectMask", Wants::Other) else {
+            return new;
+        };
+        let inverted = self.fixed(id, "ApplyMaskInverted", 0.0) != 0.0;
+        let size = new.size;
+        let mut layers = self.cut_to(id, new, mask.tool, inverted).layers;
+        if let Some(old) = self.passed(id) {
+            let old = self.centred(id, old, size);
+            layers.extend(self.cut_to(id, old, mask.tool, !inverted).layers);
+        }
+        Picture {
+            size,
+            layers,
+            single: None,
+        }
+    }
+
+    /// The picture whose channels `id` takes as `from` says.
+    fn taken_from(&mut self, id: Id, from: Option<[Taken; 4]>) -> Option<Picture> {
+        let own = [Taken::Own(0), Taken::Own(1), Taken::Own(2)];
+        match from {
             Some([r, g, b, Taken::Own(ALPHA)]) if [r, g, b] == own => {
                 // What it has of others is in channels that are not seen.
                 self.seen(id, &["Foreground", "Matte"]);
@@ -77,6 +156,12 @@ impl Lowering<'_> {
                 Some(self.picked(id, picture, [r, g, b]))
             }
             Some([r, g, b, Taken::All]) => self.opaque(id, [r, g, b]),
+            Some([r, g, b, Taken::Other(ALPHA)])
+                if [r, g, b] == [Taken::Other(0), Taken::Other(1), Taken::Other(2)] =>
+            {
+                self.seen(id, &["Matte"]);
+                self.wired(id, "Foreground")
+            }
             _ => self.unlike(id),
         }
     }
@@ -86,11 +171,7 @@ impl Lowering<'_> {
     fn channels(&mut self, id: Id) -> Option<[Taken; 4]> {
         let two = matches!(self.graph.source(id, "Foreground"), Source::Tool(_));
         let plain = self.fixed(id, "Operation", 0.0) == 0.0
-            && self.number(id, "Blend", 1.0).still() == Some(1.0)
-            && self
-                .graph
-                .input(id, "EffectMask")
-                .is_none_or(|i| i.link.is_none());
+            && self.number(id, "Blend", 1.0).still() == Some(1.0);
         if !plain {
             return None;
         }
@@ -175,7 +256,7 @@ impl Lowering<'_> {
     }
 
     /// `layers` over `color` in a frame of `size`, as one picture.
-    fn on(
+    pub(super) fn on(
         &mut self,
         id: Id,
         mut layers: Vec<crate::model::Layer>,
@@ -193,14 +274,14 @@ impl Lowering<'_> {
     }
 
     /// `picture` over black, and nothing of it see-through.
-    fn blackened(&mut self, id: Id, picture: Picture) -> Picture {
+    pub(super) fn blackened(&mut self, id: Id, picture: Picture) -> Picture {
         let size = picture.size;
         self.on(id, picture.layers, size, BLACK)
     }
 
     /// `picture` in the middle of a frame of `size`, noted where it has
     /// another.
-    fn centred(&mut self, id: Id, picture: Picture, size: [f64; 2]) -> Picture {
+    pub(super) fn centred(&mut self, id: Id, picture: Picture, size: [f64; 2]) -> Picture {
         if picture.size == size {
             return picture;
         }
@@ -210,7 +291,7 @@ impl Lowering<'_> {
 
     /// `picture` with each of its colours taken from another of its
     /// channels, or none.
-    fn picked(&mut self, id: Id, picture: Picture, from: [Taken; 3]) -> Picture {
+    pub(super) fn picked(&mut self, id: Id, picture: Picture, from: [Taken; 3]) -> Picture {
         if from == [Taken::Own(0), Taken::Own(1), Taken::Own(2)] {
             return picture;
         }
@@ -342,8 +423,12 @@ impl Lowering<'_> {
             if !self.draws(id) {
                 return None;
             }
-            let picture = self.picture(id)?;
-            let picture = self.whole(id, picture, true);
+            // What its colours add where it is see-through is not in its alpha.
+            let alone = self.uses.get(&id).copied().unwrap_or_default() <= 1;
+            let before = std::mem::replace(&mut self.masking, alone.then_some(id));
+            let picture = self.picture(id);
+            self.masking = before;
+            let picture = self.whole(id, picture?, true);
             return Some((self.centred(id, picture, size), false));
         }
         let made = self.bitmap(id)?;
@@ -353,6 +438,40 @@ impl Lowering<'_> {
         let picture = self.measured(id, picture, &made);
         let picture = self.faded(id, picture, &made.level, "Level");
         Some((picture, made.inverted))
+    }
+
+    /// The channel of the picture `mask` gives that `id` says its mask is, as
+    /// the alpha of one layer; `None` where that is its alpha or it is a mask.
+    pub(super) fn mask_channel(&mut self, id: Id, mask: Id, size: [f64; 2]) -> Option<Picture> {
+        // Red, green, blue, alpha, hue and luminance, as the file counts them.
+        let channel = match self.fixed(id, "MaskChannel", ALPHA as f64) as i64 {
+            channel @ 0..=2 => channel as f64 + 2.0,
+            5 => 5.0,
+            3 => return None,
+            _ => {
+                self.note(
+                    id,
+                    "a mask that is neither a colour, an alpha nor a brightness (its alpha)",
+                );
+                return None;
+            }
+        };
+        let mask = self.past_routers(mask);
+        if self.is_mask(mask) || self.graph.tool(mask).off {
+            return None;
+        }
+        let picture = self.picture(mask)?;
+        let picture = self.whole(id, picture, true);
+        let picture = self.centred(id, picture, size);
+        let made = Bitmap {
+            from: mask,
+            channel,
+            limits: None,
+            inverted: false,
+            level: Channel::Still(1.0),
+        };
+        let picture = self.measured(id, picture, &made);
+        Some(self.whole(id, picture, true))
     }
 
     /// What the mask `id` is made of; `None` for one that is changed in a
@@ -407,6 +526,27 @@ impl Lowering<'_> {
         }
     }
 
+    /// `picture` with what lies between `low` and `high` of its alpha
+    /// stretched to all of it, and its colours as they are ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    pub(super) fn hardened(&mut self, id: Id, picture: Picture, limits: [Channel; 2]) -> Picture {
+        let mut picture = self.single(id, picture);
+        let matte = self.twin(&picture);
+        let made = Bitmap {
+            from: id,
+            channel: ITS_ALPHA,
+            limits: Some(limits),
+            inverted: false,
+            level: Channel::Still(1.0),
+        };
+        let matte = self.measured(id, matte, &made);
+        let matte = self.whole(id, matte, true);
+        // Its colours at their whole strength, cut to that.
+        affect(&mut picture, shift([FULL, 2.0, 3.0, 4.0]));
+        self.matted_with(id, picture, matte, false)
+    }
+
     /// `picture` with what `made` measures of it as its alpha: a channel of
     /// it over black, between its limits.
     fn measured(&mut self, id: Id, picture: Picture, made: &Bitmap) -> Picture {
@@ -433,7 +573,7 @@ impl Lowering<'_> {
 
 /// The effect that takes alpha, red, green and blue from the channels
 /// `codes` number.
-fn shift(codes: [f64; 4]) -> Group {
+pub(super) fn shift(codes: [f64; 4]) -> Group {
     let parameters = codes.iter().enumerate().map(|(at, code)| {
         let value = Stream::Static(Kept::Number(*code));
         Property::new(format!("{SHIFT}-{:04}", at + 1), value).into()

@@ -231,6 +231,19 @@ fn a_crop_needs_an_area_and_an_image() {
 }
 
 #[test]
+fn a_composition_may_be_drawn_where_it_lands() {
+    let scene = |more: &str| {
+        let text = format!(
+            r#"{{"nakkash":1,"size":"9x9","fps":30,"dur":"1s","comps":{{"c":{{"size":"9x9","dur":"1s","layers":[]}}}},
+                "layers":[{{"id":"a","comp":"c"{more}}}]}}"#
+        );
+        doc(&text).scene().clone()
+    };
+    assert!(drawn(&scene(r#","continuous":true"#).root.layers[0]).continuous);
+    assert!(!drawn(&scene("").root.layers[0]).continuous);
+}
+
+#[test]
 fn an_image_needs_a_path_and_a_box() {
     let missing = err(&scene(r#"{"id":"a","image":"a.png"}"#));
     assert_eq!(

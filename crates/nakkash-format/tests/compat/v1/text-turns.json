@@ -1,0 +1,9 @@
+{"nakkash":1,"size":"480x320","fps":10,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"drawn","at":"120 60","text":"DRAWN","font":"Inter Variable 40 700","fill":"#1E3A5F","style":{"align":"center"},"animate":[{"animator":[],"by":"char","order":"drawn","stagger":1,"anim":{"opacity":"0 -> 1 @0-2f"}}]},
+{"id":"scattered","at":"360 60","text":"SCATTERED","font":"Inter Variable 40 700","fill":"#E4572E","style":{"align":"center"},"animate":[{"animator":[],"by":"char","order":"scattered","stagger":1,"anim":{"opacity":"0 -> 1 @0-2f"}}]},
+{"id":"about","at":"120 170","text":"ONE TWO\nLINES","font":"Inter Variable 28 700","fill":"#1E3A5F","style":{"align":"center"},"animate":[{"animator":[],"about":"word","anim":{"rotate":"0 -> 30 @0-10f"}},{"animator":[],"about":"line","scale":[1.2,0.8]},{"animator":[],"about":"all","skew":10},{"animator":[],"about":"own","rotate":5}]},
+{"id":"box","at":"360 170","text":"LEANS","font":"Inter Variable 32 700","fill":"#FFFFFF","style":{"align":"center","box":{"pad":[14,8],"fill":"#2A9D8F","matrix":[1,-0.1,-0.4,1]}}},
+{"id":"dots","at":"40 270","shapes":[{"ellipse":[0,0],"anim":{"size":"0,0 -> 18,18 @0-6f"}},{"fill":"#5B2BFF"},{"repeater":7,"position":[24,0],"stagger":1,"order":"drawn"}]},
+{"id":"shares","at":"280 270","shapes":[{"ellipse":[0,0],"anim":{"size":"0,0 -> 18,18 @0-6f"}},{"fill":"#22A06B"},{"repeater":7,"position":[24,0],"stagger":1,"order":"scattered"}]}
+]}

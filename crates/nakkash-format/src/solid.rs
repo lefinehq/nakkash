@@ -1,4 +1,4 @@
-//! Solids ([D161]): a 3D `rect` or `shapes` layer whose `extrude` row is
+//! Solids ([D161]): a 3D `rect`, `shapes` or `text` layer whose `extrude` row is
 //! above 0 is its outline pushed back that deep into a solid with walls,
 //! its front edge rounded or cut off by `bevel`. The profiles a bevel may
 //! follow are the rows of [`BEVEL_SHAPES`]; the drawing side keeps a table

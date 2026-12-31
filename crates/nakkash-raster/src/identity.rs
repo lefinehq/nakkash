@@ -33,6 +33,7 @@ use siphasher::sip128::{Hasher128, SipHasher13};
 use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Rect};
 
 use crate::echo::EchoSample;
+use crate::effect::Effect;
 use crate::homography::Homography;
 use crate::list::{
     BevelFinish, Clip, Finish, GlyphDraw, GradientOverlayFinish, ImageDraw, InsetFinish,
@@ -197,6 +198,184 @@ impl Hasher {
         }
     }
 
+    fn clip(&mut self, clip: Option<&Clip>) {
+        self.option(clip, |h, clip| match clip {
+            Clip::Rect(rect) => {
+                h.u8(0);
+                h.rect(*rect);
+            }
+            Clip::Path(path, rule) => {
+                h.u8(1);
+                h.path(path);
+                h.plain(rule);
+            }
+        });
+    }
+
+    fn masks(&mut self, masks: &[LayerMask]) {
+        self.all(masks, |h, mask| {
+            let LayerMask {
+                path,
+                mode,
+                inverted,
+                opacity,
+                feather,
+                expand,
+                // Only errors name it.
+                layer: _,
+            } = mask;
+            h.path(path);
+            h.plain(mode);
+            h.bool(*inverted);
+            h.f32(*opacity);
+            h.f32(feather[0]);
+            h.f32(feather[1]);
+            h.f32(*expand);
+        });
+    }
+
+    /// `effects`, with the identities of the nodes each reads.
+    fn effects(&mut self, effects: &[Effect], inputs: &[Inputs]) {
+        self.u64(effects.len() as u64);
+        for (effect, Inputs { read, echoes }) in effects.iter().zip(inputs) {
+            effect.ident(self, *read, echoes);
+        }
+    }
+
+    /// A layer's own `time`, which draws only through `effects` that read it.
+    fn time(&mut self, effects: &[Effect], time: f64) {
+        self.option(
+            effects.iter().any(Effect::reads_time).then_some(&time),
+            |h, t| h.f64(*t),
+        );
+    }
+
+    fn finishes(&mut self, finishes: &[Finish]) {
+        self.all(finishes, |h, finish| match finish {
+            Finish::Shadow(ShadowFinish {
+                color,
+                opacity,
+                direction,
+                distance,
+                size,
+                spread,
+                noise,
+                mode,
+                knockout,
+                range,
+            }) => {
+                h.u8(0);
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*direction);
+                h.f32(*distance);
+                h.f32(*size);
+                h.f32(*spread);
+                h.f32(*noise);
+                h.plain(mode);
+                h.bool(*knockout);
+                h.f32(*range);
+            }
+            Finish::Inset(InsetFinish {
+                source,
+                color,
+                opacity,
+                size,
+                choke,
+                noise,
+                mode,
+            }) => {
+                h.u8(1);
+                match source {
+                    InsetSource::Moved {
+                        direction,
+                        distance,
+                    } => {
+                        h.u8(0);
+                        h.f32(*direction);
+                        h.f32(*distance);
+                    }
+                    InsetSource::Edge => h.u8(1),
+                    InsetSource::Center => h.u8(2),
+                }
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*size);
+                h.f32(*choke);
+                h.f32(*noise);
+                h.plain(mode);
+            }
+            Finish::Outline(OutlineFinish {
+                color,
+                opacity,
+                size,
+                position,
+                mode,
+            }) => {
+                h.u8(2);
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*size);
+                h.plain(position);
+                h.plain(mode);
+            }
+            Finish::BevelEmboss(BevelFinish {
+                size,
+                depth,
+                soften,
+                angle,
+                altitude,
+                highlight_color,
+                highlight_opacity,
+                highlight_mode,
+                shadow_color,
+                shadow_opacity,
+                shadow_mode,
+                style,
+                up,
+            }) => {
+                h.u8(3);
+                h.f32(*size);
+                h.f32(*depth);
+                h.f32(*soften);
+                h.f32(*angle);
+                h.f32(*altitude);
+                h.color(*highlight_color);
+                h.f32(*highlight_opacity);
+                h.plain(highlight_mode);
+                h.color(*shadow_color);
+                h.f32(*shadow_opacity);
+                h.plain(shadow_mode);
+                h.plain(style);
+                h.bool(*up);
+            }
+            Finish::GradientOverlay(GradientOverlayFinish {
+                stops,
+                opacity,
+                angle,
+                scale,
+                offset,
+                mode,
+                style,
+                reverse,
+            }) => {
+                h.u8(4);
+                h.all(stops, |h, stop| {
+                    h.f32(stop.offset);
+                    h.color(stop.color);
+                });
+                h.f32(*opacity);
+                h.f32(*angle);
+                h.f32(*scale);
+                h.f32(offset[0]);
+                h.f32(offset[1]);
+                h.plain(mode);
+                h.plain(style);
+                h.bool(*reverse);
+            }
+        });
+    }
+
     fn paint(&mut self, paint: &Paint) {
         match paint {
             Paint::Solid(color) => {
@@ -204,12 +383,14 @@ impl Hasher {
                 self.color(*color);
             }
             Paint::Gradient(gradient) => {
-                self.u8(1);
                 let Gradient {
                     shape,
                     stops,
                     transform,
+                    straight,
+                    past,
                 } = &**gradient;
+                self.u8(if *straight { 2 } else { 1 });
                 match *shape {
                     GradientShape::Linear { start, end } => {
                         self.u8(0);
@@ -235,6 +416,7 @@ impl Hasher {
                     h.color(color);
                 });
                 self.affine(*transform);
+                self.u8(*past as u8);
             }
         }
     }
@@ -430,6 +612,14 @@ pub fn verify_hit() -> bool {
     every > 0 && HITS.fetch_add(1, Ordering::Relaxed).is_multiple_of(every)
 }
 
+/// The identities of the nodes one effect reads.
+struct Inputs {
+    /// The layer it reads, if any.
+    read: Option<Id>,
+    /// Its time-offset samples; `None` for one that is not a node.
+    echoes: Vec<Option<Id>>,
+}
+
 /// The identities of one frame's nodes, worked out once each.
 ///
 /// Within the frame every node is borrowed and alive, so a node's address
@@ -512,6 +702,77 @@ impl Identities {
         }
     }
 
+    /// The identities of the nodes `effects` read, one entry an effect.
+    fn inputs(&mut self, effects: &[Effect]) -> Vec<Inputs> {
+        effects
+            .iter()
+            .map(|effect| Inputs {
+                read: effect.input().map(|input| self.node(input)),
+                echoes: effect
+                    .echoes()
+                    .iter()
+                    .map(|sample| match sample {
+                        EchoSample::Node(node) => Some(self.node(node)),
+                        EchoSample::Empty | EchoSample::Current => None,
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// The identity of what `layer` holds, before it is laid: two layers
+    /// with the same one draw the same content, masks and effects at the
+    /// same transform on the same grid, however opaque they are and
+    /// whatever they blend with ([D453]).
+    ///
+    /// [D453]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D453-a-still-drawing-is-kept-from-one-frame-to-the-next.md
+    pub(crate) fn content(&mut self, layer: &Layer) -> Id {
+        let Layer {
+            // Where it is drawn is its caller's to say.
+            transform: _,
+            // How it is laid, once drawn.
+            opacity: _,
+            blend: _,
+            matte: _,
+            isolate: _,
+            shared: _,
+            clip,
+            masks,
+            effects,
+            finishes,
+            children,
+            adjust,
+            bounds,
+            frame,
+            time,
+            motion,
+            shutter,
+            projection,
+            rasterized,
+            crossing,
+        } = layer;
+        let children = self.list(children);
+        let inputs = self.inputs(effects);
+        let mut h = Hasher::new("content");
+        h.id_of(children);
+        h.clip(clip.as_ref());
+        h.masks(masks);
+        h.effects(effects, &inputs);
+        // Its body's grid hangs on whether it has any, not on which.
+        h.bool(finishes.is_empty());
+        h.bool(*adjust);
+        h.option(bounds.as_ref(), |h, b| h.rect(*b));
+        h.option(frame.as_ref(), |h, b| h.rect(*b));
+        h.time(effects, *time);
+        h.all(motion, |h, m| h.affine(*m));
+        h.bool(*shutter);
+        // Drawn on its plane, whose map its caller's transform holds.
+        h.bool(projection.is_some());
+        h.bool(*rasterized);
+        h.bool(*crossing);
+        h.id()
+    }
+
     fn layer(&mut self, layer: &Layer) -> Id {
         let Layer {
             transform,
@@ -538,23 +799,7 @@ impl Identities {
         } = layer;
         // The parts that are nodes first, each to its own identity.
         let children = self.list(children);
-        let inputs: Vec<Option<Id>> = effects
-            .iter()
-            .map(|effect| effect.input().map(|input| self.node(input)))
-            .collect();
-        let echo_ids: Vec<Vec<Option<Id>>> = effects
-            .iter()
-            .map(|effect| {
-                effect
-                    .echoes()
-                    .iter()
-                    .map(|sample| match sample {
-                        EchoSample::Node(node) => Some(self.node(node)),
-                        EchoSample::Empty | EchoSample::Current => None,
-                    })
-                    .collect()
-            })
-            .collect();
+        let inputs = self.inputs(effects);
         let matte = matte
             .as_ref()
             .map(|Matte { source, mode }| (self.node(source), *mode));
@@ -562,163 +807,10 @@ impl Identities {
         h.affine(*transform);
         h.f32(*opacity);
         h.plain(blend);
-        h.option(clip.as_ref(), |h, clip| match clip {
-            Clip::Rect(rect) => {
-                h.u8(0);
-                h.rect(*rect);
-            }
-            Clip::Path(path, rule) => {
-                h.u8(1);
-                h.path(path);
-                h.plain(rule);
-            }
-        });
-        h.all(masks, |h, mask| {
-            let LayerMask {
-                path,
-                mode,
-                inverted,
-                opacity,
-                feather,
-                expand,
-                // Only errors name it.
-                layer: _,
-            } = mask;
-            h.path(path);
-            h.plain(mode);
-            h.bool(*inverted);
-            h.f32(*opacity);
-            h.f32(feather[0]);
-            h.f32(feather[1]);
-            h.f32(*expand);
-        });
-        h.u64(effects.len() as u64);
-        for ((effect, input), echoes) in effects.iter().zip(&inputs).zip(&echo_ids) {
-            effect.ident(&mut h, *input, echoes);
-        }
-        h.all(finishes, |h, finish| match finish {
-            Finish::Shadow(ShadowFinish {
-                color,
-                opacity,
-                direction,
-                distance,
-                size,
-                spread,
-                noise,
-                mode,
-                knockout,
-                range,
-            }) => {
-                h.u8(0);
-                h.color(*color);
-                h.f32(*opacity);
-                h.f32(*direction);
-                h.f32(*distance);
-                h.f32(*size);
-                h.f32(*spread);
-                h.f32(*noise);
-                h.plain(mode);
-                h.bool(*knockout);
-                h.f32(*range);
-            }
-            Finish::Inset(InsetFinish {
-                source,
-                color,
-                opacity,
-                size,
-                choke,
-                noise,
-                mode,
-            }) => {
-                h.u8(1);
-                match source {
-                    InsetSource::Moved {
-                        direction,
-                        distance,
-                    } => {
-                        h.u8(0);
-                        h.f32(*direction);
-                        h.f32(*distance);
-                    }
-                    InsetSource::Edge => h.u8(1),
-                    InsetSource::Center => h.u8(2),
-                }
-                h.color(*color);
-                h.f32(*opacity);
-                h.f32(*size);
-                h.f32(*choke);
-                h.f32(*noise);
-                h.plain(mode);
-            }
-            Finish::Outline(OutlineFinish {
-                color,
-                opacity,
-                size,
-                position,
-                mode,
-            }) => {
-                h.u8(2);
-                h.color(*color);
-                h.f32(*opacity);
-                h.f32(*size);
-                h.plain(position);
-                h.plain(mode);
-            }
-            Finish::BevelEmboss(BevelFinish {
-                size,
-                depth,
-                soften,
-                angle,
-                altitude,
-                highlight_color,
-                highlight_opacity,
-                highlight_mode,
-                shadow_color,
-                shadow_opacity,
-                shadow_mode,
-                style,
-                up,
-            }) => {
-                h.u8(3);
-                h.f32(*size);
-                h.f32(*depth);
-                h.f32(*soften);
-                h.f32(*angle);
-                h.f32(*altitude);
-                h.color(*highlight_color);
-                h.f32(*highlight_opacity);
-                h.plain(highlight_mode);
-                h.color(*shadow_color);
-                h.f32(*shadow_opacity);
-                h.plain(shadow_mode);
-                h.plain(style);
-                h.bool(*up);
-            }
-            Finish::GradientOverlay(GradientOverlayFinish {
-                stops,
-                opacity,
-                angle,
-                scale,
-                offset,
-                mode,
-                style,
-                reverse,
-            }) => {
-                h.u8(4);
-                h.all(stops, |h, stop| {
-                    h.f32(stop.offset);
-                    h.color(stop.color);
-                });
-                h.f32(*opacity);
-                h.f32(*angle);
-                h.f32(*scale);
-                h.f32(offset[0]);
-                h.f32(offset[1]);
-                h.plain(mode);
-                h.plain(style);
-                h.bool(*reverse);
-            }
-        });
+        h.clip(clip.as_ref());
+        h.masks(masks);
+        h.effects(effects, &inputs);
+        h.finishes(finishes);
         h.id_of(children);
         h.bool(*isolate);
         h.option(matte.as_ref(), |h, (source, mode)| {
@@ -728,14 +820,7 @@ impl Identities {
         h.bool(*adjust);
         h.option(bounds.as_ref(), |h, b| h.rect(*b));
         h.option(frame.as_ref(), |h, b| h.rect(*b));
-        // Its own time draws only through effects that read it.
-        h.option(
-            effects
-                .iter()
-                .any(crate::effect::Effect::reads_time)
-                .then_some(time),
-            |h, t| h.f64(*t),
-        );
+        h.time(effects, *time);
         h.all(motion, |h, m| h.affine(*m));
         h.bool(*shutter);
         h.bool(*rasterized);
@@ -746,11 +831,13 @@ impl Identities {
                 samples,
                 lighting,
                 solid,
+                roll,
             } = projection;
             h.homography(matrix);
             h.all(samples, |h, s| h.homography(s));
             h.option(lighting.as_deref(), crate::shade::ident);
             h.option(solid.as_deref(), crate::solid::ident);
+            h.option(roll.as_deref(), crate::roll::ident);
         });
         h.id()
     }

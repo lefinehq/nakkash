@@ -1,1 +1,0 @@
-- Sharp (`softness <= 0`) `drop-shadow` effects now truncate their layer-space offset toward zero per axis before applying the layer transform on CPU and GPU, while soft drop shadows and inner shadows keep their continuous subpixel offset (D442).

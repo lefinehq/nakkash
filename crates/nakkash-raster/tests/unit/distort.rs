@@ -461,6 +461,60 @@ fn turbulent_displacement_moves_pixels_but_keeps_pinned_edges() {
     );
 }
 
+/// `displacement-map` with mid grey at rest and no zoom.
+fn displaced(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let none = ParamValue::Point([0.0, 0.0]);
+    let rest = [Number(0.5), Number(0.5), Number(0.0), none];
+    let values = [&values[..2], &rest, &values[2..], &[Choice(0)]].concat();
+    displacement_map(pixels, &values, space);
+}
+
+/// The stripes under a map of one level all over, half as strong as it is
+/// clear, that moves by its red, with the other values from `more`.
+fn under(level: [f32; 4], most: f32, more: [ParamValue; 5]) -> Pixels {
+    let (mut pixels, mut space) = stripes();
+    let mut map = Pixels::transparent(8, 1);
+    map.data_mut().fill(level);
+    space.input = Some(Input::new(map, Some(Rect::new(0.0, 0.0, 4.0, 1.0))));
+    let most = [Number(most), Number(0.0)];
+    let values = [&most, &more[..4], &[Choice(0); 4], &more[4..]].concat();
+    displacement_map(&mut pixels, &values, &space);
+    pixels
+}
+
+#[test]
+fn a_level_at_rest_moves_nothing_and_a_clear_map_is_at_it() {
+    let still = |rest: f32| {
+        let none = ParamValue::Point([0.0, 0.0]);
+        [Number(rest), Number(0.5), Number(0.0), none, Choice(0)]
+    };
+    let (plain, _) = stripes();
+    assert_eq!(under([0.0, 0.0, 0.0, 1.0], 2.0, still(0.0)), plain);
+    assert_eq!(under([0.0; 4], 2.0, still(0.0)), plain);
+    // Twice the most for each 1 away from it: red moves 1 px of 0.5.
+    let moved = under([1.0, 0.0, 0.0, 1.0], 0.5, still(0.0));
+    assert_eq!(moved.get(0, 0), plain.get(1, 0));
+    // A map half clear moves half as far as it would.
+    let half = under([0.5, 0.0, 0.0, 0.5], 1.0, still(0.0));
+    assert_eq!(half.get(0, 0), plain.get(1, 0));
+}
+
+#[test]
+fn a_zoom_reads_nearer_to_its_centre_as_the_map_is_light() {
+    let zoom = |share: f32| {
+        let end = ParamValue::Point([3.5, 0.5]);
+        [Number(0.5), Number(0.5), Number(share), end, Choice(0)]
+    };
+    let (plain, _) = stripes();
+    // The first px is 3 px from the centre: a third nearer is the second.
+    let near = under([1.0; 4], 0.0, zoom(1.0 / 3.0));
+    let [r, g, b, _] = near.get(0, 0);
+    let [wr, wg, wb, _] = plain.get(1, 0);
+    assert!((r - wr).abs() + (g - wg).abs() + (b - wb).abs() < 1e-5);
+    assert_eq!(near.get(3, 0), plain.get(3, 0));
+    assert_eq!(under([0.0, 0.0, 0.0, 1.0], 0.0, zoom(1.0)), plain);
+}
+
 #[test]
 fn a_displacement_map_moves_pixels_by_its_levels() {
     let (mut pixels, mut space) = stripes();
@@ -476,11 +530,30 @@ fn a_displacement_map_moves_pixels_by_its_levels() {
         Choice(0),
         Choice(1),
     ];
-    displacement_map(&mut pixels, &values, &space);
+    displaced(&mut pixels, &values, &space);
     // Each pixel reads the one to its right; with `wrap`, the last the first.
     assert_eq!(pixels.get(0, 0), [0.0, 1.0, 0.0, 1.0]);
     assert_eq!(pixels.get(2, 0), [1.0; 4]);
     assert_eq!(pixels.get(3, 0), [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn past_the_box_a_map_may_read_its_edge() {
+    let (mut pixels, space) = stripes();
+    let before = pixels.clone();
+    let values = [
+        Number(6.0),
+        Number(0.0),
+        Choice(8),
+        Choice(0),
+        Choice(0),
+        Choice(2),
+    ];
+    displaced(&mut pixels, &values, &space);
+    // All of the box reads 6 px to the right of it, where its last px is.
+    for x in 0..4 {
+        assert_eq!(pixels.get(x, 0), before.get(3, 0), "{x}");
+    }
 }
 
 #[test]
@@ -500,7 +573,7 @@ fn a_map_centred_on_a_wider_layer_moves_only_what_it_reaches() {
         Choice(0),
         Choice(0),
     ];
-    displacement_map(&mut pixels, &values, &space);
+    displaced(&mut pixels, &values, &space);
     // Inside, each pixel reads the one to its right; outside, each keeps
     // its own, where reading the map's clear black moved them 1 px left.
     assert_eq!(pixels.get(0, 0), [1.0, 0.0, 0.0, 1.0]);
@@ -539,7 +612,7 @@ fn a_map_laid_on_the_canvas_still_wraps_round_the_layers_own_box() {
             on,
         });
         let mut pixels = drawn.clone();
-        displacement_map(&mut pixels, &values, &space);
+        displaced(&mut pixels, &values, &space);
         [0, 1, 2, 3].map(|x| (pixels.data()[x][0] * 8.0).round() as u32)
     };
     // On the layer's own middle it reaches x 1 to 3.
@@ -576,7 +649,7 @@ fn a_shifted_oversized_map_samples_past_the_frame_edge_using_origin() {
         Choice(0),
         Choice(0),
     ];
-    displacement_map(&mut pixels, &values, &space);
+    displaced(&mut pixels, &values, &space);
     // Grid x = 6 maps to layer x = 0 -> map x = 2 -> grid x = 8 - origin 6 = 2 (in-bounds red -> reads x = 7 green).
     assert_eq!(pixels.get(6, 0), [0.0, 1.0, 0.0, 1.0]);
 }
@@ -635,10 +708,15 @@ fn a_tiled_displacement_map_starts_at_the_top_left_corner() {
     let values = [
         Number(1.0),
         Number(0.0),
+        Number(0.5),
+        Number(0.5),
+        Number(0.0),
+        ParamValue::Point([0.0, 0.0]),
         Choice(0),
         Choice(1),
         Choice(2),
         Choice(1),
+        Choice(0),
     ];
     displacement_map(&mut pixels, &values, &space);
     for y in 0..2 {
@@ -680,10 +758,15 @@ fn a_tiled_displacement_map_on_a_canvas_starts_at_the_canvas_origin() {
     let values = [
         Number(2.0),
         Number(0.0),
+        Number(0.5),
+        Number(0.5),
+        Number(0.0),
+        ParamValue::Point([0.0, 0.0]),
         Choice(0),
         Choice(1),
         Choice(2),
         Choice(1),
+        Choice(0),
     ];
     displacement_map(&mut pixels, &values, &space);
     let row = |y: usize| -> [u32; 8] {
@@ -2028,7 +2111,7 @@ fn displacement_map_blends_colour_levels_toward_neutral_by_alpha() {
         Some(Rect::new(0.0, 0.0, 4.0, 1.0)),
     ));
     let before = red_px.clone();
-    displacement_map(
+    displaced(
         &mut red_px,
         &[
             Number(1.0),
@@ -2043,7 +2126,7 @@ fn displacement_map_blends_colour_levels_toward_neutral_by_alpha() {
     assert_eq!(red_px, before);
 
     let mut alpha_px = before.clone();
-    displacement_map(
+    displaced(
         &mut alpha_px,
         &[
             Number(1.0),
@@ -2064,7 +2147,7 @@ fn displacement_map_blends_colour_levels_toward_neutral_by_alpha() {
     let mut half_map = Pixels::transparent(8, 1);
     half_map.data_mut().fill([0.5, 0.0, 0.0, 0.5]);
     half_space.input = Some(Input::new(half_map, Some(Rect::new(0.0, 0.0, 4.0, 1.0))));
-    displacement_map(
+    displaced(
         &mut half_px,
         &[
             Number(2.0),

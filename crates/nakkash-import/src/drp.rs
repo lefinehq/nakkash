@@ -22,6 +22,7 @@ use serde::Serialize;
 use serde_json::Value as Json;
 use zip::ZipArchive;
 
+use crate::bake::Layouts;
 use crate::format::{Format, Layered, Opened};
 use crate::nodes::{self, Composition, Part};
 use crate::report::Report;
@@ -29,6 +30,7 @@ use crate::template::DEFINITION;
 use crate::unpack;
 use crate::xml::{self, Reach};
 
+mod joins;
 mod kept;
 mod layers;
 mod message;
@@ -325,6 +327,10 @@ impl Opened for Project {
     }
 
     fn layered(&self) -> Layered<'_> {
+        self.measured(&Layouts::default())
+    }
+
+    fn measured(&self, layouts: &Layouts) -> Layered<'_> {
         let compositions = self.framed();
         let parts = self
             .clips
@@ -340,35 +346,41 @@ impl Opened for Project {
                     )
                 }),
             });
-        let mut made = nodes::made(parts, Vec::new());
+        let mut made = nodes::made(parts, Vec::new(), layouts);
         layers::add(self, &compositions, &mut made);
         made.layered
     }
 }
 
 impl Project {
-    /// The compositions of nodes, in order. One that states no frame or rate
-    /// of its own has those of the timeline its clip is on.
+    /// The compositions of nodes, in order. One that states no frame of its
+    /// own has that of the file it works on, else that of the timeline its
+    /// clip is on, and the rate of that.
     fn framed<'p>(&'p self) -> Vec<Cow<'p, Composition>> {
-        let mut around: Vec<Option<&Timeline>> = vec![None; self.clips.len()];
+        let mut around: Vec<Option<(&Timeline, [u32; 2])>> = vec![None; self.clips.len()];
         for timeline in &self.timelines {
             for clip in timeline.tracks.iter().flat_map(|track| &track.clips) {
                 if let Some(around) = clip.composition.and_then(|at| around.get_mut(at)) {
-                    around.get_or_insert(timeline);
+                    let media = clip.media.as_ref().and_then(|id| self.media.get(id));
+                    let file = media.map(|media| media.size);
+                    let size = file.filter(|size| !size.contains(&0));
+                    around.get_or_insert((timeline, size.unwrap_or(timeline.size)));
                 }
             }
         }
-        let framed = |(clip, around): (&'p Clip, Option<&Timeline>)| {
+        let framed = |(clip, around): (&'p Clip, Option<(&Timeline, [u32; 2])>)| {
             let own = &clip.composition.frame;
-            let known = |around: &&Timeline| around.frame_rate > 0.0 && !around.size.contains(&0);
-            let Some(around) = around.filter(known) else {
+            let known = |(around, size): &(&Timeline, [u32; 2])| {
+                around.frame_rate > 0.0 && !size.contains(&0)
+            };
+            let Some((around, size)) = around.filter(known) else {
                 return Cow::Borrowed(&clip.composition);
             };
             let mut composition = clip.composition.clone();
             // Half a size says nothing.
             if own.width.is_none() || own.height.is_none() {
-                composition.frame.width = Some(f64::from(around.size[0]));
-                composition.frame.height = Some(f64::from(around.size[1]));
+                composition.frame.width = Some(f64::from(size[0]));
+                composition.frame.height = Some(f64::from(size[1]));
             }
             composition.frame.rate = own.rate.or(Some(around.frame_rate));
             Cow::Owned(composition)

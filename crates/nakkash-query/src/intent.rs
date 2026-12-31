@@ -17,7 +17,10 @@ pub fn rule_of(code: Code) -> Option<CheckRule> {
         Code::Easing => Some(CheckRule::Easing),
         Code::Contrast => Some(CheckRule::Contrast),
         Code::Overlap => Some(CheckRule::Overlap),
-        Code::Crowd | Code::Flash | Code::Pin => None,
+        Code::NoFrame => Some(CheckRule::NoFrame),
+        Code::Upscale => Some(CheckRule::Upscale),
+        Code::SmallText => Some(CheckRule::SmallText),
+        Code::Crowd | Code::Flash | Code::Pin | Code::Still => None,
     }
 }
 

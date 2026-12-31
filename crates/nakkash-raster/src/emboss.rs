@@ -73,9 +73,9 @@ fn sample_bilinear_clamped(source: &Pixels, x: f32, y: f32) -> Pixel {
 }
 
 /// Whether `emboss` amplifies 8-bit input rounding past `fast` quality's
-/// two-level bound ([D435]).
+/// two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn emboss_steep(values: &[ParamValue]) -> bool {
     let relief = number(values, 0);
     let contrast = number(values, 2).max(0.0);

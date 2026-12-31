@@ -24,6 +24,9 @@ pub(crate) enum Convert {
     Level,
     /// A number in an effect's own units, times the scene's units per one.
     Times(f64),
+    /// A number, less this: a size the original draws that much smaller
+    /// than it says.
+    Less(f64),
     /// A number in an effect's own units, times this share of the width of
     /// the layer's effect space, in px: a size the original measures
     /// against the layer's width. The walk makes it [`Convert::Times`]
@@ -61,10 +64,19 @@ pub(crate) enum Convert {
     /// walk makes it [`Convert::Sized`] with the parameter's default, times
     /// the space's size, as the origin. Until then it converts as a point.
     FromRest,
+    /// A point in fractions of a layer's effect space, as an effect stores
+    /// its points, that names a px rather than a place: the original draws
+    /// about the middle of the px whose corner it is. The walk makes it
+    /// [`Convert::Sized`] with an origin half a px less. Until then it
+    /// converts as a point.
+    PixelMiddle,
     /// A colour, to `[r, g, b, 1]`: the project draws every colour it
     /// stores opaque, whatever alpha the colour carries, and keeps opacity
     /// in properties of its own.
     Color,
+    /// A colour that is as see-through as it says: one of an effect that is
+    /// not in the original's list, whose colours have no alpha of their own.
+    Shade,
     /// A bezier path, to SVG path data.
     Path,
     /// A bezier path in a space of this size per unit, as a mask stores its
@@ -93,6 +105,7 @@ impl Convert {
         match self {
             Convert::Sized { origin, .. } => origin[dim.min(1)],
             Convert::LightAngle => -270.0,
+            Convert::Less(n) => n,
             _ => 0.0,
         }
     }
@@ -100,7 +113,7 @@ impl Convert {
     /// How one component of a value of this kind becomes a scene number.
     pub(super) fn component(self, dim: usize) -> Convert {
         match self {
-            Convert::Point | Convert::FromRest => Convert::Number,
+            Convert::Point | Convert::FromRest | Convert::PixelMiddle => Convert::Number,
             Convert::PointPercent => Convert::Percent,
             Convert::Sized { size, origin } => Convert::Sized {
                 size: [size[dim.min(1)]; 2],
@@ -129,7 +142,11 @@ impl Convert {
     /// How many components the scene value has, for eases per component.
     fn dims(self) -> usize {
         match self {
-            Convert::Point | Convert::FromRest | Convert::PointPercent | Convert::Sized { .. } => 2,
+            Convert::Point
+            | Convert::FromRest
+            | Convert::PixelMiddle
+            | Convert::PointPercent
+            | Convert::Sized { .. } => 2,
             _ => 1,
         }
     }
@@ -144,11 +161,16 @@ impl Convert {
                 | Convert::Percent
                 | Convert::Level
                 | Convert::Times(_)
+                | Convert::Less(_)
                 | Convert::Sized { .. },
                 Value::Number(n),
             ) => Some(num(scene(*n, 0))),
             (
-                Convert::Point | Convert::FromRest | Convert::PointPercent | Convert::Sized { .. },
+                Convert::Point
+                | Convert::FromRest
+                | Convert::PixelMiddle
+                | Convert::PointPercent
+                | Convert::Sized { .. },
                 Value::Vector2([x, y]) | Value::Vector3([x, y, _]),
             ) => Some(json!([num(scene(*x, 0)), num(scene(*y, 1))])),
             (Convert::Depth(scale), Value::Vector3([_, _, z]) | Value::Number(z)) => {
@@ -156,6 +178,7 @@ impl Convert {
             }
             (Convert::Angles, Value::Vector3(angles)) => Some(json!(angles.map(num))),
             (Convert::Color, Value::Color(color)) => Some(color_json(&Color { a: 1.0, ..*color })),
+            (Convert::Shade, Value::Color(color)) => Some(color_json(color)),
             (Convert::Path, Value::Path(path)) => Some(Json::String(svg(path))),
             (Convert::PathIn(size), Value::Path(path)) => {
                 Some(Json::String(svg(&path_scaled(path, size))))
@@ -551,13 +574,9 @@ fn spatial_split(
                 let flat = delta(0).hypot(delta(1));
                 let depth_delta = delta(2);
                 let space = flat.hypot(depth_delta);
-                let raw_space = (to[0] - from[0])
-                    .hypot(to[1] - from[1])
-                    .hypot(to[2] - from[2]);
-                let seconds = (next.time - at.time).abs();
                 // The share of the speed along the line each part takes.
                 let share = |part: f64| if space > 0.0 { part / space } else { 0.0 };
-                let ease = clamp_along(crate::eval::curve(at, next, 0), raw_space, seconds);
+                let ease = crate::eval::curve_along(at, next);
                 let point_curve = curves(std::iter::once(scaled(ease, factor * share(flat))));
                 let depth_curve = curves(std::iter::once(scaled(
                     ease,
@@ -698,7 +717,8 @@ fn frames_between(from: f64, to: f64, frame_rate: f64) -> Vec<f64> {
     frames
 }
 
-/// The curve from `key` to `next` ([`crate::eval::curve`]), one per component
+/// The curve from `key` to `next` ([`crate::eval::curve`], or along a path
+/// [`crate::eval::curve_along`]), one per component
 /// where the project keeps one per dimension, with speeds per second of the
 /// layer's own time, which a stretch slows.
 fn curve(key: &Keyframe, next: &Keyframe, convert: Convert, spatial: bool, clock: Clock) -> Json {
@@ -710,7 +730,7 @@ fn curve(key: &Keyframe, next: &Keyframe, convert: Convert, spatial: bool, clock
         true => {
             let factor = f64::midpoint(convert.factor(0), convert.factor(1)) * stretch;
             curves(std::iter::once(scaled(
-                crate::eval::curve(key, next, 0),
+                crate::eval::curve_along(key, next),
                 factor,
             )))
         }
@@ -720,48 +740,6 @@ fn curve(key: &Keyframe, next: &Keyframe, convert: Convert, spatial: bool, clock
                 convert.factor(dim) * stretch,
             )
         })),
-    }
-}
-
-/// Ray-scales a spatial [`Curve::Speed`] so neither handle's rise leaves
-/// `[0, length]` over `seconds` ([D452]): keeping the speed and shortening
-/// the reach preserves velocity at the key and keeps both parts of a split
-/// 3D straight move on the same normalised curve.
-///
-/// [D452]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D452-ray-scale-overshooting-spatial-speed-handles.md
-fn clamp_along(curve: Curve, length: f64, seconds: f64) -> Curve {
-    let Curve::Speed {
-        out_speed,
-        out_reach,
-        in_speed,
-        in_reach,
-    } = curve
-    else {
-        return curve;
-    };
-    let length = length.max(0.0);
-    let clamp = |speed: f64, reach: f64| -> (f64, f64) {
-        if !speed.is_finite() || !reach.is_finite() || !seconds.is_finite() || seconds <= 0.0 {
-            return (0.0, reach);
-        }
-        let rise = speed * reach * seconds;
-        if !rise.is_finite() || rise <= 0.0 {
-            (0.0, reach)
-        } else if length == 0.0 {
-            (0.0, 0.0)
-        } else if rise > length {
-            (speed, reach * (length / rise))
-        } else {
-            (speed, reach)
-        }
-    };
-    let (out_speed, out_reach) = clamp(out_speed, out_reach);
-    let (in_speed, in_reach) = clamp(in_speed, in_reach);
-    Curve::Speed {
-        out_speed,
-        out_reach,
-        in_speed,
-        in_reach,
     }
 }
 

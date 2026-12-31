@@ -1,0 +1,83 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 60,
+  "dur": "332f",
+  "bg": "#F4EBCF",
+  "labels": {"split": "96f", "counted": "162f"},
+  "layers": [
+    {"id": "field", "position": [0, 0], "check": {"unsafe": "intended"},
+      "shapes": [
+        {"group": [{"group": [{"rect": [14, 692], "round": 7, "position": [0, -346]}, {"fill": "#88B549"}], "anim": {"scale-y": [[120, 0, "out-cubic"], [166, 1]]}}, {"repeater": 22, "position": [36, 0], "stagger": 0.82}], "position": [136, 982]},
+        {"group": [{"rect": [963, 1082], "round": 0, "anim": {"width": [[48, 963, "in-out-cubic"], [88, 867], [106, 867, "out-quart"], [140, 836]], "height": [[48, 1082, "in-out-cubic"], [88, 748]], "round": [[106, 0, "out-quart"], [140, 20]]}}, {"fill": "#6BA94E", "anim": {"color": [[106, "#6BA94E", "in-out-quad"], [132, "#8FBF4D"]]}}], "position": [480, 540], "anim": {"x": [[48, 480, "in-out-cubic"], [88, 528], [106, 528, "out-quart"], [140, 514]], "y": [[48, 540, "in-out-cubic"], [88, 636]]}},
+        {"group": [{"group": [{"rect": [14, 692], "round": 7, "position": [0, -346]}, {"fill": "#DDAE2D"}], "anim": {"scale-y": [[115, 0, "out-cubic"], [161, 1]]}}, {"repeater": 10, "position": [36, 0], "stagger": 1.8}], "position": [993, 982]},
+        {"group": [{"rect": [483, 1082], "round": 0, "anim": {"width": [[48, 483, "in-out-cubic"], [88, 435], [101, 435, "out-quart"], [135, 418]], "height": [[48, 1082, "in-out-cubic"], [88, 748]], "round": [[101, 0, "out-quart"], [135, 20]]}}, {"fill": "#6BA94E", "anim": {"color": [[101, "#6BA94E", "in-out-quad"], [127, "#E9B72F"]]}}], "position": [1200, 540], "anim": {"x": [[48, 1200, "in-out-cubic"], [88, 1176], [101, 1176, "out-quart"], [135, 1155]], "y": [[48, 540, "in-out-cubic"], [88, 636]]}},
+        {"group": [{"group": [{"rect": [14, 692], "round": 7, "position": [0, -346]}, {"fill": "#2D664B"}], "anim": {"scale-y": [[110, 0, "out-cubic"], [156, 1]]}}, {"repeater": 5, "position": [36, 0], "stagger": 3.6}], "position": [1420.6129, 982]},
+        {"group": [{"rect": [266.2258, 1082], "round": 0, "anim": {"width": [[48, 266.2258, "in-out-cubic"], [88, 239.9032], [96, 239.9032, "out-quart"], [130, 229.2258]], "height": [[48, 1082, "in-out-cubic"], [88, 748]], "round": [[96, 0, "out-quart"], [130, 20]]}}, {"fill": "#6BA94E", "anim": {"color": [[96, "#6BA94E", "in-out-quad"], [122, "#2F6B4F"]]}}], "position": [1571.6129, 540], "anim": {"x": [[48, 1571.6129, "in-out-cubic"], [88, 1510.4516], [96, 1510.4516, "out-quart"], [130, 1492.6129]], "y": [[48, 540, "in-out-cubic"], [88, 636]]}},
+        {"group": [{"group": [{"rect": [14, 692], "round": 7, "position": [0, -346]}, {"fill": "#BE5B2C"}], "anim": {"scale-y": [[115, 0, "out-cubic"], [161, 1]]}}, {"repeater": 2, "position": [36, 0], "stagger": 9}], "position": [1657.1613, 982]},
+        {"group": [{"rect": [126.871, 1082], "round": 0, "anim": {"width": [[48, 126.871, "in-out-cubic"], [88, 114.4839], [101, 114.4839, "out-quart"], [135, 107.871]], "height": [[48, 1082, "in-out-cubic"], [88, 748]], "round": [[101, 0, "out-quart"], [135, 20]]}}, {"fill": "#6BA94E", "anim": {"color": [[101, "#6BA94E", "in-out-quad"], [127, "#C8602E"]]}}], "position": [1765.1613, 540], "anim": {"x": [[48, 1765.1613, "in-out-cubic"], [88, 1684.6452], [101, 1684.6452, "out-quart"], [135, 1675.1613]], "y": [[48, 540, "in-out-cubic"], [88, 636]]}},
+        {"group": [{"group": [{"rect": [14, 692], "round": 7, "position": [0, -346]}, {"fill": "#744E2E"}], "anim": {"scale-y": [[120, 0, "out-cubic"], [166, 1]]}}], "position": [1783.5484, 982]},
+        {"group": [{"rect": [95.9032, 1082], "round": 0, "anim": {"width": [[48, 95.9032, "in-out-cubic"], [88, 86.6129], [106, 86.6129, "out-quart"], [140, 80.9032]], "height": [[48, 1082, "in-out-cubic"], [88, 748]], "round": [[106, 0, "out-quart"], [140, 20]]}}, {"fill": "#6BA94E", "anim": {"color": [[106, "#6BA94E", "in-out-quad"], [132, "#7A5230"]]}}], "position": [1873.5484, 540], "anim": {"x": [[48, 1873.5484, "in-out-cubic"], [88, 1782.1935], [106, 1782.1935, "out-quart"], [140, 1783.5484]], "y": [[48, 540, "in-out-cubic"], [88, 636]]}},
+        {"group": [{"rect": [1924, 1084], "anim": {"width": [[48, 1924, "in-out-cubic"], [88, 1728]], "height": [[48, 1084, "in-out-cubic"], [88, 748]]}}, {"fill": "#6BA94E", "anim": {"opacity": [[95, 1, "hold"], [96, 0]]}}], "position": [960, 540], "anim": {"y": [[48, 540, "in-out-cubic"], [88, 636]]}}
+      ]},
+    {"id": "headline", "position": [96, 158], "anchor": [0, 0], "in": "rise 36px 26f out-quart", "span": "74f-332f", "text": "Half the farm feeds the cows", "font": "Inter Variable 88 600", "fill": "#2E2A12", "style": {"tracking": -20}},
+    {"id": "source", "position": [96, 216.5], "anchor": [0, 0], "in": "rise 36px 26f out-quart", "span": "74f-332f", "text": "124 hectares in all. Sample data, 2025", "font": "Inter Variable 34 500", "fill": "#464129"},
+    {"id": "whole", "position": [960, 622.8], "anchor": [0, 0], "in": "rise 40px 24f out-quart", "anim": {"opacity": [[56, 1, "in-quad"], [71, 0]]}, "span": "0f-72f", "text": "124 hectares", "font": "Inter Variable 230 700", "fill": "#2E2A12", "style": {"align": "center", "tracking": -20}},
+    {"id": "shares-52", "position": [0, 0], "anchor": [0, 0], "text": "00.0%", "font": "Inter Variable 52 700", "fill": "#2E2A12", "style": {"leading": 1, "kerning": "none"}, "runs": [{"range": [0, 5], "fill": "#FFFFFF"}], "paragraphs": [{"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 1}], "char-align": "center", "anim": {"char-offset": [[104, -0.495, "out-cubic"], [152, 0.875967741935]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 1, "end": 2}], "char-align": "center", "anim": {"char-offset": [[104, -0.45, "out-cubic"], [152, 13.259677419355]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 3, "end": 4}], "char-align": "center", "anim": {"char-offset": [[104, 0, "out-cubic"], [152, 137.096774193548]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "anim": {"end": [[104, 1, "hold"], [121, 0]]}}], "opacity": 0},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [1404, 328.56]},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "anim": {"position": [[104, [-35.048, 0], "in-out-quad"], [114, [-35.048, 0], "in-out-quad"], [121, [0, 0]]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 5, "anim": {"amount": [[104, 1, "out-quad"], [118, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "shares-108", "position": [0, 0], "anchor": [0, 0], "text": "00.0%", "font": "Inter Variable 108 700", "fill": "#2E2A12", "style": {"leading": 1, "kerning": "none", "tracking": -20}, "runs": [{"range": [0, 5], "fill": "#2E2A12"}], "paragraphs": [{"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 1}], "char-align": "center", "anim": {"char-offset": [[109, -0.495, "out-cubic"], [157, 2.005]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 1, "end": 2}], "char-align": "center", "anim": {"char-offset": [[109, -0.45, "out-cubic"], [157, 24.55]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 3, "end": 4}], "char-align": "center", "anim": {"char-offset": [[109, 0, "out-cubic"], [157, 250]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "anim": {"end": [[109, 1, "hold"], [117, 0]]}}], "opacity": 0},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [972, 372.24]},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "anim": {"position": [[109, [-70.632, 0], "in-out-quad"], [110, [-70.632, 0], "in-out-quad"], [117, [0, 0]]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 5, "anim": {"amount": [[109, 1, "out-quad"], [123, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "shares-190", "position": [0, 0], "anchor": [0, 0], "text": "00.0%", "font": "Inter Variable 190 700", "fill": "#2E2A12", "style": {"leading": 1, "kerning": "none", "tracking": -20}, "runs": [{"range": [0, 5], "fill": "#2E2A12"}], "paragraphs": [{"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 1}], "char-align": "center", "anim": {"char-offset": [[114, -0.495, "out-cubic"], [162, 4.505]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 1, "end": 2}], "char-align": "center", "anim": {"char-offset": [[114, -0.45, "out-cubic"], [162, 49.55]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 3, "end": 4}], "char-align": "center", "anim": {"char-offset": [[114, 0, "out-cubic"], [162, 500]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "anim": {"end": [[114, 1, "hold"], [118, 0]]}}], "opacity": 0},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [122, 436.2]},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "anim": {"position": [[114, [-124.26, 0], "in-out-quad"], [118, [0, 0]]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 5, "anim": {"amount": [[114, 1, "out-quad"], [128, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "names-30", "position": [0, 0], "anchor": [0, 0], "text": "Woodland", "font": "Inter Variable 30 600", "fill": "#2E2A12", "style": {"leading": 1, "kerning": "none"}, "runs": [{"range": [0, 8], "fill": "#FFFFFF"}], "paragraphs": [{"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [1404, 918]},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 8, "anim": {"amount": [[104, 1, "out-quad"], [118, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "names-34", "position": [0, 0], "anchor": [0, 0], "text": "17", "font": "Inter Variable 34 600", "fill": "#2E2A12", "style": {"leading": 1, "kerning": "none"}, "runs": [{"range": [0, 2], "fill": "#FFFFFF"}], "paragraphs": [{"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [1404, 976]},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 2, "anim": {"amount": [[104, 1, "out-quad"], [118, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "names-44", "position": [0, 0], "anchor": [0, 0], "text": "62\n31", "font": "Inter Variable 44 600", "fill": "#2E2A12", "style": {"leading": 1, "kerning": "none"}, "runs": [{"range": [0, 2], "fill": "#2E2A12"}, {"range": [3, 5], "fill": "#2E2A12"}], "paragraphs": [{"align": "left"}, {"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [122, 976]},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 2, "anim": {"amount": [[114, 1, "out-quad"], [128, 0]]}}], "opacity": 0},
+        {"animator": [{"range": "line", "units": "index", "start": 1, "end": 2}], "by": "line", "position": [972, 975]},
+        {"animator": [{"range": "char", "units": "index", "start": 2, "end": 4, "anim": {"amount": [[109, 1, "out-quad"], [123, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "names-60", "position": [0, 0], "anchor": [0, 0], "text": "Pasture\nWheat", "font": "Inter Variable 60 600", "fill": "#2E2A12", "style": {"leading": 1, "kerning": "none", "tracking": -20}, "runs": [{"range": [0, 7], "fill": "#2E2A12"}, {"range": [8, 13], "fill": "#2E2A12"}], "paragraphs": [{"align": "left"}, {"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [122, 918]},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 7, "anim": {"amount": [[114, 1, "out-quad"], [128, 0]]}}], "opacity": 0},
+        {"animator": [{"range": "line", "units": "index", "start": 1, "end": 2}], "by": "line", "position": [972, 917]},
+        {"animator": [{"range": "char", "units": "index", "start": 7, "end": 12, "anim": {"amount": [[109, 1, "out-quad"], [123, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "side-4", "position": [1696.8, 986], "anchor": [0, 0], "rotate": -90, "anim": {"opacity": [[109, 0, "out-quad"], [123, 1]]}, "text": "Orchard  6.5%", "font": "Inter Variable 60 600", "fill": "#FFFFFF", "style": {"tracking": -20}},
+    {"id": "side-5", "position": [1799.7, 986], "anchor": [0, 0], "rotate": -90, "anim": {"opacity": [[114, 0, "out-quad"], [128, 1]]}, "text": "Yard  4.8%", "font": "Inter Variable 45 600", "fill": "#FFFFFF", "style": {"tracking": -10}}
+  ]
+}

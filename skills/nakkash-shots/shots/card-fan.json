@@ -1,0 +1,145 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "180f",
+  "bg": "$ground",
+  "labels": {"stacked": "56f", "fan": "58f", "draw": "108f"},
+  "slots": {
+    "pick": {"text": "Bellflower"},
+    "seed-1": {"text": "Cosmos"},
+    "seed-2": {"text": "Daisy"},
+    "seed-3": {"text": "Sunflower"},
+    "seed-4": {"text": "Cornflower"},
+    "seed-5": {"text": "Poppy"},
+    "seed-6": {"text": "Dahlia"},
+    "ground": "#8FC1E3"
+  },
+  "comps": {
+    "packet": {
+      "size": "460x640",
+      "dur": "180f",
+      "slots": {"paper": {"color": "#F6C9D3"}, "petal": {"color": "#C22F57"}, "heart": {"color": "#FFD25E"}, "petals": 8, "inner": 56, "name": {"text": "Cosmos"}},
+      "layers": [
+        {"id": "paper", "rect": "460x640 r40", "at": "230 320", "fill": "$paper"},
+        {
+          "id": "flower",
+          "at": "230 250",
+          "shapes": [
+            {"group": [{"ellipse": [104, 104]}, {"fill": "$heart"}]},
+            {"group": [{"star": "$petals", "outer-radius": 176, "inner-radius": "$inner", "outer-roundness": 1.2, "inner-roundness": 0.2}, {"fill": "$petal"}]}
+          ]
+        },
+        {"id": "name", "text": "$name", "font": "Inter Variable 64 600", "fill": "$petal", "anchor": [0, 0], "position": [230, 560], "style": {"align": "center"}}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "packet-1",
+      "comp": "packet",
+      "mblur": true,
+      "anchor": [230, 1050],
+      "position": [960, 1330],
+      "span": "0f-180f",
+      "check": {"offscreen": "intended", "unsafe": "intended", "overlap": "intended"},
+      "overrides": {"$paper": "#F6C9D3", "$petal": "#C22F57", "$heart": "#FFD25E", "$petals": 8, "$inner": 56, "$name": "$seed-1"},
+      "anim": {
+        "y": [["-12f", 2100, "cubic(.2,.7,.2,1)"], ["4f", 1330]],
+        "rotate": [["-12f", -20, "out-cubic"], ["4f", -5, "hold"], ["58f", -5, "spring(.22)"], ["96f", -34.5]],
+        "x": [["58f", 960, "spring(.22)"], ["96f", 762]]
+      }
+    },
+    {
+      "id": "packet-2",
+      "comp": "packet",
+      "mblur": true,
+      "anchor": [230, 1050],
+      "position": [960, 1330],
+      "span": "2f-180f",
+      "check": {"offscreen": "intended", "unsafe": "intended", "overlap": "intended"},
+      "overrides": {"$paper": "#F7EBD2", "$petal": "#7A1F3D", "$heart": "#F2B705", "$petals": 14, "$inner": 97, "$name": "$seed-6"},
+      "anim": {
+        "y": [["2f", 2100, "cubic(.2,.7,.2,1)"], ["18f", 1330]],
+        "rotate": [["2f", 16, "out-cubic"], ["18f", 4, "hold"], ["58f", 4, "spring(.22)"], ["96f", 34.5]],
+        "x": [["58f", 960, "spring(.22)"], ["96f", 1158]]
+      }
+    },
+    {
+      "id": "packet-3",
+      "comp": "packet",
+      "mblur": true,
+      "anchor": [230, 1050],
+      "position": [960, 1330],
+      "span": "12f-180f",
+      "check": {"offscreen": "intended", "unsafe": "intended", "overlap": "intended"},
+      "overrides": {"$paper": "#2F6F55", "$petal": "#F7EBD2", "$heart": "#E8622C", "$petals": 12, "$inner": 106, "$name": "$seed-2"},
+      "anim": {
+        "y": [["12f", 2100, "cubic(.2,.7,.2,1)"], ["28f", 1330]],
+        "rotate": [["12f", -12, "out-cubic"], ["28f", -3, "hold"], ["68f", -3, "spring(.22)"], ["106f", -23]],
+        "x": [["68f", 960, "spring(.22)"], ["106f", 828]]
+      }
+    },
+    {
+      "id": "packet-4",
+      "comp": "packet",
+      "mblur": true,
+      "anchor": [230, 1050],
+      "position": [960, 1330],
+      "span": "20f-180f",
+      "check": {"offscreen": "intended", "unsafe": "intended", "overlap": "intended"},
+      "overrides": {"$paper": "#C9451D", "$petal": "#FFE7C4", "$heart": "#7A1F3D", "$petals": 6, "$inner": 63, "$name": "$seed-5"},
+      "anim": {
+        "y": [["20f", 2100, "cubic(.2,.7,.2,1)"], ["36f", 1330]],
+        "rotate": [["20f", 8, "out-cubic"], ["36f", 2, "hold"], ["68f", 2, "spring(.22)"], ["106f", 23]],
+        "x": [["68f", 960, "spring(.22)"], ["106f", 1092]]
+      }
+    },
+    {
+      "id": "packet-5",
+      "comp": "packet",
+      "mblur": true,
+      "anchor": [230, 1050],
+      "position": [960, 1330],
+      "span": "27f-180f",
+      "check": {"offscreen": "intended", "unsafe": "intended", "overlap": "intended"},
+      "overrides": {"$paper": "#FFD25E", "$petal": "#A8371A", "$heart": "#6B2A18", "$petals": 18, "$inner": 109, "$name": "$seed-3"},
+      "anim": {
+        "y": [["27f", 2100, "cubic(.2,.7,.2,1)"], ["43f", 1330]],
+        "rotate": [["27f", -8, "out-cubic"], ["43f", -2, "hold"], ["81f", -2, "spring(.22)"], ["119f", -11.5]],
+        "x": [["81f", 960, "spring(.22)"], ["119f", 894]]
+      }
+    },
+    {
+      "id": "packet-6",
+      "comp": "packet",
+      "mblur": true,
+      "anchor": [230, 1050],
+      "position": [960, 1330],
+      "span": "33f-180f",
+      "check": {"offscreen": "intended", "unsafe": "intended", "overlap": "intended"},
+      "overrides": {"$paper": "#BFE0D8", "$petal": "#2C5FA8", "$heart": "#FFF3DF", "$petals": 9, "$inner": 88, "$name": "$seed-4"},
+      "anim": {
+        "y": [["33f", 2100, "cubic(.2,.7,.2,1)"], ["49f", 1330]],
+        "rotate": [["33f", 6, "out-cubic"], ["49f", 1.5, "hold"], ["81f", 1.5, "spring(.22)"], ["119f", 11.5]],
+        "x": [["81f", 960, "spring(.22)"], ["119f", 1026]]
+      }
+    },
+    {
+      "id": "picked",
+      "comp": "packet",
+      "mblur": true,
+      "anchor": [230, 1050],
+      "position": [960, 1330],
+      "span": "40f-180f",
+      "check": {"offscreen": "intended", "unsafe": "intended", "overlap": "intended"},
+      "overrides": {"$paper": "#7A3E8E", "$petal": "#FFB7A0", "$heart": "#FFD25E", "$petals": 5, "$inner": 74, "$name": "$pick"},
+      "anim": {
+        "y": [["40f", 2100, "cubic(.2,.7,.2,1)"], ["56f", 1330]],
+        "rotate": [["40f", 14, "out-cubic"], ["56f", 0]],
+        "anchor-y": [["108f", 1050, "out-back(1.4)"], ["130f", 1120]],
+        "scale": [["108f", 1, "out-back(1.4)"], ["130f", 1.15]]
+      }
+    }
+  ]
+}

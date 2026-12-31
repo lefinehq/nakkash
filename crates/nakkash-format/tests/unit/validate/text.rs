@@ -46,6 +46,23 @@ fn the_base_style_comes_from_font_fill_and_style() {
 }
 
 #[test]
+fn optical_pairs_are_two_characters_and_a_number() {
+    let t =
+        text(r#""text":"Hi","style":{"kerning":"optical","optical-pairs":{"AT":-80,"T ":2.5}}"#);
+    let pairs = &t.first_style().optical_pairs;
+    assert_eq!(
+        pairs.iter().collect::<Vec<_>>(),
+        [(&('A', 'T'), &-80.0), (&('T', ' '), &2.5)]
+    );
+    for wrong in [r#"{"A":1}"#, r#"{"ATo":1}"#, r#"{"AT":"close"}"#, "[1]"] {
+        let scene = format!(
+            r#"{{"nakkash":1,"size":"100x100","fps":25,"dur":"1s","layers":[{{"id":"t","text":"Hi","font":"Inter Variable 20","style":{{"optical-pairs":{wrong}}}}}]}}"#
+        );
+        assert!(parse_document(&scene).is_err(), "{wrong}");
+    }
+}
+
+#[test]
 fn a_faux_italic_is_a_flag_or_an_angle() {
     let leans = |written: &str| {
         text(&format!(
@@ -300,4 +317,33 @@ fn composer_parses_on_style_and_paragraphs_and_rejects_unknown_values() {
         (err.kind, err.path_text().as_deref()),
         (Kind::UnknownName, Some("t.style.composer"))
     );
+}
+
+/// What is wrong with a text of `style` that `animate` moves, and where.
+fn refused(style: &str, animate: &str) -> (String, String) {
+    let json = format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"t","text":"Hi","style":{style},"animate":{animate}}}]}}"#
+    );
+    let wrong = parse_document(&json).unwrap_err();
+    let at = wrong.path_text().unwrap_or_default();
+    (wrong.message, at)
+}
+
+#[test]
+fn a_gradient_that_moves_is_the_one_its_text_has() {
+    let graded = r##"{"gradient":{"stops":["#000","#FFF"]}}"##;
+    let moves = r##"{"gradient":[{"stop":"#F00"},{"stop":"#00F","offset":1}]}"##;
+    let t = text(&format!(
+        r#""text":"Hi","style":{graded},"animate":[{moves}]"#
+    ));
+    assert_eq!(t.animators[0].items.len(), 2);
+
+    let (what, at) = refused("{}", &format!("[{moves}]"));
+    assert!(what.contains("this text has none"), "{what}");
+    assert_eq!(at, "t.animate[0]");
+    let (what, at) = refused(graded, &format!("[{moves},{moves}]"));
+    assert!(what.contains("two items move it"), "{what}");
+    assert_eq!(at, "t.animate[1]");
+    let (what, _) = refused(graded, r##"[{"gradient":[{"stop":"#F00"}]}]"##);
+    assert!(what.contains("fewer than two"), "{what}");
 }

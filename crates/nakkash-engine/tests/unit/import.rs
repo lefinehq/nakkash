@@ -59,7 +59,7 @@ fn reports_a_missing_file_and_a_file_that_is_not_a_project() {
             Kind::Invalid,
             Some(
                 "one of these: `.aep`, `.drp`, `.drfx`, `.mogrt`, `.prproj`, `.fcpxml`, `.motn`, `.moti`, \
-                 `.moef`, `.motr`, `.comp`, `.setting`"
+                 `.moef`, `.motr`, `.comp`, `.setting`, `.lottie`, `.json`"
             )
         )
     );
@@ -346,6 +346,10 @@ fn import_of(json: &str) -> Import {
         text_size: nakkash_import::format::TextSize::Em,
         sources: nakkash_import::map::Sources::default(),
         unmeasured: Vec::new(),
+        embedded: Vec::new(),
+        hung: std::collections::BTreeMap::new(),
+        aside: Default::default(),
+        settled: Default::default(),
     }
 }
 
@@ -433,9 +437,19 @@ fn measure_pass_updates_provisional_fit_before_measuring_content_rect() {
               {"id":"title","text":"free","font":"InterVariable 100","fit":"shrink 100x120"}]}},
             "layers":[{"id":"c","comp":"card"}]}"#,
     );
-    let mut shrunk_layouts = nakkash_import::bake::Layouts::default();
-    measure(&import, &[&ask_item], &fonts, &mut shrunk_layouts);
-    let shrunk = shrunk_layouts.get(&ask).unwrap().clone().unwrap();
+    let mut typesetter = Typesetter::new(fonts.clone());
+    let fitted_graph = nakkash_scene::compile(import.document.scene(), &mut typesetter).unwrap();
+    let shrunk_rect = nakkash_scene::content_rects(
+        &fitted_graph,
+        &[(ask_item.layer.clone().unwrap(), ask.time, ask.extents)],
+    )[0]
+    .unwrap();
+    let shrunk = [
+        shrunk_rect.x0,
+        shrunk_rect.y0,
+        shrunk_rect.width(),
+        shrunk_rect.height(),
+    ];
     assert!(
         shrunk[2] < expected[2] && shrunk[3] < expected[3],
         "provisional fit shrinks text: shrunk={shrunk:?}, expected={expected:?}"
@@ -481,6 +495,7 @@ fn measure_pass_widens_box_for_stored_breaks_before_measuring_content_rect() {
                 advances: Vec::new(),
                 width: 205.0,
                 glyphs: Vec::new(),
+                spaces: Vec::new(),
             }],
         }],
     }];
@@ -552,6 +567,7 @@ fn a_box_widens_to_keep_the_lines_the_project_laid_out() {
                 advances: Vec::new(),
                 width: 205.0,
                 glyphs: Vec::new(),
+                spaces: Vec::new(),
             }],
         }],
     }];
@@ -623,10 +639,8 @@ fn a_text_of_a_composition_of_nodes_is_sized_by_the_font_it_gets() {
         .and_then(|font| font.split_once(' '))
         .expect("a font");
     let size: f64 = size.parse().expect("a size");
-    let line = fonts
-        .named(name)
-        .and_then(Face::line_height)
-        .expect("a line");
+    let [ascent, descent] = fonts.named(name).and_then(Face::line).expect("a line");
+    let line = ascent + descent;
     assert!((size * line - 153.6).abs() < 1e-3, "{size} by {line}");
     let tracking = layer["style"]["tracking"].as_f64().expect("a tracking");
     assert!((tracking * size / 1000.0 - 19.2).abs() < 1e-3, "{tracking}");
@@ -652,4 +666,46 @@ fn a_text_with_a_character_no_font_has_is_still_drawn() {
     fs::write(&scene, nakkash_format::write_document(&import.json)).unwrap();
     let session = crate::Session::open(&scene).expect("a scene");
     session.display_list(0.0).expect("a frame");
+}
+
+#[test]
+fn an_expression_reads_the_size_a_text_is_set_in() {
+    let file = scratch_file(
+        "edges",
+        b"Composition { Tools = {
+            T = TextPlus { Inputs = { StyledText = Input { Value = \"One\" },
+                Size = Input { Value = 0.1 } } },
+            B = Background { Inputs = { Width = Input { Value = 1920 }, Height = Input { Value = 1080 },
+                EffectMask = Input { SourceOp = \"R\", Source = \"Mask\" } } },
+            R = RectangleMask { Inputs = { Height = Input { Value = 0.1 }, Width = Input { Value = 0.125,
+                Expression = \"(T.Output.DataWindow[3] - T.Output.DataWindow[1]) / T.Output.Width\" } } },
+            K = BezierSpline { KeyFrames = { [3] = { 0 }, [9] = { 1 } } },
+            M = Merge { Inputs = { Background = Input { SourceOp = \"B\" },
+                Blend = Input { SourceOp = \"K\", Source = \"Value\" },
+                Foreground = Input { SourceOp = \"T\" } } },
+            Out = Saver { Inputs = { Input = Input { SourceOp = \"M\" } } } } }",
+    );
+    let fonts = FontSet::builtin();
+    // A text that may be replaced is measured as written too, whose `fit` is
+    // not known yet.
+    for options in [plain(), Options::default()] {
+        let mut import = import_scene(&file, &options, None).expect("imports");
+        assert_eq!(import.unmeasured.len(), 1, "{:?}", import.unmeasured);
+        substitute_fonts(&mut import, &fonts).expect("substituted");
+        measure_layouts(&file, &options, None, &mut import, &fonts).expect("measured");
+        assert!(import.unmeasured.is_empty(), "{:?}", import.unmeasured);
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert!(
+            !what.iter().any(|w| w.contains("size of a text")),
+            "{what:?}"
+        );
+        // As wide as the letters and a px on each side, 245 px, and not the 240
+        // kept in the file.
+        let mask = import.json["layers"][0]["mask"][0]["mask"].as_str();
+        assert!(
+            mask.is_some_and(|m| m.starts_with("M1082.5,486 ")),
+            "{mask:?}"
+        );
+    }
+    let _ = fs::remove_file(&file);
 }

@@ -299,7 +299,7 @@ fn blinds_2box(along: f32, width: f32, completion: f32, a0: f32, b0: f32) -> f32
 }
 
 // Average coverage of `venetian-blinds` over the Minkowski sum of the output
-// pixel's projected edges (`sx`, `sy`) and the `feather` box (D451).
+// pixel's projected edges (`sx`, `sy`) and the `feather` box (D518).
 fn blinds_shown(along: f32, width: f32, completion: f32, sx: f32, sy: f32, feather: f32) -> f32 {
     let c = clamp(completion, 0.0, 1.0);
     if c <= 0.0 {
@@ -350,7 +350,7 @@ fn blinds_shown(along: f32, width: f32, completion: f32, sx: f32, sy: f32, feath
 // `venetian_blinds`: spots[0].xy = projected pixel edge widths along `across`;
 // k = completion, then the unit vector across the stripes (cosine, sine of the
 // direction), width; k2.x = feather, k2.yz = the centre of the layer's box the
-// stripes are counted from (aligned to integer pixel centres, D451).
+// stripes are counted from (aligned to integer pixel centres, D518).
 @compute @workgroup_size(256)
 fn venetian_blinds(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = place(gid);

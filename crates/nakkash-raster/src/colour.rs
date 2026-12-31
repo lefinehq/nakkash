@@ -20,7 +20,7 @@ pub const LUMA: [f32; 3] = [0.299, 0.587, 0.114];
 
 /// Runs `change` on the straight RGBA of every pixel that is not
 /// transparent, and premultiplies the result again.
-fn each(pixels: &mut Pixels, change: impl Fn([f32; 4]) -> [f32; 4] + Sync) {
+pub(crate) fn each(pixels: &mut Pixels, change: impl Fn([f32; 4]) -> [f32; 4] + Sync) {
     par::each(pixels.data_mut(), |_, pixel| {
         let alpha = pixel[3];
         if alpha <= 0.0 {
@@ -1173,7 +1173,7 @@ impl CurveTable {
 }
 
 /// sRGB's transfer function, from encoded values to light.
-fn decode(c: f32) -> f32 {
+pub(crate) fn decode(c: f32) -> f32 {
     match c <= 0.040_45 {
         true => c / 12.92,
         false => ((c + 0.055) / 1.055).powf(2.4),
@@ -1181,7 +1181,7 @@ fn decode(c: f32) -> f32 {
 }
 
 /// sRGB's transfer function, from light to encoded values.
-fn encode(light: f32) -> f32 {
+pub(crate) fn encode(light: f32) -> f32 {
     match light <= 0.003_130_8 {
         true => light * 12.92,
         false => 1.055 * light.powf(1.0 / 2.4) - 0.055,

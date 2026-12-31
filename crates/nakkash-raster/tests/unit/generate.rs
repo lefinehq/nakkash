@@ -436,7 +436,7 @@ fn venetian_blinds_feather_averages_periodically_without_wrap_jumps() {
     }
 }
 
-/// D451: stripes anchor on integer pixel centres, so a 1 px visible stripe
+/// D518: stripes anchor on integer pixel centres, so a 1 px visible stripe
 /// straddling an integer boundary splits evenly across the two adjacent pixels.
 #[test]
 fn venetian_blinds_centres_on_integer_pixels_and_splits_narrow_stripes() {
@@ -458,7 +458,7 @@ fn venetian_blinds_centres_on_integer_pixels_and_splits_narrow_stripes() {
     close_to(30, 0.5);
 }
 
-/// D451: 2D box filtering over the pixel's projected edges matches the 2×2
+/// D518: 2D box filtering over the pixel's projected edges matches the 2×2
 /// average of a doubled render across angles and feather widths.
 #[test]
 fn venetian_blinds_matches_2x_supersampled_average_across_angles_and_feathers() {

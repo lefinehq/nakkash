@@ -49,11 +49,7 @@ fn a_layer_with_no_solid_row_is_a_plane_with_the_first_bevel_shape() {
 #[test]
 fn a_solid_refuses_what_it_has_no_outline_or_depth_for() {
     let cases = [
-        (
-            r#""text":"Hi","3d":true,"extrude":10"#,
-            Kind::Invalid,
-            "a.extrude",
-        ),
+        (r#""text":"Hi","extrude":10"#, Kind::Invalid, "a.extrude"),
         (r#""sphere":40,"extrude":10"#, Kind::Invalid, "a.extrude"),
         (r#""rect":"10x10","extrude":10"#, Kind::Invalid, "a.extrude"),
         (
@@ -107,4 +103,14 @@ fn a_solid_refuses_what_it_has_no_outline_or_depth_for() {
         assert_eq!(got, kind, "{layer}: {message}");
         assert!(path.ends_with(at), "{layer}: at {path}, {message}");
     }
+}
+
+#[test]
+fn letters_are_a_solid_with_a_bevel_outward_and_one_behind() {
+    let word = layer(
+        r#""text":"Hi","3d":true,"extrude":40,"bevel-out":4,"bevel-depth":6,"bevel-back":3,"bevel-shape":"flat""#,
+    );
+    assert_eq!(word.value(Prop::BEVEL_OUT), Some(Value::Number(4.0)));
+    assert_eq!(word.value(Prop::BEVEL_DEPTH), Some(Value::Number(6.0)));
+    assert_eq!(word.value(Prop::BEVEL_BACK), Some(Value::Number(3.0)));
 }

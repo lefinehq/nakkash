@@ -27,6 +27,8 @@ struct Mirror {
     ///
     /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
     failing: bool,
+    /// The widest grid it holds, when not every one.
+    widest: Option<u16>,
 }
 
 fn pixels(held: &Resident) -> &Pixels {
@@ -73,8 +75,8 @@ impl Mirror {
 }
 
 impl Accelerator for Mirror {
-    fn holds(&self, _: u16, _: u16) -> bool {
-        true
+    fn holds(&self, width: u16, _: u16) -> bool {
+        self.widest.is_none_or(|widest| width <= widest)
     }
 
     fn upload(&self, pixels: &Pixels) -> Result<Resident> {
@@ -362,4 +364,29 @@ fn a_frame_without_an_error_is_not_drawn_again() {
         render_on(&frame, 96, 72, RenderOptions::GOLDEN, Some(&mirror)).expect("drawn");
     }
     assert_eq!(mirror.tally().redrawn, 0);
+}
+
+/// A layer that reaches past the canvas is drawn on a wider grid. One the
+/// accelerator cannot hold is drawn on the CPU, where it is kept from one
+/// frame to the next (D453), and still laid by the accelerator.
+#[test]
+fn a_drawing_kept_on_the_cpu_is_laid_by_an_accelerator_that_cannot_hold_it() {
+    let still = frame(vec![Node::Layer(Layer {
+        effects: vec![blur()],
+        ..Layer::new(vec![fill(
+            Rect::new(-40.0, -30.0, 60.0, 50.0).to_path(0.1),
+            solid(0.2, 0.4, 0.8, 0.9),
+        )])
+    })]);
+    let mirror = Mirror {
+        widest: Some(96),
+        ..Mirror::default()
+    };
+    let draw = || render_on(&still, 96, 72, RenderOptions::GOLDEN, Some(&mirror)).expect("drawn");
+    let first = draw();
+    let reused = nakkash_raster::drawings_reused();
+    for again in 0..4 {
+        assert!(draw() == first, "drawn again, time {again}");
+    }
+    assert!(nakkash_raster::drawings_reused() > reused);
 }

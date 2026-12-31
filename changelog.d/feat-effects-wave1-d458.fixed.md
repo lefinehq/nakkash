@@ -1,1 +1,0 @@
-- Optical kerning now caps bands at `0.4` em with `0.025` em soft-minimum temperature, interpolates targets between `0.88 × oo` and `0.94 × OO` by character tier (`0.35` for lowercase ascenders, punctuation inheriting its partner's tier), and adds `(1 / max(size, 6) - 1 / 72)` em clearance lift below `72` px (D458).

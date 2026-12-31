@@ -24,12 +24,14 @@ pub(crate) fn apply(item: &ItemState, at: &[usize], outlines: &mut [BezPath]) {
 }
 
 /// One displaced sample point on a zigzagged subpath, with its tangent
-/// direction and local half-step length for smooth handles.
+/// direction and the lengths of its smooth handles: half a step of the
+/// segment each reaches into.
 #[derive(Debug, Clone, Copy)]
 struct Sample {
     point: Point,
     tangent: Vec2,
-    handle_len: f64,
+    arriving: f64,
+    leaving: f64,
 }
 
 /// Evaluates `seg` at parameter `t` in `0..=1`, returning `(point, unit_tangent)`.
@@ -125,36 +127,45 @@ fn zigzag_subpath(
     smooth: bool,
 ) {
     let steps = count + 1;
+    let half_steps: Vec<f64> = segs
+        .iter()
+        .map(|seg| seg.arclen(1e-3) / (2 * steps) as f64)
+        .collect();
     let mut samples: Vec<Sample> = Vec::with_capacity(segs.len() * steps + 1);
     let mut dir = 1.0_f64;
-
-    for (si, &seg) in segs.iter().enumerate() {
-        let seg_len = seg.arclen(1e-3);
-        let step_len = seg_len / (steps as f64);
-        let handle_len = step_len * 0.5;
-        let is_last_seg = si + 1 == segs.len();
-        let end_k = if !closed && is_last_seg {
-            steps
-        } else {
-            steps - 1
+    let mut place = |point: Point, tangent: Vec2, arriving: f64, leaving: f64| {
+        samples.push(Sample {
+            point: point + normal_of(tangent) * (size * dir),
+            tangent,
+            arriving,
+            leaving,
+        });
+        dir = -dir;
+    };
+    for (i, (&seg, &half_step)) in segs.iter().zip(&half_steps).enumerate() {
+        // The vertex the segment leaves, and its ridges.
+        let before = match i {
+            0 if closed => Some(segs.len() - 1),
+            0 => None,
+            i => Some(i - 1),
         };
-        for k in 0..=end_k {
-            let t = if k == 0 {
-                0.0
-            } else if k == steps {
-                1.0
-            } else {
-                seg.inv_arclen(step_len * (k as f64), 1e-3)
-            };
-            let (p, tangent) = eval_seg(seg, t);
-            let n = normal_of(tangent);
-            samples.push(Sample {
-                point: p + n * (size * dir),
-                tangent,
-                handle_len,
-            });
-            dir = -dir;
+        let (point, leaving) = eval_seg(seg, 0.0);
+        match before {
+            Some(before) => {
+                let tangent = through(segs[before], seg).unwrap_or(leaving);
+                place(point, tangent, half_steps[before], half_step);
+            }
+            None => place(point, leaving, half_step, half_step),
         }
+        for k in 1..steps {
+            let t = seg.inv_arclen(2.0 * half_step * k as f64, 1e-3);
+            let (point, tangent) = eval_seg(seg, t);
+            place(point, tangent, half_step, half_step);
+        }
+    }
+    if !closed && let (Some(&seg), Some(&half_step)) = (segs.last(), half_steps.last()) {
+        let (point, tangent) = eval_seg(seg, 1.0);
+        place(point, tangent, half_step, half_step);
     }
 
     if samples.is_empty() {
@@ -168,8 +179,8 @@ fn zigzag_subpath(
         let a = samples[i];
         let b = samples[(i + 1) % m];
         if smooth {
-            let c1 = a.point + a.tangent * a.handle_len;
-            let c2 = b.point - b.tangent * b.handle_len;
+            let c1 = a.point + a.tangent * a.leaving;
+            let c2 = b.point - b.tangent * b.arriving;
             out.curve_to(c1, c2, b.point);
         } else {
             out.line_to(b.point);
@@ -178,6 +189,15 @@ fn zigzag_subpath(
     if closed {
         out.close_path();
     }
+}
+
+/// The direction an outline runs in at the vertex between `before` and
+/// `after`: the one from the vertex before it to the vertex after it. None
+/// where the two are one point.
+fn through(before: PathSeg, after: PathSeg) -> Option<Vec2> {
+    let across = after.end() - before.start();
+    let length = across.hypot();
+    (length > 1e-6).then(|| across / length)
 }
 
 #[cfg(test)]

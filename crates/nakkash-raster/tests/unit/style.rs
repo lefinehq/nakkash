@@ -17,6 +17,10 @@ fn every_table_maps_each_variant_once_and_names_round_trip() {
         assert_eq!(Join::named(name).unwrap(), *join);
         assert_eq!(join.name(), *name);
     }
+    for (name, past, _) in PAST_ENDS {
+        assert_eq!(PastEnds::named(name).unwrap(), *past);
+        assert_eq!(past.name(), *name);
+    }
     assert_eq!(FILL_RULES.len(), 2);
     assert_eq!(CAPS.len(), 3);
     assert_eq!(JOINS.len(), 3);
@@ -100,6 +104,8 @@ fn a_gradient_keeps_its_stops_and_is_placed_by_its_transform() {
             },
         ],
         transform: kurbo::Affine::scale(3.0),
+        straight: false,
+        past: PastEnds::Hold,
     };
     let (paint, placed) = Paint::Gradient(Box::new(gradient)).to_vello();
     assert_eq!(placed, kurbo::Affine::scale(3.0));
@@ -131,6 +137,8 @@ fn a_linear_gradient_is_drawn_along_its_line() {
         ],
         // The unit line stretched over the square's width.
         transform: kurbo::Affine::scale(10.0),
+        straight: false,
+        past: PastEnds::Hold,
     }));
     let frame = Frame {
         nodes: vec![Node::Path(PathDraw {
@@ -257,4 +265,35 @@ fn a_dash_pattern_finer_than_a_px_draws_the_share_of_its_solid_stroke() {
     // Dashes of no length with butt caps draw nothing.
     let none = draw(Paint::Solid(red), dashed(0.5, Cap::Butt, vec![0.0, 0.01]));
     assert!(none.pixels().iter().all(|&byte| byte == 0));
+}
+
+#[test]
+fn a_straight_gradient_shows_the_colour_of_its_clear_stop() {
+    let drawn = |straight| {
+        let gradient = Gradient {
+            shape: GradientShape::Linear {
+                start: kurbo::Point::ZERO,
+                end: kurbo::Point::new(100.0, 0.0),
+            },
+            stops: vec![
+                Stop {
+                    offset: 0.0,
+                    color: Color::rgba(1.0, 0.0, 0.0, 1.0),
+                },
+                Stop {
+                    offset: 1.0,
+                    color: Color::rgba(0.0, 0.0, 1.0, 0.0),
+                },
+            ],
+            transform: kurbo::Affine::IDENTITY,
+            straight,
+            past: PastEnds::default(),
+        };
+        gradient.to_vello().interpolation_alpha_space
+    };
+    assert_eq!(
+        drawn(true),
+        peniko::InterpolationAlphaSpace::Unpremultiplied
+    );
+    assert_eq!(drawn(false), peniko::InterpolationAlphaSpace::Premultiplied);
 }

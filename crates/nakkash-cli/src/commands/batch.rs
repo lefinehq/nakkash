@@ -53,6 +53,8 @@ struct Render {
     bitrate: Option<String>,
     /// `--video-size`: `3MB`.
     size: Option<String>,
+    /// `--keyframe-every`: `0.5s`.
+    keyframe_every: Option<String>,
     frames: Option<String>,
 }
 
@@ -177,6 +179,7 @@ fn make(
         variant.render.quality.as_deref(),
         variant.render.bitrate.as_deref(),
         variant.render.size.as_deref(),
+        variant.render.keyframe_every.as_deref(),
     )?;
     let frames = match &variant.render.frames {
         Some(frames) => frames

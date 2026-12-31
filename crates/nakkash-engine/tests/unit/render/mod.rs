@@ -1664,6 +1664,48 @@ fn a_composition_past_the_frame_draws_its_layers_as_it_does_inside(#[case] fx: &
     }
 }
 
+/// What moves inside a layer with effects blurs over the shutter, as it does
+/// without effects ([D434]): the fill below paints the layer its own colour,
+/// so with it and without it the frame is the same but for rounding.
+///
+/// [D434]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D434-what-moves-inside-a-layer-with-effects-blurs-too.md
+#[rstest]
+#[case::a_growing_shape(
+    r##""shapes":[{"group":[{"rect":[40,40],"anim":{"size":[[0,[40,40]],[10,[340,40]]]}},{"fill":"#3A7BD5"}]}],"at":"200 100""##
+)]
+#[case::a_growing_shape_that_moves(
+    r##""shapes":[{"group":[{"rect":[40,40],"anim":{"size":[[0,[40,40]],[10,[240,40]]]}},{"fill":"#3A7BD5"}]}],"collapse":true,"anim":{"position":[[0,[100,100]],[10,[300,100]]]}"##
+)]
+#[case::a_mask_that_opens(
+    r##""rect":"300x100","fill":"#3A7BD5","at":"200 100","mask":[{"mask":"M0,0 L40,0 L40,100 L0,100 Z","anim":{"path":[[0,"M0,0 L40,0 L40,100 L0,100 Z"],[10,"M0,0 L300,0 L300,100 L0,100 Z"]]}}]"##
+)]
+fn what_moves_inside_a_layer_with_effects_blurs(#[case] layer: &str) {
+    let drawn = |more: &str| {
+        let scene = format!(
+            r##"{{"nakkash":1,"size":"400x200","fps":10,"dur":"1s","bg":"#808080","shutter":"360 -90 16","layers":[{{"id":"l",{layer}{more}}}]}}"##
+        );
+        drawn_at(&scene, 5.0, nakkash_raster::Quality::Precise)
+    };
+    let effect = r##","fx":[{"fill":"#3A7BD5"}]"##;
+    let plain = drawn(r#","mblur":true"#);
+    let effected = drawn(&format!(r#"{effect},"mblur":true"#));
+    let sharp = drawn(effect);
+    let most = |a: &nakkash_raster::Image, b: &nakkash_raster::Image| {
+        a.pixels()
+            .iter()
+            .zip(b.pixels())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+    };
+    assert!(most(&plain, &sharp) > Some(40), "it moves");
+    // The plain layer may take more moments than the one with effects.
+    assert!(
+        most(&plain, &effected) <= Some(12),
+        "{:?}",
+        most(&plain, &effected)
+    );
+}
+
 /// Still moved layers (pinned or off-canvas effected layers) skip redundant
 /// motion-blur moves so whole-box and widened-grid paths run as without blur
 /// ([D211], [D342]).

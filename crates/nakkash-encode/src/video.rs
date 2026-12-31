@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::colour::{Ayuv16, Planes, to_ayuv16, to_planes};
+use crate::fit::check_fit;
 use crate::h264::CodecLibraries;
 use crate::rate::VideoSettings;
 use crate::sound::{EncodedSound, Soundtrack, encode_sound};
@@ -314,17 +315,14 @@ impl VideoWriter {
     /// # Errors
     /// A diagnostic for an extension that names no container, a container
     /// that does not hold the codec, a quality the codec does not offer, a
-    /// bitrate for a codec without rate control, a size or rate the codec
+    /// bitrate for a codec without rate control, a keyframe interval that is
+    /// not above zero or for a codec whose every frame is one, a size or rate the codec
     /// refuses, a codec library that is missing or does not load, or a file
     /// that cannot be created.
     pub fn create(
         path: &Path,
         spec: VideoSpec,
         settings: VideoSettings,
-        #[cfg_attr(
-            target_os = "macos",
-            allow(unused_variables, reason = "macOS encodes with the system's encoders")
-        )]
         libraries: &CodecLibraries,
     ) -> Result<VideoWriter> {
         let VideoSettings { codec, quality, .. } = settings;
@@ -344,25 +342,7 @@ impl VideoWriter {
             )
             .expected("a size above zero and a frame rate above zero"));
         }
-        if !container.holds(codec) {
-            let fits: Vec<String> = <Container as strum::VariantNames>::VARIANTS
-                .iter()
-                .filter(|name| {
-                    name.parse()
-                        .is_ok_and(|other: Container| other.holds(codec))
-                })
-                .map(|name| format!("`.{name}`"))
-                .collect();
-            return Err(Diagnostic::new(
-                Kind::Invalid,
-                format!("{} in a `.{container}` file", codec.label()),
-            )
-            .expected(format!(
-                "a {} file for {}",
-                fits.join(" or "),
-                codec.label()
-            )));
-        }
+        check_fit(container, codec, false, libraries)?;
         if !codec.qualities().contains(&quality) {
             return Err(Diagnostic::unknown(
                 format!("video quality for {}", codec.label()),
@@ -380,7 +360,25 @@ impl VideoWriter {
                 codec.label()
             )));
         }
+        if let Some(every) = settings.keyframe_every {
+            let refused = |expected: String| {
+                Err(
+                    Diagnostic::new(Kind::Invalid, format!("a keyframe every {every}"))
+                        .expected(expected),
+                )
+            };
+            if every.to_frames(spec.fps) <= 0.0 {
+                return refused("a time above zero, such as `0.5s`".to_owned());
+            }
+            if codec.keeps_alpha() {
+                return refused(format!(
+                    "no keyframe interval: every frame of {} is one",
+                    codec.label()
+                ));
+            }
+        }
         let rate = settings.rate_control(spec);
+        let keyframe_interval = settings.keyframe_interval(spec.fps);
         let encoder: Box<dyn VideoEncoder> = match codec {
             #[cfg(target_os = "macos")]
             Codec::H264 => Box::new(crate::toolbox::Toolbox::new(
@@ -388,6 +386,7 @@ impl VideoWriter {
                 System::H264,
                 quality,
                 rate,
+                keyframe_interval,
             )?),
             #[cfg(not(target_os = "macos"))]
             Codec::H264 => {
@@ -399,7 +398,13 @@ impl VideoWriter {
                         ),
                     )
                 })?;
-                Box::new(crate::h264::LoadedH264::new(spec, quality, rate, library)?)
+                Box::new(crate::h264::LoadedH264::new(
+                    spec,
+                    quality,
+                    rate,
+                    keyframe_interval,
+                    library,
+                )?)
             }
             #[cfg(target_os = "macos")]
             Codec::Hevc => Box::new(crate::toolbox::Toolbox::new(
@@ -407,6 +412,7 @@ impl VideoWriter {
                 System::Hevc,
                 quality,
                 rate,
+                keyframe_interval,
             )?),
             #[cfg(target_os = "macos")]
             Codec::ProRes => Box::new(crate::toolbox::Toolbox::new(
@@ -414,8 +420,14 @@ impl VideoWriter {
                 System::ProRes4444,
                 quality,
                 rate,
+                keyframe_interval,
             )?),
-            Codec::Av1 => Box::new(crate::av1::Av1::new(spec, quality, rate)?),
+            Codec::Av1 => Box::new(crate::av1::Av1::new(
+                spec,
+                quality,
+                rate,
+                keyframe_interval,
+            )?),
         };
         let partial = partial_path(path);
         let muxer: Box<dyn Muxer> = match container {

@@ -1,1 +1,0 @@
-- `grid` now centres lines on integer `anchor` pixels, uses effective width `border - 1` (`border / 2` below 2, 0 at 0), and integrates exact 2D box-filtered coverage (`lx + ly - lx * ly`) over each pixel's layer footprint on CPU and GPU (D441).

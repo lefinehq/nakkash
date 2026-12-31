@@ -34,8 +34,16 @@ use crate::par;
 use crate::pixels::{Pixel, Pixels};
 use crate::style::DrawStyle;
 
-/// The most a projected layer's buffer magnifies its own units.
+/// The most a projected layer's buffer magnifies its own units, however
+/// large that makes it. A layer that lands larger is drawn as large as it
+/// lands while its buffer has no more px than [`MAX_FRAMES`] frames ([D459]).
+///
+/// [D459]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D459-a-layer-close-to-the-camera-is-drawn-as-large-as-it-lands.md
 pub(crate) const MAX_SCALE: f64 = 4.0;
+
+/// How many frames' px the buffer of a layer magnified past [`MAX_SCALE`]
+/// has at the most.
+const MAX_FRAMES: f64 = 2.0;
 
 /// The longest side of a projected layer's buffer, in px.
 pub(crate) const MAX_SIDE: f64 = 8192.0;
@@ -164,7 +172,7 @@ impl Extent {
     }
 
     /// Where it draws once expanded by `by` units on every side.
-    fn inflate(self, by: f64) -> Extent {
+    pub(crate) fn inflate(self, by: f64) -> Extent {
         match self {
             Extent::Box(b) => Extent::Box(b.inflate(by, by)),
             e => e,
@@ -517,14 +525,14 @@ pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
 pub(crate) const LANDED_REACH: f64 = 8.0;
 
 /// The scale a flat layer is drawn at when drawing it at the size it
-/// lands at would not be exact ([D76], [D438]): its own size, in buffer px
+/// lands at would not be exact ([D76], [D505]): its own size, in buffer px
 /// per unit of its coordinates. That is when what holds it (`parent`, to the
 /// canvas) shrinks it and one of its effects reads less than
 /// [`LANDED_REACH`] px of the canvas round each pixel, and none reads its
 /// whole box or beyond; `None` otherwise, and for an adjusting, crossing,
 /// projected, or motion-blurred layer.
 ///
-/// [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-shrunk-fine-reach-layers-draw-whole-at-fast.md
+/// [D505]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D505-shrunk-fine-reach-layers-draw-whole-at-fast.md
 pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
     if layer.adjust || layer.crossing || !layer.motion.is_empty() || layer.projection.is_some() {
         return None;
@@ -613,13 +621,13 @@ pub(crate) fn holds_own_px(children: &[Node], transform: Affine) -> bool {
 
 /// Whether a layer among `children`, drawn in the coordinates `transform`
 /// takes to the grid, or a layer under one, is drawn whole at its own
-/// size ([`whole_scale`], [D76], [D438]). Like [`holds_own_px`], such a
+/// size ([`whole_scale`], [D76], [D505]). Like [`holds_own_px`], such a
 /// layer is laid on the float canvas (`open == 0`), so any isolated
 /// ancestor is laid via `floated` / `alone` rather than held open in the
 /// vello context.
 ///
 /// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
-/// [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-shrunk-fine-reach-layers-draw-whole-at-fast.md
+/// [D505]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D505-shrunk-fine-reach-layers-draw-whole-at-fast.md
 pub(crate) fn holds_whole_scale(children: &[Node], transform: Affine) -> bool {
     children.iter().any(|child| match child {
         Node::Layer(layer) => {
@@ -696,7 +704,7 @@ enum ReachMode<'a> {
 }
 
 /// The region of `layer`'s plane a buffer must hold for `effects` (a prefix
-/// of `layer.effects`) to produce exact pixels on `seen_box` ([D433]).
+/// of `layer.effects`) to produce exact pixels on `seen_box` ([D500]).
 ///
 /// Mirrors `Painter::widened_grid` ([D187]) in layer coordinates: when every
 /// effect from `start` on has a bounded local reach (`Reach::Within`), step
@@ -711,7 +719,7 @@ enum ReachMode<'a> {
 /// overflows `f64`.
 ///
 /// [D187]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D187-a-widened-grid-holds-only-what-later-effects-read.md
-/// [D433]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D433-projected-buffers-bound-spilling-effects-step-by-step.md
+/// [D500]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D500-projected-buffers-bound-spilling-effects-step-by-step.md
 fn step_region(layer: &Layer, effects: &[Effect], extent: Extent, seen_box: Rect) -> Option<Rect> {
     let flat_none = || match extent {
         Extent::Nothing => None,
@@ -852,9 +860,9 @@ impl Plan {
     }
 
     /// As [`Plan::at`], bounding `layer`'s buffer step by step for spilling
-    /// effects ([D433]).
+    /// effects ([D500]).
     ///
-    /// [D433]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D433-projected-buffers-bound-spilling-effects-step-by-step.md
+    /// [D500]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D500-projected-buffers-bound-spilling-effects-step-by-step.md
     pub(crate) fn for_layer(
         layer: &Layer,
         maps: &[Homography],
@@ -862,8 +870,21 @@ impl Plan {
         height: u16,
         density: Density,
     ) -> Option<Plan> {
+        Plan::for_layer_inflated(layer, 0.0, maps, width, height, density)
+    }
+
+    /// As [`Plan::for_layer`], inflating the layer's extent by `inflate` on
+    /// every side (e.g. for extruded bevel walls).
+    pub(crate) fn for_layer_inflated(
+        layer: &Layer,
+        inflate: f64,
+        maps: &[Homography],
+        width: u16,
+        height: u16,
+        density: Density,
+    ) -> Option<Plan> {
         Plan::made(
-            extent(layer),
+            extent(layer).inflate(inflate),
             ReachMode::Steps(layer, &layer.effects),
             maps,
             (width, height),
@@ -910,9 +931,9 @@ impl Plan {
     }
 
     /// As [`Plan::pinned`], bounding `layer`'s buffer step by step for
-    /// spilling effects before a pin ([D433]).
+    /// spilling effects before a pin ([D500]).
     ///
-    /// [D433]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D433-projected-buffers-bound-spilling-effects-step-by-step.md
+    /// [D500]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D500-projected-buffers-bound-spilling-effects-step-by-step.md
     pub(crate) fn pinned_layer(
         layer: &Layer,
         effects: &[Effect],
@@ -992,9 +1013,16 @@ impl Plan {
             .fold(0.0, f64::max);
         let room = MAX_SIDE - 2.0 * BORDER - 1.0;
         let cap = (room / region.width()).min(room / region.height());
+        let roomy = match (density, filter) {
+            (Density::AtLeast(_), Filter::Footprint) => {
+                (MAX_FRAMES * w * h / region.width() / region.height()).sqrt()
+            }
+            _ => 0.0,
+        };
+        let ceiling = roomy.max(MAX_SCALE);
         let (least, scale) = match density {
             Density::AtLeast(least) if maps.iter().all(is_affine) => {
-                (least, (most * over).max(least).min(MAX_SCALE).min(cap))
+                (least, (most * over).max(least).min(ceiling).min(cap))
             }
             Density::AtLeast(least) => {
                 // Perspective maps whose finite box stays wholly in front of the
@@ -1012,7 +1040,7 @@ impl Plan {
                             .iter()
                             .flat_map(|map| probes(&start).map(|p| map.magnification(p)))
                             .fold(0.0, f64::max);
-                        let s = (box_most * over).max(least).min(MAX_SCALE);
+                        let s = (box_most * over).max(least).min(ceiling);
                         let (bw, bh) = (b.width() * s, b.height() * s);
                         (s.is_finite()
                             && s > 0.0
@@ -1030,7 +1058,7 @@ impl Plan {
                         if !(raw.is_finite() && raw > 0.0 && cap.is_finite() && cap > 0.0) {
                             return None;
                         }
-                        let s = ceil_pow2(raw).min(MAX_SCALE);
+                        let s = ceil_pow2(raw).min(ceiling);
                         if s > cap { floor_pow2(cap) } else { s }
                     }
                 };

@@ -93,6 +93,8 @@ pub enum NodeContent {
         keys: Vec<TextKeyNode>,
         /// Its animators, in order; hidden ones are left out.
         animators: Vec<ItemNode>,
+        /// The colours of its gradient, where they move.
+        gradient: Option<Box<ItemNode>>,
         /// The mask of its layer whose outline it stands along, if its
         /// `path` names one ([D302]), kept even when hidden, since a guide
         /// need not cut.
@@ -345,6 +347,8 @@ pub struct Node {
     /// its effects run after its transform, their points in that canvas's px
     /// ([`pin::collapses`](crate::pin::collapses)).
     pub collapse: bool,
+    /// A composition drawn where it lands and not on its own px.
+    pub continuous: bool,
     /// The node of its own list whose drawing decides where it shows, and how.
     pub matte: Option<(usize, MatteMode)>,
     /// How it blends with what is below it, one of

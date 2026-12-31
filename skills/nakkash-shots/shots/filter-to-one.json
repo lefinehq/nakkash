@@ -1,0 +1,257 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "180f",
+  "bg": "#FBF3E6",
+  "labels": {"typing": "22f", "found": "70f", "open": "84f", "named": "112f"},
+  "slots": {"name": {"text": "Clay"}, "detail": {"text": "Warm, matt, one coat"}, "pick": "#C8573A"},
+  "layers": [
+    {
+      "id": "swatches",
+      "at": "0 0",
+      "shapes": [
+        {"group": [{"rect": [384, 360]}, {"fill": "#6F7D3A"}], "position": [192, 180], "anim": {"scale": "1 -> 0 @38f-52f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#3F8F5B"}], "position": [576, 180], "anim": {"scale": "1 -> 0 @58f-72f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#5B2A4E"}], "position": [960, 180], "anim": {"scale": "1 -> 0 @32f-46f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#E8CF87"}], "position": [1344, 180], "anim": {"scale": "1 -> 0 @35f-49f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#7D1F33"}], "position": [1728, 180], "anim": {"scale": "1 -> 0 @70f-84f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#1E2430"}], "position": [192, 540], "anim": {"scale": "1 -> 0 @35f-49f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#FF7F66"}], "position": [576, 540], "anim": {"scale": "1 -> 0 @46f-60f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#F6D35B"}], "position": [960, 540], "anim": {"scale": "1 -> 0 @30f-44f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#D5DEE3"}], "position": [1344, 540], "anim": {"scale": "1 -> 0 @61f-75f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#1F4D3F"}], "position": [1728, 540], "anim": {"scale": "1 -> 0 @35f-49f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#A8441F"}], "position": [192, 900], "anim": {"scale": "1 -> 0 @38f-52f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#A9BC9A"}], "position": [576, 900], "anim": {"scale": "1 -> 0 @35f-49f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#E9A3A6"}], "position": [1344, 900], "anim": {"scale": "1 -> 0 @35f-49f in-out-cubic"}},
+        {"group": [{"rect": [384, 360]}, {"fill": "#56666F"}], "position": [1728, 900], "anim": {"scale": "1 -> 0 @38f-52f in-out-cubic"}}
+      ],
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-moss",
+      "text": "Moss",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [34, 326],
+      "span": "0f-40f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-clover",
+      "text": "Clover",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [418, 326],
+      "span": "0f-60f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-plum",
+      "text": "Plum",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [802, 326],
+      "span": "0f-34f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-straw",
+      "text": "Straw",
+      "font": "Inter Variable 46 600",
+      "fill": "#33201A",
+      "anchor": [0, 0],
+      "position": [1186, 326],
+      "span": "0f-37f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-claret",
+      "text": "Claret",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [1570, 326],
+      "span": "0f-72f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-ink",
+      "text": "Ink",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [34, 686],
+      "span": "0f-37f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-coral",
+      "text": "Coral",
+      "font": "Inter Variable 46 600",
+      "fill": "#33201A",
+      "anchor": [0, 0],
+      "position": [418, 686],
+      "span": "0f-48f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-butter",
+      "text": "Butter",
+      "font": "Inter Variable 46 600",
+      "fill": "#33201A",
+      "anchor": [0, 0],
+      "position": [802, 686],
+      "span": "0f-32f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-cloud",
+      "text": "Cloud",
+      "font": "Inter Variable 46 600",
+      "fill": "#33201A",
+      "anchor": [0, 0],
+      "position": [1186, 686],
+      "span": "0f-63f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-pine",
+      "text": "Pine",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [1570, 686],
+      "span": "0f-37f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-rust",
+      "text": "Rust",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [34, 1046],
+      "span": "0f-40f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-sage",
+      "text": "Sage",
+      "font": "Inter Variable 46 600",
+      "fill": "#33201A",
+      "anchor": [0, 0],
+      "position": [418, 1046],
+      "span": "0f-37f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-rose",
+      "text": "Rose",
+      "font": "Inter Variable 46 600",
+      "fill": "#33201A",
+      "anchor": [0, 0],
+      "position": [1186, 1046],
+      "span": "0f-37f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-slate",
+      "text": "Slate",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [1570, 1046],
+      "span": "0f-40f",
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "picked",
+      "at": "0 0",
+      "shapes": [
+        {
+          "rect": [384, 360],
+          "position": [960, 900],
+          "anim": {"size": [["84f", [384, 360], "cubic(.7,0,.15,1)"], ["112f", [1920, 1080]]], "position": [["84f", [960, 900], "cubic(.7,0,.15,1)"], ["112f", [960, 540]]]}
+        },
+        {"fill": "$pick"}
+      ],
+      "mblur": true,
+      "check": {"unsafe": "intended"}
+    },
+    {
+      "id": "name-clay",
+      "text": "$name",
+      "font": "Inter Variable 46 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [802, 1046],
+      "span": "0f-86f",
+      "check": {"unsafe": "intended"}
+    },
+    {"id": "search", "pivot": true, "position": [960, 540], "mblur": true, "anim": {"y": "540 -> 1260 @80f-100f in-cubic"}},
+    {
+      "id": "field",
+      "rect": "1080x176 r88",
+      "at": "0 0",
+      "fill": "#FFFFFF",
+      "parent": "search",
+      "span": "0f-101f",
+      "fx": [{"drop-shadow": 18, "direction": 180, "softness": 60, "opacity": 0.28, "color": "#000000"}]
+    },
+    {
+      "id": "glass",
+      "at": "-440 0",
+      "shapes": [
+        {"group": [{"ellipse": [56, 56]}, {"stroke": "#1E2430", "width": 12, "cap": "round", "join": "round"}]},
+        {"group": [{"path": "M22,22 L44,44"}, {"stroke": "#1E2430", "width": 12, "cap": "round", "join": "round"}]}
+      ],
+      "parent": "search",
+      "span": "0f-101f"
+    },
+    {
+      "id": "query",
+      "text": "$name",
+      "font": "Inter Variable 92 500",
+      "fill": "#1E2430",
+      "anchor": [0, 0],
+      "position": [-364, 32],
+      "parent": "search",
+      "span": "0f-101f",
+      "anim": {"text": [[0, ""], ["22f", "c"], ["38f", "cl"], ["52f", "cla"], ["64f", "clay"]]}
+    },
+    {
+      "id": "caret",
+      "rect": "6x96 r3",
+      "at": "0 0",
+      "fill": "$pick",
+      "parent": "search",
+      "span": "0f-101f",
+      "anim": {"x": [["0f", -352, "hold"], ["22f", -299, "hold"], ["38f", -276, "hold"], ["52f", -223, "hold"], ["64f", -172, "hold"]]}
+    },
+    {
+      "id": "title",
+      "text": "$name",
+      "font": "Inter Variable 420 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [110, 800],
+      "style": {"tracking": -50},
+      "span": "104f-180f",
+      "in": "rise char 520px 22f out-expo stagger 3f"
+    },
+    {
+      "id": "detail",
+      "text": "$detail",
+      "font": "Inter Variable 68 500",
+      "fill": "#FFE4D3",
+      "anchor": [0, 0],
+      "position": [136, 960],
+      "span": "118f-180f",
+      "in": "fade-up 30px 16f out-cubic"
+    }
+  ]
+}

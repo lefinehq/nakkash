@@ -340,21 +340,36 @@ impl Costs {
 /// start were they not resident, they are let go down to the room it
 /// leaves, and the frame starts if what is resident then leaves it room
 /// (kept blocks go before frames wait).
+///
+/// Drawings kept from one frame to the next spare work and never hold a
+/// frame back ([D453]): when it could start were they gone, they go.
+///
+/// [D453]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D453-a-still-drawing-is-kept-from-one-frame-to-the-next.md
 fn room_for(beside: usize, base: u64, per_frame: Option<FrameCost>) -> bool {
-    let admission = Admission {
+    let across = memory::kept_across();
+    let admission = |across: u64| Admission {
         budget: memory::stats().effective,
-        base,
+        base: base.saturating_add(across),
         per_frame,
         beside: beside as u64,
         resident: memory::resident().unwrap_or(0),
         kept: memory::kept_blocks(),
-        drawings: memory::kept_drawings(),
+        drawings: memory::kept_drawings().saturating_sub(across),
     };
-    !memory::over()
-        && admission.admits(|keep| {
-            memory::give_back(keep);
-            memory::resident().unwrap_or(0)
-        })
+    let starts = |across: u64| {
+        !memory::over()
+            && admission(across).admits(|keep| {
+                memory::give_back(keep);
+                memory::resident().unwrap_or(0)
+            })
+    };
+    if starts(across) {
+        return true;
+    }
+    across > 0 && admission(across).admits_without(across) && {
+        memory::let_go_across();
+        starts(memory::kept_across())
+    }
 }
 
 /// Whether a frame may start beside `beside` frames being drawn as far as
@@ -432,6 +447,19 @@ impl Admission {
     pub(crate) fn admits(self, trim: impl FnOnce(u64) -> u64) -> bool {
         self.room_to_keep()
             .is_some_and(|keep| self.fits(trim(keep)))
+    }
+
+    /// Whether the new frame could start were `across` bytes of drawings
+    /// kept from one frame to the next, counted in `base` and resident,
+    /// gone.
+    pub(crate) fn admits_without(self, across: u64) -> bool {
+        Admission {
+            base: self.base.saturating_sub(across),
+            resident: self.resident.saturating_sub(across),
+            ..self
+        }
+        .room_to_keep()
+        .is_some()
     }
 
     /// What a frame works with, with a quarter more than measured (frames

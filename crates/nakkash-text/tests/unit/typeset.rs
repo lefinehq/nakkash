@@ -1,5 +1,8 @@
 //! Unit tests for `src/typeset.rs`.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use kurbo::Size;
 use nakkash_format::Kind;
 use proptest::prelude::*;
@@ -13,6 +16,7 @@ use crate::style::{
     AUTO_LEADING, Caps, CharacterStyle, SUBSCRIPT_SCALE, SUBSCRIPT_SHIFT, SUPERSCRIPT_SCALE,
     SUPERSCRIPT_SHIFT, Script, StyledRun,
 };
+use crate::test_support::FIXTURE;
 
 const REGULAR: &str = "InterVariable";
 const BOLD: &str = "InterVariable-Bold";
@@ -1136,6 +1140,68 @@ fn without_kerning_each_character_advances_by_its_own_width() {
     assert!(kerned.lines[0].width < apart.lines[0].width - 1.0);
 }
 
+/// The fixture closes a space up to a `T` by 30.5 thousandths of an em, and to
+/// an `n` not at all.
+#[rstest]
+#[case::kerned("nT", Kerning::Font, -30.5)]
+#[case::not_kerned("Tn", Kerning::Font, 0.0)]
+#[case::its_space_is_there("nT ", Kerning::Font, 0.0)]
+#[case::without_kerning("nT", Kerning::None, 0.0)]
+#[case::optical("nT", Kerning::Optical, 0.0)]
+fn a_paragraph_ends_kerned_with_its_break(
+    #[case] words: &str,
+    #[case] kerning: Kerning,
+    #[case] kern: f64,
+) {
+    let mut set = FontSet::builtin();
+    set.add_bytes(FIXTURE.to_vec(), "FixtureSans-Black.ttf")
+        .expect("the fixture is a font");
+    let mut setter = Typesetter::new(set);
+    let mut lay = |words: &str| {
+        let mut text = StyledText::plain(words, style("FixtureSans-Black", 200.0));
+        text.runs[0].style.kerning = kerning;
+        text.runs[0].style.horizontal_scale = 1.5;
+        for paragraph in &mut text.paragraphs {
+            paragraph.justification = Justification::Right;
+        }
+        setter.layout(&text).expect("the text lays out")
+    };
+    // A line's glyphs end, right-aligned, where its last character's
+    // advance does: past the origin by what the break is drawn in.
+    let ends = |layout: &TextLayout, line: usize| {
+        let run = layout.runs.iter().rfind(|run| run.line == line).unwrap();
+        let last = run.glyphs.last().unwrap();
+        last.x + last.advance
+    };
+    let past = -kern / 1000.0 * 200.0 * 1.5;
+    let alone = lay(words);
+    assert!(close(ends(&alone, 0), past), "{}", ends(&alone, 0));
+    // Every paragraph has its break.
+    let two = lay(&format!("{words}\n{words}"));
+    for line in 0..2 {
+        assert!(close(ends(&two, line), past), "{}", ends(&two, line));
+    }
+}
+
+#[test]
+fn a_pair_given_its_kern_is_not_measured() {
+    let mut styled = StyledText::plain("ATo", style(REGULAR, 100.0));
+    styled.runs[0].style.kerning = Kerning::Optical;
+    let measured = lay(&styled);
+    styled.runs[0].style.optical_pairs = Arc::new(BTreeMap::from([(('A', 'T'), -200.0)]));
+    let given = lay(&styled);
+    styled.runs[0].style.kerning = Kerning::None;
+    let apart = lay(&styled);
+    let advances = |layout: &TextLayout| -> Vec<f64> {
+        let glyphs = layout.runs.iter().flat_map(|run| &run.glyphs);
+        glyphs.map(|g| g.advance).collect()
+    };
+    let (measured, given, apart) = (advances(&measured), advances(&given), advances(&apart));
+    // 200 thousandths of 100 px; the pair it does not name is as before.
+    assert!(close(given[0], apart[0] - 20.0), "{given:?} {apart:?}");
+    assert!(close(given[1], measured[1]), "{given:?} {measured:?}");
+}
+
 #[test]
 fn multi_run_line_uses_the_largest_run_leading() {
     let mut mixed = StyledText::plain("top\nsat 18th", style(REGULAR, 100.0));
@@ -1473,26 +1539,24 @@ fn paragraph_end_glyph_kerns_against_space_on_point_lines(
     let unkerned_layout = fixture_lay(&unkerned);
 
     let expected_kern = -60.0 / 2000.0 * 100.0;
-    let bare_l = bare_layout.runs[0].glyphs.last().unwrap();
-    let spaced_l = &spaced_layout.runs[0].glyphs[2];
-    let raw_l = unkerned_layout.runs[0].glyphs.last().unwrap();
+    let line = &bare_layout.lines[0];
+    let spaced_line = &spaced_layout.lines[0];
+    let unkerned_line = &unkerned_layout.lines[0];
     assert!(
-        close(bare_l.advance, raw_l.advance + expected_kern),
-        "bare L {} vs {}",
-        bare_l.advance,
-        raw_l.advance + expected_kern
+        close(line.width, unkerned_line.width + expected_kern),
+        "bare width {} vs {}",
+        line.width,
+        unkerned_line.width + expected_kern
     );
     // An explicit trailing space already shapes ('L', ' ') once; it must not double-kern.
     assert!(
-        close(bare_l.advance, spaced_l.advance),
+        close(line.width, spaced_line.width),
         "double-kerned: {} vs {}",
-        bare_l.advance,
-        spaced_l.advance
+        line.width,
+        spaced_line.width
     );
-    let line = &bare_layout.lines[0];
     assert!(close(*line.advances.last().unwrap(), line.width));
     assert!(close(line.x, -anchor * line.width));
-    let unkerned_line = &unkerned_layout.lines[0];
     assert!(close(
         line.x - unkerned_line.x,
         -anchor * (line.width - unkerned_line.width)
@@ -1522,22 +1586,16 @@ fn paragraph_end_glyph_kerns_against_space_in_boxes_without_double_kerning_wraps
     let mut hard_none = hard.clone();
     hard_none.runs[0].style.kerning = Kerning::None;
     let hard_none_layout = fixture_lay(&hard_none);
-    let line_last_advance = |layout: &TextLayout, line: usize| {
-        layout
-            .runs
-            .iter()
-            .filter(|r| r.line == line)
-            .flat_map(|r| &r.glyphs)
-            .last()
-            .unwrap()
-            .advance
+    let last_char_advance = |layout: &TextLayout, line: usize| {
+        let adv = &layout.lines[line].advances;
+        adv[adv.len() - 1] - adv.get(adv.len().wrapping_sub(2)).copied().unwrap_or(0.0)
     };
     assert!(close(
-        line_last_advance(&hard_layout, 0) - line_last_advance(&hard_none_layout, 0),
+        last_char_advance(&hard_layout, 0) - last_char_advance(&hard_none_layout, 0),
         -60.0 / 2000.0 * 50.0
     ));
     assert!(close(
-        line_last_advance(&hard_layout, 1) - line_last_advance(&hard_none_layout, 1),
+        last_char_advance(&hard_layout, 1) - last_char_advance(&hard_none_layout, 1),
         -61.0 / 2000.0 * 50.0
     ));
     for line in &hard_layout.lines {
@@ -1554,29 +1612,11 @@ fn paragraph_end_glyph_kerns_against_space_in_boxes_without_double_kerning_wraps
     };
     let wrap_layout = fixture_lay(&wrap);
     assert_eq!(wrap_layout.lines.len(), 2);
-    let l0_last = wrap_layout
-        .runs
-        .iter()
-        .find(|r| r.line == 0)
-        .unwrap()
-        .glyphs
-        .iter()
-        .rev()
-        .nth(1)
-        .unwrap();
-    let l1_last = wrap_layout
-        .runs
-        .iter()
-        .find(|r| r.line == 1)
-        .unwrap()
-        .glyphs
-        .last()
-        .unwrap();
     assert!(
-        close(l0_last.advance, l1_last.advance),
+        close(wrap_layout.lines[0].width, wrap_layout.lines[1].width),
         "soft wrap {} vs hard end {}",
-        l0_last.advance,
-        l1_last.advance
+        wrap_layout.lines[0].width,
+        wrap_layout.lines[1].width
     );
 }
 
@@ -1626,21 +1666,16 @@ fn line_separator_kerns_closing_glyph_against_space() {
     let mut unkerned = StyledText::plain("ALL\u{2028}CAT", fixture_style(100.0));
     unkerned.runs[0].style.kerning = Kerning::None;
     let raw = fixture_lay(&unkerned);
-    let line_last_advance = |l: &TextLayout, line: usize| {
-        l.runs
-            .iter()
-            .filter(|r| r.line == line)
-            .flat_map(|r| &r.glyphs)
-            .last()
-            .unwrap()
-            .advance
+    let third_char_advance = |l: &TextLayout, line: usize| {
+        let adv = &l.lines[line].advances;
+        adv[2] - adv[1]
     };
     assert!(close(
-        line_last_advance(&layout, 0) - line_last_advance(&raw, 0),
+        third_char_advance(&layout, 0) - third_char_advance(&raw, 0),
         -60.0 / 2000.0 * 100.0
     ));
     assert!(close(
-        line_last_advance(&layout, 1) - line_last_advance(&raw, 1),
+        third_char_advance(&layout, 1) - third_char_advance(&raw, 1),
         -61.0 / 2000.0 * 100.0
     ));
 }

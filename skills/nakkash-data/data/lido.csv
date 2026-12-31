@@ -1,0 +1,14 @@
+# title: Nobody swims in May. Everybody swims in August
+# unit: swimmers a week at the lido
+# source: Sample data, summer 2025
+week,swimmers
+5 May,64
+19 May,118
+2 June,240
+16 June,415
+30 June,890
+14 July,1460
+28 July,2380
+11 August,3120
+25 August,2745
+8 September,1390

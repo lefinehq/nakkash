@@ -1,1 +1,0 @@
-- Shape group and text animator `skew-axis` now turns the slant axis counter-clockwise (`R(-axis) · skewX(-tan skew) · R(axis)`), matching the `transform` effect's shear convention (D453).

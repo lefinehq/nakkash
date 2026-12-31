@@ -1,1 +1,0 @@
-- Shrunk layers whose effects read less than `8` px where they land now draw at their own size at `Quality::Fast` as well as `Quality::Precise`, with isolated ancestors promoted via `holds_whole_scale` and `leading_move`, fixing `relation quality` calibration seed `50` and scaled contact-sheet preview discrepancies such as `examples/styled-cards.json` (D438).

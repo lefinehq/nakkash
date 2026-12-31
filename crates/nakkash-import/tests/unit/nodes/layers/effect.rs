@@ -17,19 +17,60 @@ fn corrected(kind: &str, inputs: &str) -> Lowered {
     ))
 }
 
-/// What the levels of the first layer make of `x` at `time`.
+/// What the effects of the first layer make of `x`, the three channels of a
+/// colour, at `time`: its levels and its tints, one after the other.
+fn coloured(made: &Lowered, x: [f64; 3], time: f64) -> [f64; 3] {
+    let mut x = x;
+    for effect in effects(&top(made)[0]) {
+        let number = |parameter: &str, usual: f64| {
+            let name = format!("{}-{parameter}", effect.match_name);
+            let mut found = effect.properties();
+            let found = found.find(|property| property.match_name == name);
+            match found.map(|property| property.value.value_at(time)) {
+                Some(Value::Number(n)) => n,
+                _ => usual,
+            }
+        };
+        x = match effect.match_name.as_str() {
+            LEVELS => {
+                let (black, white) = (number("0004", 0.0), number("0005", 1.0));
+                let (low, high) = (number("0007", 0.0), number("0008", 1.0));
+                let gamma = number("0006", 1.0);
+                x.map(|x| {
+                    let x = ((x - black) / (white - black)).clamp(0.0, 1.0);
+                    x.powf(1.0 / gamma) * (high - low) + low
+                })
+            }
+            "ADBE Tint" => {
+                let grey = 0.299 * x[0] + 0.587 * x[1] + 0.114 * x[2];
+                let amount = number("0003", 100.0) / 100.0;
+                x.map(|x| (x + (grey - x) * amount).clamp(0.0, 1.0))
+            }
+            other => panic!("{other}"),
+        };
+    }
+    x
+}
+
+/// The effects of `layer`, the first first.
+fn effects(layer: &Layer) -> Vec<&Group> {
+    let of = |name: &'static str| move |child: &'_ Child| matches!(child, Child::Group(group) if group.match_name == name);
+    let all = layer.properties.children.iter();
+    all.filter(|child| of(groups::EFFECTS)(child))
+        .flat_map(|child| match child {
+            Child::Group(group) => group.children.as_slice(),
+            Child::Property(_) => &[],
+        })
+        .filter_map(|child| match child {
+            Child::Group(group) => Some(group),
+            Child::Property(_) => None,
+        })
+        .collect()
+}
+
+/// What the effects of the first layer make of the grey `x` at `time`.
 fn made_of(made: &Lowered, x: f64, time: f64) -> f64 {
-    let number = |parameter: &str, usual: f64| match value(
-        &top(made)[0],
-        &format!("ADBE Pro Levels2-{parameter}"),
-        time,
-    ) {
-        Some(Value::Number(n)) => n,
-        _ => usual,
-    };
-    let (black, white) = (number("0004", 0.0), number("0005", 1.0));
-    let (low, high) = (number("0007", 0.0), number("0008", 1.0));
-    ((x - black) / (white - black)).clamp(0.0, 1.0) * (high - low) + low
+    coloured(made, [x; 3], time)[0]
 }
 
 #[rstest]
@@ -62,12 +103,43 @@ fn a_keyed_gain_keeps_its_keys() {
 fn what_it_does_besides_is_named() {
     let made = corrected(
         "BrightnessContrast",
-        "Gamma = Input { Value = 2 }, Blue = Input { Value = 0 }",
+        "Gain = Input { Value = 2 }, Blue = Input { Value = 0 }",
     );
-    assert_eq!(
-        notes(&made),
-        ["Fix: `Blue`", "Fix: `Gamma` of a `BrightnessContrast`"]
+    assert_eq!(notes(&made), ["Fix: `Blue`"]);
+}
+
+#[rstest]
+#[case::a_lift("Lift = Input { Value = 0.2 }", 0.36)]
+#[case::a_gamma("Gamma = Input { Value = 2 }", 0.2_f64.sqrt())]
+#[case::more_contrast("Contrast = Input { Value = 0.5 }", 0.05)]
+#[case::less_contrast("Contrast = Input { Value = -0.5 }", 0.35)]
+#[case::what_is_black("Low = Input { Value = 0.1 }", 0.1 / 0.9)]
+#[case::what_is_white("High = Input { Value = 0.5 }", 0.4)]
+// Twice 0.2, its lift, its root, and then about the middle and up.
+#[case::one_after_the_other(
+    "Gain = Input { Value = 2 }, Lift = Input { Value = 0.1 }, Gamma = Input { Value = 2 },
+     Contrast = Input { Value = 0.5 }, Brightness = Input { Value = -0.1 }",
+    (0.46_f64.sqrt() - 0.5) * 1.5 + 0.4
+)]
+fn the_tone_goes_through_its_numbers_in_their_order(#[case] inputs: &str, #[case] expected: f64) {
+    let made = corrected("BrightnessContrast", inputs);
+    let at = made_of(&made, 0.2, 0.0);
+    assert!((at - expected).abs() < 1e-9, "{at}");
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[rstest]
+#[case::none_is_grey(0.0, [0.299; 3])]
+#[case::more_is_further_from_it(1.5, [1.0, 0.0, 0.0])]
+#[case::less_is_nearer(0.5, [0.6495, 0.1495, 0.1495])]
+fn a_saturation_is_how_far_from_its_grey(#[case] by: f64, #[case] expected: [f64; 3]) {
+    let made = corrected(
+        "BrightnessContrast",
+        &format!("Saturation = Input {{ Value = {by} }}"),
     );
+    let at = coloured(&made, [1.0, 0.0, 0.0], 0.0);
+    let off = at.iter().zip(expected).map(|(at, to)| (at - to).abs());
+    assert!(off.fold(0.0, f64::max) < 1e-9, "{at:?}");
 }
 
 /// How far each blur of the first layer spreads and along what, at `time`.
@@ -146,7 +218,7 @@ fn a_filter_that_is_no_gaussian_and_a_channel_left_out_are_named() {
 }
 
 #[test]
-fn what_has_moved_is_blurred_where_it_stands() {
+fn what_has_moved_is_spread_where_it_stands() {
     let made = lowered(
         "A = Background { },
          Turn = Transform { Inputs = { Input = Input { SourceOp = \"A\" }, Angle = Input { Value = 30 } } },
@@ -159,7 +231,7 @@ fn what_has_moved_is_blurred_where_it_stands() {
 }
 
 #[test]
-fn a_mask_cuts_the_blur_not_what_is_blurred() {
+fn a_mask_cuts_the_blur_not_what_is_spread() {
     let made = lowered(
         "A = Background { },
          M = RectangleMask { },
@@ -266,4 +338,40 @@ fn what_else_shapes_a_grain_is_named() {
             .any(|note| note.starts_with("Dust: `Complexity`")),
         "{notes:?}"
     );
+}
+
+#[test]
+fn a_gain_of_the_alpha_too_makes_the_picture_see_through() {
+    let made = corrected(
+        "BrightnessContrast",
+        "Alpha = Input { Value = 1 }, Gain = Input { Value = 0.25 }",
+    );
+    assert_eq!(
+        value(&top(&made)[0], "ADBE Opacity", 0.0),
+        Some(Value::Number(0.25))
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
+#[test]
+fn limits_of_the_alpha_harden_it_and_leave_the_colours() {
+    let made = corrected(
+        "BrightnessContrast",
+        "Alpha = Input { Value = 1 }, High = Input { Value = 0.01 }",
+    );
+    assert_eq!(notes(&made), Vec::<String>::new());
+    let layers = top(&made);
+    let [matte, picture] = layers else {
+        panic!("a matte and a picture");
+    };
+    assert_eq!(picture.matte_layer, Some(matte.id));
+    // The matte is measured, the picture only made opaque.
+    let kinds = |layer| {
+        effects(layer)
+            .iter()
+            .map(|e| e.match_name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(picture).len(), 1);
+    assert_eq!(kinds(matte)[1], LEVELS);
 }

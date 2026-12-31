@@ -1,0 +1,35 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "110f",
+  "bg": "#0C2227",
+  "layers": [
+    {"id": "panel", "rect": "1040x300 r60", "at": "center center", "fill": "#163A41"},
+    {"id": "label", "text": "Tell me when to leave", "font": "Inter Variable 54 500", "fill": "#F5F0E6", "position": [790, 540]},
+    {
+      "id": "spill",
+      "at": "1430 540",
+      "span": "45f-80f",
+      "blend": "add",
+      "matte": "panel",
+      "shapes": [
+        {"ellipse": [900, 900]},
+        {"gradient-fill": [{"stop": "#FF9A6B"}, {"stop": "#7A2C12", "offset": 0.35}, {"stop": "#000000", "offset": 1}], "type": "radial", "start": [0, 0], "end": [450, 0]}
+      ],
+      "anim": {"opacity": [["45f", 0, "out-cubic"], ["48f", 0.85, "out-cubic"], ["68f", 0]], "scale": "0.7 -> 1.15 @45f-68f out-cubic"}
+    },
+    {
+      "id": "track",
+      "at": "1330 540",
+      "shapes": [{"rect": [200, 108], "round": 54}, {"fill": "#2A5A62", "anim": {"color": "#2A5A62 -> #F2603C @46f-52f out-cubic"}}]
+    },
+    {
+      "id": "knob",
+      "at": "1284 540",
+      "mblur": true,
+      "shapes": [{"ellipse": [84, 84]}, {"fill": "#F5F0E6"}],
+      "anim": {"x": "1284 -> 1376 @34f-46f in-cubic"}
+    }
+  ]
+}

@@ -206,6 +206,8 @@ fn a_size_given_by_the_line_is_made_the_fonts_em_once_the_font_is_known() {
     let project = sample_project();
     let mut import = Layered {
         text_size: TextSize::Line,
+        embedded: std::borrow::Cow::Borrowed(&[]),
+        effects: crate::format::EffectSpace::Placed,
         ..Layered::of(&project)
     }
     .import(&Options::default())
@@ -220,8 +222,14 @@ fn a_size_given_by_the_line_is_made_the_fonts_em_once_the_font_is_known() {
         { "range": [2, 3], "font": "Unknown 60", "tracking": 40 },
     ]);
     let line = |name: &str| match name {
-        "Inter-Bold" => Some(1.1),
-        "Tall" => Some(1.5),
+        "Inter-Bold" => Some(Line {
+            ascent: 0.85,
+            descent: 0.25,
+        }),
+        "Tall" => Some(Line {
+            ascent: 1.0,
+            descent: 0.5,
+        }),
         _ => None,
     };
     import.size_by_line(line).expect("the scene stays valid");
@@ -245,6 +253,90 @@ fn a_size_given_by_the_line_is_made_the_fonts_em_once_the_font_is_known() {
 fn a_size_that_is_the_fonts_em_stays() {
     let mut import = imported();
     let before = import.json.clone();
-    import.size_by_line(|_| Some(2.0)).expect("nothing to do");
+    import
+        .size_by_line(|_| {
+            Some(Line {
+                ascent: 1.0,
+                descent: 1.0,
+            })
+        })
+        .expect("nothing to do");
     assert_eq!(import.json, before);
+}
+
+#[test]
+fn a_text_that_hangs_by_the_top_of_its_line_is_moved_as_its_font_says() {
+    let hung = |by: f64, whole: bool, line: fn(&str) -> Option<Line>| {
+        let mut import = imported();
+        import.text_size = TextSize::Line;
+        let title = import.json["layers"][1]["id"].as_str().expect("an id");
+        let title: Id = title.parse().expect("an id");
+        import.json["layers"][1]["font"] = json!("Inter-Bold 44");
+        import.json["layers"][1]["anchor"] = json!([3, 10]);
+        import.hung = [(
+            Address::written(None, title),
+            Hang {
+                by,
+                whole,
+                moves: false,
+                round: false,
+                aside: 0.0,
+            },
+        )]
+        .into();
+        import.size_by_line(line).expect("the scene stays valid");
+        // What is measured of it is told how far its anchor was moved.
+        let anchor = &import.json["layers"][1]["anchor"];
+        let down = anchor[1].as_f64().expect("a number") - 10.0;
+        let settled = import.settled.values().next().expect("one that moved");
+        assert!(settled[0] == 0.0 && (settled[1] - down).abs() < 1e-9);
+        anchor.clone()
+    };
+    let known = |_: &str| {
+        Some(Line {
+            ascent: 0.85,
+            descent: 0.25,
+        })
+    };
+    // An em, 40 px, less the quarter of it below the foot.
+    assert_eq!(hung(1.0, false, known), json!([3, -20]));
+    assert_eq!(hung(0.5, false, known), json!([3, -5]));
+    // The same quarter in a line of 1.2 where the font is not at hand.
+    assert_eq!(hung(1.0, false, |_| None), json!([3, -17.5]));
+    // By the whole of its lines, from their top or their bottom.
+    assert_eq!(hung(1.0, true, known), json!([3, -24]));
+    assert_eq!(hung(0.0, true, known), json!([3, 20]));
+}
+
+#[test]
+fn a_circle_is_as_much_smaller_as_the_text_hangs_inside_it() {
+    let mut layer = json!({
+        "mask": [{"mask": "M0,40 C-20,40 -40,20 -40,0", "id": "ring", "mode": "none"}],
+        "style": {"path": "ring", "path-margins": [10, 0]},
+    });
+    let layer = layer.as_object_mut().expect("a layer");
+    assert!(drawn_in(layer, 10.0));
+    assert_eq!(
+        layer["mask"][0]["mask"],
+        json!("M0,30 C-15,30 -30,15 -30,0")
+    );
+    assert_eq!(layer["style"]["path-margins"], json!([7.5, 0]));
+    // Not past its own middle, nor where nothing is drawn around.
+    assert!(!drawn_in(layer, 30.0));
+    layer.remove("mask");
+    assert!(!drawn_in(layer, 1.0));
+}
+
+#[test]
+fn what_a_text_hangs_by_moves_it_as_its_font_says() {
+    let keys = |down: f64| json!([{"t": 0, "v": [0, 0]}, {"t": "1s", "v": [0, down]}]);
+    let mut layer = json!({"animate": [
+        {"animator": [], "anim": {"position": keys(7.0)}},
+        {"animator": [], "anim": {"position": keys(50.0)}},
+    ]});
+    let layer = layer.as_object_mut().expect("a layer");
+    hang_by(layer, 0.8);
+    // Only the last of what moves it.
+    assert_eq!(layer["animate"][0]["anim"]["position"], keys(7.0));
+    assert_eq!(layer["animate"][1]["anim"]["position"][1]["v"][1], 40.0);
 }

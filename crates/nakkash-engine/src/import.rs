@@ -13,15 +13,16 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nakkash_format::{Diagnostic, Result};
+use nakkash_format::{Content, Diagnostic, Result};
 use nakkash_import::Project;
 use nakkash_import::format::{self, FORMATS, Layered, Opened};
-use nakkash_import::map::{Import, Options, Unmeasured};
+use nakkash_import::map::{Import, Line, Options, Unmeasured};
 use nakkash_text::{Face, FontSet, Typesetter};
 
+use crate::embedded;
 use crate::fonts::has_face;
 use crate::footage;
-use crate::geometry::missing_glyphs;
+use crate::geometry::{missing_glyphs, written_text_size};
 use crate::stage::{stage, stage_ok};
 
 /// Reads the project file at `path` into the model of its format, which it
@@ -75,9 +76,16 @@ pub fn import(path: impl AsRef<Path>) -> Result<Project> {
 /// `options.videos`, `options.sounds` and `options.vectors` win over what
 /// is found.
 ///
+/// The files a project's own file holds, its pictures, its sounds and the
+/// fonts made of the outlines it keeps, are saved in a folder beside
+/// `scene`, or in a temporary one without it (step `embedded`, [D438]).
+///
+/// [D438]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D438-files-inside-a-project-are-saved-beside-its-scene.md
+///
 /// # Errors
-/// The diagnostics of [`import`], or a diagnostic when the composition to
-/// import cannot be chosen.
+/// The diagnostics of [`import`], a diagnostic when the composition to
+/// import cannot be chosen, or an I/O one when a file inside the project
+/// cannot be saved.
 pub fn import_scene(
     path: impl AsRef<Path>,
     options: &Options,
@@ -86,20 +94,29 @@ pub fn import_scene(
     let path = path.as_ref();
     let opened = open(path)?;
     let layered = opened.layered();
-    let options = prepared(&layered, path, options, scene);
+    let options = prepared(&layered, path, options, scene)?;
     stage("map", || layered.import(&options))
 }
 
-/// `options` with the footage found for `layered`, read from `path`, as
-/// [`import_scene`] imports it.
+/// `options` with the footage found for `layered`, read from `path`, and
+/// the files inside it saved, as [`import_scene`] imports it.
+///
+/// # Errors
+/// An I/O diagnostic when a file inside it cannot be saved.
 fn prepared(
     layered: &Layered<'_>,
     path: &Path,
     options: &Options,
     scene: Option<&Path>,
-) -> Options {
-    let found = stage_ok("footage", || footage::find(&layered.project, path, scene));
-    Options {
+) -> Result<Options> {
+    let saved = stage("embedded", || embedded::save(&layered.embedded, scene))?;
+    let found = stage_ok("footage", || {
+        footage::find(&layered.project, path, scene, &saved.footage)
+    });
+    let made = saved.fonts.iter();
+    let made = made.filter_map(|font| footage::named(font, scene));
+    Ok(Options {
+        fonts: options.fonts.iter().cloned().chain(made).collect(),
         footage: found
             .files
             .into_iter()
@@ -121,7 +138,7 @@ fn prepared(
             .chain(options.vectors.clone())
             .collect(),
         ..options.clone()
-    }
+    })
 }
 
 /// The most times [`measure_layouts`] imports a project again.
@@ -148,10 +165,10 @@ const MAX_LAYOUT_PASSES: usize = 8;
 ///   property while its own expression runs.
 /// - **Limits.** After 8 imports again, what is still not
 ///   measured stays not baked, and is reported.
-/// - **Fits.** Before each measurement pass, [`measure_fits`] widens boxes
+/// - **Fits.** Before each measurement pass, `measure_fits` widens boxes
 ///   for stored line breaks and writes each fitted text's written size so
 ///   `sourceRectAtTime` measures text as the final scene draws it rather than
-///   shrunk by provisional estimates ([D445]). It runs again after the final
+///   shrunk by provisional estimates ([D512]). It runs again after the final
 ///   re-import so the finished scene carries final fits and box widths ([D77]).
 ///
 /// # Errors
@@ -160,7 +177,7 @@ const MAX_LAYOUT_PASSES: usize = 8;
 /// rectangles it would give are reported as not measured, with why.
 ///
 /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
-/// [D445]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D445-measure-text-fits-before-layout-passes.md
+/// [D512]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D512-measure-text-fits-before-layout-passes.md
 pub fn measure_layouts(
     path: impl AsRef<Path>,
     options: &Options,
@@ -173,11 +190,15 @@ pub fn measure_layouts(
     }
     let path = path.as_ref();
     let opened = open(path)?;
-    let layered = opened.layered();
-    let mut options = prepared(&layered, path, options, scene);
+    let mut layered = opened.layered();
+    let mut options = prepared(&layered, path, options, scene)?;
     for _ in 0..MAX_LAYOUT_PASSES {
         if !measure_pass(import, fonts, &mut options.layouts)? {
             break;
+        }
+        if !layered.texts.is_empty() {
+            options.layouts.know(&layered.texts);
+            layered = opened.measured(&options.layouts);
         }
         *import = stage("map", || layered.import(&options))?;
         substitute_fonts(import, fonts)?;
@@ -188,9 +209,9 @@ pub fn measure_layouts(
 /// Measures one pass of `import.unmeasured` into `layouts`, returning `false`
 /// when nothing remains to measure. Runs [`measure_fits`] first so each text
 /// layer's `fit` and widened box match the final imported scene before
-/// `sourceRectAtTime` reads its rectangle ([D445]).
+/// `sourceRectAtTime` reads its rectangle ([D512]).
 ///
-/// [D445]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D445-measure-text-fits-before-layout-passes.md
+/// [D512]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D512-measure-text-fits-before-layout-passes.md
 fn measure_pass(
     import: &mut Import,
     fonts: &FontSet,
@@ -243,7 +264,8 @@ fn to_measure(unmeasured: &[Unmeasured]) -> Vec<&Unmeasured> {
 }
 
 /// Measures `asks` in the scene `import` wrote, set in `fonts`, into
-/// `layouts`.
+/// `layouts`: each text as written, without its `fit`, whose size is not
+/// known before the texts are set for good ([`measure_fits`]).
 fn measure(
     import: &Import,
     asks: &[&Unmeasured],
@@ -251,7 +273,14 @@ fn measure(
     layouts: &mut nakkash_import::bake::Layouts,
 ) {
     let mut typesetter = Typesetter::new(fonts.clone());
-    let graph = match nakkash_scene::compile(import.document.scene(), &mut typesetter) {
+    let mut scene = import.document.scene().clone();
+    let comps = std::iter::once(&mut scene.root).chain(&mut scene.comps);
+    for layer in comps.flat_map(|comp| &mut comp.layers) {
+        if let Content::Text(text) = &mut layer.content {
+            text.fit = None;
+        }
+    }
+    let graph = match nakkash_scene::compile(&scene, &mut typesetter) {
         Ok(graph) => graph,
         Err(error) => {
             let why = format!("the scene does not compile: {}", error.message);
@@ -270,7 +299,9 @@ fn measure(
             Some(_) => rects.next().flatten().ok_or("the scene has no such layer"),
             None => Err("the scene leaves the layer out"),
         };
-        let rect = rect.map(|r| [r.x0, r.y0, r.width(), r.height()]);
+        let moved = u.layer.as_ref().and_then(|at| import.settled.get(at));
+        let [right, down] = moved.copied().unwrap_or_default();
+        let rect = rect.map(|r| [r.x0 - right, r.y0 - down, r.width(), r.height()]);
         layouts.insert(&u.ask, rect.map_err(str::to_owned));
     }
 }
@@ -317,8 +348,15 @@ pub fn substitute_fonts(import: &mut Import, fonts: &FontSet) -> Result<()> {
         }
         import.rename_fonts(&renames)?;
         import.substitute_fonts(&substitutes)?;
-        import.size_by_line(|name| fonts.named(name).and_then(Face::line_height))?;
+        import.size_by_line(|name| {
+            let [ascent, descent] = fonts.named(name).and_then(Face::line)?;
+            Some(Line { ascent, descent })
+        })?;
         let mut typesetter = Typesetter::new(fonts.clone());
+        import.stand_aside(|document, address| {
+            let size = written_text_size(document.scene(), address, &mut typesetter);
+            size.ok().map(|size| size.width)
+        })?;
         import.box_missing_glyphs(|document, address| {
             missing_glyphs(document.scene(), address, &mut typesetter).unwrap_or_default()
         })

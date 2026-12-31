@@ -3,7 +3,9 @@
 //! the frame it flows into. Lengths are pixels; tracking is in thousandths
 //! of an em, as project files store it.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
+use std::sync::Arc;
 
 use nakkash_format::{Diagnostic, Kind, Result};
 
@@ -267,6 +269,10 @@ pub struct CharacterStyle {
     pub vertical_scale: f64,
     /// How pairs of characters are spaced beyond their own widths.
     pub kerning: Kerning,
+    /// The kerns [`Kerning::Optical`] gives these pairs of characters, as
+    /// they are drawn, instead of the ones it measures, in thousandths of an
+    /// em.
+    pub optical_pairs: Arc<BTreeMap<(char, char), f64>>,
     /// The distance from the previous baseline.
     pub leading: Leading,
     /// How far the baseline is raised, in pixels.
@@ -304,6 +310,7 @@ impl CharacterStyle {
             horizontal_scale: 1.0,
             vertical_scale: 1.0,
             kerning: Kerning::Font,
+            optical_pairs: Arc::default(),
             leading: Leading::Auto,
             baseline_shift: 0.0,
             caps: Caps::Normal,
@@ -328,6 +335,9 @@ impl CharacterStyle {
             return Err(positive("style.vertical_scale", "a scale above zero"));
         }
         finite(self.baseline_shift, "style.baseline_shift")?;
+        self.optical_pairs
+            .values()
+            .try_for_each(|&kern| finite(kern, "style.optical_pairs"))?;
         if let Leading::Px(px) = self.leading {
             finite(px, "style.leading")?;
         }

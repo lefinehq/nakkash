@@ -4,6 +4,7 @@
 
 use crate::Frame;
 use crate::colour::{Colour, Matrix};
+use crate::hdr::{self, Hdr};
 
 /// A decoded picture's planes, 4:2:0, as `T` samples of which the top
 /// `bits` of `T`'s width hold the level: luma, then chroma as Cb, Cr pairs
@@ -58,7 +59,7 @@ fn weights(matrix: Matrix) -> (f64, f64) {
 const FRACTION: u32 = 16;
 
 /// The conversion's coefficients for one colour and depth: each scaled so
-/// the sum lands in 8-bit levels after [`FRACTION`] bits.
+/// the sum lands in levels of 0 to `top` after [`FRACTION`] bits.
 struct Coefficients {
     luma_offset: i32,
     /// Chroma's zero, times 16 as interpolated chroma is.
@@ -71,18 +72,18 @@ struct Coefficients {
 }
 
 impl Coefficients {
-    fn new(colour: Colour, bits: u32) -> Coefficients {
+    fn new(colour: Colour, bits: u32, top: u32) -> Coefficients {
         let scale = f64::from(1u32 << (bits - 8));
         let (luma_offset, luma_range, chroma_zero, chroma_range) = match colour.full_range {
             false => (16.0 * scale, 219.0 * scale, 128.0 * scale, 224.0 * scale),
             true => {
-                let top = f64::from((1u32 << bits) - 1);
-                (0.0, top, f64::from(1u32 << (bits - 1)), top)
+                let last = f64::from((1u32 << bits) - 1);
+                (0.0, last, f64::from(1u32 << (bits - 1)), last)
             }
         };
         let (kr, kb) = weights(colour.matrix);
         let kg = 1.0 - kr - kb;
-        let one = f64::from(1u32 << FRACTION) * 255.0;
+        let one = f64::from(1u32 << FRACTION) * f64::from(top);
         // Interpolated chroma comes as sixteen times its level.
         let chroma = one / chroma_range / 16.0;
         let fixed = |v: f64| v.round() as i32;
@@ -127,7 +128,9 @@ pub(crate) fn to_frame<T: Sample>(planes: Planes<'_, T>, colour: Colour) -> Fram
         bits,
     } = planes;
     let shift = T::WIDTH - bits;
-    let c = Coefficients::new(colour, bits);
+    let light = colour.hdr.map(Hdr::light);
+    let top = light.map_or(255, |_| hdr::TOP);
+    let c = Coefficients::new(colour, bits, top);
     let (chroma_width, chroma_height) = (width.div_ceil(2), height.div_ceil(2));
     let columns = taps(width, chroma_width, colour.site.x);
     let rows = taps(height, chroma_height, colour.site.y);
@@ -138,7 +141,7 @@ pub(crate) fn to_frame<T: Sample>(planes: Planes<'_, T>, colour: Colour) -> Fram
     let mut cr = vec![0i32; chroma_width];
     let level = |sample: T| sample.value() >> shift;
     let round = 1i32 << (FRACTION - 1);
-    let channel = |sum: i32| ((sum + round) >> FRACTION).clamp(0, 255) as u8;
+    let channel = |sum: i32| ((sum + round) >> FRACTION).clamp(0, top as i32);
     for (y, &(top, bottom, weight)) in rows.iter().enumerate() {
         let (top, bottom) = (
             &chroma[top * chroma_stride..][..chroma_width * 2],
@@ -158,9 +161,16 @@ pub(crate) fn to_frame<T: Sample>(planes: Planes<'_, T>, colour: Colour) -> Fram
             let b = (4 - weight) * cb[left] + weight * cb[right] - c.chroma_offset;
             let r = (4 - weight) * cr[left] + weight * cr[right] - c.chroma_offset;
             let y = c.luma * (level(sample) - c.luma_offset);
-            pixel[0] = channel(y + c.red_cr * r);
-            pixel[1] = channel(y - c.green_cb * b - c.green_cr * r);
-            pixel[2] = channel(y + c.blue_cb * b);
+            let rgb = [
+                channel(y + c.red_cr * r),
+                channel(y - c.green_cb * b - c.green_cr * r),
+                channel(y + c.blue_cb * b),
+            ];
+            let rgb = match light {
+                None => rgb.map(|level| level as u8),
+                Some(light) => light.show(rgb.map(|level| level as usize)),
+            };
+            pixel[..3].copy_from_slice(&rgb);
         }
     }
     Frame {

@@ -1,5 +1,5 @@
 //! Optical kerning: the space between two characters set from their shapes
-//! instead of the font's kerning pairs ([D176], [D216], [D458]).
+//! instead of the font's kerning pairs ([D176], [D216], [D525]).
 //!
 //! Each glyph is read as two profiles, the white space between its advance
 //! box and its ink on the left and on the right, in [`BANDS`] horizontal
@@ -27,7 +27,7 @@
 //!
 //! [D176]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D176-optical-kerning-from-glyph-profiles.md
 //! [D216]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md
-//! [D458]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D458-optical-kerning-overhang-cap-case-targets-and-small-size-lift.md
+//! [D525]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D525-optical-kerning-overhang-cap-case-targets-and-small-size-lift.md
 
 use std::collections::HashMap;
 

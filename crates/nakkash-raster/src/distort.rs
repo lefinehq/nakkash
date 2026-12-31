@@ -80,6 +80,11 @@ pub struct MotionTile {
     pub phase: f32,
     /// Whether every other tile flips.
     pub mirror: bool,
+    /// Whether there is one tile alone, its outermost px drawn out past it
+    /// ([D476]).
+    ///
+    /// [D476]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D476-two-sizes-and-what-lies-past-the-edge.md
+    pub hold: bool,
     /// Whether the phase shifts rows rather than columns.
     pub rows: bool,
 }
@@ -430,8 +435,43 @@ pub struct DisplacementMap {
     pub from: [MapLevel; 2],
     /// How the map's box lies on the layer's.
     pub lay: Lay,
-    /// Whether what moves past the box comes back on its other side.
-    pub wrap: bool,
+    /// What a pixel moved past the box reads.
+    pub edges: MapEdges,
+    /// The levels of the map along x and along y that move nothing.
+    pub rest: [f32; 2],
+    /// What the map draws nearer to a point, if it does.
+    pub zoom: Option<MapZoom>,
+}
+
+impl DisplacementMap {
+    /// Whether it does no more than move pixels both ways from mid grey,
+    /// which is all the kernels do.
+    pub fn is_plain(&self) -> bool {
+        self.rest == [0.5; 2] && self.zoom.is_none() && self.edges != MapEdges::Repeat
+    }
+}
+
+/// What a pixel that a displacement map moves past the layer's box reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapEdges {
+    /// Nothing.
+    Clear,
+    /// The other side of the box.
+    Wrap,
+    /// The box's edge, for a pixel in the box.
+    Repeat,
+}
+
+/// How a displacement map draws the layer nearer to a point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MapZoom {
+    /// How much nearer a pixel is read where the level is 1, as a share of
+    /// how far it is.
+    pub share: f32,
+    /// The point, in the layer's coordinates.
+    pub center: [f32; 2],
+    /// Which level of the map says how much.
+    pub from: MapLevel,
 }
 
 /// `bezier-warp`'s plan.
@@ -491,7 +531,7 @@ fn remap_with(
                 let there = to * Point::new(f64::from(x), f64::from(y));
                 match edges {
                     Edges::Transparent => source.sample(there.x, there.y),
-                    Edges::Repeat => source.sample_repeating(there.x, there.y),
+                    Edges::Repeat | Edges::Mirror => source.sample_repeating(there.x, there.y),
                 }
             }
             None => [0.0; 4],
@@ -509,6 +549,7 @@ pub(crate) fn motion_tile_plan(values: &[ParamValue]) -> MotionTile {
         output: [out_w, out_h],
         phase: number(values, 5) / 360.0,
         mirror: choice(values, 6) == 1,
+        hold: choice(values, 6) == 2,
         rows: choice(values, 7) == 1,
     }
 }
@@ -582,13 +623,31 @@ impl TileJoints {
         }
         joints
     }
+
+    /// The joints of one tile of the box `bounds` that is held past its
+    /// edges: they hold everywhere, and are the box's own edges where the
+    /// box is read as it is.
+    #[must_use]
+    pub fn held(mut self, bounds: Rect) -> TileJoints {
+        for (k, (from, to)) in [(bounds.x0, bounds.x1), (bounds.y0, bounds.y1)]
+            .into_iter()
+            .enumerate()
+        {
+            if self.least[k] >= self.most[k] {
+                (self.least[k], self.most[k]) = (from as f32, to as f32);
+            }
+            self.within[k] = f32::MAX;
+        }
+        self
+    }
 }
 
 /// `motion-tile`: the layer's box shrunk to `tile-width` by `tile-height`
 /// of itself and repeated around `center`, drawn over `output-width` by
 /// `output-height` of the box about its middle; with `mirror`, every other
 /// tile flips, and `phase` shifts every other column (or row, with `shift`
-/// `horizontal`) by that share of a turn.
+/// `horizontal`) by that share of a turn. With `hold` there is one tile, and
+/// past it lies what is at its edge.
 pub(crate) fn motion_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let MotionTile {
         center,
@@ -596,6 +655,7 @@ pub(crate) fn motion_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         output: [out_w, out_h],
         phase,
         mirror,
+        hold,
         rows,
     } = motion_tile_plan(values);
     let bounds = layer_box(pixels, space);
@@ -606,7 +666,10 @@ pub(crate) fn motion_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     let tile = [size[0] * tile_w, size[1] * tile_h].map(|t| t.max(1e-3));
     let output = [size[0] * out_w, size[1] * out_h];
     let middle = [origin[0] + size[0] / 2.0, origin[1] + size[1] / 2.0];
-    let joints = TileJoints::new(space, bounds, tile, output);
+    let mut joints = TileJoints::new(space, bounds, tile, output);
+    if hold {
+        joints = joints.held(bounds);
+    }
     remap(pixels, space, |[x, y]| {
         if (x - middle[0]).abs() > output[0] / 2.0 || (y - middle[1]).abs() > output[1] / 2.0 {
             return None;
@@ -617,11 +680,11 @@ pub(crate) fn motion_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         ];
         // Every other column (or row) shifts by the phase.
         let (across, along) = if rows { (1, 0) } else { (0, 1) };
-        if u[across].floor().rem_euclid(2.0) == 1.0 {
+        if !hold && u[across].floor().rem_euclid(2.0) == 1.0 {
             u[along] += phase;
         }
         let at: [f32; 2] = std::array::from_fn(|i| {
-            let f = u[i].rem_euclid(1.0);
+            let f = if hold { u[i] } else { u[i].rem_euclid(1.0) };
             let flipped = mirror && u[i].floor().rem_euclid(2.0) == 1.0;
             let at = origin[i] + (if flipped { 1.0 - f } else { f }) * size[i];
             match ([x, y][i] - middle[i]).abs() < joints.within[i] {
@@ -844,10 +907,10 @@ pub(crate) fn page_turn(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
 /// `lens`' plan: the disc of `radius` about `center` bent radially by a
 /// quadratic curve in normalized radius (`convergence` above 0 swells the
 /// middle outward, below 0 gathers more of the layer inward); nothing shows
-/// outside the disc ([D156], [D447]).
+/// outside the disc ([D156], [D514]).
 ///
 /// [D156]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md
-/// [D447]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D447-lens-diagonal-radius-quadratic-convergence-and-bulge-bezier-warp.md
+/// [D514]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D514-lens-diagonal-radius-quadratic-convergence-and-bulge-bezier-warp.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RoundLens {
     /// The lens' centre, in px of the layer.
@@ -1628,9 +1691,9 @@ const MAP_CHANNELS: [[MapLevel; 11]; 2] = {
 
 impl MapLevel {
     /// The level of the map's premultiplied `pixel`. Colour channels fade
-    /// towards the neutral midpoint (0.5, zero displacement) as alpha drops;
-    /// alpha and constants are read directly.
-    fn level(self, pixel: [f32; 4]) -> f32 {
+    /// towards `rest`, the level that moves nothing, as alpha drops; alpha
+    /// and constants are read directly.
+    fn level(self, pixel: [f32; 4], rest: f32) -> f32 {
         let of = |level: Level| level.of(pixel, Reading::Straight);
         let raw = match self {
             MapLevel::Red => of(Level::Red),
@@ -1643,9 +1706,9 @@ impl MapLevel {
             MapLevel::Saturation => of(Level::Saturation),
             MapLevel::Full => return 1.0,
             MapLevel::Half => return 0.75,
-            MapLevel::Off => return 0.5,
+            MapLevel::Off => return rest,
         };
-        0.5 + (raw - 0.5) * pixel[3].clamp(0.0, 1.0)
+        rest + (raw - rest) * pixel[3].clamp(0.0, 1.0)
     }
 }
 
@@ -1707,33 +1770,55 @@ pub(crate) fn displacement_map_plan(values: &[ParamValue]) -> DisplacementMap {
     DisplacementMap {
         most: [number(values, 0), number(values, 1)],
         from: [
-            MAP_CHANNELS[0][choice(values, 2)],
-            MAP_CHANNELS[1][choice(values, 3)],
+            MAP_CHANNELS[0][choice(values, 6)],
+            MAP_CHANNELS[1][choice(values, 7)],
         ],
-        lay: MAP_LAYS[choice(values, 4)],
-        wrap: choice(values, 5) == 1,
+        lay: MAP_LAYS[choice(values, 8)],
+        edges: match choice(values, 9) {
+            0 => MapEdges::Clear,
+            1 => MapEdges::Wrap,
+            _ => MapEdges::Repeat,
+        },
+        rest: [number(values, 2), number(values, 3)],
+        zoom: (number(values, 4) != 0.0).then(|| MapZoom {
+            share: number(values, 4),
+            center: point(values, 5),
+            from: ZOOM_CHANNELS[choice(values, 10)],
+        }),
     }
 }
 
 /// Whether `displacement-map` reads a pixel level to shift pixels, amplifying
-/// 8-bit input rounding past `fast` quality's two-level bound ([D435]).
+/// 8-bit input rounding past `fast` quality's two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn displacement_map_steep(values: &[ParamValue]) -> bool {
     let hx = number(values, 0);
     let vy = number(values, 1);
-    (hx.is_finite() && hx != 0.0 && choice(values, 2) < 8)
-        || (vy.is_finite() && vy != 0.0 && choice(values, 3) < 8)
+    let zoom = number(values, 4);
+    (hx.is_finite() && hx != 0.0 && choice(values, 6) < 8)
+        || (vy.is_finite() && vy != 0.0 && choice(values, 7) < 8)
+        || (zoom.is_finite() && zoom != 0.0)
 }
+
+/// The levels of `displacement-map`'s `zoom-from`, in the order of its
+/// choices.
+const ZOOM_CHANNELS: [MapLevel; 5] = {
+    use MapLevel::*;
+    [Luminance, Red, Green, Blue, Alpha]
+};
 
 /// `displacement-map`: every pixel read from up to `horizontal` and
 /// `vertical` px away, by levels of the map layer (its own drawing when it
 /// names none) at the same place: 0.5 moves nothing, 1 the most one way
-/// and 0 the other. The map's box sits centred on the layer's, stretched
+/// and 0 the other, or, with another level at rest, twice the most for each
+/// 1 it is away from that. A `zoom` reads each pixel that much nearer to its
+/// centre where the level is 1. The map's box sits centred on the layer's, stretched
 /// over it, or tiled from its top-left corner, as `behaviour` says; a point the map's box
 /// does not reach, such as the top and bottom of a tall layer under a
 /// wide map centred on it, does not move; with `edges` `wrap`,
-/// what moves past the layer's box comes back on the other side. The map of
+/// what moves past the layer's box comes back on the other side, and with
+/// `repeat` a pixel of the box that would read past it reads its edge. The map of
 /// a layer that adjusts lies on the canvas instead ([`Input::on`]).
 ///
 /// [`Input::on`]: crate::Input::on
@@ -1742,7 +1827,9 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
         most: [most_x, most_y],
         from,
         lay,
-        wrap,
+        edges,
+        rest,
+        zoom,
     } = displacement_map_plan(values);
     let target = layer_box(pixels, space);
     // The map is read where it is: the layer it names, or the layer's own
@@ -1761,6 +1848,12 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
     let laid_on = space.input.as_ref().and_then(|input| input.on);
     let laid_on = laid_on.unwrap_or(target);
     let reach = lay.reach(laid_on, map_box);
+    // Half a px of the grid, in the layer's units, is the middle of an edge
+    // px.
+    let half = {
+        let [a, b, c, d, ..] = space.transform.as_coeffs();
+        [a.hypot(b), c.hypot(d)].map(|scale| (0.5 / scale) as f32)
+    };
     remap_reading(pixels, space, |p, own| {
         let at = p.map(f64::from);
         // Where the map does not reach, the top and bottom of a tall layer
@@ -1773,24 +1866,34 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
                 let level = input
                     .unwrap_or(own)
                     .sample(there.x - map_origin[0], there.y - map_origin[1]);
-                [
-                    (from[0].level(level) - 0.5) * 2.0 * most_x,
-                    (from[1].level(level) - 0.5) * 2.0 * most_y,
-                ]
+                let away = |axis: usize| (from[axis].level(level, rest[axis]) - rest[axis]) * 2.0;
+                let mut d = [away(0) * most_x, away(1) * most_y];
+                if let Some(zoom) = zoom {
+                    let share = zoom.share * zoom.from.level(level, 0.0);
+                    for (axis, d) in d.iter_mut().enumerate() {
+                        *d -= (p[axis] - zoom.center[axis]) * share;
+                    }
+                }
+                d
             }
             false => [0.0; 2],
         };
         let at = [p[0] + d[0], p[1] + d[1]];
-        if !wrap {
+        let inside = target.contains(Point::new(f64::from(p[0]), f64::from(p[1])));
+        if edges == MapEdges::Clear || (edges == MapEdges::Repeat && !inside) {
             return Some(at);
         }
         let (origin, size) = (
             [target.x0 as f32, target.y0 as f32],
             [target.width() as f32, target.height() as f32],
         );
-        Some(std::array::from_fn(|i| match size[i] > 0.0 {
-            true => origin[i] + (at[i] - origin[i]).rem_euclid(size[i]),
-            false => at[i],
+        Some(std::array::from_fn(|i| match edges {
+            MapEdges::Repeat => {
+                let half = half[i].min(size[i] / 2.0);
+                at[i].clamp(origin[i] + half, origin[i] + size[i] - half)
+            }
+            _ if size[i] > 0.0 => origin[i] + (at[i] - origin[i]).rem_euclid(size[i]),
+            _ => at[i],
         }))
     });
 }
@@ -1957,10 +2060,10 @@ pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
 
 /// `twirl`: rotates pixels around `center` by `angle` degrees with
 /// raised-cosine radial falloff `0.5 * (1 + cos(pi * dist / max_r))` to
-/// zero at `radius` % of the layer's longer side ([D248], [D444]).
+/// zero at `radius` % of the layer's longer side ([D248], [D511]).
 ///
 /// [D248]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D248-twirl-rotates-pixels-around-a-centre-with-radial-falloff.md
-/// [D444]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D444-twirl-uses-longer-side-radius-and-raised-cosine-falloff.md
+/// [D511]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D511-twirl-uses-longer-side-radius-and-raised-cosine-falloff.md
 pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let angle = number(values, 0);
     let radius = number(values, 1);
@@ -2554,7 +2657,7 @@ pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
                 sv += bend * 0.35 * (1.0 - u * u) * w_top;
             }
             // bulge: cubic Bezier envelope expanding (bend > 0) or pinching (bend < 0)
-            // along and across the warp axis while keeping the box corners fixed (D447).
+            // along and across the warp axis while keeping the box corners fixed (D514).
             4 => {
                 su = invert_bulge_axis(u, bend);
                 let lateral = (1.0 + 0.5625 * bend * (1.0 - su * su)).max(0.2);

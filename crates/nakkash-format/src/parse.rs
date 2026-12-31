@@ -108,7 +108,7 @@ pub mod key {
     /// layer, how its words are made to fit the size laid out for them
     /// (D77).
     pub const FIT: &str = "fit";
-    /// How an image or video layer interprets its alpha channel (D446).
+    /// How an image or video layer interprets its alpha channel (D513).
     pub const ALPHA: &str = "alpha";
     /// The frames a second a video layer's picture sequence plays at
     /// (D426).

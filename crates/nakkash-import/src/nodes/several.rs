@@ -6,7 +6,8 @@ use std::borrow::Cow;
 
 use super::layers::{Allowance, lower};
 use super::model::Composition;
-use crate::format::{Layered, Note, TextSize};
+use crate::bake::Layouts;
+use crate::format::{EffectSpace, Layered, Note, TextSize};
 use crate::layered::Numbers;
 use crate::model::{ItemKind, Project};
 
@@ -29,21 +30,28 @@ pub(crate) struct Made {
     pub(crate) numbers: Numbers,
 }
 
-/// `parts` as one project, and `notes` on the whole file.
+/// `parts` as one project, and `notes` on the whole file; `layouts` has the
+/// sizes of texts that were measured before.
 pub(crate) fn layered<'a>(
     parts: impl Iterator<Item = Part<'a>>,
     notes: Vec<Note>,
+    layouts: &Layouts,
 ) -> Layered<'static> {
-    made(parts, notes).layered
+    made(parts, notes, layouts).layered
 }
 
 /// As [`layered`], with what each part became.
-pub(crate) fn made<'a>(parts: impl Iterator<Item = Part<'a>>, mut notes: Vec<Note>) -> Made {
+pub(crate) fn made<'a>(
+    parts: impl Iterator<Item = Part<'a>>,
+    mut notes: Vec<Note>,
+    layouts: &Layouts,
+) -> Made {
     let mut shown = Vec::new();
     let mut items = Vec::new();
     let mut panels = Vec::new();
     let mut expressions = Vec::new();
-    let mut allowance = Allowance::default();
+    let mut texts = Vec::new();
+    let mut allowance = Allowance::measured(layouts);
     for part in parts {
         let mut lowered = lower(part.composition, &mut allowance);
         shown.push(lowered.shown.first().copied());
@@ -92,6 +100,7 @@ pub(crate) fn made<'a>(parts: impl Iterator<Item = Part<'a>>, mut notes: Vec<Not
             }
         }
         expressions.extend(lowered.expressions);
+        texts.extend(lowered.texts);
         items.append(&mut lowered.project.items);
     }
     Made {
@@ -103,6 +112,9 @@ pub(crate) fn made<'a>(parts: impl Iterator<Item = Part<'a>>, mut notes: Vec<Not
             expressions,
             stores_lines: false,
             text_size: TextSize::Line,
+            embedded: Cow::Borrowed(&[]),
+            effects: EffectSpace::Placed,
+            texts,
         },
         shown,
         numbers: allowance.numbers,

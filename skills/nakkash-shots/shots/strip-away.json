@@ -1,0 +1,170 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "200f",
+  "bg": "$ground",
+  "labels": {"click": "24f", "strip": "32f", "alone": "74f", "flood": "96f"},
+  "slots": {
+    "action": {"text": "Publish"},
+    "name": {"text": "Marlo"},
+    "poster": {"text": "Moonrise"},
+    "file": {"text": "Harvest poster"},
+    "status": {"text": "Ready"},
+    "accent": "#F25C3A",
+    "ground": "#F3DCC3"
+  },
+  "comps": {
+    "canvas": {
+      "size": "1920x1080",
+      "dur": "200f",
+      "layers": [
+        {"id": "poster", "rect": "560x760 r24", "at": "900 585", "fill": "#2F6B5E"},
+        {"id": "moon", "at": "900 500", "shapes": [{"ellipse": [300, 300]}, {"fill": "#FFD98A"}]},
+        {
+          "id": "hills",
+          "at": "0 0",
+          "shapes": [
+            {"path": "M620,790 C720,690 800,700 880,770 C960,700 1080,650 1180,740 L1180,941 C1180,955 1170,965 1156,965 L644,965 C630,965 620,955 620,941 Z"},
+            {"fill": "#174A41"}
+          ]
+        },
+        {
+          "id": "poster-word",
+          "text": "$poster",
+          "font": "Inter Variable 92 600",
+          "fill": "#FFF3DF",
+          "anchor": [0, 0],
+          "position": [900, 330],
+          "style": {"align": "center"}
+        }
+      ]
+    },
+    "bar": {
+      "size": "1050x130",
+      "dur": "200f",
+      "layers": [
+        {"id": "plate", "rect": "1050x130 r65", "at": "525 65", "fill": "#FFFFFF"},
+        {"id": "file", "text": "$file", "font": "Inter Variable 56 600", "fill": "#2B1A12", "anchor": [0, 0], "position": [60, 86]},
+        {"id": "saved", "text": "$status", "font": "Inter Variable 46 500", "fill": "#806A5A", "anchor": [0, 0], "position": [990, 84], "style": {"align": "right"}}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "canvas",
+      "comp": "canvas",
+      "position": [960, 540],
+      "mblur": true,
+      "span": "0f-74f",
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"y": "540 -> 1700 @52f-72f in(2.2)"}
+    },
+    {
+      "id": "tools",
+      "position": [110, 600],
+      "mblur": true,
+      "span": "0f-60f",
+      "shapes": [
+        {
+          "group": [
+            {"ellipse": [64, 64], "position": [0, -300]},
+            {"rect": [60, 60], "position": [0, -170], "round": 10},
+            {"path": "M-32,-10 L0,-70 L32,-10 Z"},
+            {"path": "M-32,90 L32,90"},
+            {"path": "M0,90 L0,140"},
+            {"stroke": "#2B1A12", "width": 10, "cap": "round", "join": "round"}
+          ]
+        },
+        {"group": [{"rect": [150, 880], "round": 44}, {"fill": "#FFFFFF"}]}
+      ],
+      "anim": {"x": "110 -> -160 @38f-58f in(2.2)"},
+      "check": {"offscreen": "intended", "unsafe": "intended"}
+    },
+    {
+      "id": "inks",
+      "position": [1660, 650],
+      "mblur": true,
+      "span": "0f-68f",
+      "shapes": [
+        {"group": [{"rect": [150, 150], "position": [-90, -220], "round": 40}, {"fill": "#2F6B5E"}]},
+        {"group": [{"rect": [150, 150], "position": [90, -220], "round": 40}, {"fill": "#FFD98A"}]},
+        {"group": [{"rect": [150, 150], "position": [-90, -40], "round": 40}, {"fill": "#F25C3A"}]},
+        {"group": [{"rect": [150, 150], "position": [90, -40], "round": 40}, {"fill": "#F4A6B8"}]},
+        {"group": [{"rect": [150, 150], "position": [-90, 140], "round": 40}, {"fill": "#7A3E8E"}]},
+        {"group": [{"rect": [150, 150], "position": [90, 140], "round": 40}, {"fill": "#A8D3DF"}]},
+        {"group": [{"rect": [420, 680], "position": [0, -40], "round": 44}, {"fill": "#FFFFFF"}]}
+      ],
+      "anim": {"x": "1660 -> 2260 @44f-64f in(2.2)"},
+      "check": {"offscreen": "intended", "unsafe": "intended"}
+    },
+    {
+      "id": "bar",
+      "comp": "bar",
+      "position": [660, 95],
+      "mblur": true,
+      "span": "0f-54f",
+      "anim": {"y": "95 -> -120 @32f-52f in(2.2)"},
+      "check": {"offscreen": "intended", "unsafe": "intended"}
+    },
+    {
+      "id": "button",
+      "at": "1660 120",
+      "shapes": [
+        {
+          "rect": [360, 130],
+          "round": 65,
+          "anim": {"size": [["96f", [360, 130], "cubic(.7,0,.15,1)"], ["122f", [2300, 1300]]], "round": [["96f", 65, "in-quad"], ["122f", 0]]}
+        },
+        {"fill": "$accent"}
+      ],
+      "mblur": true,
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {
+        "position": [["62f", [1660, 120], "cubic(.6,0,.15,1)"], ["92f", [960, 540]]],
+        "scale": [["22f", 1, "out-cubic"], ["26f", 0.92, "out-back(2)"], ["38f", 1, "hold"], ["62f", 1, "cubic(.6,0,.15,1)"], ["92f", 1.9, "hold"], ["96f", 1.9]]
+      }
+    },
+    {
+      "id": "say",
+      "text": "$action",
+      "font": "Inter Variable 62 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [0, 22],
+      "style": {"align": "center"},
+      "parent": "button",
+      "span": "0f-104f",
+      "anim": {"opacity": "1 -> 0 @96f-103f"}
+    },
+    {
+      "id": "name",
+      "text": "$name",
+      "font": "Inter Variable 330 600",
+      "fill": "#FFFFFF",
+      "anchor": [0, 0],
+      "position": [960, 640],
+      "style": {"align": "center", "tracking": -45},
+      "span": "106f-200f",
+      "mblur": true,
+      "in": "rise char 380px 22f out-expo stagger 2f"
+    },
+    {
+      "id": "cursor",
+      "shapes": [{"path": "M0,0 L0,58 L14,46 L24,69 L36,64 L26,42 L45,42 Z"}, {"fill": "#17120F"}, {"stroke": "#FFFFFF", "width": 9, "cap": "round", "join": "round"}],
+      "scale": 1.5,
+      "anchor": [0, 0],
+      "mblur": true,
+      "span": "0f-50f",
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {
+        "position": [
+          {"t": "0f", "v": [1250, 700], "curve": "cubic(.4,0,.1,1)", "path": [[160, -60], [-120, 220]]},
+          {"t": "18f", "v": [1690, 140]},
+          {"t": "32f", "v": [1690, 140], "curve": "in-cubic"},
+          {"t": "48f", "v": [1990, 420]}
+        ]
+      }
+    }
+  ]
+}

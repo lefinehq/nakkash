@@ -610,5 +610,5 @@ fn a_layer_that_says_its_contrast_is_intended_is_not_reported() {
             .to_string()
     };
     assert!(gates("").starts_with("E contrast title"));
-    assert_eq!(gates(r#","check":{"contrast":"intended"}"#), "OK 1");
+    assert_eq!(gates(r#","check":{"contrast":"intended"}"#), "OK 2");
 }

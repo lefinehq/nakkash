@@ -107,9 +107,9 @@ pub(crate) fn noise_plan(values: &[ParamValue], space: &Space) -> Noise {
 }
 
 /// Whether `add-noise` wraps straight colour levels across 0/1 so 8-bit input
-/// rounding jumps past `fast` quality's two-level bound ([D435]).
+/// rounding jumps past `fast` quality's two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn add_noise_steep(values: &[ParamValue]) -> bool {
     number(values, 0) > 0.0 && choice(values, 3) != 0
 }

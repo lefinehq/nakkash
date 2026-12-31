@@ -6,9 +6,9 @@
 //! Hard line endings in project text documents carry a trailing carriage
 //! return that the original composer maps to the font's space glyph, kerning
 //! the closing glyph against it without adding the space's own advance
-//! ([D457]).
+//! ([D524]).
 //!
-//! [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-paragraph-end-glyphs-kern-against-space.md
+//! [D524]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D524-paragraph-end-glyphs-kern-against-space.md
 
 use parley::FontData;
 use skrifa::raw::TableProvider;
@@ -221,8 +221,7 @@ fn pair_pos_x_advance(
 }
 
 /// Horizontal advance adjustment in design units, including any variable-font
-/// `VariationIndex` delta (kept fractional until scaled to pixels, matching
-/// the shaper).
+/// `VariationIndex` delta rounded to integer design units (matching the shaper).
 fn value_x_advance(
     record: &ValueRecord<'_>,
     var_store: Option<&ItemVariationStore<'_>>,
@@ -237,7 +236,7 @@ fn value_x_advance(
             inner: var_idx.delta_set_inner_index(),
         };
         if let Some(delta) = store.compute_delta(idx, coords) {
-            total += delta.to_f64();
+            total += delta.to_f64().round();
         }
     }
     total

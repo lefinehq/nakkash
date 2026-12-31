@@ -17,8 +17,14 @@ pub(super) fn lowered(tools: &str) -> Lowered {
 
 /// The composition [`lowered`] lowers.
 pub(super) fn composition(tools: &str) -> Composition {
+    composition_of(20, tools)
+}
+
+/// That of `frames` frames.
+pub(super) fn composition_of(frames: u32, tools: &str) -> Composition {
+    let last = frames - 1;
     let file = format!(
-        "Composition {{ GlobalRange = {{ 0, 19 }}, Tools = {{ {tools} }}, \
+        "Composition {{ GlobalRange = {{ 0, {last} }}, Tools = {{ {tools} }}, \
          Prefs = {{ Comp = {{ FrameFormat = {{ Width = 200, Height = 100, Rate = 10 }} }} }} }}"
     );
     read(file.as_bytes()).expect("reads")
@@ -50,6 +56,20 @@ pub(super) fn value(layer: &Layer, match_name: &str, time: f64) -> Option<Kept> 
         .properties()
         .find(|property| property.match_name == match_name)
         .map(|property| property.value.value_at(time))
+}
+
+/// The numbers the property `name` has anywhere in `layer`, at the start.
+pub(super) fn numbers(layer: &Layer, name: &str) -> Option<Vec<f64>> {
+    fn find(group: &Group, name: &str) -> Option<Vec<f64>> {
+        group.children.iter().find_map(|child| match child {
+            Child::Group(group) => find(group, name),
+            Child::Property(property) if property.match_name == name => {
+                Some(property.value.value_at(0.0).numbers()?.to_vec())
+            }
+            _ => None,
+        })
+    }
+    find(&layer.properties, name)
 }
 
 /// What the report names, place first.
@@ -127,7 +147,7 @@ fn each_output_is_a_composition_with_its_own_notes() {
     let made = lowered(
         &[
             tool("A", "Background", ""),
-            tool("Glow", "SoftGlow", &format!("Input = {}", wire("A"))),
+            tool("Glow", "Highlight", &format!("Input = {}", wire("A"))),
             tool("One", "Saver", &format!("Input = {}", wire("A"))),
             tool("Two", "Saver", &format!("Input = {}", wire("Glow"))),
             tool("Again", "Saver", &format!("Input = {}", wire("A"))),
@@ -142,7 +162,7 @@ fn each_output_is_a_composition_with_its_own_notes() {
     assert_eq!(made.notes[0].item, two.map(|item| item.id));
     assert_eq!(
         made.notes[0].what,
-        "`SoftGlow` (its input goes through as it is)"
+        "`Highlight` (its input goes through as it is)"
     );
 }
 
@@ -251,10 +271,7 @@ fn a_picture_goes_through_the_tool_that_stretches_its_keys() {
         .concat(),
     );
     assert_eq!(top(&made).len(), 1);
-    assert_eq!(
-        notes(&made),
-        ["Keys: `KeyStretcher` (its input goes through as it is)"]
-    );
+    assert_eq!(notes(&made), Vec::<String>::new());
 }
 
 #[test]

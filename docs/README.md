@@ -7,9 +7,10 @@ nakkash is an open-source engine for motion graphics and video, built to be driv
 1. [Install](guide/install.md): prebuilt binaries for macOS Apple Silicon and Linux x86_64, or build from source.
 2. [Your first render](guide/first-render.md): check, edit and render a scene in five minutes.
 3. [For agents](guide/for-agents.md): install the agent skill, and the loop, exit codes and output an agent works with.
-4. [Gallery](guide/gallery.md): films made with nakkash.
-5. [Questions](guide/faq.md) and [Troubleshooting](guide/troubleshooting.md).
-6. [Interactive Colab notebook](../notebooks/README.md): try nakkash in a browser with no local install and run the benchmarks.
+4. [Films in TypeScript](guide/sdk.md): write a film with `@nakkash/sdk`, in two sizes or from data.
+5. [Gallery](guide/gallery.md): films made with nakkash.
+6. [Questions](guide/faq.md) and [Troubleshooting](guide/troubleshooting.md).
+7. [Interactive Colab notebook](../notebooks/README.md): try nakkash in a browser with no local install and run the benchmarks.
 
 The command line and the scene catalogue are also published as reference pages generated from the code, on the documentation site, which `site/` builds from this folder.
 
@@ -35,7 +36,7 @@ Reference:
 - [Compatibility](compatibility.md): which project and footage formats nakkash reads today, and what is planned.
 - [The name](design/decisions/D073-the-project-is-named-nakkash.md): the project was named motion until 2026-11-17. Plans, research notes, decisions D1 to D72 and the changelog's earlier entries keep the old name as written.
 - [Writing a video from scratch](guide/from-scratch.md): the guide for agents, also shipped as the agent skill in `skills/nakkash/SKILL.md`.
-- [TypeScript SDK (`@nakkash/sdk`)](../packages/sdk/README.md): zero-dependency parametric scene builder and `--verify` runner for Bun and Node 22+.
+- [`@nakkash/sdk`](../packages/sdk/README.md): what the TypeScript package exports.
 - [Tracing a picture](guide/trace.md): `nakkash trace`, a flat-colour picture into layered shapes, and how to read its report.
 - [Glossary](glossary.md): the words we use and what they mean.
 - [`.aep` import](design/aep-import.md): what the project reader decodes, what it keeps opaque, and how to add a decoder.
@@ -44,6 +45,7 @@ Reference:
 - [`.motn` import](design/motn-import.md): how a `.motn` project and the `.moti`, `.moef` and `.motr` templates are laid out, what becomes of each part, and what is left out.
 - [`.comp`, `.setting` and `.drfx` import](design/comp-import.md): how a composition of nodes is laid out, and what is read of it.
 - [`.drp` import](design/drp-import.md): how a `.drp` project is laid out, what becomes of its timelines, what is left out, and how sure each part is.
+- [Lottie import](design/lottie-import.md): what becomes of each part of a `.json` or `.lottie` file, where the player decides, and what is left out.
 - [Research: baselines, 2026-11-13](research/2026-11-13-baselines.md): the measurements behind our goals.
 - [Research: quality measurement, 2026-11-13](research/2026-11-13-quality-measurement.md): how quality is measured elsewhere, and what we should adopt.
 - [Research: fidelity of the first sample, 2026-11-14](research/2026-11-14-fidelity-first-sample.md): `nakkash diff` against a reference render, and what the numbers show.

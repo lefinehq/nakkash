@@ -137,6 +137,9 @@ pub(super) struct Out {
     pub anim: Map<String, Json>,
     /// The lines the project laid its text out in, for a text layer.
     pub lines: Option<Vec<ComposedLine>>,
+    /// How much of the height of its line a text hangs by
+    /// ([`TextFrame::Hung`](crate::model::TextFrame::Hung)).
+    pub hung: Option<super::Hang>,
     /// Where it holds values the project stores, for an export.
     pub marks: Marks,
     /// The items of the same kind that go before it, each a step of
@@ -257,7 +260,7 @@ impl Walk<'_> {
             return self.put_default(row, sink, out, place);
         };
         let name = row.match_name;
-        if property.hidden {
+        if property.hidden && name != rows::SHAPE_DIRECTION {
             return self.mapping.ignore(name, NOT_APPLYING);
         }
         let baked = self.evaluated(property, place);
@@ -1574,7 +1577,8 @@ fn rest_json(target: Target) -> Option<Json> {
 /// How `row`'s values become the scene's at `place`: an effect's point
 /// parameter is stored in fractions of the layer's effect space, so it
 /// becomes pixels of that space, measured from the layer's origin, or from
-/// where the parameter rests for a row that converts [`Convert::FromRest`]; a value
+/// where the parameter rests for a row that converts [`Convert::FromRest`],
+/// to the middle of the px it names for [`Convert::PixelMiddle`]; a value
 /// the row keeps in fractions of the layer's source (a mask's path, a
 /// layer's anchor point) becomes pixels of the source.
 fn convert(row: &Row, place: &Place<'_>) -> Convert {
@@ -1590,6 +1594,10 @@ fn convert(row: &Row, place: &Place<'_>) -> Convert {
         (Some(default), Convert::FromRest) => Convert::Sized {
             size: place.size,
             origin: [0, 1].map(|i| default.get(i).copied().unwrap_or(0.5) * place.size[i]),
+        },
+        (Some(_), Convert::PixelMiddle) => Convert::Sized {
+            size: place.size,
+            origin: place.origin.map(|o| o - 0.5),
         },
         (Some(_), _) => Convert::Sized {
             size: place.size,

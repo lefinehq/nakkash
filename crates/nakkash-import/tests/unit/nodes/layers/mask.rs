@@ -202,22 +202,26 @@ fn what_a_mask_does_not_carry_over_is_named(#[case] tools: &str, #[case] expecte
 }
 
 #[test]
-fn a_mask_on_a_transform_is_named() {
+fn a_transform_is_seen_where_its_mask_is_and_its_input_elsewhere() {
     let made = lowered(
         "M = RectangleMask { }, A = Background { },
          T = Transform { Inputs = { Angle = Input { Value = 5 }, Input = Input { SourceOp = \"A\" },
              EffectMask = Input { SourceOp = \"M\", Source = \"Mask\" } } },",
     );
-    assert_eq!(
-        notes(&made),
-        ["T: a mask on what it does (done everywhere)"]
-    );
-    assert_eq!(stacks(&made).len(), 1);
+    assert_eq!(notes(&made), Vec::<String>::new());
+    // The one inside the mask, the other outside of it.
+    let cuts: Vec<bool> = stacks(&made)
+        .iter()
+        .flat_map(|(_, stack)| &stack.layers)
+        .flat_map(masks)
+        .map(|(_, inverted, _)| inverted)
+        .collect();
+    assert_eq!(cuts, [false, true]);
 }
 
 #[rstest]
-#[case::still("Input { Value = 0.03 }", Some(8.7))]
-#[case::keyed("Input { SourceOp = \"Grow\" }", Some(4.35))]
+#[case::still("Input { Value = 0.03 }", Some(2.61 / 0.37))]
+#[case::keyed("Input { SourceOp = \"Grow\" }", Some(1.305 / 0.37))]
 #[case::none("Input { Value = 0 }", None)]
 fn a_soft_edge_spreads_by_a_share_of_the_width(#[case] soft: &str, #[case] expected: Option<f64>) {
     let made = cut(&format!(
@@ -225,7 +229,7 @@ fn a_soft_edge_spreads_by_a_share_of_the_width(#[case] soft: &str, #[case] expec
          Grow = BezierSpline {{ KeyFrames = {{ [0] = {{ 0, Flags = {{ Linear = true }} }}, [10] = {{ 0.03 }} }} }},"
     ));
     let feather = value(&top(&made)[0], "ADBE Mask Feather", 0.5);
-    // 0.435 of 0.03 of 200 px, by the 0.3 px that a px of feather spreads.
+    // 0.435 of 0.03 of 200 px, by the 0.37 px that a px of feather spreads.
     match (feather, expected) {
         (Some(Kept::Vector2([x, y])), Some(feather)) => {
             assert!((x - feather).abs() < 1e-9 && x == y, "{x} {y}");
@@ -247,6 +251,20 @@ fn a_line_fades_as_the_matte_it_is() {
     assert_eq!(notes(&made), Vec::<String>::new());
 }
 
+/// The line of a mask is as strong as its level says, and gone at 0.
+#[test]
+fn a_line_is_as_strong_as_its_level() {
+    let made = cut(
+        "M = RectangleMask { Inputs = { Solid = Input { Value = 0 }, BorderWidth = Input { Value = 0.02 },
+             Level = Input { SourceOp = \"Way\", Source = \"Value\" } } },
+         Way = BezierSpline { KeyFrames = { [0] = { 0, Flags = { Linear = true } }, [10] = { 1 } } },",
+    );
+    let opacity = |time| value(&top(&made)[0], "ADBE Opacity", time);
+    assert_eq!(opacity(0.0), Some(Kept::Number(0.0)));
+    assert_eq!(opacity(0.5), Some(Kept::Number(0.5)));
+    assert_eq!(notes(&made), Vec::<String>::new());
+}
+
 /// The middle of the one mask of `made` at `time`, in fractions with y down.
 fn middle(made: &Lowered, time: f64) -> [f64; 2] {
     let Some(Kept::Path(path)) = value(&top(made)[0], "ADBE Mask Shape", time) else {
@@ -264,11 +282,12 @@ fn middle(made: &Lowered, time: f64) -> [f64; 2] {
     &[(0.0, [0.0, 0.0]), (1.0, [0.5, 0.5])],
     2
 )]
-// 100 px down one side, then 200 along the other: by its length.
+// 100 px down one side, then 200 along the other: by its length in shares
+// of the picture, of which either is one.
 #[case::round_a_corner(
     "{ X = -0.5, Y = 0.5 }, { X = -0.5, Y = -0.5 }, { X = 0.5, Y = -0.5 }",
-    &[(0.0, [0.0, 0.0]), (0.5, [0.25, 1.0]), (1.0, [1.0, 1.0])],
-    11
+    &[(0.0, [0.0, 0.0]), (0.5, [0.0, 1.0]), (1.0, [1.0, 1.0])],
+    3
 )]
 fn a_mask_goes_along_a_path(
     #[case] points: &str,
@@ -325,7 +344,7 @@ fn a_border_grows_a_mask_that_is_filled() {
     };
     let grown = value(layer, "ADBE Mask Offset", 0.0);
     assert_eq!(grown, Some(Kept::Number(2.0)));
-    assert_eq!(notes(&made), [format!("M: {BORDER_GUESSED}")]);
+    assert_eq!(notes(&made), [""; 0]);
 }
 
 /// Three corners, the last at `last`.

@@ -18,6 +18,7 @@ use super::rows::{
 };
 use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
+use crate::format::EffectSpace;
 use crate::model::{
     AlphaMode, AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer,
     LayerKind, LightType, Property, Source, Stream, TrackMatte, Value,
@@ -141,8 +142,10 @@ impl<'p> Walk<'p> {
             layer.kind == LayerKind::Av && layer.switches.collapse && !layer.switches.adjustment;
         // Shape and flat text layers are continuously rasterised: a flat one
         // runs its effects after its transform, with their points in the px
-        // of the composition it sits in (D120, D172).
-        let continuous = matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
+        // of the composition it sits in (D120, D172), unless its format
+        // runs them before.
+        let continuous = self.effects == EffectSpace::Placed
+            && matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
             && !layer.switches.three_d
             && !layer.switches.adjustment;
         let mut place = Place {
@@ -192,7 +195,7 @@ impl<'p> Walk<'p> {
         self.content(layer, source, replaced, &mut out, &place);
         // A flat continuously rasterised vector image layer runs its effects
         // over the composition it sits in, in that composition's coordinates
-        // (D450). Masks and anchor still use `source_unit`.
+        // (D517). Masks and anchor still use `source_unit`.
         if out.keys.contains_key("continuous") && !layer.switches.three_d {
             place.size = place.comp_size;
         }
@@ -365,6 +368,10 @@ impl<'p> Walk<'p> {
             self.mapping
                 .ignore(STYLES, "a finish on a layer that draws nothing of its own");
         }
+        if layer.switches.three_d && !draws_nothing {
+            self.solid_options(layer, sink, &mut out, &place);
+            self.ball_options(layer, sink, &mut out, &place);
+        }
         // In compositions with enabled lights, imported 3D layers default to
         // 50 % diffuse reflectance (whereas the scene format defaults to 100 %).
         if layer.switches.three_d
@@ -385,6 +392,15 @@ impl<'p> Walk<'p> {
         self.switches(layer, composition, ids, &mut out, &place);
         self.audio_switch(layer, source, plays, &mut out);
         self.timing(layer, composition, source, &mut out, &place);
+        if let Some(by) = out
+            .hung
+            .take()
+            .filter(|hang| hang.by != 0.0 || hang.whole || hang.aside != 0.0)
+        {
+            let id = ids[&layer.id].parse().expect("the import writes valid ids");
+            self.hung
+                .insert(Address::written(self.scope.as_deref(), id), by);
+        }
         if let Some(lines) = out.lines.take() {
             let id = ids[&layer.id].parse().expect("the import writes valid ids");
             self.texts.push(StoredText {
@@ -435,6 +451,11 @@ impl<'p> Walk<'p> {
                 out.keys.insert("text".into(), json!(""));
             }
             LayerKind::Av if layer.switches.null => pivot(self, out, None),
+            LayerKind::Av if Self::ball(layer).is_some() => {
+                out.keys
+                    .insert("sphere".into(), super::keys::num(Self::ball_radius(layer)));
+                self.mapping.count("layer: ball", Fate::Mapped);
+            }
             LayerKind::Av => match source.map(|item| (item, &item.kind)) {
                 Some((item, ItemKind::Composition(_))) => {
                     let comp = self.comp_id(item);
@@ -443,6 +464,8 @@ impl<'p> Walk<'p> {
                     // and an adjustment layer draws nothing to collapse.
                     if layer.switches.collapse && !layer.switches.adjustment {
                         out.keys.insert("collapse".into(), json!(true));
+                    } else if layer.switches.continuous {
+                        out.keys.insert("continuous".into(), json!(true));
                     }
                 }
                 Some((item, ItemKind::Footage(footage))) => {
@@ -544,15 +567,15 @@ impl<'p> Walk<'p> {
                         .unsupported(&place.at, "non-square pixels (drawn square)");
                 }
             }
-            Source::File { path: None } | Source::Placeholder => {
+            Source::File { path: None } | Source::Placeholder | Source::Track(_) => {
                 let why = match footage.source {
-                    Source::Placeholder => "missing footage",
+                    Source::Placeholder | Source::Track(_) => "missing footage",
                     _ => "footage whose file path it cannot read",
                 };
                 let file = Media::Unusable(why.into());
                 self.media_report(item, footage, &file, place);
                 match footage.source {
-                    Source::Placeholder if footage.has_picture() => {
+                    Source::Placeholder | Source::Track(_) if footage.has_picture() => {
                         self.no_file((item, footage), None, why, out, place);
                     }
                     _ => pivot(self, out, Some(why)),
@@ -1073,6 +1096,18 @@ fn blend(mode: BlendMode) -> Option<&'static str> {
         BlendMode::Luminosity => "luminosity",
         BlendMode::LinearLight => "linear-light",
         BlendMode::Subtract => "subtract",
+        BlendMode::Divide => "divide",
+        BlendMode::HueClamped => "hue-clamped",
+        BlendMode::SaturationClamped => "saturation-clamped",
+        BlendMode::ColorClamped => "color-clamped",
+        BlendMode::LuminosityClamped => "luminosity-clamped",
+        BlendMode::LinearBurn => "linear-burn",
+        BlendMode::VividLight => "vivid-light",
+        BlendMode::PinLight => "pin-light",
+        BlendMode::HardMix => "hard-mix",
+        BlendMode::LighterColor => "lighter-color",
+        BlendMode::DarkerColor => "darker-color",
+        BlendMode::LighterLuma => "lighter-luma",
         BlendMode::StencilAlpha => "stencil-alpha",
         BlendMode::StencilLuma => "stencil-luma",
         BlendMode::SilhouetteAlpha => "silhouette-alpha",

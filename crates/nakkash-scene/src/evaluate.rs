@@ -14,11 +14,12 @@ use tracing::instrument;
 
 use crate::animate::{self, AnimatorState, COUNTS, Parts, Turns};
 use crate::clock;
+use crate::shadow::Caster;
 use crate::shape::{self, ShapeDraw};
 use crate::space::{self, View};
 use crate::{
     CompGraph, ContentState, FrameState, ItemNode, ItemState, Light, Node, NodeContent, NodeState,
-    PropertyTrack, SceneGraph, Timing,
+    PropertyTrack, SceneGraph, TextNode, Timing,
 };
 use nakkash_format::item::props;
 
@@ -139,12 +140,14 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
     for (node, pins) in nodes.iter_mut().zip(pins) {
         node.pins = pins;
     }
+    let casters = crate::shadow::casters(&lights, &nodes);
     FrameState {
         frame,
         fps,
         nodes,
         view,
         lights,
+        casters,
     }
 }
 
@@ -174,6 +177,9 @@ pub struct NodeMoment {
     /// The lights that shade its canvas's 3D nodes then, as
     /// [`FrameState::lights`] holds them.
     pub lights: Vec<Light>,
+    /// What casts shadows on its canvas then, as [`FrameState::casters`]
+    /// holds them.
+    pub casters: Vec<Caster>,
 }
 
 /// Node `i` of a canvas evaluated at `moment` of the canvas's clock, and
@@ -183,7 +189,8 @@ pub struct NodeMoment {
 /// It evaluates only what the node depends on: the values and places of
 /// the node, its parents, the camera and its lights and their parents,
 /// and the nodes its
-/// corner pins rest on and their parents, each with the nodes whose
+/// corner pins rest on and their parents, and, where a light casts
+/// shadows, what casts them, each with the nodes whose
 /// outlines it rides and theirs in turn ([D158]), and the node's own
 /// content. Each
 /// is computed as [`evaluate_at`] and [`evaluate_comp_at`] compute it, so
@@ -226,7 +233,17 @@ pub fn evaluate_node_at(
         .enumerate()
         .filter(|(_, node)| matches!(node.content, NodeContent::Light(_)))
         .map(|(k, _)| k);
+    let casting = lit
+        .clone()
+        .any(|k| crate::shadow::casts(&values(&nodes[k], moment, canvas.fps)));
+    let casters: Vec<usize> = match casting {
+        true => (0..nodes.len())
+            .filter(|&k| Caster::may_be(&nodes[k]))
+            .collect(),
+        false => Vec::new(),
+    };
     for start in std::iter::once(i)
+        .chain(casters.iter().copied())
         .chain(camera)
         .chain(lit)
         .chain(pivots.iter().copied())
@@ -297,7 +314,14 @@ pub fn evaluate_node_at(
         let pins = crate::pin::pins(graph, canvas, &nodes[i], &of, i);
         node.pins = pins;
     }
-    NodeMoment { node, view, lights }
+    let cast: Vec<NodeState> = casters.iter().map(|&k| state(k, Need::Place)).collect();
+    let casters = crate::shadow::casters(&lights, &cast);
+    NodeMoment {
+        node,
+        view,
+        lights,
+        casters,
+    }
 }
 
 /// Where and when nodes are evaluated: the canvas `comp` of `graph`, seen
@@ -362,6 +386,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             text,
             keys,
             animators,
+            gradient,
             path,
         } => {
             // Animators count the parts of the words shown now.
@@ -377,7 +402,10 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
                 crate::along::Along::new(&outline, text.content.whole.path.reverse)
             });
             ContentState::Text {
-                text: text.clone(),
+                text: match gradient {
+                    Some(gradient) => Arc::new(recolored(text, gradient, local)),
+                    None => text.clone(),
+                },
                 glyphs: match animators.is_empty() && along.is_none() {
                     true => Vec::new(),
                     false => {
@@ -434,10 +462,12 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         NodeContent::Filter => ContentState::Filter,
     };
     let local_bounds = match &content {
-        ContentState::Text { text, glyphs } if !glyphs.is_empty() => animate::bounds(text, glyphs),
+        ContentState::Text { text, glyphs } if !glyphs.is_empty() => {
+            text.with_boxes(animate::bounds(text, glyphs))
+        }
         // Keyed words cover the lines shown now; a text's own
         // words cover its box.
-        ContentState::Text { text, .. } => text.layout.bounds(),
+        ContentState::Text { text, .. } => text.with_boxes(text.layout.bounds()),
         // A sphere's radius animates, and its box with it.
         ContentState::Sphere => {
             let r = values[Prop::RADIUS.index()]
@@ -505,11 +535,17 @@ fn view_of(
             let space = world[i]
                 .and_then(|placed| placed.space)
                 .expect("a camera is placed in space");
-            View::camera(space, zoom, comp.width, comp.height).with_dof(space::Dof {
-                focus_distance: number(Prop::FOCUS_DISTANCE),
-                aperture: number(Prop::APERTURE),
-                blur_level: number(Prop::BLUR_LEVEL),
-            })
+            View::camera(space, zoom, comp.width, comp.height)
+                .with_dof(space::Dof {
+                    focus_distance: number(Prop::FOCUS_DISTANCE),
+                    aperture: number(Prop::APERTURE),
+                    blur_level: number(Prop::BLUR_LEVEL),
+                })
+                .with_depths(space::Depths {
+                    near: number(Prop::NEAR),
+                    opaque: number(Prop::OPAQUE_AT),
+                    clear: number(Prop::CLEAR_AT),
+                })
         },
     )
 }
@@ -542,6 +578,29 @@ fn lights_of(
             shows.then(|| Light::placed(light.kind, light.falloff, &values[i], space))
         })
         .collect()
+}
+
+/// `text` with the colours its gradient has at `local`: those of the `stop`
+/// items of `gradient`, in order of where they are then ([D457]).
+///
+/// [D457]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D457-the-rest-of-the-titles-of-a-drp.md
+fn recolored(text: &TextNode, gradient: &ItemNode, local: Moment) -> TextNode {
+    let stops = items_at(&gradient.items, local);
+    let mut stops: Vec<(f64, [f64; 4])> = stops
+        .iter()
+        .map(|stop| {
+            let [r, g, b, a] = stop.color(props::STOP_COLOR);
+            let offset = stop.number(props::STOP_OFFSET).clamp(0.0, 1.0);
+            let opacity = stop.number(props::STOP_OPACITY).clamp(0.0, 1.0);
+            (offset, [r, g, b, a * opacity])
+        })
+        .collect();
+    stops.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+    let mut text = text.clone();
+    if let Some(gradient) = &mut text.content.whole.gradient {
+        gradient.stops = stops;
+    }
+    text
 }
 
 /// Items at a moment `local` of a node's own clock.

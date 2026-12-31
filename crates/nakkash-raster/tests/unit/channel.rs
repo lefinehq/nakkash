@@ -42,7 +42,7 @@ fn matte(space: &mut Space, bounds: Rect) {
 
 /// The settings in the order of the row, each by its name: channel,
 /// inverted, behaviour, composite, premultiply.
-fn settings(names: [&str; 5]) -> Vec<ParamValue> {
+fn settings(names: [&str; 6]) -> Vec<ParamValue> {
     let spec = crate::EFFECTS
         .iter()
         .find(|spec| spec.name == "set-matte")
@@ -79,7 +79,7 @@ fn a_matte_level_becomes_the_layers_alpha(
 ) {
     let (mut pixels, mut space) = white();
     matte(&mut space, Rect::new(0.0, 0.0, 4.0, 1.0));
-    let values = settings([channel, "off", "stretch", "on", premultiply]);
+    let values = settings([channel, "off", "stretch", "on", premultiply, "color"]);
     set_matte(&mut pixels, &values, &space);
     let got = alphas(&pixels);
     assert!(
@@ -96,7 +96,7 @@ fn an_inverted_matte_keeps_the_layer_where_the_level_is_low() {
     matte(&mut space, Rect::new(0.0, 0.0, 4.0, 1.0));
     set_matte(
         &mut pixels,
-        &settings(["red", "on", "stretch", "on", "on"]),
+        &settings(["red", "on", "stretch", "on", "on", "color"]),
         &space,
     );
     assert_eq!(alphas(&pixels), [0.0, 0.5, 0.75, 1.0]);
@@ -113,7 +113,7 @@ fn a_smaller_matte_stretches_over_the_layer_or_sits_in_its_middle() {
     let mut centred = stretched.clone();
     set_matte(
         &mut stretched,
-        &settings(["luminance", "off", "stretch", "on", "on"]),
+        &settings(["luminance", "off", "stretch", "on", "on", "color"]),
         &space,
     );
     // Read between the matte's pixels: its white over the first two, its
@@ -121,7 +121,7 @@ fn a_smaller_matte_stretches_over_the_layer_or_sits_in_its_middle() {
     assert_eq!(alphas(&stretched), [0.75, 0.75, 0.25, 0.0]);
     set_matte(
         &mut centred,
-        &settings(["luminance", "off", "center", "on", "on"]),
+        &settings(["luminance", "off", "center", "on", "on", "color"]),
         &space,
     );
     // Centred, the matte's white lands on the layer's second pixel and its
@@ -140,7 +140,7 @@ fn without_composite_the_matte_replaces_the_alpha_inside_the_box() {
     space.input = Some(Input::new(full, Some(Rect::new(0.0, 0.0, 4.0, 1.0))));
     set_matte(
         &mut pixels,
-        &settings(["alpha", "off", "stretch", "off", "on"]),
+        &settings(["alpha", "off", "stretch", "off", "on", "color"]),
         &space,
     );
     // White at full alpha where it drew, black where it did not, nothing
@@ -150,13 +150,34 @@ fn without_composite_the_matte_replaces_the_alpha_inside_the_box() {
     assert_eq!(pixels.get(4, 0), [0.0; 4]);
 }
 
+/// Of an edge that covers half of a pixel and gives a quarter of its light,
+/// the light stays under any alpha that has room for it.
+#[test]
+fn a_replaced_alpha_may_keep_the_light_of_the_layer() {
+    let (mut pixels, mut space) = white();
+    pixels.data_mut()[..3].fill([0.25, 0.0, 0.0, 0.75]);
+    pixels.data_mut()[3] = [0.0; 4];
+    let mut half = Pixels::transparent(8, 1);
+    half.data_mut()[..4].copy_from_slice(&[[0.5; 4], [0.125; 4], [0.0; 4], [1.0; 4]]);
+    space.input = Some(Input::new(half, Some(Rect::new(0.0, 0.0, 4.0, 1.0))));
+    set_matte(
+        &mut pixels,
+        &settings(["alpha", "off", "stretch", "off", "on", "light"]),
+        &space,
+    );
+    assert_eq!(pixels.get(0, 0), [0.25, 0.0, 0.0, 0.5]);
+    assert_eq!(pixels.get(1, 0), [0.125, 0.0, 0.0, 0.125]);
+    assert_eq!(pixels.get(2, 0), [0.0; 4]);
+    assert_eq!(pixels.get(3, 0), [0.0, 0.0, 0.0, 1.0]);
+}
+
 #[test]
 fn without_a_matte_layer_the_layer_is_its_own_matte() {
     let (mut pixels, space) = white();
     pixels.data_mut()[1] = [0.5, 0.0, 0.0, 0.5];
     set_matte(
         &mut pixels,
-        &settings(["alpha", "off", "stretch", "on", "on"]),
+        &settings(["alpha", "off", "stretch", "on", "on", "color"]),
         &space,
     );
     assert_eq!(pixels.get(1, 0), [0.25, 0.0, 0.0, 0.25]);
@@ -283,6 +304,7 @@ fn set_matte_with_a_singular_transform_stays_finite() {
                     Choice(inverted),
                     Choice(0),
                     Choice(composite),
+                    Choice(0),
                     Choice(0),
                 ],
                 &space,

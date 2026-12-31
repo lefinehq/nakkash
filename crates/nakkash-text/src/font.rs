@@ -186,15 +186,17 @@ impl Face {
                 .any(|own| name_key(own) == wanted)
     }
 
-    /// The height of a line of the face, in ems: the ascent and descent its
-    /// `hhea` table states together, without the gap between lines. `None`
-    /// when the font states none.
-    pub fn line_height(&self) -> Option<f64> {
+    /// How high above its foot a line of the face goes and how far below, in
+    /// ems: the ascent and descent its `hhea` table states, without the gap
+    /// between lines. `None` when the font states none.
+    pub fn line(&self) -> Option<[f64; 2]> {
         let font = FontRef::from_index(self.data.data.data(), self.data.index).ok()?;
         let line = font.hhea().ok()?;
-        let height = f64::from(line.ascender().to_i16()) - f64::from(line.descender().to_i16());
         let em = f64::from(font.head().ok()?.units_per_em());
-        Some(height / em).filter(|height| height.is_finite() && *height > 0.0)
+        let ascent = f64::from(line.ascender().to_i16()) / em;
+        let descent = -f64::from(line.descender().to_i16()) / em;
+        let height = ascent + descent;
+        (height.is_finite() && height > 0.0).then_some([ascent, descent])
     }
 }
 

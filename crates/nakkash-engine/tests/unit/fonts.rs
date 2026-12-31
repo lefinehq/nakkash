@@ -292,6 +292,7 @@ fn stored_title(scene: &Scene) -> StoredText {
                     advances: Vec::new(),
                     width: line.width,
                     glyphs,
+                    spaces: Vec::new(),
                 }],
             }
         })

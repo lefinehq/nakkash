@@ -1293,7 +1293,7 @@ fn distinct_colours(frame: &Frame, width: u32, quality: Quality) -> usize {
 /// plane holding it. Each grade reads the ramp's float pixels, so each
 /// keeps as many colours as the grade on the layer itself; read at 8 bits,
 /// a dim ramp has a few dozen levels, which the grade spreads into bands.
-/// Because `exposure: 4.0` is steep, `fast` keeps floats too ([D430]), so
+/// Because `exposure: 4.0` is steep, `fast` keeps floats too ([D497]), so
 /// the 8-bit baseline quantizes the dim ramp explicitly before grading.
 #[rstest]
 #[case::through_a_filter_layer("filter")]

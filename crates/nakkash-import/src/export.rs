@@ -314,14 +314,17 @@ fn project_value(
         | Convert::Percent
         | Convert::Level
         | Convert::Times(_)
+        | Convert::Less(_)
         | Convert::OfWidth(_)
         | Convert::OfDiagonal(_)
         | Convert::Depth(_) => (ValueType::Number, false),
         Convert::Angles => (ValueType::Orientation, false),
-        Convert::Point | Convert::FromRest | Convert::PointPercent | Convert::Sized { .. } => {
-            (ValueType::Point, true)
-        }
-        Convert::Color => (ValueType::Color, false),
+        Convert::Point
+        | Convert::FromRest
+        | Convert::PixelMiddle
+        | Convert::PointPercent
+        | Convert::Sized { .. } => (ValueType::Point, true),
+        Convert::Color | Convert::Shade => (ValueType::Color, false),
         Convert::Path | Convert::PathIn(_) => {
             return Err("a path, which the export does not write yet".into());
         }

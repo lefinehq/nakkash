@@ -106,7 +106,6 @@ fn a_picture_made_opaque_lies_over_black() {
 #[rstest]
 #[case::another_operation("Operation = Input { Value = 2 }, ToAlpha = Input { Value = 4 },")]
 #[case::no_alpha("ToAlpha = Input { Value = 15 },")]
-#[case::alpha_of_another("Foreground = Input { SourceOp = \"B\" },")]
 #[case::a_code_no_file_explains("ToRed = Input { Value = 9 },")]
 #[case::in_part("ToRed = Input { Value = 15 }, Blend = Input { Value = 0.5 },")]
 fn other_forms_are_named(#[case] inputs: &str) {

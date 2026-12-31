@@ -12,6 +12,7 @@ fn track(width: u32, height: u32, extensions: Vec<(FourCc, Vec<u8>)>) -> Track {
         timescale: 30,
         samples: Vec::new(),
         shift: 0,
+        turn: crate::container::Turn::default(),
     }
 }
 
@@ -84,4 +85,45 @@ fn a_matrix_it_does_not_convert_is_named() {
     assert!(e.message.contains("YCgCo"), "{}", e.message);
     let e = Colour::of(&track(64, 32, vec![]), signal(false, Some(0)), None).unwrap_err();
     assert!(e.message.contains("identity"), "{}", e.message);
+}
+
+#[test]
+fn a_high_range_transfer_is_read_from_the_box_then_the_stream() {
+    use crate::hdr::{Primaries, Transfer};
+    let boxed = |codes: [u8; 3]| {
+        let mut body = b"nclx".to_vec();
+        body.extend(codes.iter().flat_map(|&code| [0, code]));
+        body.push(0);
+        track(1920, 1080, vec![(*b"colr", body)])
+    };
+    let streamed = |description| {
+        Some(Signal {
+            full_range: false,
+            description: Some(description),
+        })
+    };
+    let hdr = |t: &Track, s| Colour::of(t, s, None).unwrap().hdr;
+    let of = |transfer, primaries| {
+        Some(Hdr {
+            transfer,
+            primaries,
+        })
+    };
+    assert_eq!(
+        hdr(&boxed([9, 18, 9]), None),
+        of(Transfer::Hlg, Primaries::Bt2020)
+    );
+    assert_eq!(
+        hdr(&boxed([12, 16, 9]), None),
+        of(Transfer::Pq, Primaries::P3)
+    );
+    // What the box leaves open, the stream says; what it says, it keeps.
+    assert_eq!(
+        hdr(&boxed([2, 2, 2]), streamed([9, 18, 9])),
+        of(Transfer::Hlg, Primaries::Bt2020)
+    );
+    assert_eq!(hdr(&boxed([1, 1, 1]), streamed([9, 18, 9])), None);
+    // A high-range clip that names no matrix is in BT.2020's.
+    let colour = Colour::of(&boxed([9, 18, 2]), None, None).unwrap();
+    assert_eq!(colour.matrix, Matrix::Bt2020);
 }

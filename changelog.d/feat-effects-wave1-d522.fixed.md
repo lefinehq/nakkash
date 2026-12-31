@@ -1,0 +1,1 @@
+- Particle effects (`particles` and `particle-world`) now bound per-frame rasterisation by a scale-invariant 20× grid-area overdraw cap alongside a 200,000 particle count ceiling, preventing truncation in dense fine-particle scenes while keeping giant-particle frames fast (D522).

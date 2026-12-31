@@ -248,12 +248,12 @@ pub(crate) fn visible(visit: &Visit<'_>) -> bool {
 }
 
 /// Whether a node draws anything of its own: a pivot, a bone, a camera, a
-/// light, a filter or a sound draws nothing, so it may sit anywhere ([D436]).
+/// light, a filter or a sound draws nothing, so it may sit anywhere ([D503]).
 /// Cameras and lights carry 3D orientation in their world transforms, which
 /// no 2D edit of their placement moves the way a fix line computes (cases
 /// `relation-fix-clears-camera-458` and `relation-fix-clears-light-19`).
 ///
-/// [D436]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D436-a-light-is-not-measured-by-the-layout-rules.md
+/// [D503]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D503-a-light-is-not-measured-by-the-layout-rules.md
 pub(crate) fn draws(visit: &Visit<'_>) -> bool {
     match visit.node.content {
         ContentState::Text { .. }

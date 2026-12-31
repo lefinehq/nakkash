@@ -10,12 +10,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use clap::builder::PossibleValuesParser;
+use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Parser, Subcommand, ValueEnum};
 use nakkash_encode::{Codec, VideoQuality};
-use nakkash_engine::Quality;
 use nakkash_engine::telemetry::timing::{REPORT_TARGET, Timings, millis};
 use nakkash_engine::telemetry::{Format, LevelFilter, Options};
+use nakkash_engine::{Code, Quality};
 use strum::VariantNames;
 
 use tracing::{info, warn};
@@ -111,20 +111,34 @@ impl From<QualityArg> for Quality {
 #[derive(Subcommand, strum::IntoStaticStr)]
 #[strum(serialize_all = "lowercase")]
 enum Command {
-    /// Check a scene for problems such as layers leaving the frame, text too faint to read or flashing; exits 1 on errors.
+    /// Check a scene for what is broken: a layer that draws nothing where it is shown, or unsafe flashing. What was measured, such as contrast, speed or how far a layer leaves the frame, is counted, and listed with `--measure`; exits 1 only when something is broken.
     Check {
         /// Path to the scene file.
         scene: PathBuf,
         /// An earlier version of the scene, such as the template before your
-        /// edits: print only what it does not already have.
+        /// edits: print only what it does not already have, measurements too.
         #[arg(long, value_name = "SCENE")]
         baseline: Option<PathBuf>,
+        /// List what was measured, all of it or that of these rules, such as
+        /// `--measure=contrast,judder`: each number beside the reference it
+        /// is past. They are facts about the scene, not faults.
+        #[arg(
+            long,
+            value_name = "RULE",
+            num_args = 0..,
+            require_equals = true,
+            value_delimiter = ',',
+            value_parser = PossibleValuesParser::new(Code::VARIANTS)
+                .map(|name| name.parse::<Code>().expect("one of the names above")),
+        )]
+        measure: Option<Vec<Code>>,
         /// Print findings as structured JSON (works for both standalone scenes
         /// and template instances).
         #[arg(long)]
         json: bool,
-        /// Apply every reported `fix:` edit in place, save the scene, and
-        /// re-check before reporting remaining findings.
+        /// Apply the edit of every finding that is listed, save the scene,
+        /// and re-check before reporting what remains; with `--measure`, the
+        /// edits of those measurements too.
         #[arg(long)]
         fix: bool,
     },
@@ -367,6 +381,7 @@ enum Command {
                 "video_quality",
                 "video_bitrate",
                 "video_size",
+                "keyframe_every",
             ]
         )]
         sheet: Option<PathBuf>,
@@ -393,7 +408,7 @@ enum Command {
         /// comparing renders bit for bit without wearing a disk.
         #[arg(
             long,
-            conflicts_with_all = ["out", "sheet", "codec", "video_quality", "video_bitrate", "video_size"]
+            conflicts_with_all = ["out", "sheet", "codec", "video_quality", "video_bitrate", "video_size", "keyframe_every"]
         )]
         digest: bool,
         /// How colours are computed: `precise` for delivered frames, `fast`
@@ -429,6 +444,13 @@ enum Command {
         /// drawn, as `--video-bitrate` takes it (D208).
         #[arg(long, value_name = "SIZE")]
         video_size: Option<String>,
+        /// Put a keyframe in a video file at least this often, `0.5s` or
+        /// `15f`, so a player or an editor jumps to any moment at once.
+        /// More keyframes make a larger file. Without it, `draft` has one
+        /// at least every 1 s, `web` every 2 s and `master` every 0.5 s
+        /// (D430).
+        #[arg(long, value_name = "TIME")]
+        keyframe_every: Option<String>,
         /// Hand compositing and the heaviest effects to the GPU, for a
         /// faster preview that approximates the CPU's frames (D74). A
         /// machine without a hardware GPU says so and draws on the CPU.
@@ -606,13 +628,14 @@ enum Command {
     /// Import a project file as a scene, and print what the import mapped,
     /// defaulted, ignored or could not support yet: an `.aep`, `.prproj`,
     /// `.fcpxml`, `.motn` or `.drp` project, a `.moti`, `.moef` or `.motr`
-    /// template, a `.comp` composition of nodes, or a `.mogrt` template, a
-    /// `.setting` file or one in a `.drfx` bundle, whose controls become the
-    /// scene's slots. What a file holds says which it is, not its name.
+    /// template, a `.comp` composition of nodes, a Lottie file (`.json` or
+    /// `.lottie`), or a `.mogrt` template, a `.setting` file or one in a
+    /// `.drfx` bundle, whose controls become the scene's slots. What a file
+    /// holds says which it is, not its name.
     Import {
         /// Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`,
-        /// `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting`, `.drfx` or `.drp`
-        /// file.
+        /// `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting`, `.drfx`, `.drp`,
+        /// `.json` or `.lottie` file.
         project: PathBuf,
         /// The scene file to write.
         #[arg(long, short, value_name = "FILE")]
@@ -732,8 +755,8 @@ enum Command {
     /// yet.
     Inspect {
         /// Path to the `.aep`, `.prproj`, `.fcpxml`, `.motn`, `.moti`,
-        /// `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting`, `.drfx` or `.drp`
-        /// file.
+        /// `.moef`, `.motr`, `.mogrt`, `.comp`, `.setting`, `.drfx`, `.drp`,
+        /// `.json` or `.lottie` file.
         project: PathBuf,
         /// Print the model and the report as JSON.
         #[arg(long)]
@@ -850,6 +873,7 @@ pub fn run() -> ExitCode {
             baseline,
             json,
             fix,
+            measure,
         } => match commands::instance::is_instance(&scene) {
             true => commands::instance::check(&scene, json),
             false => commands::check::run(
@@ -858,6 +882,10 @@ pub fn run() -> ExitCode {
                     baseline: baseline.as_deref(),
                     json,
                     fix,
+                    measure: measure.map(|rules| match rules.is_empty() {
+                        true => commands::Listed::All,
+                        false => commands::Listed::Rules(rules),
+                    }),
                 },
             ),
         },
@@ -956,6 +984,7 @@ pub fn run() -> ExitCode {
             video_quality,
             video_bitrate,
             video_size,
+            keyframe_every,
             gpu,
             cache,
             digest,
@@ -964,6 +993,7 @@ pub fn run() -> ExitCode {
             video_quality.as_deref(),
             video_bitrate.as_deref(),
             video_size.as_deref(),
+            keyframe_every.as_deref(),
         )
         .and_then(|encoding| {
             commands::render::run(

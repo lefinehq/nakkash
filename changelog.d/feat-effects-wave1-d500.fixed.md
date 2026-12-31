@@ -1,0 +1,1 @@
+- Bounded `projected::Plan` buffer regions step by step for spilling effects across projected, `whole_scale`, solid, crossing, and pinned layers while preserving intermediate-pass halos for multi-pass transparent blurs and shifted soft shadows (`SpillPasses`), dropping `70890c59239d` `check` working grids from `4096.0 MiB` to `190.9 MiB` (`72.0 MiB` / `0.06 s` on `l0`) (D500).

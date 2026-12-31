@@ -14,6 +14,8 @@ use crate::nodes::Key;
 const MAX_REPEATED: usize = 100_000;
 /// How long before a repeat starts over its last key is, in frames.
 const SEAM: f64 = 1e-3;
+/// How many parts a curve within a frame is cut into where it has to be.
+const PARTS: f64 = 256.0;
 /// The most frames fitted at once: the work grows with their square.
 const STRETCH: usize = 1000;
 /// Handles shorter than this share of their segment count as none.
@@ -28,6 +30,11 @@ pub(crate) struct Clock {
     pub(crate) rate: f64,
     /// The frame after the last.
     pub(crate) end: f64,
+    /// How many times a frame what is computed is looked at: more than once
+    /// where moments between two frames are shown ([D477]).
+    ///
+    /// [D477]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D477-what-is-computed-is-looked-at-between-frames.md
+    pub(crate) looks: u8,
 }
 
 impl Clock {
@@ -78,6 +85,23 @@ struct Repeats {
     onwards: bool,
 }
 
+/// Whether the handles between `key` and `next` lie on the line between
+/// them, or are not stated.
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+fn straight_to(key: &Key, next: &Key) -> bool {
+    /// How far off the line a handle may be, as a share of the way.
+    const OFF: f64 = 1e-4;
+    let [long, way] = [next.frame - key.frame, next.number - key.number];
+    let on = |handle: Option<[f64; 2]>| {
+        handle.is_none_or(|[frame, value]| {
+            let at = key.number + way * (frame - key.frame) / long;
+            (value - at).abs() <= OFF * way.abs().max(f64::MIN_POSITIVE)
+        })
+    };
+    long <= 0.0 || (on(key.right) && on(next.left))
+}
+
 impl Channel {
     /// The channel `keys` make over the frames of `clock`, and what of
     /// their flags it does not follow. `None` without a key.
@@ -108,7 +132,10 @@ impl Channel {
                 right,
                 leaves: match next {
                     Some(next) if next.steps_in => Side::Hold,
-                    _ if key.linear => Side::Line,
+                    // A key marked straight whose handles are bent leaves by
+                    // its handles ([D455]).
+                    Some(next) if key.linear && straight_to(key, next) => Side::Line,
+                    None if key.linear => Side::Line,
                     _ => Side::Curve,
                 },
             });
@@ -127,7 +154,7 @@ impl Channel {
             .collect();
         passed.sort_unstable();
         passed.dedup();
-        let knots = repeated(knots, repeats, clock);
+        let knots = repeated(reached(knots), repeats, clock);
         let still = knots.iter().all(|knot| {
             Some(knot.value) == knots.first().map(|first| first.value)
                 && (knot.left[1] == 0.0 && knot.right[1] == 0.0 || knots.len() == 1)
@@ -147,6 +174,11 @@ impl Channel {
     /// they go, or of 1 where they go less far; and how far it is from any
     /// of them at most.
     pub(crate) fn sampled(start: f64, values: &[f64], close: f64) -> (Channel, f64) {
+        Channel::looked_at(start, 1, values, close)
+    }
+
+    /// As [`Channel::sampled`], with `looks` of the values to a frame.
+    pub(crate) fn looked_at(start: f64, looks: u8, values: &[f64], close: f64) -> (Channel, f64) {
         let Some(first) = values.first().copied() else {
             return (Channel::Still(0.0), 0.0);
         };
@@ -157,7 +189,9 @@ impl Channel {
             (low.min(*value), high.max(*value))
         });
         let close = close * (high - low).max(1.0);
-        let frames: Vec<f64> = (0..values.len()).map(|i| start + i as f64).collect();
+        let frames: Vec<f64> = (0..values.len())
+            .map(|i| start + i as f64 / f64::from(looks))
+            .collect();
         let mut keys: Vec<Fitted> = Vec::new();
         let (mut error, mut shift) = (0.0_f64, 0.0_f64);
         // Each stretch starts at the frame the one before it ends at.
@@ -181,6 +215,9 @@ impl Channel {
             }
             keys.extend(part);
         }
+        if looks > 1 {
+            bend(&mut keys, start, f64::from(looks), values);
+        }
         let knots = (0..keys.len())
             .map(|i| {
                 let (key, next) = (&keys[i], keys.get(i + 1));
@@ -200,6 +237,57 @@ impl Channel {
             })
             .collect();
         (Channel::Keyed(Knots(knots)), error + shift)
+    }
+
+    /// The channel that goes straight from each of `points`, a frame and
+    /// its value there, to the next.
+    pub(crate) fn through(points: &[(f64, f64)]) -> Channel {
+        let still = |value: f64| points.iter().all(|(_, other)| *other == value);
+        match points.first() {
+            Some((_, value)) if !still(*value) => {}
+            first => return Channel::Still(first.map_or(0.0, |(_, value)| *value)),
+        }
+        let knots = points.iter().map(|(frame, value)| Knot {
+            frame: *frame,
+            value: *value,
+            left: [0.0; 2],
+            right: [0.0; 2],
+            leaves: Side::Line,
+        });
+        Channel::Keyed(Knots(knots.collect()))
+    }
+
+    /// The channel that is what `value` says at each frame of `clock`, in as
+    /// few keys as come within `close` of it at each.
+    pub(crate) fn each_frame(clock: Clock, close: f64, value: impl Fn(f64) -> f64) -> Channel {
+        let values = Channel::values(clock, value);
+        let (low, high) = values
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), value| {
+                (low.min(*value), high.max(*value))
+            });
+        let close = close / (high - low).max(1.0);
+        Channel::looked_at(clock.start, clock.looks, &values, close).0
+    }
+
+    /// What `value` says at each frame of `clock`.
+    fn values(clock: Clock, value: impl Fn(f64) -> f64) -> Vec<f64> {
+        let looks = f64::from(clock.looks);
+        let count = ((clock.end - clock.start).max(0.0).ceil() * looks) as usize + 1;
+        (0..count)
+            .map(|i| value(clock.start + i as f64 / looks))
+            .collect()
+    }
+
+    /// Its value at each frame of `clock` at the frame `time` has there, in
+    /// as few keys as come within `close` of it as [`Channel::sampled`] has
+    /// that.
+    pub(crate) fn shown_at(&self, time: &Channel, clock: Clock, close: f64) -> Channel {
+        if self.still().is_some() {
+            return self.clone();
+        }
+        let values = Channel::values(clock, |frame| self.at(time.at(frame)));
+        Channel::looked_at(clock.start, clock.looks, &values, close).0
     }
 
     /// Its value when it has one at all times.
@@ -293,8 +381,8 @@ fn between(from: &Knot, to: &Knot, frame: f64) -> f64 {
         Side::Hold => from.value,
         Side::Line => from.value + (to.value - from.value) * part,
         Side::Curve => {
-            let x1 = (from.right[0] / length).clamp(0.0, 1.0);
-            let x2 = (1.0 + to.left[0] / length).clamp(0.0, 1.0);
+            let x1 = from.right[0] / length;
+            let x2 = 1.0 + to.left[0] / length;
             let cubic = |a: f64, b: f64, c: f64, d: f64, t: f64| {
                 let u = 1.0 - t;
                 u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
@@ -316,6 +404,53 @@ fn between(from: &Knot, to: &Knot, frame: f64) -> f64 {
             )
         }
     }
+}
+
+/// `knots` with a key at every frame where a handle reaches past the other
+/// key of its segment, or at every part of a frame for one that is no longer
+/// than one, as those of a curve from 0 to 1 are. The original follows such a curve; an ease of the
+/// model has its handles between its keys ([D455]).
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+fn reached(knots: Vec<Knot>) -> Vec<Knot> {
+    let past = |from: &Knot, to: &Knot| {
+        let length = to.frame - from.frame;
+        let inside = -SHORTEST * length..=length * (1.0 + SHORTEST);
+        from.leaves == Side::Curve
+            && length > 0.0
+            && !(inside.contains(&from.right[0]) && inside.contains(&-to.left[0]))
+    };
+    let mut made: Vec<Knot> = Vec::with_capacity(knots.len());
+    for (i, knot) in knots.iter().enumerate() {
+        let Some(to) = knots.get(i + 1).filter(|to| past(knot, to)) else {
+            made.push(*knot);
+            continue;
+        };
+        made.push(Knot {
+            leaves: Side::Line,
+            ..*knot
+        });
+        let length = to.frame - knot.frame;
+        let (first, step) = match length <= 1.0 {
+            true => (knot.frame + length / PARTS, length / PARTS),
+            false => (knot.frame.floor() + 1.0, 1.0),
+        };
+        let count = ((to.frame - first) / step - SHORTEST)
+            .ceil()
+            .clamp(0.0, MAX_REPEATED as f64) as usize;
+        made.extend(
+            (0..count)
+                .map(|i| first + i as f64 * step)
+                .map(|frame| Knot {
+                    frame,
+                    value: between(knot, to, frame),
+                    left: [0.0; 2],
+                    right: [0.0; 2],
+                    leaves: Side::Line,
+                }),
+        );
+    }
+    made
 }
 
 /// `knots` repeated over the frames of `clock`, as `repeats` asks.
@@ -500,8 +635,11 @@ pub(crate) fn stream(
     if last <= first {
         return Stream::Static(make(&at(clock.start)));
     }
-    let keys = frames(first, last, budget)
+    // As often as what moves is looked at.
+    let looks = f64::from(clock.looks);
+    let keys = frames(first * looks, last * looks, budget)
         .into_iter()
+        .map(|look| look / looks)
         .map(|frame| straight(clock.seconds(frame), make(&at(frame))))
         .collect();
     Stream::Animated(keys)
@@ -650,6 +788,7 @@ fn keyframe(
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 
@@ -666,6 +805,7 @@ pub(crate) fn straight(time: f64, value: Value) -> Keyframe {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 
@@ -684,6 +824,33 @@ pub(crate) fn frames(first: f64, last: f64, budget: &mut Budget) -> Vec<f64> {
     }
     frames.push(last);
     frames
+}
+
+/// Bends the spans between two of `values`, `looks` of them to a frame from
+/// `start` on, that lie side by side: there is nothing between those to fit
+/// a curve to, and what moves fast is not on a straight line there. Each
+/// leaves and arrives as fast as the values go on both sides, and never
+/// passes them.
+fn bend(keys: &mut [Fitted], start: f64, looks: f64, values: &[f64]) {
+    let speed = |at: usize| {
+        let step = |from: usize| (values[from + 1] - values[from]) * looks;
+        if at == 0 || at + 1 >= values.len() {
+            return step(at.min(values.len().saturating_sub(2)));
+        }
+        let (before, after) = (step(at - 1), step(at));
+        match before * after > 0.0 {
+            true => 2.0 * before * after / (before + after),
+            false => 0.0,
+        }
+    };
+    let place = |key: &Fitted| ((key.time - start) * looks).round().max(0.0) as usize;
+    for i in 1..keys.len() {
+        let (from, to) = (place(&keys[i - 1]), place(&keys[i]));
+        if to == from + 1 && !keys[i - 1].hold && to < values.len() {
+            keys[i - 1].slope_out = speed(from);
+            keys[i].slope_in = speed(to);
+        }
+    }
 }
 
 #[cfg(test)]

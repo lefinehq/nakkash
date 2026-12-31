@@ -13,7 +13,7 @@
 use nakkash_format::shorthand::MATTE_MODES;
 use nakkash_format::text::{
     ALIGNS, ANCHORS_BY, CAPS, COMPOSERS, KERNINGS, MISSING_GLYPHS, OUTLINES, PAINT_ORDERS,
-    PAINTS_ACROSS, SCRIPTS,
+    PAINTS_ACROSS, SCRIPTS, STROKE_CAPS, STROKE_JOINS, STROKE_SPACES,
 };
 use nakkash_format::{BLEND_MODES, key};
 
@@ -54,6 +54,8 @@ pub enum Form {
     Flag,
     /// `true`, `false` or an angle in degrees.
     Slant,
+    /// Kerns by pair of characters, `{"AT": -80}`.
+    PairKerns,
     /// A font, `<family> <size> [<weight>]`.
     Font,
     /// An object of text style keys, each from the style table.
@@ -92,6 +94,8 @@ pub enum Form {
     Number(f64, f64),
     /// `auto` or a number of px.
     Leading,
+    /// The lengths of dashes and gaps, in px.
+    Dashes,
     /// A point of two fractions from -1 to 1.
     Fraction,
 }
@@ -250,7 +254,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 54] = [
+pub const LAYER: [Row; 55] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -299,6 +303,7 @@ pub const LAYER: [Row; 54] = [
     left(key::CROP, MEDIA),
     left(key::CONTINUOUS, MEDIA),
     draw(key::FIT, Form::Fit, 0.15),
+    left(key::ALPHA, MEDIA),
     left(key::FRAME_RATE, MEDIA),
     left(key::CUTOUT, MEDIA),
     left(key::TRACKS, MEDIA),
@@ -359,15 +364,20 @@ pub fn matte_modes() -> Vec<&'static str> {
 const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
 
 /// The text style keys, in `STYLE_KEYS` order.
-pub const STYLE: [Row; 35] = [
+pub const STYLE: [Row; 42] = [
     draw("font", Form::Font, 0.3),
     draw("italic", Form::Flag, 0.2),
     draw("fill", Form::Colour, 0.4),
     draw("stroke", Form::Colour, 0.2),
     draw("stroke-width", Form::Number(0.0, 12.0), 0.2),
+    draw("stroke-join", Form::Choice(|| names(&STROKE_JOINS)), 0.1),
+    draw("stroke-space", Form::Choice(|| names(&STROKE_SPACES)), 0.05),
+    draw("stroke-dash", Form::Dashes, 0.1),
+    draw("stroke-cap", Form::Choice(|| names(&STROKE_CAPS)), 0.1),
     draw("paint", Form::Choice(|| names(&PAINT_ORDERS)), 0.1),
     draw("tracking", Form::Number(-200.0, 800.0), 0.3),
     draw("kerning", Form::Choice(|| names(&KERNINGS)), 0.1),
+    draw("optical-pairs", Form::PairKerns, 0.1),
     draw("horizontal-scale", Form::Number(0.25, 3.0), 0.15),
     draw("vertical-scale", Form::Number(0.25, 3.0), 0.15),
     draw("leading", Form::Leading, 0.2),
@@ -405,6 +415,8 @@ pub const STYLE: [Row; 35] = [
         "does nothing without `path`, which is never drawn",
     ),
     draw("paint-across", Form::Choice(|| names(&PAINTS_ACROSS)), 0.1),
+    left("box", "is an object, which no form here draws"),
+    left("gradient", "is an object, which no form here draws"),
 ];
 
 /// The row of `key` in `table`.

@@ -343,9 +343,14 @@ impl Build<'_> {
                         .and_then(|(behaviour, spec)| parts_animator(spec, behaviour, fps, canvas))
                         .iter()
                         .chain(&content.animators)
-                        .filter(|item| !item.hidden)
+                        .filter(|item| !item.hidden && item.kind.role == Role::Animator)
                         .map(|item| item_node(item, fps, ear))
                         .collect(),
+                    gradient: content
+                        .animators
+                        .iter()
+                        .find(|item| !item.hidden && item.kind.role == Role::Gradient)
+                        .map(|item| Box::new(item_node(item, fps, ear))),
                     // Validation has checked that `path` names one of the
                     // layer's masks.
                     path: content.whole.path.mask.as_deref().and_then(|id| {
@@ -637,6 +642,7 @@ fn node(
         hidden: layer.hidden,
         adjust: layer.adjust,
         collapse: layer.collapse,
+        continuous: matches!(&layer.content, Content::Comp(comp) if comp.continuous),
         matte: None,
         blend: layer.blend,
         mblur: layer.mblur,

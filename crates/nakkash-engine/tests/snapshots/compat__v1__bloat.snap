@@ -1,0 +1,15 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: 6fc29c337dabcf55
+  flower [1 0 0 1 120 120] 120,120 | 0,0 | 1,1 | 0 | 1 | 1
+  spark [1 0 0 1 340 120] 340,120 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 11: e1b6750ee9c5f1a5
+  flower [1 0 0 1 120 120] 120,120 | 0,0 | 1,1 | 0 | 1 | 1
+  spark [1 0 0 1 340 120] 340,120 | 0,0 | 1,1 | 0 | 1 | 1
+
+frame 23: 1d82337500c13279
+  flower [1 0 0 1 120 120] 120,120 | 0,0 | 1,1 | 0 | 1 | 1
+  spark [1 0 0 1 340 120] 340,120 | 0,0 | 1,1 | 0 | 1 | 1

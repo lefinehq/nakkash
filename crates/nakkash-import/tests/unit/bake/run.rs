@@ -52,6 +52,7 @@ fn controlled() -> Project {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         },
         crate::model::Keyframe {
             time: 1.0,
@@ -64,6 +65,7 @@ fn controlled() -> Project {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         },
     ]);
     let controls = layer(
@@ -188,39 +190,29 @@ fn an_expression_reading_another_waits_for_it() {
 }
 
 #[test]
-fn a_cycle_and_a_throw_are_reported() {
+fn a_cycle_reads_the_value_beneath_and_a_throw_is_reported() {
     let title = layer(
         2,
         "Title",
         vec![transform(vec![
-            expressed("ADBE Rotate Z", number(0.0), "transform.opacity"),
-            expressed("ADBE Opacity", number(1.0), "transform.rotation"),
+            expressed("ADBE Rotate Z", number(5.0), "transform.opacity + 1"),
+            expressed("ADBE Opacity", number(1.0), "transform.rotation * 2"),
             expressed("ADBE Position", point(0.0, 0.0), r#"throw new Error("no")"#),
         ])],
     );
     let project = project(vec![(5, "Main", comp(vec![title], 2.0))]);
     let bakes = bake(&project, Some(5));
-    let why = |m: &str| {
-        bake_of(&bakes, &project, "Title", m)
-            .outcome
-            .clone()
-            .expect_err("fails")
+    let outcome = |m: &str| bake_of(&bakes, &project, "Title", m).outcome.clone();
+    let first = |m: &str| match outcome(m).expect("it is baked").values {
+        Sampled::Numbers { channels, .. } => channels[0][0],
+        other => panic!("not numbers: {other:?}"),
     };
-    assert!(
-        why("ADBE Rotate Z").contains("cycle"),
-        "{}",
-        why("ADBE Rotate Z")
-    );
-    assert!(
-        why("ADBE Opacity").contains("cycle"),
-        "{}",
-        why("ADBE Opacity")
-    );
-    assert!(
-        why("ADBE Position").contains("it fails"),
-        "{}",
-        why("ADBE Position")
-    );
+    // The opacity the rotation reads is twice the 5 beneath the rotation;
+    // the one that is kept, twice the rotation's own 11.
+    assert!((first("ADBE Rotate Z") - 11.0).abs() < 1e-9);
+    assert!((first("ADBE Opacity") - 0.22).abs() < 1e-9);
+    let why = outcome("ADBE Position").expect_err("fails");
+    assert!(why.contains("it fails"), "{why}");
 }
 
 #[test]
@@ -404,6 +396,7 @@ fn an_expression_reads_a_layers_markers() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let markers = property(
         "ADBE Marker",
@@ -683,6 +676,7 @@ fn linear_key(time: f64, value: f64) -> crate::model::Keyframe {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 

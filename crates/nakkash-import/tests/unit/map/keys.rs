@@ -34,6 +34,7 @@ fn key(
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 
@@ -87,6 +88,11 @@ fn values_convert_to_the_scenes_units() {
     assert_eq!(
         Convert::Color.value(&clear),
         Some(json!([0.29, 0.14, 0.44, 1]))
+    );
+    // Those of an effect of our own are as see-through as they say.
+    assert_eq!(
+        Convert::Shade.value(&clear),
+        Some(json!([0.29, 0.14, 0.44, 0]))
     );
     assert_eq!(Convert::Point.value(&Value::Number(1.0)), None);
     assert_eq!(Convert::Color.value(&Value::Vector2([1.0, 2.0])), None);

@@ -27,11 +27,11 @@ use nakkash_format::property::{GROUP, Prop, slant};
 use crate::evaluate::{Moment, items_at, local_transform};
 use crate::graph::ItemNode;
 use crate::state::ItemState;
-use crate::{expand, merge, puppet, repeater, round, trim, twist, wiggle_paths, zigzag};
+use crate::{bloat, expand, merge, puppet, repeater, round, trim, twist, wiggle_paths, zigzag};
 
 /// The share of a quarter circle's radius at which a cubic's handles sit so
 /// that it follows the arc: `4/3 (√2 − 1)`.
-const KAPPA: f64 = 0.552_284_749_830_793_4;
+pub const KAPPA: f64 = 0.552_284_749_830_793_4;
 
 /// One paint and the outlines it covers.
 #[derive(Debug, Clone, PartialEq)]
@@ -89,7 +89,7 @@ pub(crate) struct Reach<'a> {
 type Modify = fn(&ItemState, Reach<'_>);
 
 /// What each modifier kind does, by name; every modifier kind has a row.
-const MODIFIERS: [(&str, Modify); 8] = [
+const MODIFIERS: [(&str, Modify); 9] = [
     ("trim", trim_outlines),
     ("merge", merge::apply),
     ("round-corners", round_outlines),
@@ -98,6 +98,7 @@ const MODIFIERS: [(&str, Modify); 8] = [
     ("zigzag", zigzag_outlines),
     ("twist", twist_outlines),
     ("wiggle-paths", wiggle_paths_outlines),
+    ("bloat", bloat_outlines),
 ];
 
 /// Cuts the outlines a trim reaches, each in its own space.
@@ -144,6 +145,12 @@ fn twist_outlines(item: &ItemState, reach: Reach<'_>) {
 fn wiggle_paths_outlines(item: &ItemState, reach: Reach<'_>) {
     let at: Vec<usize> = reach.above.iter().map(|&(at, _)| at).collect();
     wiggle_paths::apply(item, &at, reach.time, reach.outlines);
+}
+
+/// Swells the sides of the outlines a bloat reaches, each in its own space.
+fn bloat_outlines(item: &ItemState, reach: Reach<'_>) {
+    let at: Vec<usize> = reach.above.iter().map(|&(at, _)| at).collect();
+    bloat::apply(item, &at, reach.outlines);
 }
 
 /// The outline a geometry item draws, in its group's space; `None` for
@@ -311,6 +318,7 @@ impl Walk {
                 | Role::Effect
                 | Role::Animator
                 | Role::Selector
+                | Role::Gradient
                 | Role::Mask
                 | Role::Stop
                 | Role::Pin
@@ -396,7 +404,8 @@ pub(crate) fn group_transform(group: &ItemState) -> (Affine, f64) {
     (transform, opacity)
 }
 
-/// A rectangle about its centre, clockwise from the top of its right edge,
+/// A rectangle about its centre, from the top of its right edge clockwise,
+/// or the other way round for `counterclockwise`,
 /// with corners rounded by `round`, capped at half the shorter side.
 fn rect(item: &ItemState) -> BezPath {
     let [w, h] = item.point(props::RECT_SIZE);
@@ -423,10 +432,20 @@ fn rect(item: &ItemState) -> BezPath {
         }
     }
     path.close_path();
-    path
+    run(item, path)
 }
 
-/// An ellipse about its centre: four quarter arcs clockwise from the top.
+/// `clockwise`, or the same outline from the same point the other way round
+/// where `item` asks for it.
+fn run(item: &ItemState, clockwise: BezPath) -> BezPath {
+    match item.setting("direction") {
+        "counterclockwise" => clockwise.reverse_subpaths(),
+        _ => clockwise,
+    }
+}
+
+/// An ellipse about its centre: four quarter arcs from the top, clockwise or
+/// the other way round for `counterclockwise`.
 fn ellipse(item: &ItemState) -> BezPath {
     let [w, h] = item.point(props::ELLIPSE_SIZE);
     let [cx, cy] = item.point(props::ELLIPSE_POSITION);
@@ -447,7 +466,7 @@ fn ellipse(item: &ItemState) -> BezPath {
         path.curve_to(c + from + from_dir * KAPPA, c + to - to_dir * KAPPA, c + to);
     }
     path.close_path();
-    path
+    run(item, path)
 }
 
 /// A star or a regular polygon about its centre: its corners on two circles,
@@ -457,9 +476,12 @@ fn ellipse(item: &ItemState) -> BezPath {
 /// inner corners. `points` counts by its whole part.
 ///
 /// A corner's handles run along the circle it is on, both ways, each as
-/// long as its roundness times a quarter of the arc between two points of
-/// that circle: `2π r / (4 n)` for `n` points. A corner of roundness 0 is
-/// sharp, and the sides between sharp corners are straight lines.
+/// long as its roundness times `κ / 2` of the way straight to the next
+/// point of that circle, `2 r sin(π / n)` for `n` points ([D452]). A corner
+/// of roundness 0 is sharp, and the sides between sharp corners are straight
+/// lines.
+///
+/// [D452]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D452-what-the-originals-own-frames-of-small-projects-settle.md
 fn star(item: &ItemState) -> BezPath {
     let [cx, cy] = item.point(props::STAR_POSITION);
     let c = Point::new(cx, cy);
@@ -497,7 +519,8 @@ fn star(item: &ItemState) -> BezPath {
             let angle = first + step * i as f64;
             let out = Vec2::from_angle(angle);
             let along = Vec2::new(-out.y, out.x) * turn;
-            let reach = radius * std::f64::consts::TAU / (4.0 * n) * roundness;
+            let apart = 2.0 * radius * (std::f64::consts::PI / n).sin();
+            let reach = apart * KAPPA / 2.0 * roundness;
             (c + out * radius, along * reach)
         })
         .collect();
@@ -515,7 +538,11 @@ fn star(item: &ItemState) -> BezPath {
 
 /// A free path's outline, as [`bezier`] draws it.
 fn path(item: &ItemState) -> BezPath {
-    bezier(item.path(props::PATH_PATH))
+    let outline = bezier(item.path(props::PATH_PATH));
+    match item.setting("direction") {
+        "reversed" => outline.reverse_subpaths(),
+        _ => outline,
+    }
 }
 
 /// A scene path as an outline: each vertex to the next through its leaving

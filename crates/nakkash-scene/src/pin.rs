@@ -148,12 +148,12 @@ pub fn effect_box(graph: &SceneGraph, node: &NodeState, around: Rect) -> Rect {
 /// a collapsed `shapes` or `text` layer that is flat, its points in that
 /// canvas's px and its lengths scaled by its own magnification ([D120]), or
 /// a flat `continuous` image layer with effects, in the canvas's coordinates
-/// ([D450]). A 3D one runs them in its own coordinates, before its plane, as
+/// ([D517]). A 3D one runs them in its own coordinates, before its plane, as
 /// an uncollapsed layer does.
 ///
 /// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md
 /// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
-/// [D450]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D450-continuous-image-layers-run-effects-after-transform.md
+/// [D517]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D517-continuous-image-layers-run-effects-after-transform.md
 pub fn collapses(compiled: &Node, node: &NodeState) -> bool {
     match &node.content {
         ContentState::Comp(..) => compiled.collapse,

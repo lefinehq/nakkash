@@ -564,10 +564,10 @@ fn a_long_waved_line_crossing_a_view_clips_to_the_window_and_matches_inside() {
         clipped.elements().len(),
         full.elements().len()
     );
-    for ix in 0..=39 {
-        let x = 2.5 + 5.0 * f64::from(ix);
-        for iy in 0..=19 {
-            let y = 2.5 + 5.0 * f64::from(iy);
+    for col in 0..=39 {
+        let x = 2.5 + 5.0 * f64::from(col);
+        for row in 0..=19 {
+            let y = 2.5 + 5.0 * f64::from(row);
             assert_eq!(
                 inside(&clipped, x, y),
                 inside(&full, x, y),
@@ -1057,10 +1057,10 @@ fn outline_in_culls_dashes_before_dashing_for_tapered_strokes() {
         full.elements().len()
     );
     let mut differ = 0;
-    for ix in 0..=39 {
-        let x = 2.5 + 5.0 * f64::from(ix);
-        for iy in 0..=19 {
-            let y = 2.5 + 5.0 * f64::from(iy);
+    for col in 0..=39 {
+        let x = 2.5 + 5.0 * f64::from(col);
+        for row in 0..=19 {
+            let y = 2.5 + 5.0 * f64::from(row);
             if inside(&clipped, x, y) != inside(&full, x, y) {
                 differ += 1;
             }

@@ -1,1 +1,0 @@
-- Fixed flat continuously rasterised vector image layers running their effects in layer coordinates instead of unscaled composition coordinates after the layer transform (D450).

@@ -6,9 +6,9 @@ use rstest::rstest;
 
 #[rstest]
 #[case::small(1.5, 0, 0, (1.0, 1.0))]
-#[case::medium(12.0, 0, 1, (1.0, 1.0))]
+#[case::medium(12.0, 0, 0, (1.0, 1.0))]
 #[case::rows_only(30.0, 1, 0, (1.0, 1.0))]
-#[case::columns_only(30.0, 2, 1, (1.0, 1.0))]
+#[case::columns_only(30.0, 2, 0, (1.0, 1.0))]
 #[case::scaled(40.0, 0, 0, (2.5, 0.8))]
 #[case::huge(900.0, 0, 0, (1.0, 1.0))]
 fn gaussian_blurs_match(
@@ -38,10 +38,31 @@ fn gaussian_blurs_match(
 }
 
 #[rstest]
+#[case::repeated("gaussian-blur", "blurriness", 1)]
+#[case::mirrored("gaussian-blur", "blurriness", 2)]
+#[case::boxes("box-blur", "radius", 1)]
+fn a_blur_whose_edges_repeat_is_left_to_the_cpu(
+    #[case] name: &'static str,
+    #[case] amount: &'static str,
+    #[case] edges: u8,
+) {
+    let Some(gpu) = gpu() else { return };
+    let effect = |edges: u8| {
+        let values = [
+            (amount, ParamValue::Number(12.0)),
+            ("edges", ParamValue::Choice(edges)),
+        ];
+        Effect::new(name, &values).expect("an effect")
+    };
+    assert!(gpu.runs(&effect(0)));
+    assert!(!gpu.runs(&effect(edges)));
+}
+
+#[rstest]
 #[case::one(3.0, 1.0, 0, 0)]
-#[case::three(7.4, 3.0, 0, 1)]
+#[case::three(7.4, 3.0, 0, 0)]
 #[case::many(2.2, 9.0, 1, 0)]
-#[case::wide(120.0, 2.0, 0, 1)]
+#[case::wide(120.0, 2.0, 0, 0)]
 fn box_blurs_match(
     #[case] radius: f32,
     #[case] iterations: f32,

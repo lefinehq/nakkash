@@ -1,1 +1,0 @@
-- Tiled `displacement-map` effects (`behaviour: "tile"`) now start tiling from the top-left corner of the target box (or the composition canvas on an adjusting layer) on both CPU and GPU instead of aligning a tile's centre to the target's middle, matching the map seam positions on `m574` and `m779` (D439).

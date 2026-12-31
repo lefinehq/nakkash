@@ -1,0 +1,10 @@
+# title: Half the farm feeds the cows
+# unit: hectares
+# source: Sample data, 2025
+# colors: #8FBF4D,#E9B72F,#2F6B4F,#C8602E,#7A5230
+use,hectares
+Pasture,62
+Wheat,31
+Woodland,17
+Orchard,8
+Yard,6

@@ -281,9 +281,9 @@ fn eval_edge(ab: f32, u: f32, v: f32, plan: &RoughenEdges) -> (f32, f32) {
 }
 
 /// Whether `roughen-edges` amplifies 8-bit input rounding past `fast` quality's
-/// two-level bound ([D435]).
+/// two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn roughen_edges_steep(values: &[ParamValue]) -> bool {
     let border = number(values, 0);
     border.is_finite() && border > 0.0

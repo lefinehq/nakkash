@@ -2,11 +2,14 @@
  * Bun / Node CLI bridge for checking, verifying, and rendering scenes built
  * with `@nakkash/sdk`.
  *
- * Temporary files are always written inside a fresh directory under `os.tmpdir()`
- * and removed in `finally` blocks so script runs never leave stale artifacts.
+ * `nakkash` reads the files a scene names from the scene file's own folder, so
+ * a built scene is written for the run into the folder its paths are relative
+ * to (`cwd`), as a hidden file that is removed when the run ends, also when it
+ * is interrupted.
  */
 
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
@@ -26,7 +29,11 @@ export type SceneInput = SceneBuilder | SceneDoc | string;
 export interface BinaryOptions {
   /** Path to the `nakkash` executable (default `process.env.NAKKASH_BIN ?? "nakkash"`). */
   bin?: string;
-  /** Working directory for relative asset paths inside the scene. */
+  /**
+   * The folder relative paths inside a built scene are read from, and the
+   * working directory of `nakkash` (default `process.cwd()`). A scene given
+   * as a path on disk reads them from its own folder.
+   */
   cwd?: string;
   /** Cap render worker threads (`--threads`). */
   threads?: number;
@@ -38,15 +45,18 @@ export interface BinaryOptions {
 export interface CheckOptions extends BinaryOptions {
   /** Optional baseline scene path for diff-only checks (`--baseline`). */
   baseline?: string;
-  /** Apply safe `fix:` edits in place before reporting (`--fix`, file inputs only). */
+  /** Apply the edits of what is listed in place before reporting (`--fix`, file inputs only). */
   fix?: boolean;
+  /** List what was measured: `true` for all of it, or the rules by name, such as `["contrast", "judder"]` (`--measure`). */
+  measure?: boolean | string[];
   /** Request structured JSON from `nakkash check --json` (default `true`). */
   json?: boolean;
 }
 
 /** One parsed diagnostic line from `nakkash check`. */
 export interface CheckFinding {
-  severity: "E" | "W";
+  /** `E` and `W` are broken; `M` is a measurement, told without a verdict. */
+  severity: "E" | "W" | "M";
   line: string;
   fix?: string;
   code?: string;
@@ -67,6 +77,10 @@ export interface CheckResult {
   knownCount: number;
   errors: CheckFinding[];
   warnings: CheckFinding[];
+  /** How many findings each measuring rule has past its reference. */
+  measured: Record<string, number>;
+  /** The measurements that `measure` asked for, or that a `baseline` does not have. */
+  measurements: CheckFinding[];
   appliedFixes: string[];
   skippedFixes: Array<{ fix: string; error: string }>;
   stdout: string;
@@ -155,6 +169,8 @@ export interface VerifyOptions extends BinaryOptions {
   beat?: string;
   /** Baseline scene path for diff-only check (`--baseline`). */
   baseline?: string;
+  /** List what was measured, all of it or that of these rules (`--measure`). */
+  measure?: boolean | string[];
   /** Tile width in pixels for the contact sheet (default `480`). */
   tileWidth?: number;
   /** Explicit columns for the contact sheet. */
@@ -210,21 +226,74 @@ export function writeSceneFile(
   return abs;
 }
 
+/** Thrown when Ctrl-C ended `nakkash`, so the scene file goes before we do. */
+class Interrupted extends Error {}
+
+function run(
+  bin: string,
+  args: string[],
+  cwd: string,
+): SpawnSyncReturns<string> {
+  const proc = spawnSync(bin, args, { cwd, encoding: "utf8" });
+  if (proc.error) {
+    throw new Error(`failed to run "${bin}": ${proc.error.message}`);
+  }
+  if (proc.signal === "SIGINT") throw new Interrupted(`"${bin}" was interrupted`);
+  return proc;
+}
+
+/**
+ * Writes `text` as a new file in `folder`, or in a temporary folder when
+ * `folder` cannot be written to; there only absolute paths are found.
+ */
+function writeTemporary(
+  text: string,
+  folder: string,
+): { path: string; remove: () => void } {
+  const path = join(folder, `.nakkash-sdk-${randomUUID()}.json`);
+  try {
+    writeFileSync(path, text, { encoding: "utf8", flag: "wx" });
+    return { path, remove: () => rmSync(path, { force: true }) };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    if (!["EACCES", "EPERM", "EROFS"].includes(code)) throw error;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "nakkash-sdk-"));
+  const inDir = join(dir, "scene.json");
+  writeFileSync(inDir, text, "utf8");
+  return {
+    path: inDir,
+    remove: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
 function withSceneFile<T>(
   input: SceneInput,
   cwd: string | undefined,
   fn: (scenePath: string) => T,
 ): T {
+  const folder = resolve(cwd ?? process.cwd());
   if (typeof input === "string") {
-    return fn(resolve(cwd ?? process.cwd(), input));
+    return fn(resolve(folder, input));
   }
-  const dir = mkdtempSync(join(tmpdir(), "nakkash-sdk-"));
-  const filePath = join(dir, "scene.json");
+  const scene = writeTemporary(serialiseInput(input, false), folder);
+  // While something listens, Ctrl-C ends `nakkash` and not this process,
+  // which then removes the file and ends as it would have.
+  const hold = () => {};
+  process.on("SIGINT", hold);
+  let interrupted = false;
   try {
-    writeFileSync(filePath, serialiseInput(input, false), "utf8");
-    return fn(filePath);
+    return fn(scene.path);
+  } catch (error) {
+    interrupted = error instanceof Interrupted;
+    throw error;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    scene.remove();
+    process.off("SIGINT", hold);
+    // A listener of the caller's own is told by the signal itself.
+    if (interrupted && process.listenerCount("SIGINT") === 0) {
+      process.kill(process.pid, "SIGINT");
+    }
   }
 }
 
@@ -243,9 +312,11 @@ export function parseCheckOutput(stdout: string): {
   checkedCount: number | null;
   errors: CheckFinding[];
   warnings: CheckFinding[];
+  measurements: CheckFinding[];
 } {
   const errors: CheckFinding[] = [];
   const warnings: CheckFinding[] = [];
+  const measurements: CheckFinding[] = [];
   let checkedCount: number | null = null;
   let lastFinding: CheckFinding | null = null;
 
@@ -257,13 +328,13 @@ export function parseCheckOutput(stdout: string): {
       checkedCount = Number(okMatch[1]);
       continue;
     }
-    if (line.startsWith("E ") || line.startsWith("W ")) {
-      const severity = line[0] as "E" | "W";
-      const fixIdx = line.indexOf("; fix:");
-      const fix = fixIdx >= 0 ? line.slice(fixIdx + 6).trim() : undefined;
+    if (/^[EWM] /.test(line)) {
+      const severity = line[0] as CheckFinding["severity"];
+      const fix = /; (?:fix|edit):(.*)$/.exec(line)?.[1]?.trim();
       lastFinding = fix ? { severity, line, fix } : { severity, line };
       if (severity === "E") errors.push(lastFinding);
-      else warnings.push(lastFinding);
+      else if (severity === "W") warnings.push(lastFinding);
+      else measurements.push(lastFinding);
       continue;
     }
     if (line.startsWith("fix:") && lastFinding) {
@@ -271,7 +342,7 @@ export function parseCheckOutput(stdout: string): {
     }
   }
 
-  return { checkedCount, errors, warnings };
+  return { checkedCount, errors, warnings, measurements };
 }
 
 interface RawCheckJson {
@@ -280,19 +351,39 @@ interface RawCheckJson {
   known?: number;
   applied_fixes?: string[];
   skipped_fixes?: Array<{ fix: string; error: string }>;
-  violations?: Array<{
-    severity: "E" | "W";
-    code?: string;
-    layer?: string;
-    first_frame?: number;
-    last_frame?: number;
-    measure?: string;
-    value?: number | null;
-    limit?: number | null;
-    unit?: string | null;
-    fix?: string | null;
-    line: string;
-  }>;
+  violations?: RawFinding[];
+  measured?: Record<string, number>;
+  measurements?: RawFinding[];
+}
+
+interface RawFinding {
+  severity: "E" | "W" | "M";
+  code?: string;
+  layer?: string;
+  first_frame?: number;
+  last_frame?: number;
+  measure?: string;
+  value?: number | null;
+  limit?: number | null;
+  unit?: string | null;
+  fix?: string | null;
+  line: string;
+}
+
+function finding(v: RawFinding): CheckFinding {
+  return {
+    severity: v.severity,
+    line: v.line,
+    ...(v.fix ? { fix: v.fix } : {}),
+    ...(v.code !== undefined ? { code: v.code } : {}),
+    ...(v.layer !== undefined ? { layer: v.layer } : {}),
+    ...(v.first_frame !== undefined ? { firstFrame: v.first_frame } : {}),
+    ...(v.last_frame !== undefined ? { lastFrame: v.last_frame } : {}),
+    ...(v.measure !== undefined ? { measure: v.measure } : {}),
+    ...(v.value !== undefined ? { value: v.value } : {}),
+    ...(v.limit !== undefined ? { limit: v.limit } : {}),
+    ...(v.unit !== undefined ? { unit: v.unit } : {}),
+  };
 }
 
 /** Parses structured `nakkash check --json` stdout when present, or `null`. */
@@ -301,6 +392,8 @@ export function parseCheckJson(stdout: string): {
   knownCount: number;
   errors: CheckFinding[];
   warnings: CheckFinding[];
+  measured: Record<string, number>;
+  measurements: CheckFinding[];
   appliedFixes: string[];
   skippedFixes: Array<{ fix: string; error: string }>;
 } | null {
@@ -312,19 +405,7 @@ export function parseCheckJson(stdout: string): {
     const errors: CheckFinding[] = [];
     const warnings: CheckFinding[] = [];
     for (const v of raw.violations) {
-      const item: CheckFinding = {
-        severity: v.severity,
-        line: v.line,
-        ...(v.fix ? { fix: v.fix } : {}),
-        ...(v.code !== undefined ? { code: v.code } : {}),
-        ...(v.layer !== undefined ? { layer: v.layer } : {}),
-        ...(v.first_frame !== undefined ? { firstFrame: v.first_frame } : {}),
-        ...(v.last_frame !== undefined ? { lastFrame: v.last_frame } : {}),
-        ...(v.measure !== undefined ? { measure: v.measure } : {}),
-        ...(v.value !== undefined ? { value: v.value } : {}),
-        ...(v.limit !== undefined ? { limit: v.limit } : {}),
-        ...(v.unit !== undefined ? { unit: v.unit } : {}),
-      };
+      const item = finding(v);
       if (v.severity === "E") errors.push(item);
       else warnings.push(item);
     }
@@ -333,6 +414,8 @@ export function parseCheckJson(stdout: string): {
       knownCount: typeof raw.known === "number" ? raw.known : 0,
       errors,
       warnings,
+      measured: raw.measured ?? {},
+      measurements: (raw.measurements ?? []).map(finding),
       appliedFixes: Array.isArray(raw.applied_fixes) ? raw.applied_fixes : [],
       skippedFixes: Array.isArray(raw.skipped_fixes) ? raw.skipped_fixes : [],
     };
@@ -355,17 +438,13 @@ export function checkScene(
     if (opts.baseline) args.push("--baseline", opts.baseline);
     if (useJson) args.push("--json");
     if (opts.fix) args.push("--fix");
+    if (opts.measure === true) args.push("--measure");
+    else if (opts.measure && opts.measure.length)
+      args.push(`--measure=${opts.measure.join(",")}`);
     if (opts.threads !== undefined) args.push("--threads", String(opts.threads));
     if (opts.timings) args.push("--timings");
 
-    const proc = spawnSync(bin, args, {
-      cwd: opts.cwd ?? dirname(scenePath),
-      encoding: "utf8",
-    });
-
-    if (proc.error) {
-      throw new Error(`failed to run "${bin}": ${proc.error.message}`);
-    }
+    const proc = run(bin, args, opts.cwd ?? dirname(scenePath));
 
     const stdout = proc.stdout ?? "";
     const stderr = proc.stderr ?? "";
@@ -380,6 +459,8 @@ export function checkScene(
         knownCount: jsonParsed.knownCount,
         errors: jsonParsed.errors,
         warnings: jsonParsed.warnings,
+        measured: jsonParsed.measured,
+        measurements: jsonParsed.measurements,
         appliedFixes: jsonParsed.appliedFixes,
         skippedFixes: jsonParsed.skippedFixes,
         stdout,
@@ -396,6 +477,8 @@ export function checkScene(
       knownCount: 0,
       errors: parsed.errors,
       warnings: parsed.warnings,
+      measured: {},
+      measurements: parsed.measurements,
       appliedFixes: [],
       skippedFixes: [],
       stdout,
@@ -479,14 +562,7 @@ export function renderScene(
     if (opts.threads !== undefined) args.push("--threads", String(opts.threads));
     if (opts.timings) args.push("--timings");
 
-    const proc = spawnSync(bin, args, {
-      cwd: opts.cwd ?? dirname(scenePath),
-      encoding: "utf8",
-    });
-
-    if (proc.error) {
-      throw new Error(`failed to run "${bin}": ${proc.error.message}`);
-    }
+    const proc = run(bin, args, opts.cwd ?? dirname(scenePath));
 
     const stdout = proc.stdout ?? "";
     const stderr = proc.stderr ?? "";
@@ -541,14 +617,7 @@ export function renderContactSheet(
     if (opts.threads !== undefined) args.push("--threads", String(opts.threads));
     if (opts.timings) args.push("--timings");
 
-    const proc = spawnSync(bin, args, {
-      cwd: opts.cwd ?? dirname(scenePath),
-      encoding: "utf8",
-    });
-
-    if (proc.error) {
-      throw new Error(`failed to run "${bin}": ${proc.error.message}`);
-    }
+    const proc = run(bin, args, opts.cwd ?? dirname(scenePath));
 
     const stdout = proc.stdout ?? "";
     const stderr = proc.stderr ?? "";
@@ -589,6 +658,7 @@ export function verifyScene(
       bin: opts.bin,
       cwd: opts.cwd,
       baseline: opts.baseline,
+      measure: opts.measure,
       threads: opts.threads,
       timings: opts.timings,
       json: true,
@@ -681,6 +751,7 @@ Options:
   --json-only               Print scene JSON to stdout and exit
   --pretty                  Pretty-print emitted JSON
   --verify                  Single-command check + native labeled contact sheet
+  --measure[=<rule,...>]    List what the check measured, all of it or that of these rules
   --state <file>            Track changed frames across --verify runs
   --json                    Print structured JSON output for check / --verify
   -o, --out <file|dir>      Render MP4, single PNG, PNG dir, or sheet destination
@@ -722,6 +793,7 @@ export function runCli(
   let jsonOnly = false;
   let pretty = false;
   let verify = false;
+  let measure: boolean | string[] | undefined;
   let stateFile: string | undefined;
   let jsonOut = false;
   let out: string | undefined;
@@ -753,6 +825,10 @@ export function runCli(
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
+    if (arg.startsWith("--measure=")) {
+      measure = arg.slice("--measure=".length).split(",").filter(Boolean);
+      continue;
+    }
     switch (arg) {
       case "-h":
       case "--help":
@@ -775,6 +851,9 @@ export function runCli(
         break;
       case "--verify":
         verify = true;
+        break;
+      case "--measure":
+        measure = true;
         break;
       case "--state":
         stateFile = takeValue(i++, arg);
@@ -878,6 +957,7 @@ export function runCli(
       gpu,
       stateFile,
       timings,
+      measure,
     });
     if (jsonOut) {
       const compact = {
@@ -888,6 +968,8 @@ export function runCli(
           checked: res.check.checkedCount,
           errors: res.check.errors,
           warnings: res.check.warnings,
+          measured: res.check.measured,
+          measurements: res.check.measurements,
         },
         sheet: res.sheet
           ? {
@@ -906,6 +988,9 @@ export function runCli(
     } else {
       for (const e of res.check.errors) process.stdout.write(`${e.line}\n`);
       for (const w of res.check.warnings) process.stdout.write(`${w.line}\n`);
+      for (const m of res.check.measurements) {
+        process.stdout.write(`${m.line}\n`);
+      }
       if (res.check.ok && res.check.warnings.length === 0) {
         process.stdout.write(`OK ${res.check.checkedCount ?? 0}\n`);
       }
@@ -926,7 +1011,12 @@ export function runCli(
   }
 
   if (!skipCheck) {
-    const check = checkScene(target, { bin, timings, json: jsonOut });
+    const check = checkScene(target, {
+      bin,
+      timings,
+      json: jsonOut,
+      measure,
+    });
     if (check.stdout) process.stdout.write(check.stdout);
     if (check.stderr) process.stderr.write(check.stderr);
     if (!check.ok) {

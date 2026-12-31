@@ -393,10 +393,19 @@ pub(crate) fn cut([left, top, right, bottom]: [f64; 4]) -> Child {
             in_tangent: [0.0; 2],
             out_tangent: [0.0; 2],
         });
-    let outline = Value::Path(Path {
+    mask(Stream::Static(outline(vertices.to_vec()))).into()
+}
+
+/// The closed path through `vertices`.
+pub(crate) fn outline(vertices: Vec<Vertex>) -> Value {
+    Value::Path(Path {
         closed: true,
-        vertices: vertices.to_vec(),
-    });
+        vertices,
+    })
+}
+
+/// The mask that keeps what is inside `shape`.
+pub(crate) fn mask(shape: Stream) -> Group {
     Group {
         mask: Some(MaskSettings {
             inverted: false,
@@ -405,9 +414,11 @@ pub(crate) fn cut([left, top, right, bottom]: [f64; 4]) -> Child {
             mode: 1,
             id: 1,
         }),
-        ..Group::new("ADBE Mask Atom", vec![property("ADBE Mask Shape", outline)])
+        ..Group::new(
+            "ADBE Mask Atom",
+            vec![Property::new("ADBE Mask Shape", shape).into()],
+        )
     }
-    .into()
 }
 
 /// The groups of a layer from its transform, its effects and its masks,
@@ -543,6 +554,7 @@ pub(crate) fn straight(time: f64, value: Value) -> Keyframe {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     }
 }
 
@@ -555,7 +567,8 @@ pub(crate) const STILL: Ease = Ease {
 /// `first`, the frames after it up to `last` at `rate` a second, and `last`:
 /// no more than `left`, which they are taken off.
 pub(crate) fn every_frame(first: f64, last: f64, rate: f64, left: &mut usize) -> Vec<f64> {
-    let frames = ((last - first) * rate).ceil().clamp(1.0, 1e9);
+    // A length of whole frames may be a hair more in floats.
+    let frames = ((last - first) * rate - 1e-6).ceil().clamp(1.0, 1e9);
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

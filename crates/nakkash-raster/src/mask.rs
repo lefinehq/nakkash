@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 
-use vello_cpu::kurbo::{Affine, Shape};
+use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Shape};
 
 use crate::blur::{Edges, gaussian};
 use crate::list::{LayerMask, MaskMode};
@@ -104,6 +104,106 @@ pub(crate) fn steps(
         })
         .collect();
     Some((start, steps))
+}
+
+/// The coverage `start` with every step combined that covers each px of a
+/// `width × height` grid alike ([`uniform`]), up to the first that does
+/// not, and the steps left. A number combined once is what each px would
+/// have been combined to, bit for bit.
+pub(crate) fn past_uniform(
+    mut start: f32,
+    mut steps: Vec<(&LayerMask, MaskStep)>,
+    transform: Affine,
+    width: u16,
+    height: u16,
+) -> (f32, Vec<(&LayerMask, MaskStep)>) {
+    let mut done = 0;
+    for (mask, step) in &steps {
+        let Some(own) = uniform(mask, step, transform, width, height) else {
+            break;
+        };
+        let own = match step.inverted {
+            true => 1.0 - own,
+            false => own,
+        };
+        start = combine(start, own * step.opacity, step.mode);
+        done += 1;
+    }
+    steps.drain(..done);
+    (start, steps)
+}
+
+/// The coverage of `mask`'s outline when it is the same on every px of a
+/// `width × height` grid: 1 when the whole grid lies inside it, 0 when
+/// all lies outside. `None` when its edge passes through the grid, or its
+/// step grows or feathers it, which can bring an edge in from outside.
+fn uniform(
+    mask: &LayerMask,
+    step: &MaskStep,
+    transform: Affine,
+    width: u16,
+    height: u16,
+) -> Option<f32> {
+    if step.grow != 0.0 || step.sigma != [0.0; 2] {
+        return None;
+    }
+    let (w, h) = (f64::from(width), f64::from(height));
+    // An edge along the grid's own border covers whole px on its side.
+    let misses = |(a, b): (Point, Point)| {
+        (a.x <= 0.0 && b.x <= 0.0)
+            || (a.y <= 0.0 && b.y <= 0.0)
+            || (a.x >= w && b.x >= w)
+            || (a.y >= h && b.y >= h)
+    };
+    // Most outlines cross the grid, or lie on it: told by their box alone.
+    let bounds = transform.transform_rect_bbox(mask.path.bounding_box());
+    let holds = bounds.x0 <= 0.0 && bounds.y0 <= 0.0 && bounds.x1 >= w && bounds.y1 >= h;
+    if !holds && !misses((bounds.origin(), Point::new(bounds.x1, bounds.y1))) {
+        return None;
+    }
+    // No line passes through the grid, so every px of it is wound round as
+    // often as its middle is.
+    let centre = Point::new(w / 2.0, h / 2.0);
+    let mut winding = 0;
+    for line in outline(&crate::fine::lines(&mask.path, transform), transform) {
+        if !misses(line) {
+            return None;
+        }
+        let (a, b) = line;
+        let side = (b - a).cross(centre - a);
+        if a.y <= centre.y && b.y > centre.y && side > 0.0 {
+            winding += 1;
+        } else if a.y > centre.y && b.y <= centre.y && side < 0.0 {
+            winding -= 1;
+        }
+    }
+    Some(match winding {
+        0 => 0.0,
+        _ => 1.0,
+    })
+}
+
+/// The lines of `path`, whose curves are lines already, where `transform`
+/// takes them, each part closed as a fill closes it.
+fn outline(path: &BezPath, transform: Affine) -> Vec<(Point, Point)> {
+    let mut lines = Vec::new();
+    let (mut first, mut last) = (Point::ZERO, Point::ZERO);
+    for el in path.elements() {
+        let to = match *el {
+            PathEl::MoveTo(p) => {
+                lines.push((last, first));
+                first = transform * p;
+                last = first;
+                continue;
+            }
+            PathEl::LineTo(p) | PathEl::QuadTo(_, p) | PathEl::CurveTo(_, _, p) => transform * p,
+            PathEl::ClosePath => first,
+        };
+        lines.push((last, to));
+        last = to;
+    }
+    lines.push((last, first));
+    lines
 }
 
 /// `kept`, the masks' coverage so far, combined on the CPU with one more

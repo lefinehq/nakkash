@@ -1,0 +1,20 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "140f",
+  "bg": "#F5F0E6",
+  "layers": [
+    {"id": "first", "text": "Leaves in", "font": "Inter Variable 88 500", "fill": "#10292E", "position": [703, 540]},
+    {
+      "id": "second",
+      "text": "six minutes",
+      "font": "Inter Variable 88 500",
+      "fill": "#10292E",
+      "position": [1172, 540],
+      "span": "40f-140f",
+      "anim": {"x": "1190 -> 1172 @40f-51f out-expo"},
+      "fx": [{"gaussian-blur": 0, "anim": {"blurriness": "18 -> 0 @40f-51f out-cubic"}}]
+    }
+  ]
+}

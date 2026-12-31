@@ -1,0 +1,46 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 60,
+  "dur": "394f",
+  "bg": "#FF9150",
+  "labels": {"before": "76f", "after": "224f"},
+  "layers": [
+    {"id": "headline", "position": [96, 158], "anchor": [0, 0], "in": "rise 36px 26f out-quart", "text": "The new roof cut heating by more than half", "font": "Inter Variable 82 600", "fill": "#3A0E08", "style": {"tracking": -20}},
+    {"id": "source", "position": [96, 216.5], "anchor": [0, 0], "in": "rise 36px 26f out-quart", "text": "Kilowatt hours. Sample data, winter 2024 and 2025", "font": "Inter Variable 34 500", "fill": "#4A180E"},
+    {"id": "gone", "position": [0, 0], "span": "142f-394f", "shapes": [{"group": [{"rect": [848, 688], "round": 26, "position": [424, -344], "anim": {"height": [[0, 688]], "y": [[0, -344]]}}, {"fill": "#FFB284"}], "position": [976, 944]}]},
+    {"id": "after", "position": [0, 0], "span": "100f-394f", "shapes": [{"group": [{"rect": [848, 688], "round": 26, "position": [424, -344], "anim": {"height": [[150, 688, "in-out-cubic"], [224, 275.2]], "y": [[150, -344, "in-out-cubic"], [224, -137.6]]}}, {"fill": "#FFF0D8"}], "position": [96, 944], "anim": {"x": [[100, 96, "in-out-cubic"], [142, 976]]}}]},
+    {"id": "before", "position": [0, 0], "shapes": [{"group": [{"rect": [848, 0.5], "round": 26, "position": [424, -0.25], "anim": {"height": [[20, 0.5, "out-cubic"], [76, 688]], "y": [[20, -0.25, "out-cubic"], [76, -344]]}}, {"fill": "#8E1F14"}], "position": [96, 944]}]},
+    {"id": "before-value", "position": [0, 0], "anchor": [0, 0], "text": "00,000", "font": "Inter Variable 209 700", "fill": "#3A0E08", "style": {"leading": 1, "kerning": "none", "tracking": -20}, "runs": [{"range": [0, 6], "fill": "#FFF0D8"}], "paragraphs": [{"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 1}], "char-align": "center", "anim": {"char-offset": [[20, -0.49995, "out-cubic"], [76, 0.92005]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 1, "end": 2}], "char-align": "center", "anim": {"char-offset": [[20, -0.4995, "out-cubic"], [76, 13.7005]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 3, "end": 4}], "char-align": "center", "anim": {"char-offset": [[20, -0.495, "out-cubic"], [76, 141.505]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 4, "end": 5}], "char-align": "center", "anim": {"char-offset": [[20, -0.45, "out-cubic"], [76, 1419.55]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 5, "end": 6}], "char-align": "center", "anim": {"char-offset": [[20, 0, "out-cubic"], [76, 14200]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "anim": {"end": [[20, 5, "hold"], [21, 3, "hold"], [22, 1, "hold"], [39, 0]]}}], "opacity": 0},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "anim": {"position": [[20, [132, 1144.64], "out-cubic"], [76, [132, 456.64]]]}},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "anim": {"position": [[20, [-612.37, 0], "in-out-quad"], [21, [-338.998, 0], "in-out-quad"], [22, [-136.686, 0], "in-out-quad"], [32, [-136.686, 0], "in-out-quad"], [39, [0, 0]]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 6, "anim": {"amount": [[28, 1, "out-quad"], [36, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "after-value", "position": [0, 0], "anchor": [0, 0], "text": "00,000", "font": "Inter Variable 209 700", "fill": "#3A0E08", "style": {"leading": 1, "kerning": "none", "tracking": -20}, "paragraphs": [{"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 1}], "char-align": "center", "anim": {"char-offset": [[150, 0.92005, "in-out-cubic"], [224, 0.06805]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 1, "end": 2}], "char-align": "center", "anim": {"char-offset": [[150, 13.7005, "in-out-cubic"], [224, 5.1805]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 3, "end": 4}], "char-align": "center", "anim": {"char-offset": [[150, 141.505, "in-out-cubic"], [224, 56.305]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 4, "end": 5}], "char-align": "center", "anim": {"char-offset": [[150, 1419.55, "in-out-cubic"], [224, 567.55]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 5, "end": 6}], "char-align": "center", "anim": {"char-offset": [[150, 14200, "in-out-cubic"], [224, 5680]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "anim": {"end": [[150, 0, "hold"], [187, 1]]}}], "opacity": 0},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "anim": {"position": [[150, [1012, 456.64], "in-out-cubic"], [224, [1012, 869.44]]]}},
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "anim": {"position": [[150, [0, 0], "in-out-quad"], [187, [0, 0], "in-out-quad"], [194, [-136.686, 0]]]}},
+        {"animator": [{"range": "char", "units": "index", "start": 0, "end": 6, "anim": {"amount": [[156, 1, "out-quad"], [170, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "names", "position": [0, 0], "anchor": [0, 0], "text": "Old roof\nNew roof", "font": "Inter Variable 52 600", "fill": "#3A0E08", "style": {"leading": 1, "kerning": "none"}, "paragraphs": [{"align": "left"}, {"align": "left"}],
+      "animate": [
+        {"animator": [{"range": "line", "units": "index", "start": 0, "end": 1}], "by": "line", "position": [96, 1010]},
+        {"animator": [{"range": "line", "units": "index", "start": 1, "end": 2}], "by": "line", "position": [976, 1009]},
+        {"animator": [{"range": "char", "units": "index", "start": 8, "end": 16, "anim": {"amount": [[136, 1, "out-quad"], [152, 0]]}}], "opacity": 0}
+      ]},
+    {"id": "change", "position": [1012, 517.1], "anchor": [0, 0], "in": "fade-up 30px 22f out-cubic", "span": "210f-394f", "text": "60% less", "font": "Inter Variable 150 700", "fill": "#3A0E08", "style": {"tracking": -20}}
+  ]
+}

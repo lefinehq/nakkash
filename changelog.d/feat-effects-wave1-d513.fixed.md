@@ -1,0 +1,1 @@
+- `image` and `video` layers now support an `alpha` key (`straight`, `premultiplied [#RGB|#RRGGBB]`, or `ignore`), and `.aep` import propagates 4-channel footage alpha interpretation from `sspc` so premultiplied clips no longer double-premultiply semi-transparent pixels (D513).

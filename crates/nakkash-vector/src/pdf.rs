@@ -615,6 +615,8 @@ fn gradient(encoded: &EncodedShadingPattern, area: Rect) -> Option<Gradient> {
         shape,
         stops,
         transform: native.transform,
+        straight: false,
+        past: nakkash_raster::PastEnds::Hold,
     })
 }
 

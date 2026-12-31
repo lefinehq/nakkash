@@ -1,1 +1,0 @@
-- Text animator `opacity`, `fill-opacity`, and `stroke-opacity` now blend sequentially from each glyph's current value in animator order instead of multiplying against 1, allowing later animators to reveal hidden glyphs or override partial fades (D443).

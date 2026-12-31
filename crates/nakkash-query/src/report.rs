@@ -13,10 +13,26 @@ pub enum Severity {
     /// Something is probably unintended but the scene still works.
     #[strum(serialize = "W")]
     Warning,
+    /// A number a scene was measured at, told without a verdict: nothing
+    /// is broken, and whether it suits the scene is its maker's to say
+    /// ([`Report::told`]).
+    #[strum(serialize = "M")]
+    Measured,
 }
 
 /// The identity of a rule, printed as its short name, such as `offscreen`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::Display)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    strum::Display,
+    strum::EnumString,
+    strum::EnumIter,
+    strum::VariantNames,
+)]
 #[strum(serialize_all = "snake_case")]
 pub enum Code {
     /// A visible node leaves the canvas.
@@ -38,11 +54,39 @@ pub enum Code {
     Flash,
     /// Two readable text layers' glyphs run into each other.
     Overlap,
+    /// A video layer shows at a time its clip has no frame for, so it draws
+    /// nothing there ([D428]).
+    ///
+    /// [D428]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D428-a-video-layer-with-nothing-to-draw-is-reported.md
+    NoFrame,
+    /// A picture or a clip is drawn far above its own size, so it is soft
+    /// ([D429]).
+    ///
+    /// [D429]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D429-a-picture-drawn-far-above-its-own-size-is-reported.md
+    Upscale,
+    /// The picture does not change at all for too long ([D432]).
+    ///
+    /// [D432]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md
+    Still,
+    /// Every text on screen is too small to read on a phone ([D432]).
+    ///
+    /// [D432]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md
+    SmallText,
     /// A corner pin's corners make no quad its layer's box can be laid
     /// onto, so the layer draws nothing ([D89]).
     ///
     /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Pin,
+}
+
+impl Code {
+    /// Whether what this rule finds is broken in any scene, whatever its
+    /// maker meant: a layer that draws nothing where it is shown, or
+    /// flashing that is not safe to watch. Every other rule measures a
+    /// choice, such as where a layer stands or how fast it moves.
+    pub fn broken(self) -> bool {
+        matches!(self, Code::Pin | Code::NoFrame | Code::Flash)
+    }
 }
 
 /// What a finding measured, as the report prints it after the frames.
@@ -79,6 +123,9 @@ pub enum Unit {
     /// Pixels of the canvas per frame.
     #[strum(serialize = "px/f")]
     PxPerFrame,
+    /// Pixels of the canvas.
+    #[strum(serialize = "px")]
+    Px,
     /// Seconds.
     #[strum(serialize = "s")]
     Seconds,
@@ -88,6 +135,9 @@ pub enum Unit {
     /// A contrast ratio, against 1: `2.1:1`.
     #[strum(serialize = ":1")]
     Ratio,
+    /// Times a size: `3x`.
+    #[strum(serialize = "x")]
+    Times,
     /// Times a second.
     #[strum(serialize = "/s")]
     PerSecond,
@@ -152,7 +202,13 @@ impl fmt::Display for Violation {
             write!(f, " (the same on {})", copies.join(", "))?;
         }
         if let Some(fix) = &self.fix {
-            write!(f, "; fix: {fix}")?;
+            // An edit that brings a measured number within its reference
+            // mends nothing, so it is not called a fix.
+            let name = match self.severity {
+                Severity::Measured => "edit",
+                Severity::Error | Severity::Warning => "fix",
+            };
+            write!(f, "; {name}: {fix}")?;
         }
         Ok(())
     }
@@ -282,6 +338,32 @@ impl Report {
                 .add(b.measure);
         }
         Known { worst }
+    }
+
+    /// This report as a scene checked for itself is told: what is broken
+    /// ([`Code::broken`]) keeps its severity, and every other finding is
+    /// [`Severity::Measured`]. A scene compared with the master or the
+    /// template it was made from keeps the severities, since what it is
+    /// compared with says what was meant.
+    #[must_use]
+    pub fn told(mut self) -> Report {
+        for v in &mut self.violations {
+            if !v.code.broken() {
+                v.severity = Severity::Measured;
+            }
+        }
+        self
+    }
+
+    /// How many findings each rule has, for the rules that have any.
+    pub fn counts(&self) -> Vec<(Code, usize)> {
+        <Code as strum::IntoEnumIterator>::iter()
+            .map(|code| {
+                let found = self.violations.iter().filter(|v| v.code == code);
+                (code, found.count())
+            })
+            .filter(|&(_, n)| n > 0)
+            .collect()
     }
 
     /// Whether any violation is an error (warnings do not count).

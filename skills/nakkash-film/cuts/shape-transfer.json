@@ -1,0 +1,61 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "134f",
+  "bg": "#F5F0E6",
+  "layers": [
+    {"id": "ground", "rect": "1920x1080", "at": "center center", "fill": "#F5F0E6"},
+    {
+      "id": "sea",
+      "rect": "1920x460",
+      "at": "960 1310",
+      "fill": "#2C7C84",
+      "mblur": true,
+      "check": {"unsafe": "intended"},
+      "anim": {"y": "1310 -> 850 @44f-68f out-quart"}
+    },
+    {
+      "id": "body",
+      "mblur": true,
+      "position": [960, 540],
+      "anim": {"position": [{"t": "42f", "v": [960, 540], "curve": "cubic(.6,0,.2,1)", "path": [[60, -170], [-60, -170]]}, {"t": "68f", "v": [960, 612]}]},
+      "shapes": [
+        {"path": "M-210,-58 L210,-58 L210,58 L-210,58 Z", "anim": {"path": [["42f", "M-210,-58 L210,-58 L210,58 L-210,58 Z", "cubic(.6,0,.2,1)"], ["64f", "M-380,-10 L380,-10 L300,130 L-320,130 Z"]]}},
+        {"round-corners": 58, "anim": {"radius": "58 -> 10 @42f-64f in-out-cubic"}},
+        {"fill": "#10292E"}
+      ]
+    },
+    {
+      "id": "label",
+      "text": "Moda 09:40",
+      "font": "Inter Variable 54 600",
+      "fill": "#F5F0E6",
+      "position": [960, 540],
+      "span": "0f-45f",
+      "anim": {"opacity": "1 -> 0 @40f-44f linear"}
+    },
+    {
+      "id": "cabin",
+      "position": [940, 604],
+      "span": "60f-134f",
+      "shapes": [
+        {"group": [{"rect": [72, 128], "position": [30, -176]}, {"fill": "#F2603C"}]},
+        {"group": [{"rect": [52, 52], "position": [-140, -62], "round": 10}, {"rect": [52, 52], "position": [-50, -62], "round": 10}, {"rect": [52, 52], "position": [40, -62], "round": 10}, {"rect": [52, 52], "position": [130, -62], "round": 10}, {"fill": "#17474F"}]},
+        {"group": [{"rect": [420, 120], "position": [0, -60], "round": 16}, {"fill": "#F5F0E6"}, {"stroke": "#10292E", "width": 6}]}
+      ],
+      "anim": {"scale-y": "0 -> 1 @60f-74f out-back(1)"}
+    },
+    {
+      "id": "swell",
+      "position": [0, 0],
+      "mblur": true,
+      "check": {"unsafe": "intended"},
+      "anim": {"y": "460 -> 0 @44f-68f out-quart"},
+      "shapes": [
+        {"path": "M0,722 C160,702 320,742 480,722 C640,702 800,742 960,722 C1120,702 1280,742 1440,722 C1600,702 1760,742 1920,722 L1920,1080 L0,1080 Z"},
+        {"fill": "#23666E"}
+      ]
+    }
+  ]
+}

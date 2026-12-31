@@ -15,8 +15,9 @@ use rav1e::{Config, Context, EncoderConfig};
 use crate::rate::RateControl as Rate;
 use crate::video::{DecoderConfig, Frame, Packet, VideoEncoder, VideoQuality, VideoSpec};
 
-/// A keyframe at least this often, in frames, so a player can seek.
-const MAX_KEYFRAME_INTERVAL: u64 = 240;
+/// The fewest frames between keyframes a cut in the picture asks for: the
+/// encoder's own default, so flashes do not each make one.
+const MIN_KEYFRAME_INTERVAL: u32 = 12;
 
 /// An AV1 encoder.
 pub(crate) struct Av1 {
@@ -107,10 +108,17 @@ fn tiles(spec: VideoSpec) -> usize {
 
 impl Av1 {
     /// An encoder of `spec`-sized frames at `quality`, tagged BT.709
-    /// limited range, on as many threads as the process works on
+    /// limited range, with a keyframe at least every `keyframe_interval`
+    /// frames, on as many threads as the process works on
     /// ([`nakkash_machine::threads`]).
-    pub(crate) fn new(spec: VideoSpec, quality: VideoQuality, rate: Rate) -> Result<Av1> {
-        Av1::with_threads(spec, quality, rate, nakkash_machine::threads())
+    pub(crate) fn new(
+        spec: VideoSpec,
+        quality: VideoQuality,
+        rate: Rate,
+        keyframe_interval: u32,
+    ) -> Result<Av1> {
+        let threads = nakkash_machine::threads();
+        Av1::with_threads(spec, quality, rate, keyframe_interval, threads)
     }
 
     /// As [`Av1::new`], on `threads` threads, or every core when zero.
@@ -118,6 +126,7 @@ impl Av1 {
         spec: VideoSpec,
         quality: VideoQuality,
         rate: Rate,
+        keyframe_interval: u32,
         threads: usize,
     ) -> Result<Av1> {
         let (speed, quantizer) = settings(quality);
@@ -140,7 +149,8 @@ impl Av1 {
             bitrate: rate.bitrate,
             reservoir_frame_delay: rate.reservoir,
             tiles: tiles(spec),
-            max_key_frame_interval: MAX_KEYFRAME_INTERVAL,
+            min_key_frame_interval: u64::from(keyframe_interval.min(MIN_KEYFRAME_INTERVAL)),
+            max_key_frame_interval: u64::from(keyframe_interval),
             ..EncoderConfig::default()
         };
         // The tiles are fixed by the frame's size, so the same frames give

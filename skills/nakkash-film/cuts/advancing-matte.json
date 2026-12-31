@@ -1,0 +1,58 @@
+{
+  "nakkash": 1,
+  "size": "1080p",
+  "fps": 60,
+  "dur": "110f",
+  "bg": "#E4D8C2",
+  "comps": {
+    "row": {
+      "size": "1520x150",
+      "dur": "110f",
+      "slots": {"time": {"text": "09:40"}, "to": {"text": "Moda"}, "quay": {"text": "Quay 1"}, "tone": {"color": "#F5F0E6"}, "ink": {"color": "#10292E"}},
+      "layers": [
+        {"id": "plate", "rect": "1520x150 r28", "at": "center center", "fill": "$tone"},
+        {"id": "time", "text": "$time", "font": "Inter Variable 68 600", "fill": "$ink", "at": "190 75"},
+        {"id": "to", "text": "$to", "font": "Inter Variable 52 500", "fill": "$ink", "at": "760 75"},
+        {"id": "quay", "text": "$quay", "font": "Inter Variable 44 500", "fill": "$ink", "at": "1330 75"}
+      ]
+    },
+    "harbour": {
+      "size": "1920x1080",
+      "dur": "110f",
+      "layers": [
+        {"id": "sky", "rect": "1920x1080", "at": "center center", "fill": "#F7D9B5", "fx": [{"ramp": 0, "start": [960, 0], "start-color": "#F3B78A", "end": [960, 640], "end-color": "#FBEBD2"}]},
+        {"id": "sun", "at": "620 520", "shapes": [{"ellipse": [300, 300]}, {"fill": "#F2603C"}]},
+        {"id": "far-hills", "at": "0 0", "shapes": [{"path": "M0,560 C260,430 420,520 640,540 C900,560 1120,400 1400,470 C1620,520 1760,470 1920,500 L1920,700 L0,700 Z"}, {"fill": "#8FB0A6"}]},
+        {"id": "sea", "rect": "1920x460", "at": "960 850", "fill": "#2C7C84", "check": {"unsafe": "intended"}},
+        {"id": "boat", "at": "1180 600", "shapes": [{"rect": [36, 64], "position": [0, -88]}, {"fill": "#F2603C"}, {"group": [{"rect": [26, 26], "position": [-80, -32], "round": 5}, {"rect": [26, 26], "position": [-35, -32], "round": 5}, {"rect": [26, 26], "position": [10, -32], "round": 5}, {"rect": [26, 26], "position": [55, -32], "round": 5}, {"fill": "#17474F"}]}, {"group": [{"rect": [210, 60], "position": [-10, -30], "round": 8}, {"fill": "#F5F0E6"}]}, {"group": [{"path": "M-190,0 L190,0 L150,70 L-160,70 Z"}, {"fill": "#10292E"}]}]},
+        {"id": "swell", "at": "0 0", "check": {"unsafe": "intended"}, "shapes": [{"path": "M0,672 C160,652 320,692 480,672 C640,652 800,692 960,672 C1120,652 1280,692 1440,672 C1600,652 1760,692 1920,672 L1920,1080 L0,1080 Z"}, {"fill": "#23666E"}]}
+      ]
+    }
+  },
+  "layers": [
+    {"id": "row-1", "comp": "row", "at": "960 315", "overrides": {"$time": "09:10", "$to": "Karaköy", "$quay": "Quay 2"}},
+    {
+      "id": "row-2",
+      "comp": "row",
+      "at": "960 485",
+      "overrides": {"$time": "09:40", "$to": "Moda", "$quay": "Quay 1", "$tone": "#F2603C", "$ink": "#10292E"}
+    },
+    {"id": "row-3", "comp": "row", "at": "960 655", "overrides": {"$time": "10:05", "$to": "Üsküdar", "$quay": "Quay 4"}},
+    {"id": "row-4", "comp": "row", "at": "960 825", "overrides": {"$time": "10:30", "$to": "Bostancı", "$quay": "Quay 3"}},
+    {
+      "id": "front",
+      "rect": "1920x1080",
+      "at": "center center",
+      "fill": "#000000",
+      "hidden": true,
+      "scale": [2, 1],
+      "fx": [
+        {"ramp": 0, "shape": "radial", "start": [960, 485], "start-color": "#FFFFFF", "end": [1960, 900], "end-color": "#000000"},
+        {"fractal-noise": 0, "fractal": "basic", "noise": "block", "scale": 70, "contrast": 90, "opacity": 0.35, "mode": "overlay", "seed": 7},
+        {"mosaic": 192, "rows": 54},
+        {"levels": 1, "input-black": 1, "input-white": 1, "anim": {"input-black": "1 -> 0 @34f-60f in-quad", "input-white": "1.04 -> 0.02 @34f-60f in-quad"}}
+      ]
+    },
+    {"id": "arrival", "comp": "harbour", "at": "center center", "matte": "front luma"}
+  ]
+}

@@ -72,6 +72,8 @@ fn key_names_are_unique_and_documented() {
 #[case::fills_over("paint-across", json!("fills-over"), false)]
 #[case::font_kerning("kerning", json!("font"), true)]
 #[case::no_kerning("kerning", json!("none"), false)]
+#[case::no_pairs("optical-pairs", json!({}), true)]
+#[case::a_pair("optical-pairs", json!({"AT": -80}), false)]
 #[case::normal_script("script", json!("normal"), true)]
 #[case::superscript("script", json!("superscript"), false)]
 #[case::subscript("script", json!("subscript"), false)]
@@ -112,4 +114,60 @@ fn a_language_is_a_tag(#[case] tag: &str, #[case] valid: bool) {
     };
     assert_eq!(set.is_ok(), valid, "{set:?}");
     assert_eq!(style.lang.as_deref(), valid.then_some(tag));
+}
+
+/// What the style of a text that has `written` for `name` is, or why not.
+fn whole(name: &str, written: Json) -> std::result::Result<WholeStyle, String> {
+    let mut whole = WholeStyle::default();
+    let Setter::Text(set) = &style_key(name).unwrap().set else {
+        panic!("a key of the whole text");
+    };
+    set(&mut whole, &written)
+        .map(|()| whole)
+        .map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_box_is_read_with_what_it_does_not_state() {
+    let boxed = whole(
+        "box",
+        json!({"around": "word", "fill": "#FF0000", "round": 4}),
+    )
+    .unwrap()
+    .boxed
+    .unwrap();
+    assert_eq!(boxed.around, BoxAround::Word);
+    assert_eq!((boxed.pad, boxed.round), ([0.0; 2], 4.0));
+    assert_eq!(boxed.fill, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(boxed.stroke[3], 0.0);
+    assert_eq!(boxed.matrix, [1.0, 0.0, 0.0, 1.0]);
+    let turned = whole("box", json!({"matrix": [0, 1, -1, 0]})).unwrap();
+    assert_eq!(turned.boxed.unwrap().matrix, [0.0, 1.0, -1.0, 0.0]);
+}
+
+#[test]
+fn the_stops_of_a_gradient_lie_evenly_or_where_they_say() {
+    let of = |stops: Json| {
+        let gradient = whole("gradient", json!({ "stops": stops }))
+            .unwrap()
+            .gradient;
+        let stops = gradient.unwrap().stops;
+        stops.iter().map(|(offset, _)| *offset).collect::<Vec<_>>()
+    };
+    assert_eq!(of(json!(["#000", "#FFF", "#000"])), [0.0, 0.5, 1.0]);
+    assert_eq!(of(json!([[0.75, "#000"], [0.25, "#FFF"]])), [0.25, 0.75]);
+}
+
+#[rstest]
+#[case::no_box("box", json!("red"))]
+#[case::no_such_key("box", json!({"radius": 3}))]
+#[case::a_pad_of_one("box", json!({"pad": 3}))]
+#[case::less_than_no_round("box", json!({"round": -1}))]
+#[case::a_matrix_of_three("box", json!({"matrix": [1, 0, 0]}))]
+#[case::a_matrix_of_words("box", json!({"matrix": [1, 0, 0, "one"]}))]
+#[case::no_gradient("gradient", json!(["#000", "#FFF"]))]
+#[case::one_stop("gradient", json!({"stops": ["#000"]}))]
+#[case::of_nothing("gradient", json!({"stops": ["#000", "#FFF"], "of": "shadow"}))]
+fn what_is_no_box_or_gradient_is_refused(#[case] name: &str, #[case] written: Json) {
+    assert!(whole(name, written).is_err());
 }

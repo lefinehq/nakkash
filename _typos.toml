@@ -2,7 +2,7 @@
 # Fixture projects and their snapshots hold the authors' own spelling;
 # third-party license notices reproduce upstream legal texts verbatim;
 # the German example instance holds German copy; flagship showcase scenes
-# include frame-by-frame typewriter prefixes.
+# and shots include frame-by-frame typewriter prefixes.
 extend-exclude = [
   "crates/nakkash-import/tests/fixtures/",
   "*.snap",
@@ -10,6 +10,7 @@ extend-exclude = [
   "THIRD_PARTY_LICENSES.txt",
   "examples/instance/promo-de.json",
   "examples/showcase/*.json",
+  "skills/nakkash-shots/shots/*.json",
 ]
 
 [default.extend-identifiers]
@@ -18,16 +19,20 @@ CompositionBA = "CompositionBA"
 # The elements of one that keep what a clip changes and how fast it plays
 # (D405).
 EffectFiltersBA = "EffectFiltersBA"
+KeyframesBA = "KeyframesBA"
 MediaTimemapBA = "MediaTimemapBA"
 TracksBA = "TracksBA"
 
 [default.extend-words]
+# The table of a TrueType font that says where each glyph is.
+loca = "loca"
 # The condition function of `.comp` expressions (D362).
 iif = "iif"
 # Four-character chunk and box tags and short codes, not words.
 als = "als"
 blak = "blak"
 fo = "fo"
+trun = "trun"
 jod = "jod"
 pard = "pard"
 pn = "pn"
@@ -45,6 +50,6 @@ tpos = "tpos"
 seeked = "seeked"
 
 [default]
-# The curve fitting library `curve_fit_nd` (N-dimensional), and literal
-# sample banner text quoted in D233, and the hexadecimal names of fuzz cases.
-extend-ignore-re = ["curve[-_]fit[-_]nd", "SUSCRIBE HERE", "\\b[0-9a-f]{12}\\b"]
+# The curve fitting library `curve_fit_nd` (N-dimensional), literal
+# sample banner text quoted in D233, and hexadecimal fuzz/snapshot hashes.
+extend-ignore-re = ["curve[-_]fit[-_]nd", "SUSCRIBE HERE", "\\b[0-9a-f]{12,16}\\b"]

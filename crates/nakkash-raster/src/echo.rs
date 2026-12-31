@@ -330,9 +330,9 @@ fn weight_sum_exceeds(intensity: f32, decay: f32, count: usize, limit: f64) -> b
 }
 
 /// Whether `echo` combines or scales samples past unit gain so 8-bit input
-/// rounding can exceed `fast` quality's two-level bound ([D435]).
+/// rounding can exceed `fast` quality's two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn echo_steep(values: &[ParamValue]) -> bool {
     let [
         ParamValue::Number(count),

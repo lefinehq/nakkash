@@ -8,6 +8,7 @@
 //! [D32]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D032-one-format-for-authored-and-imported-scenes.md
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
 
 use nakkash_format::{Address, Diagnostic, Document, Kind, Result, parse_document};
 use serde_json::{Map, Value as Json, json};
@@ -15,7 +16,7 @@ use serde_json::{Map, Value as Json, json};
 use serde::Serialize;
 
 use crate::bake::{Ask, Layouts};
-use crate::format::{Layered, TextSize};
+use crate::format::{EffectSpace, Layered, TextSize};
 use crate::model::{ComposedLine, Composition, Item, ItemKind, Layer, LayerKind, Project};
 use crate::template::Control;
 
@@ -39,11 +40,13 @@ mod parts;
 mod report;
 mod roles;
 mod rows;
+pub(crate) use rows::BLOAT_CENTER;
 mod slots;
 pub(crate) mod sources;
 mod text;
 mod variable;
 
+pub use fonts::{Hang, Line};
 pub(crate) use footage::holds_one_picture;
 pub use footage::{STILL_EXTENSIONS, file_name};
 pub use report::{
@@ -153,6 +156,19 @@ pub struct Import {
     /// The layout the project stored for each text layer it wrote, to hold
     /// the scene's own layout against.
     pub texts: Vec<StoredText>,
+    /// The texts that hang by the top of their lines, by where each is
+    /// written in the scene, with how much of that height is above its
+    /// anchor: [`Import::size_by_line`] moves them there.
+    pub hung: BTreeMap<Address, Hang>,
+    /// How far right and down the anchors of texts have moved since the
+    /// project said where they are, in px of the layer, for how they hang in
+    /// the fonts they are set in ([`Import::size_by_line`],
+    /// [`Import::stand_aside`]): what is measured of a text lies as far from
+    /// where the project has it.
+    pub settled: BTreeMap<Address, [f64; 2]>,
+    /// How much of its width each text that stands between two ways to align
+    /// is moved by, once it is sized: [`Import::stand_aside`] moves them.
+    pub aside: BTreeMap<Address, f64>,
     /// Every font the scene's text is set in, by PostScript name, with where
     /// each is used: what [`Import::substitute_fonts`] may replace.
     pub fonts: BTreeMap<String, Vec<String>>,
@@ -169,6 +185,9 @@ pub struct Import {
     /// [`Options::layouts`] lacks: measured in this scene and given to the
     /// next import, they let those expressions bake.
     pub unmeasured: Vec<Unmeasured>,
+    /// The files its project's own file held, by name: whoever imports it
+    /// saves them where the scene finds them.
+    pub embedded: Vec<String>,
 }
 
 /// A rectangle of a layer's content an expression read, not measured yet.
@@ -237,6 +256,7 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
         vectors: &options.vectors,
     };
     let mut walk = Walk::new(project, files, &bakes);
+    walk.effects = layered.effects;
     let drawn = match layered.notes.is_empty() && layered.expressions.is_empty() {
         true => HashSet::new(),
         false => drawn(project, root.0.id),
@@ -307,6 +327,11 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             layer: walk.places.get(&(ask.comp, ask.layer)).cloned(),
             settled: !bakes.unsettled.contains(&(ask.comp, ask.layer)),
         })
+        .chain(layered.texts.iter().map(|text| Unmeasured {
+            ask: text.ask,
+            layer: walk.places.get(&(text.ask.comp, text.ask.layer)).cloned(),
+            settled: true,
+        }))
         .collect();
     walk.mapping.roles = roles::propose(&document, &walk.named_roles, &offered);
     // A template's logo, palette and type are what its user replaces, so
@@ -325,10 +350,14 @@ pub(crate) fn import_layered(layered: &Layered<'_>, options: &Options) -> Result
             true => walk.texts,
             false => Vec::new(),
         },
+        hung: walk.hung,
+        settled: BTreeMap::new(),
+        aside: BTreeMap::new(),
         fonts: walk.fonts,
         text_size: layered.text_size,
         sources,
         unmeasured,
+        embedded: layered.embedded.iter().map(|f| f.name.clone()).collect(),
     })
 }
 
@@ -533,6 +562,7 @@ struct Walk<'p> {
     scope: Option<String>,
     /// The stored layout of each text layer written so far.
     texts: Vec<StoredText>,
+    hung: BTreeMap<Address, Hang>,
     /// What each expression selector of the text layers met counts, by its
     /// amount's address, or why that cannot be known.
     part_counts: HashMap<usize, std::result::Result<crate::parts::Counted, String>>,
@@ -545,6 +575,8 @@ struct Walk<'p> {
     files: footage::Files<'p>,
     /// The project's expressions, evaluated.
     bakes: &'p crate::bake::Bakes,
+    /// Where the effects of a flat layer of shapes or text run.
+    effects: EffectSpace,
     /// How each value marked in the scene goes back into the project.
     sources: Vec<sources::Writable>,
     /// The item id of the composition imported as the scene.
@@ -601,11 +633,13 @@ impl<'p> Walk<'p> {
             mapping: Mapping::default(),
             scope: None,
             texts: Vec::new(),
+            hung: BTreeMap::new(),
             part_counts: HashMap::new(),
             places: HashMap::new(),
             fonts: BTreeMap::new(),
             files,
             bakes,
+            effects: EffectSpace::Placed,
             sources: Vec::new(),
             root: None,
             writing: None,
@@ -658,7 +692,13 @@ impl<'p> Walk<'p> {
         }
         let [r, g, b] = [root.background.r, root.background.g, root.background.b]
             .map(|channel| (channel * 255.0).round().clamp(0.0, 255.0) as u8);
-        scene.insert("bg".into(), json!(format!("#{r:02X}{g:02X}{b:02X}")));
+        let mut bg = format!("#{r:02X}{g:02X}{b:02X}");
+        // A format without a background leaves what is behind to show.
+        let alpha = (root.background.a * 255.0).round().clamp(0.0, 255.0) as u8;
+        if alpha < u8::MAX {
+            let _ = write!(bg, "{alpha:02X}");
+        }
+        scene.insert("bg".into(), json!(bg));
         if let Some(written) = shutter(root) {
             scene.insert("shutter".into(), written);
         }

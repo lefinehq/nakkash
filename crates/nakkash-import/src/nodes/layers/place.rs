@@ -3,13 +3,19 @@
 //! with y up; the model's are px with y down, and it turns clockwise where
 //! the file turns the other way.
 
+use std::borrow::Cow;
+
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
 
+use super::arithmetic::Sum;
 use super::computed::{CLOSE, Computed, Wants};
-use super::{Lowering, Picture, Single, transform_of};
+use super::matte::{ALPHA, Taken};
+use super::{Lowering, Picture, STRETCHES, Single, transform_of};
 use crate::channel::{Channel, Kind, frames, straight};
 use crate::layered::groups;
-use crate::model::{BlendMode, Child, Layer, LayerKind, Property, Spatial, Stream, Value as Kept};
+use crate::model::{
+    BlendMode, Child, Color, Layer, LayerKind, Property, Spatial, Stream, Value as Kept,
+};
 use crate::nodes::graph::{Id, Source};
 use crate::nodes::model::{Polyline, Value};
 
@@ -31,7 +37,7 @@ pub(super) enum Spot<'c> {
     /// Its two sides.
     Sides(Channel, Channel),
     /// On a path, as far along as the channel says, 0 to 1 of its length.
-    Path(&'c Polyline, Channel),
+    Path(Cow<'c, Polyline>, Channel),
 }
 
 impl Spot<'_> {
@@ -90,11 +96,13 @@ fn blend(mode: &str) -> Option<BlendMode> {
         "Dissolve" => BlendMode::Dissolve,
         "Darken" => BlendMode::Darken,
         "Multiply" => BlendMode::Multiply,
-        "Color Burn" => BlendMode::ColorBurn,
-        "Linear Burn" => BlendMode::LinearBurn,
+        "ColorBurn" | "Color Burn" => BlendMode::ColorBurn,
+        "LinearBurn" | "Linear Burn" => BlendMode::LinearBurn,
+        "DarkerColor" => BlendMode::DarkerColor,
+        "LighterColor" => BlendMode::LighterColor,
         "Lighten" => BlendMode::Lighten,
-        "Color Dodge" => BlendMode::ColorDodge,
-        "Linear Dodge" => BlendMode::LinearDodge,
+        "ColorDodge" | "Color Dodge" => BlendMode::ColorDodge,
+        "LinearDodge" | "Linear Dodge" => BlendMode::LinearDodge,
         "Overlay" => BlendMode::Overlay,
         "SoftLight" | "Soft Light" => BlendMode::SoftLight,
         "HardLight" | "Hard Light" => BlendMode::HardLight,
@@ -109,6 +117,22 @@ fn blend(mode: &str) -> Option<BlendMode> {
         "Luminosity" => BlendMode::Luminosity,
         _ => return None,
     })
+}
+
+/// What a mode that changes nothing by one colour lays its foreground on:
+/// it goes by the colours multiplied by their alpha.
+fn ground(mode: BlendMode) -> Option<Color> {
+    let gray = |v: f64| Color {
+        r: v,
+        g: v,
+        b: v,
+        a: 1.0,
+    };
+    match mode {
+        BlendMode::ColorDodge | BlendMode::Difference => Some(gray(0.0)),
+        BlendMode::ColorBurn => Some(gray(1.0)),
+        _ => None,
+    }
 }
 
 impl<'c> Lowering<'c> {
@@ -129,28 +153,85 @@ impl<'c> Lowering<'c> {
             id,
             &[("Gain", 1.0), ("BurnIn", 0.0), ("SubtractiveAdditive", 1.0)],
         );
+        let moved = self.movement(id, false, to);
         match self.choice(id, "Operator").as_deref() {
             None | Some("Over") => {}
+            // One is cut to where the other is, or to where it is not.
+            Some(
+                operator @ ("Mask" | "Stencil" | "In" | "Held Out" | "Atop" | "XOr" | "Under"
+                | "Disjoint"),
+            ) => {
+                let below = below?;
+                let whole = Channel::Still(1.0);
+                let above = self.laid(id, above, &moved, to, &whole);
+                return Some(self.operated(id, operator, [above, below], &opacity));
+            }
             Some(operator) => self.note(
                 id,
                 format!("the operator `{operator}` (put over its background)"),
             ),
         }
-        let moved = self.movement(id, false, to);
-        let mut above = self.whole(id, above, false);
-        above = self.beyond(id, above, &moved, to);
-        above = self.moved(id, above, &moved, to);
-        above = self.masked_by(id, above);
-        if above.single.is_none() {
-            // What it is matted by would fade and blend in its place.
-            above = self.whole(id, above, false);
+        let is_normal = matches!(blend(&mode), Some(BlendMode::Normal));
+        let plain = moved.is_rest()
+            && above.size == to
+            && opacity.still() == Some(1.0)
+            && !self.slots.sets(&(id, "Blend".to_owned()))
+            && self.graph.input(id, "EffectMask").is_none();
+        // What adds to the picture below lies straight over it.
+        if is_normal && plain && above.adds() {
+            let mut above = above;
+            let below = below.into_iter().flat_map(|below| below.layers);
+            above.layers.extend(below);
+            return Some(above);
         }
-        above = self.faded(id, above, &opacity, "Blend");
-        match blend(&mode) {
-            Some(BlendMode::Normal) => {}
-            Some(mode) => above.layers[0].blend_mode = mode,
-            None => self.note(id, format!("the apply mode `{mode}` (put over as Normal)")),
+        if above.is_thinned() {
+            if is_normal {
+                // What each of the two is done is done to their sum.
+                let size = above.size;
+                let [added, own] = [0, 1].map(|at| {
+                    let mut layer = above.layers[at].clone();
+                    layer.blend_mode = BlendMode::Normal;
+                    let one = Picture {
+                        size,
+                        layers: vec![layer],
+                        single: None,
+                    };
+                    self.laid(id, one, &moved, to, &opacity)
+                });
+                let mut both = self.strong(id, own, added);
+                both.size = to;
+                both.layers
+                    .extend(below.into_iter().flat_map(|below| below.layers));
+                return Some(both);
+            }
+            self.note(
+                id,
+                "a colour of an alpha below 1 that is blended (nothing of what is below it shows through)",
+            );
         }
+        let mode = blend(&mode).unwrap_or_else(|| {
+            self.note(id, format!("the apply mode `{mode}` (put over as Normal)"));
+            BlendMode::Normal
+        });
+        if mode != BlendMode::Normal
+            && let Some(below) = below
+        {
+            let filled = self.fills(id, "Background", 0);
+            let plain = self.twin(&above);
+            let plain = self.laid(id, plain, &moved, to, &opacity);
+            let above = match ground(mode) {
+                None => self.twin(&plain),
+                Some(ground) => {
+                    let above = self.whole(id, above, false);
+                    let above = self.beyond(id, above, &moved, to);
+                    let above = self.moved(id, above, &moved, to);
+                    let above = self.on(id, above.layers, to, ground);
+                    self.laid(id, above, &Move::to(Spot::middle()), to, &opacity)
+                }
+            };
+            return Some(self.blended_over(id, below, [above, plain], mode, filled));
+        }
+        let mut above = self.laid(id, above, &moved, to, &opacity);
         let Some(below) = below else {
             return Some(above);
         };
@@ -163,10 +244,222 @@ impl<'c> Lowering<'c> {
         })
     }
 
+    /// `above` over `below` by the apply mode `mode`, which counts what is
+    /// below as over black: where that is see-through too, the alpha is what
+    /// the two have as they are ([D469]). `above` is on the ground its mode
+    /// has, and `plain` is it without.
+    ///
+    /// [D469]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D469-an-apply-mode-counts-what-is-below-as-over-black.md
+    fn blended_over(
+        &mut self,
+        id: Id,
+        below: Picture,
+        [mut above, plain]: [Picture; 2],
+        mode: BlendMode,
+        filled: bool,
+    ) -> Picture {
+        let size = below.size;
+        above.layers[0].blend_mode = mode;
+        // These follow the usual sum where what is below is see-through.
+        const USUAL: [BlendMode; 5] = [
+            BlendMode::Screen,
+            BlendMode::Exclusion,
+            BlendMode::LinearBurn,
+            BlendMode::DarkerColor,
+            BlendMode::LighterColor,
+        ];
+        const BY_HUE: [BlendMode; 4] = [
+            BlendMode::Hue,
+            BlendMode::Saturation,
+            BlendMode::Color,
+            BlendMode::Luminosity,
+        ];
+        if BY_HUE.contains(&mode) {
+            self.note(
+                id,
+                "an apply mode of hues (by another measure of how bright one is)",
+            );
+        }
+        let alike = USUAL.contains(&mode);
+        if filled || alike {
+            above.layers.extend(below.layers);
+            return Picture {
+                size,
+                layers: above.layers,
+                single: None,
+            };
+        }
+        let below = self.single(id, below);
+        let own = self.twin(&below);
+        above.layers.extend(below.layers);
+        let colors = self.blackened(
+            id,
+            Picture {
+                size,
+                layers: above.layers,
+                single: None,
+            },
+        );
+        let alphas = [own, plain].map(|picture| self.single(id, picture));
+        let alphas = alphas.map(|picture| self.picked(id, picture, [Taken::Own(ALPHA); 3]));
+        let alpha = self.blended(id, alphas, Sum::Blended(BlendMode::Screen));
+        match mode {
+            // It may make more of a colour than there is alpha.
+            BlendMode::ColorDodge => self.rejoined(id, colors, alpha),
+            _ => self.parted(id, colors, alpha),
+        }
+    }
+
+    /// Whether what the input `name` of `id` takes is opaque all over, as
+    /// far as its tools say.
+    fn fills(&mut self, id: Id, name: &str, deep: usize) -> bool {
+        const DEEPEST: usize = 32;
+        let Source::Tool(port) = self.graph.source(id, name) else {
+            return false;
+        };
+        let id = self.past_routers(port.tool);
+        let kind = self.graph.tool(id).kind.clone();
+        if deep >= DEEPEST || self.graph.tool(id).off {
+            return false;
+        }
+        match kind.as_str() {
+            "Background" => {
+                let plain = self.graph.input(id, "EffectMask").is_none();
+                let corners = ["TopLeft", "TopRight", "BottomLeft", "BottomRight"];
+                let kind = self.choice(id, "Type");
+                plain
+                    && match kind.as_deref() {
+                        Some("Gradient") => {
+                            self.stops_of(id).iter().all(|stop| stop.color[3] >= 1.0)
+                        }
+                        None | Some("Solid") => {
+                            self.number(id, "TopLeftAlpha", 1.0).still() == Some(1.0)
+                        }
+                        Some(_) => corners.iter().all(|corner| {
+                            self.number(id, &format!("{corner}Alpha"), 1.0).still() == Some(1.0)
+                        }),
+                    }
+            }
+            "Merge" => {
+                let over = self.choice(id, "Operator").is_none_or(|how| how == "Over");
+                over && self.fills(id, "Background", deep + 1)
+            }
+            "MultiMerge" => self.fills(id, "Background", deep + 1),
+            _ => false,
+        }
+    }
+
+    /// `picture` as one layer, moved, masked and faded as the merge `id` does
+    /// it to its foreground, on a picture of the size `to`.
+    fn laid(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        moved: &Move<'_>,
+        to: [f64; 2],
+        opacity: &Channel,
+    ) -> Picture {
+        let picture = self.whole(id, picture, false);
+        let picture = self.beyond(id, picture, moved, to);
+        let picture = self.moved(id, picture, moved, to);
+        let mut picture = self.masked_by(id, picture);
+        if picture.single.is_none() {
+            // What it is matted by would fade and blend in its place.
+            picture = self.whole(id, picture, false);
+        }
+        self.faded(id, picture, opacity, "Blend")
+    }
+
+    /// What the merge `id` makes of `above` and `below` by `operator`, in a
+    /// mix of `share` of it with what is below ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md
+    fn operated(
+        &mut self,
+        id: Id,
+        operator: &str,
+        [above, below]: [Picture; 2],
+        share: &Channel,
+    ) -> Picture {
+        let [above, below] = [above, below].map(|picture| self.single(id, picture));
+        let before = (share.still() != Some(1.0)).then(|| self.twin(&below));
+        let made = match operator {
+            "Mask" => self.matted_with(id, below, above, false),
+            "Stencil" => self.matted_with(id, below, above, true),
+            "In" => self.matted_with(id, above, below, false),
+            "Held Out" => self.matted_with(id, above, below, true),
+            "Under" => {
+                let mut layers = below.layers;
+                layers.extend(above.layers);
+                Picture {
+                    size: below.size,
+                    layers,
+                    single: None,
+                }
+            }
+            // Each in what the other leaves see-through, so both whole where
+            // there is room for them.
+            "Disjoint" => {
+                let size = below.size;
+                let mut layers = above.layers;
+                if let Some(above) = layers.first_mut() {
+                    above.blend_mode = BlendMode::AlphaAdd;
+                }
+                layers.extend(below.layers);
+                let both = Picture {
+                    size,
+                    layers,
+                    single: None,
+                };
+                self.settled(id, both)
+            }
+            // Each where the other is or is not, added.
+            _ => {
+                let (own, other) = (self.twin(&above), self.twin(&below));
+                let above = self.matted_with(id, above, other, operator == "XOr");
+                let below = self.matted_with(id, below, own, true);
+                let [above, below] = [above, below].map(|picture| self.single(id, picture));
+                self.added_to(id, below, above)
+            }
+        };
+        let Some(before) = before else {
+            return made;
+        };
+        let made = self.single(id, made);
+        let made = self.faded(id, made, share, "Blend");
+        let before = self.faded(id, before, &share.scaled(-1.0, 1.0), "Blend");
+        self.added_to(id, before, made)
+    }
+
+    /// `more`, one layer, added to `below`, colours and alpha alike.
+    fn added_to(&mut self, id: Id, below: Picture, more: Picture) -> Picture {
+        self.summed(id, below, more, Sum::Blended(BlendMode::Add))
+    }
+
+    /// Two pictures that together are one of colours that keep their whole
+    /// strength where they are see-through ([D455]): `own` lies over what is
+    /// below as its alpha says, and `added` is added to that.
+    ///
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    pub(super) fn strong(&mut self, id: Id, own: Picture, added: Picture) -> Picture {
+        let size = own.size;
+        let [mut added, own] = [added, own].map(|picture| self.settled(id, picture));
+        if let Some(layer) = added.layers.first_mut() {
+            layer.blend_mode = BlendMode::Add;
+        }
+        added.layers.extend(own.layers);
+        Picture {
+            size,
+            layers: added.layers,
+            single: None,
+        }
+    }
+
     /// The layers of `id` over its background, in the order it states them:
     /// the first lies lowest. Each is shown while its switch is on.
     pub(super) fn stacked(&mut self, id: Id) -> Option<Picture> {
         let mut picture = self.wired(id, "Background");
+        let filled = self.fills(id, "Background", 0);
         for number in self.order(id) {
             let input = format!("Layer{number}.Foreground");
             let switch = format!("LayerEnabled{number}");
@@ -184,6 +477,30 @@ impl<'c> Lowering<'c> {
             let to = picture.as_ref().map_or(above.size, |below| below.size);
             let above = self.whole(id, above, false);
             let above = self.moved(id, above, &Move::to(Spot::middle()), to);
+            let names = ["ApplyMode", "Blend"].map(|name| format!("Layer{number}.{name}"));
+            let mode = self.choice(id, &names[0]).unwrap_or("Normal".into());
+            let mode = blend(&mode).unwrap_or_else(|| {
+                self.note(id, format!("the apply mode `{mode}` (put over as Normal)"));
+                BlendMode::Normal
+            });
+            let share = self.number(id, &names[1], 1.0);
+            if mode != BlendMode::Normal
+                && let Some(below) = picture.take()
+            {
+                let [above, plain] = [ground(mode), None].map(|ground| {
+                    let above = self.twin(&above);
+                    let above = match ground {
+                        Some(ground) => self.on(id, above.layers, to, ground),
+                        None => above,
+                    };
+                    let above = self.faded(id, above, &share, &names[1]);
+                    let above = self.whole(id, above, false);
+                    self.faded(id, above, &on, &switch)
+                });
+                picture = Some(self.blended_over(id, below, [above, plain], mode, filled));
+                continue;
+            }
+            let above = self.faded(id, above, &share, &names[1]);
             let mut above = match on.still() {
                 Some(_) => above,
                 None => {
@@ -237,12 +554,61 @@ impl<'c> Lowering<'c> {
         if moved.is_rest() {
             self.seen(id, &["Edges"]);
             self.shutter(id);
-            return Some(picture);
+            // Moved nowhere it is still cut to its mask, where it says so.
+            return Some(match self.fixed(id, "MultiplyByMask", 0.0) != 0.0 {
+                true => self.masked_by(id, picture),
+                false => picture,
+            });
         }
         let to = picture.size;
         let mut picture = self.whole(id, picture, false);
         picture = self.beyond(id, picture, &moved, to);
         picture = self.moved(id, picture, &moved, to);
+        Some(self.masked_by(id, picture))
+    }
+
+    /// The picture of `id`, a plugin that moves one, moved by the sliders it
+    /// states: how far from the middle, how large, how turned.
+    pub(super) fn slid(&mut self, id: Id) -> Option<Picture> {
+        let picture = self.taken(id)?;
+        let to = picture.size;
+        self.seen(id, &["Source"]);
+        self.unless(
+            id,
+            &[
+                ("pitch", 0.0),
+                ("yaw", 0.0),
+                ("cropL", 0.0),
+                ("cropR", 0.0),
+                ("cropT", 0.0),
+                ("cropB", 0.0),
+                ("motionBlur", 0.0),
+                ("blend", 0.0),
+            ],
+        );
+        let [x, y] = ["posX", "posY"].map(|name| self.number(id, name, 0.0).scaled(1.0, 0.5));
+        let zoom = self.number(id, "zoom", 1.0);
+        let size = [("scaleX", "flipH"), ("scaleY", "flipV")].map(|(name, flip)| {
+            let side = self.number(id, name, 1.0);
+            let flipped = match self.fixed(id, flip, 0.0) != 0.0 {
+                true => -1.0,
+                false => 1.0,
+            };
+            match (zoom.still(), side.still()) {
+                (Some(zoom), _) => side.scaled(zoom * flipped, 0.0),
+                (None, Some(side)) => zoom.scaled(side * flipped, 0.0),
+                (None, None) => Channel::each_frame(self.clock, CLOSE / 1e3, |frame| {
+                    zoom.at(frame) * side.at(frame) * flipped
+                }),
+            }
+        });
+        let moved = Move {
+            size,
+            turn: self.number(id, "rotate", 0.0),
+            ..Move::to(Spot::Sides(x, y))
+        };
+        let picture = self.whole(id, picture, false);
+        let picture = self.moved(id, picture, &moved, to);
         Some(self.masked_by(id, picture))
     }
 
@@ -277,6 +643,33 @@ impl<'c> Lowering<'c> {
             layers,
             single: None,
         })
+    }
+
+    /// The one of the pictures wired to `id` that its number names, another
+    /// where the number moves on ([D491]).
+    ///
+    /// [D491]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D491-a-switch-shows-the-picture-its-number-names.md
+    pub(super) fn switched_to(&mut self, id: Id) -> Option<Picture> {
+        let mut all: Option<Picture> = None;
+        for (name, shown) in self.switched(id) {
+            let Some(picture) = self.wired(id, &name) else {
+                continue;
+            };
+            if shown.still() == Some(1.0) {
+                return Some(picture);
+            }
+            let size = all.as_ref().map_or(picture.size, |all| all.size);
+            let picture = self.whole(id, picture, false);
+            let picture = self.centred(id, picture, size);
+            let mut layers = self.faded(id, picture, &shown, "Source").layers;
+            layers.extend(all.into_iter().flat_map(|all| all.layers));
+            all = Some(Picture {
+                size,
+                layers,
+                single: None,
+            });
+        }
+        all
     }
 
     /// The picture of `id` made another size, all of it stretched to it.
@@ -328,7 +721,20 @@ impl<'c> Lowering<'c> {
             false => [Channel::Still(0.5), Channel::Still(0.5)],
         };
         let mut size = match pivots && self.fixed(id, "UseSizeAndAspect", 1.0) == 0.0 {
-            true => [self.number(id, "XSize", 1.0), self.number(id, "YSize", 1.0)],
+            // Its height is what the file states of it, or else what was the
+            // size of both ([D476]).
+            //
+            // [D476]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D476-two-sizes-and-what-lies-past-the-edge.md
+            true => {
+                let high = match self.graph.input(id, "YSize").is_some() {
+                    true => {
+                        self.seen(id, &["Size"]);
+                        "YSize"
+                    }
+                    false => "Size",
+                };
+                [self.number(id, "XSize", 1.0), self.number(id, high, 1.0)]
+            }
             false => {
                 self.unless(id, &[("Aspect", 1.0)]);
                 let size = self.number(id, "Size", 1.0);
@@ -370,8 +776,28 @@ impl<'c> Lowering<'c> {
                 self.unless(port.tool, &[("Angle", 0.0), ("Size", 1.0)]);
                 Spot::Sides(x, y)
             }
+            // A published point stands for its own.
+            "PublishPoint" => {
+                if !self.enter(port.tool) {
+                    return still(usual);
+                }
+                let spot = self.spot(port.tool, "Value", usual);
+                self.leave(port.tool);
+                spot
+            }
+            // So far from a point, in widths of the picture, against the clock.
+            "Vector" => {
+                let origin = self.spot(port.tool, "Origin", [0.5, 0.5]);
+                let size = self.frame;
+                let [x, y] = self.sides_of(origin, size);
+                let far = self.number(port.tool, "Distance", 0.0);
+                let angle = self.number(port.tool, "Angle", 0.0);
+                let wide = self.fixed(port.tool, "ImageAspect", size[0] / size[1]);
+                self.on_ray([x, y], &far, &angle, wide)
+            }
             "PolyPath" | "Path" => match self.read(port.tool, "PolyLine", Wants::Other) {
                 Source::Value(Value::Polyline(line)) if !line.points.is_empty() => {
+                    let line = self.moved_path(port.tool, line);
                     Spot::Path(line, self.number(port.tool, "Displacement", 0.0))
                 }
                 _ => {
@@ -379,11 +805,68 @@ impl<'c> Lowering<'c> {
                     still(usual)
                 }
             },
+            _ if STRETCHES.contains(&kind) => {
+                if !self.enter(port.tool) {
+                    return still(usual);
+                }
+                let spot = self.spot(port.tool, "Keyframes", usual);
+                self.leave(port.tool);
+                match spot {
+                    Spot::Sides(x, y) => {
+                        let [x, y] = [x, y].map(|side| self.stretched_number(port.tool, &side));
+                        Spot::Sides(x, y)
+                    }
+                    Spot::Path(line, along) => {
+                        Spot::Path(line, self.stretched_number(port.tool, &along))
+                    }
+                }
+            }
             _ => {
                 self.modifier(id, name, kind);
                 still(usual)
             }
         }
+    }
+
+    /// The point `far` widths of a picture from `from` at `angle` degrees,
+    /// where the picture is `wide` times as wide as it is high.
+    fn on_ray(
+        &mut self,
+        from: [Channel; 2],
+        far: &Channel,
+        angle: &Channel,
+        wide: f64,
+    ) -> Spot<'c> {
+        let clock = self.clock;
+        let side = |from: &Channel, by: f64, turn: fn(f64) -> f64| match angle.still() {
+            Some(angle) if from.still().is_some() => {
+                let part = turn(angle.to_radians()) * by;
+                far.scaled(part, from.still().unwrap_or_default())
+            }
+            _ => Channel::each_frame(clock, CLOSE / 1e3, |frame| {
+                from.at(frame) + far.at(frame) * turn(angle.at(frame).to_radians()) * by
+            }),
+        };
+        let [x, y] = from;
+        Spot::Sides(side(&x, 1.0, libm::cos), side(&y, wide, libm::sin))
+    }
+
+    /// `line`, the path of the tool `id`, about the point the tool states.
+    fn moved_path(&mut self, id: Id, line: &'c Polyline) -> Cow<'c, Polyline> {
+        self.unless(id, &[("Size", 1.0), ("Angle", 0.0)]);
+        let middle = self.spot(id, "Center", [0.5, 0.5]);
+        let Spot::Sides(Channel::Still(x), Channel::Still(y)) = middle else {
+            self.note(id, "a path that moves as a whole (it stays)");
+            return Cow::Borrowed(line);
+        };
+        if [x, y] == [0.5, 0.5] {
+            return Cow::Borrowed(line);
+        }
+        let mut line = line.clone();
+        for point in &mut line.points {
+            point.at = [point.at[0] + x - 0.5, point.at[1] + y - 0.5];
+        }
+        Cow::Owned(line)
     }
 
     /// The two sides of `spot` in a picture of `size`, for what moves its
@@ -394,7 +877,7 @@ impl<'c> Lowering<'c> {
             Spot::Sides(x, y) => return [x, y],
             Spot::Path(line, along) => (line, along),
         };
-        let path = Track::new(line, size, [0.0; 2]);
+        let path = Track::new(&line, size, [0.0; 2]);
         let at = |part: f64| {
             let [x, y] = path.at(part);
             [x / size[0], 1.0 - y / size[1]]
@@ -579,9 +1062,11 @@ impl<'c> Lowering<'c> {
         // The file keys how far along the picture is at the points of the
         // path, so each key is at the next point, and the model has the
         // same: points joined by curves, at a speed along them.
-        let px = along.scaled(path.length(), 0.0);
-        let speeds = self.stream(&[&px], Kind::Numbers, number);
-        if let Stream::Animated(keys) = &speeds
+        let speeds = path.even().map(|length| {
+            let px = along.scaled(length, 0.0);
+            self.stream(&[&px], Kind::Numbers, number)
+        });
+        if let Some(Stream::Animated(keys)) = &speeds
             && let Some(points) = path.points_at(along)
             && keys.len() == points.len()
         {
@@ -616,6 +1101,45 @@ impl<'c> Lowering<'c> {
             .map(|frame| straight(clock.seconds(frame), at(along.at(frame))))
             .collect();
         Stream::Animated(keys)
+    }
+
+    /// `picture`, one layer whose colour has the alpha `alpha`, which the
+    /// input `name` of `id` gives. The application takes such a colour as it
+    /// is, not less for its alpha, so what the alpha does not cover of it is
+    /// added to what is below ([D455]). That is nothing where it is `black`.
+    ///
+    /// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
+    pub(super) fn thinned(
+        &mut self,
+        id: Id,
+        picture: Picture,
+        alpha: &Channel,
+        name: &str,
+        black: bool,
+    ) -> Picture {
+        if alpha.still() == Some(1.0) || black {
+            return self.faded(id, picture, alpha, name);
+        }
+        let picture = self.whole(id, picture, false);
+        let mut picture = self.faded(id, picture, alpha, name);
+        let Some(layer) = picture.layers.first() else {
+            return picture;
+        };
+        let mut added = Layer {
+            id: self.numbers.next(),
+            blend_mode: BlendMode::Add,
+            ..layer.clone()
+        };
+        let rest = alpha.scaled(-1.0, 1.0);
+        let rest = self.stream(&[&rest], Kind::Numbers, |v| {
+            Kept::Number(v.first().copied().unwrap_or_default().clamp(0.0, 1.0))
+        });
+        if let Some(Child::Property(opacity)) = transform_of(&mut added).children.last_mut() {
+            opacity.value = rest;
+        }
+        picture.layers.insert(0, added);
+        picture.single = None;
+        picture
     }
 
     /// `picture`, one layer, as opaque as `opacity` says, which the input
@@ -690,16 +1214,27 @@ pub(super) fn vector(v: &[f64]) -> Kept {
 }
 
 /// A path in px, with how long it is up to each of its points.
+///
+/// How far along it something is counts in shares of the picture, those of
+/// its width and of its height alike ([D455]), so not in px unless the
+/// picture is square.
+///
+/// [D455]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md
 struct Track {
     /// The curves, `reach` times as small, so that how closely they are
     /// measured does not hang on their size.
     curves: Vec<CubicBez>,
     /// How far the path goes from the corner of the picture, in px.
     reach: f64,
-    /// The length up to each point, as small; the first is 0.
+    /// The same curves in shares of the picture, as small as their own reach.
+    shares: Vec<CubicBez>,
+    /// The length of those up to each point; the first is 0.
     lengths: Vec<f64>,
 }
 
+/// How far the model may be from where the file has something on a path, in
+/// px, for the path to stay one.
+const OFF: f64 = 0.5;
 /// How far from the corner of the picture a path may go, in px.
 const FARTHEST: f64 = 1e9;
 
@@ -741,23 +1276,62 @@ impl Track {
             .fold(1.0, |reach: f64, point| {
                 reach.max(point.x.abs()).max(point.y.abs())
             });
+        let share = kurbo::Affine::scale_non_uniform(1.0 / to[0].max(1.0), 1.0 / to[1].max(1.0));
+        let mut shares: Vec<CubicBez> = curves.iter().map(|curve| share * *curve).collect();
+        let far = shares
+            .iter()
+            .flat_map(|curve| [curve.p0, curve.p1, curve.p2, curve.p3])
+            .fold(1.0, |far: f64, point| {
+                far.max(point.x.abs()).max(point.y.abs())
+            });
         let mut lengths = vec![0.0];
         let mut total = 0.0;
-        for curve in &mut curves {
+        for (curve, share) in curves.iter_mut().zip(&mut shares) {
             *curve = kurbo::Affine::scale(1.0 / reach) * *curve;
-            total += curve.arclen(ARC);
+            *share = kurbo::Affine::scale(1.0 / far) * *share;
+            total += share.arclen(ARC);
             lengths.push(total);
         }
         Track {
             curves,
             reach,
+            shares,
             lengths,
         }
     }
 
-    /// How long the path is, in px.
+    /// How long the path is, in shares.
     fn length(&self) -> f64 {
-        self.lengths.last().copied().unwrap_or_default() * self.reach
+        self.lengths.last().copied().unwrap_or_default()
+    }
+
+    /// How long the path is in px, where each part of it is as much of that
+    /// as it is of its length in shares, within [`OFF`] px; `None` where it
+    /// is not, so that going along it evenly is not the same in both.
+    fn even(&self) -> Option<f64> {
+        /// How many places of each curve are compared.
+        const PLACES: u32 = 8;
+        let px: Vec<f64> = self.curves.iter().map(|curve| curve.arclen(ARC)).collect();
+        let (whole, length) = (px.iter().sum::<f64>(), self.length());
+        let mut before = 0.0;
+        for (i, (curve, px)) in self.curves.iter().zip(&px).enumerate() {
+            for place in 1..=PLACES {
+                let part = f64::from(place) / f64::from(PLACES);
+                let shares = self.lengths[i] + (self.lengths[i + 1] - self.lengths[i]) * part;
+                let along = before + px * part;
+                if (along * length - shares * whole).abs() * self.reach > OFF * length {
+                    return None;
+                }
+                let here = curve.eval(curve.inv_arclen(px * part, ARC));
+                let there = self.at(shares / length.max(f64::MIN_POSITIVE));
+                let off = (here.x * self.reach - there[0]).hypot(here.y * self.reach - there[1]);
+                if off > OFF {
+                    return None;
+                }
+            }
+            before += px;
+        }
+        Some(whole * self.reach)
     }
 
     /// Whether it goes straight from its first point to its last.
@@ -775,7 +1349,7 @@ impl Track {
 
     /// The point `part` of the way along.
     fn at(&self, part: f64) -> [f64; 2] {
-        let length = part.clamp(0.0, 1.0) * self.length() / self.reach;
+        let length = part.clamp(0.0, 1.0) * self.length();
         let i = self
             .lengths
             .partition_point(|l| *l <= length)
@@ -787,7 +1361,7 @@ impl Track {
         let t = match rest <= 0.0 || whole <= 0.0 {
             true => 0.0,
             false if rest >= whole => 1.0,
-            false => curve.inv_arclen(rest, ARC),
+            false => self.shares[i].inv_arclen(rest, ARC),
         };
         let point = curve.eval(t);
         [point.x * self.reach, point.y * self.reach]
@@ -800,8 +1374,7 @@ impl Track {
         if whole <= 0.0 {
             return None;
         }
-        let near =
-            |i: usize, part: f64| (self.lengths[i] * self.reach / whole - part).abs() < ON_POINT;
+        let near = |i: usize, part: f64| (self.lengths[i] / whole - part).abs() < ON_POINT;
         let mut points: Vec<usize> = Vec::new();
         for (_, part) in along.keys() {
             let next = match points.last() {

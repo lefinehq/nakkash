@@ -4,8 +4,9 @@
 //!
 //! - **Order.** An expression may read another property with an expression.
 //!   The read waits ([`nakkash_expr::Missing::Pending`]); the bake evaluates
-//!   that one at the time asked, remembers it, and runs the first again. A
-//!   cycle, or a chain deeper than [`MAX_DEPTH`], is reported.
+//!   that one at the time asked, remembers it, and runs the first again. In
+//!   a cycle, a property read while it is evaluated gives its value beneath
+//!   the expression ([D449]). A chain deeper than [`MAX_DEPTH`] is reported.
 //! - **Failure.** An expression that throws, reads what the import cannot
 //!   know, or reads one that failed, is not baked, with why; the map keeps
 //!   the keys under it. The original likewise stops using an expression
@@ -34,6 +35,7 @@
 //!   `textTotal` set ([`Bakes::parts`], [D64]).
 //!
 //! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D038-expressions-are-baked-at-import.md
+//! [D449]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D449-a-cycle-of-expressions-reads-the-value-beneath.md
 //! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D064-a-selector-may-choose-each-part-by-its-own-amount.md
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -86,6 +88,24 @@ impl Ask {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Layouts {
     measured: BTreeMap<AskKey, Result<[f64; 4], String>>,
+    /// The texts a format's own expressions read the size of.
+    texts: BTreeMap<((u32, u32), bool), TextAt>,
+}
+
+/// A text whose size an expression of the format's own reads, before its
+/// layers are made ([`crate::format::Layered::texts`]): which layer it became,
+/// and how that lies in its picture.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextAt {
+    /// Which text it is: its composition among the file's, and its place in
+    /// that.
+    pub of: (u32, u32),
+    /// The rectangle its layer covers.
+    pub ask: Ask,
+    /// Where the layer's own start lies in the picture, in px.
+    pub from: [f64; 2],
+    /// How much the layer is scaled.
+    pub scale: [f64; 2],
 }
 
 impl Layouts {
@@ -97,6 +117,29 @@ impl Layouts {
     /// Keeps what was measured for `ask`.
     pub fn insert(&mut self, ask: &Ask, rect: Result<[f64; 4], String>) {
         self.measured.insert(ask.key(), rect);
+    }
+
+    /// Keeps which layers `texts` became.
+    pub fn know(&mut self, texts: &[TextAt]) {
+        self.texts.extend(
+            texts
+                .iter()
+                .map(|text| ((text.of, text.ask.extents), text.clone())),
+        );
+    }
+
+    /// The left, top, right and bottom of the text `of` in its picture, in
+    /// px, if it was measured, or why it could not be; with `boxes`, those of
+    /// the boxes behind its words.
+    pub(crate) fn text(&self, of: (u32, u32), boxes: bool) -> Option<Result<[f64; 4], &str>> {
+        let text = self.texts.get(&(of, boxes))?;
+        let rect = match self.get(&text.ask)? {
+            Ok(rect) => rect,
+            Err(why) => return Some(Err(why)),
+        };
+        let [x, y, wide, high] = *rect;
+        let at = |axis: usize, px: f64| text.from[axis] + px * text.scale[axis];
+        Some(Ok([at(0, x), at(1, y), at(0, x + wide), at(1, y + high)]))
     }
 
     /// How many asks were measured.

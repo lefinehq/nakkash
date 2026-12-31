@@ -73,7 +73,7 @@ fn brute_with(
 ) -> Pixels {
     let read = |x: f64, y: f64| match edges {
         Edges::Transparent => pixels.sample(x, y),
-        Edges::Repeat => pixels.sample_repeating(x, y),
+        Edges::Repeat | Edges::Mirror => pixels.sample_repeating(x, y),
     };
     let mut out = pixels.clone();
     let w = usize::from(pixels.width());

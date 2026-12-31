@@ -67,6 +67,7 @@ fn a_blur_along_rows_leaves_columns_alone() {
         ParamValue::Number(10.0),
         ParamValue::Choice(1),
         ParamValue::Choice(0),
+        ParamValue::Choice(0),
     ];
     gaussian_blur(&mut pixels, &values, &ONE);
     assert!(pixels.get(10, 9)[3] == 0.0 && pixels.get(10, 11)[3] == 0.0);
@@ -77,6 +78,7 @@ fn a_blur_along_rows_leaves_columns_alone() {
 fn a_blur_scales_with_the_layer() {
     let values = [
         ParamValue::Number(10.0),
+        ParamValue::Choice(0),
         ParamValue::Choice(0),
         ParamValue::Choice(0),
     ];
@@ -114,6 +116,90 @@ fn repeated_edges_keep_a_solid_solid() {
     );
     gaussian(&mut faded, [3.0, 3.0], Edges::Transparent);
     assert!(faded.get(0, 0)[3] < 0.6);
+}
+
+/// A picture of 8 px a side with a white column on its left, 3 px and 2 px
+/// from the corner of a grid with room all round.
+fn in_a_grid() -> (Pixels, Space) {
+    let mut pixels = Pixels::transparent(14, 12);
+    for y in 2..10 {
+        for x in 3..11 {
+            let level = if x == 3 { 1.0 } else { 0.25 };
+            pixels.data_mut()[y * 14 + x] = [level, level, level, 1.0];
+        }
+    }
+    let space = Space {
+        transform: Affine::translate((3.0, 2.0)),
+        bounds: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+        ..Space::default()
+    };
+    (pixels, space)
+}
+
+#[test]
+fn repeated_edges_are_those_of_the_layer_s_box() {
+    let values = [
+        ParamValue::Number(10.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(0),
+    ];
+    let (mut pixels, space) = in_a_grid();
+    gaussian_blur(&mut pixels, &values, &space);
+    // The same picture on a grid of its own.
+    let (whole, _) = in_a_grid();
+    let own: Vec<Pixel> = (2..10)
+        .flat_map(|y| (3..11).map(move |x| (x, y)))
+        .map(|(x, y)| whole.get(x, y))
+        .collect();
+    let mut own = Pixels::from_data(8, 8, own);
+    gaussian(&mut own, [3.0, 3.0], Edges::Repeat);
+    for y in 0..12 {
+        for x in 0..14 {
+            let (at, expected) = (pixels.get(x, y), own.get(x - 3, y - 2));
+            let inside = (3..11).contains(&x) && (2..10).contains(&y);
+            let expected = if inside { expected } else { [0.0; 4] };
+            let off = at.iter().zip(expected).map(|(a, b)| (a - b).abs());
+            assert!(
+                off.fold(0.0, f32::max) < 1e-4,
+                "{x},{y}: {at:?} {expected:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mirrored_edges_are_the_picture_turned_over_on_them() {
+    // Three of the picture side by side, those beside it turned over.
+    let level = |x: usize| [x as f32 / 8.0, (x * x) as f32 / 64.0, 0.5, 1.0];
+    let own: Vec<Pixel> = (0..8).map(level).collect();
+    let turned = || own.iter().rev();
+    let wide: Vec<Pixel> = turned().chain(&own).chain(turned()).copied().collect();
+    let mut wide = Pixels::from_data(24, 1, wide);
+    let mut pixels = Pixels::from_data(8, 1, own.clone());
+    gaussian(&mut pixels, [1.5, 0.0], Edges::Mirror);
+    gaussian(&mut wide, [1.5, 0.0], Edges::Mirror);
+    for x in 0..8 {
+        let (at, expected) = (pixels.get(x, 0), wide.get(x + 8, 0));
+        let off = at.iter().zip(expected).map(|(a, b)| (a - b).abs());
+        assert!(off.fold(0.0, f32::max) < 1e-5, "{x}: {at:?} {expected:?}");
+    }
+}
+
+#[test]
+fn what_is_drawn_past_the_box_is_not_cut_to_it() {
+    let values = [
+        ParamValue::Number(10.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(0),
+    ];
+    let (mut pixels, space) = in_a_grid();
+    pixels.data_mut()[0] = [1.0; 4];
+    let mut grid = pixels.clone();
+    gaussian_blur(&mut pixels, &values, &space);
+    gaussian(&mut grid, [3.0, 3.0], Edges::Repeat);
+    assert_eq!(pixels.data(), grid.data());
 }
 
 #[test]
@@ -1044,59 +1130,48 @@ fn alphas(pixels: &Pixels, y: usize) -> Vec<f32> {
 }
 
 #[test]
-fn a_thick_fill_loses_half_the_choke_on_each_side_and_keeps_its_colour() {
-    let mut pixels = square(15, 3, 12, [0.2, 0.4, 0.6]);
+fn a_choke_moves_a_thick_fills_edge_in_and_keeps_its_colour() {
+    let mut pixels = square(31, 5, 26, [0.2, 0.4, 0.6]);
     simple_choker(&mut pixels, &[ParamValue::Number(4.0)], &ONE);
-    // The choke is the disc's width across: the 9 px square loses 2 px on
-    // each side, not 4; its colour stays.
-    assert_eq!(
-        alphas(&pixels, 7),
-        [vec![0.0; 5], vec![1.0; 5], vec![0.0; 5]].concat()
-    );
-    assert_eq!(pixels.get(7, 7), [0.2, 0.4, 0.6, 1.0]);
-    assert_eq!(pixels.get(7, 4), [0.0; 4]);
+    // Blurred by 1.6 px, the matte crosses the middle of its top third
+    // 1.5 px inside the edge at x 5, between the centres of px 6 and 7.
+    let row = alphas(&pixels, 15);
+    assert_eq!(row[..5], [0.0; 5]);
+    assert!(row[5] < 0.1 && row[6] < 0.5 && row[7] > 0.6, "{row:?}");
+    assert!(row[15] > 0.999, "{row:?}");
+    let [r, g, b, a] = pixels.get(15, 15);
+    for (got, straight) in [(r, 0.2), (g, 0.4), (b, 0.6)] {
+        assert!((got / a - straight).abs() < 1e-5, "{got} of {a}");
+    }
 }
 
 #[test]
-fn a_line_thinner_than_the_disc_fades_rather_than_vanishing() {
-    // A 1 px opaque line down the middle, and a choke of 1.75: the disc is
-    // wider than the line, but its radius, 0.875 px, is under a px, so the
-    // line keeps the eighth of it the radius falls short of a whole px by.
-    // A radius of the whole choke would have eroded it to nothing.
-    let mut pixels = Pixels::transparent(9, 9);
-    for y in 0..9 {
-        pixels.data_mut()[y * 9 + 4] = [1.0; 4];
-    }
-    simple_choker(&mut pixels, &[ParamValue::Number(1.75)], &ONE);
-    assert_eq!(
-        alphas(&pixels, 4),
-        [vec![0.0; 4], vec![0.125], vec![0.0; 4]].concat()
-    );
-    assert_eq!(pixels.get(4, 4), [0.125; 4]);
-    // A line 3 px wide keeps its middle whole and its sides an eighth.
-    let mut pixels = Pixels::transparent(9, 9);
-    for y in 0..9 {
-        for x in 3..6 {
-            pixels.data_mut()[y * 9 + x] = [1.0; 4];
+fn a_choke_clears_a_flat_matte_up_to_two_thirds_and_stretches_the_rest() {
+    for (level, kept) in [
+        (0.5, 0.0),
+        (2.0 / 3.0, 0.0),
+        (0.75, 0.25),
+        (0.9, 0.7),
+        (1.0, 1.0),
+    ] {
+        let mut pixels = Pixels::made(9, 9, |_| [level * 0.5, 0.0, 0.0, level]);
+        simple_choker(&mut pixels, &[ParamValue::Number(1.75)], &ONE);
+        // To the frame's edge too, which chokes nothing.
+        for (x, y) in [(4, 4), (0, 0)] {
+            let [r, _, _, a] = pixels.get(x, y);
+            assert!((a - kept).abs() < 1e-5, "{level}: {a}");
+            assert!((r - kept * 0.5).abs() < 1e-5, "{level}: {r}");
         }
     }
-    simple_choker(&mut pixels, &[ParamValue::Number(1.75)], &ONE);
-    assert_eq!(
-        alphas(&pixels, 4),
-        [vec![0.0; 3], vec![0.125, 1.0, 0.125], vec![0.0; 3]].concat()
-    );
 }
 
 #[test]
-fn a_fractional_choke_mixes_the_whole_discs_either_side() {
-    let mut pixels = square(15, 3, 12, [1.0; 3]);
-    simple_choker(&mut pixels, &[ParamValue::Number(0.5)], &ONE);
-    // A quarter of the way to a 1 px radius: the edge ring keeps 3/4.
-    let row = alphas(&pixels, 7);
-    assert_eq!(row[3], 0.75);
-    assert_eq!(row[4], 1.0);
-    assert_eq!(row[2], 0.0);
-    assert_eq!(pixels.get(3, 7), [0.75; 4]);
+fn a_choke_adds_nothing_where_the_matte_was_thin() {
+    // A faint px in an opaque fill is lifted by the blur, not by the choke.
+    let mut pixels = Pixels::made(21, 21, |_| [1.0; 4]);
+    pixels.data_mut()[10 * 21 + 10] = [0.25; 4];
+    simple_choker(&mut pixels, &[ParamValue::Number(6.0)], &ONE);
+    assert!(pixels.get(10, 10)[3] <= 0.25);
 }
 
 #[test]
@@ -1121,10 +1196,11 @@ fn a_choke_is_measured_in_the_layer_px_its_scale_draws() {
     // 3 layer px across, half of it each side, at twice the size.
     assert_eq!(
         simple_choker_plan(&[ParamValue::Number(-3.0)], &doubled),
-        SimpleChoker {
-            radius: 3.0,
-            spread: true
-        }
+        SimpleChoker::Spread { radius: 3.0 }
+    );
+    assert_eq!(
+        simple_choker_plan(&[ParamValue::Number(5.0)], &doubled),
+        SimpleChoker::Choke { sigma: 4.0 }
     );
     let mut pixels = square(9, 2, 7, [1.0; 3]);
     let before = pixels.clone();
@@ -1181,12 +1257,12 @@ fn naive_morph_line(line: &[f32], radius: f32, op: fn(f32, f32) -> f32, edges: E
         if idx < 0 {
             match edges {
                 Edges::Transparent => 0.0,
-                Edges::Repeat => line[0],
+                Edges::Repeat | Edges::Mirror => line[0],
             }
         } else if idx >= n as isize {
             match edges {
                 Edges::Transparent => 0.0,
-                Edges::Repeat => line[n - 1],
+                Edges::Repeat | Edges::Mirror => line[n - 1],
             }
         } else {
             line[idx as usize]
@@ -1536,6 +1612,7 @@ fn minimax_edge_mode_controls_border_shrink_and_scales_per_axis() {
             operation: MinimaxOperation::MaximumThenMinimum,
             channel: MinimaxChannel::Color,
             edges: Edges::Repeat,
+            round: false,
         }
     );
 
@@ -1865,4 +1942,55 @@ fn glass_preserves_translucent_alpha_and_handles_over_black_heights_and_nan() {
     );
     assert_eq!(p_nan_r[3], 0.5);
     assert_eq!(p_nan_r[0], 0.0);
+}
+
+#[test]
+fn a_disc_grows_a_dot_into_a_disc() {
+    let mut pixels = Pixels::transparent(15, 13);
+    let at = 6 * 15 + 7;
+    pixels.data_mut()[at] = [1.0; 4];
+    let values = [
+        ParamValue::Number(4.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+    ];
+    let space = Space::default();
+    minimax(&mut pixels, &values, &space);
+    for (i, pixel) in pixels.data().iter().enumerate() {
+        let (x, y) = ((i % 15) as f32 - 7.0, (i / 15) as f32 - 6.0);
+        // How much of the px at the end of its row the disc covers.
+        let reach = (16.0 - y * y).max(0.0).sqrt();
+        let wanted = if x.abs() <= reach.floor() && y.abs() <= 4.0 {
+            1.0
+        } else if x.abs() == reach.floor() + 1.0 && y.abs() <= 4.0 {
+            reach.fract()
+        } else {
+            0.0
+        };
+        assert!((pixel[3] - wanted).abs() < 1e-6, "{x} {y}: {pixel:?}");
+    }
+}
+
+#[test]
+fn a_disc_wider_than_the_picture_takes_the_most_of_it() {
+    let mut pixels = Pixels::transparent(4, 3);
+    pixels.data_mut()[5] = [0.5, 0.0, 0.0, 1.0];
+    let values = [
+        ParamValue::Number(900.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+        ParamValue::Choice(1),
+    ];
+    minimax(&mut pixels, &values, &Space::default());
+    assert!(
+        pixels
+            .data()
+            .iter()
+            .all(|pixel| *pixel == [0.5, 0.0, 0.0, 1.0])
+    );
 }

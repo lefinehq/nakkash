@@ -78,9 +78,9 @@ fn box_blur_alpha(src: &[f32], width: usize, height: usize, r: usize) -> Vec<f32
 }
 
 /// Whether `light-sweep` amplifies 8-bit input rounding past `fast` quality's
-/// two-level bound ([D435]).
+/// two-level bound ([D502]).
 ///
-/// [D435]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D435-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
 pub(crate) fn light_sweep_steep(values: &[ParamValue]) -> bool {
     let intensity = number(values, 0).max(0.0);
     let width = number(values, 3);

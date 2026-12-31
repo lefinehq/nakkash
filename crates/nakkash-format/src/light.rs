@@ -59,11 +59,15 @@ impl Named for LightKind {
 }
 
 /// The keys and rows a spot light takes beyond every light's.
-const SPOT: [&str; 6] = [
+const SPOT: [&str; 10] = [
     "radius",
     key::FALLOFF,
     "cone",
     "cone-feather",
+    "cone-spill",
+    "shadow",
+    "shadow-softness",
+    "shadow-bias",
     "target",
     "target-z",
 ];
@@ -91,8 +95,9 @@ pub static LIGHT_KINDS: [LightKind; 4] = [
         name: "spot",
         takes: &SPOT,
         doc: "a point light within a cone of `cone` degrees about the light's Z axis, its edge \
-              softened over `cone-feather`; it turns to shine towards its `target` when it \
-              sets or animates one",
+              softened over `cone-feather` inside it and `cone-spill` past it; it turns to \
+              shine towards its `target` when it sets or animates one, and casts shadows where \
+              `shadow` is above 0",
     },
 ];
 
@@ -137,7 +142,7 @@ impl Named for Falloff {
 
 /// Every falloff, in the order the drawing side's table follows; the
 /// first, `none`, is a light's unless it says otherwise.
-pub static FALLOFFS: [Falloff; 3] = [
+pub static FALLOFFS: [Falloff; 5] = [
     Falloff {
         name: "none",
         doc: "it does not fade: as strong at any distance",
@@ -150,6 +155,15 @@ pub static FALLOFFS: [Falloff; 3] = [
         name: "inverse-square",
         doc: "it fades as light does, by the square of the distance, kept finite at the light: \
               `r² / (r² + d²)`, so half at `radius`",
+    },
+    Falloff {
+        name: "inverse",
+        doc: "it fades with the distance, whole at `radius` and stronger within it: `r / d`",
+    },
+    Falloff {
+        name: "square-law",
+        doc: "it fades with the square of the distance, whole at `radius` and stronger within \
+              it: `(r / d)²`",
     },
 ];
 

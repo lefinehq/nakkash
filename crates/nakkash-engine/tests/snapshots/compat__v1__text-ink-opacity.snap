@@ -2,14 +2,14 @@
 source: crates/nakkash-engine/tests/compat.rs
 expression: meaning
 ---
-frame 0: eb8e08eecde17457
+frame 0: f295a2f6fe8b837f
   hollow [1 0 0 1 240 113.28] 240,90 | 0,-23.28 | 1,1 | 0 | 1 | 1
   solid [1 0 0 1 240 184.55] 240,170 | 0,-14.55 | 1,1 | 0 | 1 | 1
 
-frame 11: 1cc0879f7763ffbc
+frame 11: 69848e0114ed721b
   hollow [1 0 0 1 240 113.28] 240,90 | 0,-23.28 | 1,1 | 0 | 1 | 1
   solid [1 0 0 1 240 184.55] 240,170 | 0,-14.55 | 1,1 | 0 | 1 | 1
 
-frame 23: 7586be92ce8a7de3
+frame 23: 05cb4cb210b38954
   hollow [1 0 0 1 240 113.28] 240,90 | 0,-23.28 | 1,1 | 0 | 1 | 1
   solid [1 0 0 1 240 184.55] 240,170 | 0,-14.55 | 1,1 | 0 | 1 | 1

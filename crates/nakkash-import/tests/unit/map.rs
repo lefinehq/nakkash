@@ -1105,6 +1105,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let import = imported(vec![
             group(
@@ -1463,6 +1464,58 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    /// A grid's lines are 1 px thinner than its border says, about the
+    /// middle of the px its points name; its cells keep their size.
+    #[test]
+    fn a_grid_takes_its_lines_as_they_are_drawn() {
+        let point = |x: f64, y: f64| Control::Point {
+            default: vec![x, y],
+        };
+        let definition = EffectDefinition {
+            name: "Grid".into(),
+            parameters: vec![
+                parameter("ADBE Grid-0000", Control::Layer),
+                parameter("ADBE Grid-0001", point(0.5, 0.5)),
+                parameter("ADBE Grid-0003", point(0.6, 0.6)),
+                parameter("ADBE Grid-0006", slider(5.0, 0.0, 4000.0)),
+            ],
+        };
+        let at = |x: f64, y: f64| Stream::Static(Value::Vector2([x, y]));
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Grid",
+                    vec![
+                        Child::Property(property("ADBE Grid-0001", at(0.0, 0.0))),
+                        Child::Property(property("ADBE Grid-0003", at(0.5, 0.5))),
+                        Child::Property(number("ADBE Grid-0006", 2.0)),
+                    ],
+                ),
+                group("ADBE Grid", vec![]),
+            ],
+            vec![("ADBE Grid", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["grid"], 1, "{fx}");
+        assert_eq!(fx[1]["grid"], 4, "the definition's own border: {fx}");
+        let number = |i: usize, key: &str, dim: usize| {
+            let n = fx[i][key][dim].as_f64();
+            n.unwrap_or_else(|| panic!("{key} {dim} of {fx}"))
+        };
+        for dim in 0..2 {
+            // From 0 to half the layer, and from its middle a tenth on.
+            let half = number(0, "corner", dim) - number(0, "anchor", dim);
+            let tenth = number(1, "corner", dim) - number(1, "anchor", dim);
+            assert!((tenth * 5.0 - half).abs() < 1e-3, "{fx}");
+            let middle = number(1, "anchor", dim) - number(0, "anchor", dim);
+            assert!((middle - half).abs() < 1e-3, "{fx}");
+            // Points of whole px lie half a px in.
+            assert_eq!(number(0, "anchor", dim).rem_euclid(1.0), 0.5, "{fx}");
+        }
+        assert!(import.mapping.by_what().is_empty());
+    }
+
     /// A block dissolve takes its completion as a share and its blocks in
     /// px; a feather, which it does not draw, is reported.
     #[test]
@@ -1574,6 +1627,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let definition = EffectDefinition {
             name: "Noise".into(),
@@ -2031,6 +2085,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let keyed = property(
             "ADBE Fill-0005",
@@ -3348,6 +3403,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let import = imported(vec![group(
             "ADBE CurvesCustom",
@@ -3444,6 +3500,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let import = imported(vec![group(
             "ADBE HUE SATURATION",
@@ -3503,6 +3560,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let definition = EffectDefinition {
             name: "Color Balance (HLS)".into(),
@@ -3663,6 +3721,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let data = crate::map::levels::tests::data(0, [IDENTITY; 5]);
         let effect = group(
@@ -3833,6 +3892,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let ramp_def = EffectDefinition {
             name: "Gradient Ramp".into(),
@@ -3943,6 +4003,7 @@ mod effects {
             continuous: false,
             auto_bezier: false,
             roving: false,
+            progress: Vec::new(),
         };
         let slider = |default, min, max| Control::Slider {
             default,
@@ -4055,6 +4116,7 @@ fn a_layer_with_a_source_keeps_its_anchor_in_fractions_of_it() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     // A 300 by 200 solid anchored at a quarter of its width and its foot,
     // the same solid with keys and a bent path, a null over a 100 by 100
@@ -4235,6 +4297,7 @@ fn a_star_maps_its_rows_settings_and_defaults_and_reports_an_unknown_direction()
             ]),
             star(vec![]),
             star(vec![("ADBE Vector Shape Direction", number(2.0))]),
+            star(vec![("ADBE Vector Shape Direction", number(4.0))]),
             Child::Group(group("ADBE Vector Graphic - Fill", vec![])),
         ],
     ))];
@@ -4254,6 +4317,11 @@ fn a_star_maps_its_rows_settings_and_defaults_and_reports_an_unknown_direction()
     );
     // Left out, a star is the original's default: five points, 100 and 50 px.
     assert_eq!(shapes[1], serde_json::json!({ "star": 5 }));
+    // The first of the two buttons, pressed.
+    assert_eq!(
+        shapes[2],
+        serde_json::json!({ "star": 5, "direction": "clockwise" })
+    );
     let found: Vec<(&str, &str)> = import
         .mapping
         .unsupported
@@ -4603,6 +4671,7 @@ fn text_path_options_name_the_mask_and_become_style_keys() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let imported = |mask: u32| {
         let mut sample = sample_project();
@@ -4885,6 +4954,7 @@ fn how_tracking_applies_is_reported_only_where_there_is_tracking() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let reported = |track_type: Stream, tracking: Option<f64>| {
         tracked(Some(track_type), tracking)
@@ -5332,6 +5402,7 @@ fn a_text_animators_depth_is_its_z_or_reported() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     // What is reported of per-character 3D, and the animator's `z`.
     let imported_as = |match_name: &str, value: Stream, three_d: bool, shuffled: bool| {
@@ -5976,6 +6047,7 @@ fn effect_compositing_opacity_maps_to_mix_and_reports_other_options() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let import_with_builtin = |builtin_children: Vec<Child>| {
         let mut sample = sample_project();
@@ -6090,6 +6162,7 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "CC Composite".into(),
@@ -6289,6 +6362,7 @@ fn maps_adbe_minimax_parameters_and_defaults() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "ADBE Minimax".into(),
@@ -6491,6 +6565,7 @@ fn maps_adbe_roughen_edges_parameters_modes_and_defaults() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "ADBE Roughen Edges".into(),
@@ -6732,6 +6807,7 @@ fn echo_maps_parameters_and_operators() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "Echo".into(),
@@ -6905,6 +6981,7 @@ fn emboss_maps_direction_relief_contrast_blend_and_compositing_mix() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "Emboss".into(),
@@ -7039,6 +7116,7 @@ fn path_stroke_maps_masks_settings_percentages_and_implicit_first_mask() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let definition = EffectDefinition {
         name: "Stroke".into(),
@@ -7399,6 +7477,7 @@ fn apc_shatter_maps_extrusion_camera_and_lighting_and_reports_active_shatter() {
         continuous: false,
         auto_bezier: false,
         roving: false,
+        progress: Vec::new(),
     };
     let plain = Options {
         plain: true,
@@ -7572,6 +7651,69 @@ fn zigzag_modifier_maps_size_ridges_and_points() {
     assert_eq!(zz["zigzag"], json!(14));
     assert_eq!(zz["ridges"], json!(7));
     assert_eq!(zz["points"], json!("smooth"));
+}
+
+/// The buttons of a shape's direction stand beside its name, so the project
+/// stores the property hidden (D452).
+#[test]
+fn a_direction_counts_though_it_is_hidden() {
+    use crate::model::{Child, LayerKind};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let ellipse = |code: f64| {
+        let mut direction = property("ADBE Vector Shape Direction", number(code));
+        direction.hidden = true;
+        let direction = vec![Child::Property(direction)];
+        Child::Group(group("ADBE Vector Shape - Ellipse", direction))
+    };
+    let mut shape = layer(1, "Shape", vec![]);
+    shape.kind = LayerKind::Shape;
+    let mut items: Vec<Child> = [1.0, 2.0, 3.0].map(ellipse).into();
+    items.push(Child::Group(group("ADBE Vector Graphic - Fill", vec![])));
+    shape.properties.children = vec![Child::Group(group("ADBE Root Vectors Group", items))];
+    let project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
+    let imp = import(&project, &Options::default()).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let shapes = &imp.json["layers"][0]["shapes"];
+    let runs = [0, 1, 2].map(|i| shapes[i]["direction"].as_str().unwrap_or("clockwise"));
+    assert_eq!(runs, ["clockwise", "clockwise", "counterclockwise"]);
+}
+
+#[test]
+fn a_bloat_filter_maps_its_amount_as_a_share() {
+    use crate::model::{Child, LayerKind};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let mut shape = layer(1, "Shape", vec![]);
+    shape.kind = LayerKind::Shape;
+    let amount = property("ADBE Vector PuckerBloat Amount", number(-35.0));
+    shape.properties.children = vec![Child::Group(group(
+        "ADBE Root Vectors Group",
+        vec![
+            Child::Group(group("ADBE Vector Shape - Rect", vec![])),
+            Child::Group(group(
+                "ADBE Vector Filter - PB",
+                vec![Child::Property(amount)],
+            )),
+            Child::Group(group("ADBE Vector Graphic - Stroke", vec![])),
+        ],
+    ))];
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
+    let imp = import(&project, &options).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    assert_eq!(imp.json["layers"][0]["shapes"][1]["bloat"], json!(-0.35));
 }
 
 #[test]

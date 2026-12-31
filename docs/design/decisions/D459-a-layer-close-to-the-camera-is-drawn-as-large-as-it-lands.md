@@ -1,0 +1,5 @@
+### D459. A layer close to the camera is drawn as large as it lands
+
+- **Context:** a 3D layer is drawn once on a buffer of its own and laid through the camera from there. That buffer magnified the layer's own px at most 4 times, however large they landed. A letter that flies past the camera lands 20 times as large and more, and showed as the 4 times enlarged picture it was: soft edges, steps in its curves. The original draws its outline at the size it has on the frame.
+- **Decision:** past 4 times the buffer is as fine as the layer lands, for as long as it has no more px than two frames. Only the part of the layer the frame sees is on it, so a layer that fills the frame needs about one. Past that it is as fine as two frames allow, and never less than 4 times. A layer whose density a scene sets, and what blurs its layer while it lays it, keep the limit of 4.
+- **Measured:** of the titles of [D457](D457-the-rest-of-the-titles-of-a-drp.md), the one whose letters drop past the camera matches the original's own frames by it. A layer that lands at most 4 times as large is drawn as before, bit for bit.

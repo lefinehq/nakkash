@@ -71,7 +71,10 @@ export type CheckRule =
   | "text_hold"
   | "easing"
   | "contrast"
-  | "overlap";
+  | "overlap"
+  | "no_frame"
+  | "upscale"
+  | "small_text";
 
 /** Per-layer check rule overrides (`"intended"` suppresses findings on that rule). */
 export type CheckOverrides = Partial<Record<CheckRule, "intended">>;
@@ -180,6 +183,8 @@ export interface TextStyle {
   paint?: "fill-over-stroke" | "stroke-over-fill";
   tracking?: number;
   kerning?: boolean | "metrics" | "optical" | "none";
+  /** Kerns by pair of characters for optical kerning, in thousandths of an em. */
+  "optical-pairs"?: Record<string, number>;
   "horizontal-scale"?: number;
   "vertical-scale"?: number;
   leading?: number | "auto";
@@ -287,6 +292,10 @@ export interface ShapeItem {
   "gradient-fill"?: GradientStop[];
   "gradient-stroke"?: GradientStop[];
   type?: "linear" | "radial";
+  /** How colour and opacity mix between gradient stops that are not equally opaque. */
+  mix?: "premultiplied" | "straight";
+  /** Which way round a `rect`, `ellipse` or `star` runs. */
+  direction?: "clockwise" | "counterclockwise";
   start?: Point2D;
   end?: Point2D;
   trim?: [number, number] | number;
@@ -304,9 +313,14 @@ export interface EffectItem {
   hidden?: boolean;
   anim?: AnimMap;
   "gaussian-blur"?: number;
+  /** What a `gaussian-blur` averages: the values as they are, or light. */
+  space?: "gamma" | "linear";
   "box-blur"?: number;
   "directional-blur"?: number;
   "radial-blur"?: number;
+  prism?: number;
+  "simplex-noise"?: number;
+  "row-slip"?: number;
   "lens-distortion"?: number;
   grain?: number;
   "drop-shadow"?: ColorValue;
@@ -428,6 +442,12 @@ export interface LayerDoc {
   radius?: number;
   cone?: number;
   "cone-feather"?: number;
+  "cone-spill"?: number;
+  shadow?: number;
+  "shadow-softness"?: number;
+  "shadow-bias"?: number;
+  "sweep-start"?: number;
+  "sweep-end"?: number;
   ambient?: number;
   diffuse?: number;
   specular?: number;
@@ -437,9 +457,15 @@ export interface LayerDoc {
   "rim-power"?: number;
   bands?: number;
   "band-softness"?: number;
+  "specular-color"?: ColorValue;
+  "two-sided"?: number;
   extrude?: number;
   bevel?: number;
   side?: ColorValue;
+  "bevel-depth"?: number;
+  "bevel-out"?: number;
+  "bevel-back"?: number;
+  roll?: number;
 
   // Check & camera visibility
   check?: CheckOverrides;

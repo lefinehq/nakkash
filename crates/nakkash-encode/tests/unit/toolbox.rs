@@ -38,7 +38,7 @@ fn frame(n: u32, noise: u32) -> Frame {
 
 /// Every packet of `count` frames through `rate`, and the configuration.
 fn encode(rate: RateControl, count: u32, noise: u32) -> (Vec<Packet>, DecoderConfig) {
-    let mut toolbox = Toolbox::new(SPEC, System::H264, VideoQuality::Web, rate).unwrap();
+    let mut toolbox = Toolbox::new(SPEC, System::H264, VideoQuality::Web, rate, 240).unwrap();
     let mut packets = Vec::new();
     for n in 0..count {
         packets.extend(toolbox.encode(&frame(n, noise)).unwrap());
@@ -59,7 +59,7 @@ fn a_ceiling_never_reached_leaves_the_quality_alone() {
     let rate = RateControl::Quality {
         ceiling: Some(high),
     };
-    let mut toolbox = Toolbox::new(SPEC, System::H264, VideoQuality::Web, rate).unwrap();
+    let mut toolbox = Toolbox::new(SPEC, System::H264, VideoQuality::Web, rate, 240).unwrap();
     let mut packets = Vec::new();
     for n in 0..60 {
         packets.extend(toolbox.encode(&frame(n, 0)).unwrap());
@@ -164,6 +164,7 @@ fn a_switch_at_a_size_whose_level_follows_the_rate_keeps_one_stream() {
         RateControl::Quality {
             ceiling: Some(ceiling),
         },
+        240,
     )
     .unwrap();
     let mut packets = Vec::new();

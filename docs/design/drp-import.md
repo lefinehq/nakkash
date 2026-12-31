@@ -1,4 +1,4 @@
-Status: Draft · 2026-12-24
+Status: Draft · 2026-12-29
 
 # `.drp` import
 
@@ -32,42 +32,63 @@ Several timelines are a choice: the import lists them, and `--comp` takes one by
 |---|---|
 | Timeline: frame, rate, length, tracks | A composition, the clips of a higher track over those of a lower |
 | Clip: place, in point | A layer over the same time |
-| Files, stills | Footage, fitted into the frame |
+| Files, stills | Footage, laid into the frame as the clip says: fitted, filling it, stretched or as large as it is |
 | Clip of nodes: title, generator | A layer that shows its composition |
 | Compound clip, a timeline on another | A layer that shows that timeline's composition; its sound, a clip of its own, a composition of the sounds alone |
 | Multicam clip | A layer that shows the angle the clip names |
-| Zoom, position | `scale`, `position` |
-| Crop on the right | `mask` |
-| Composite mode | `blend` |
-| Cross dissolve | Fades of the clips. The clip going out stays whole under one that covers the frame |
+| Position, zoom, anchor, rotation, flips | `position`, `scale`, `anchor`, `rotate` |
+| Pitch, yaw | A `corner-pin` |
+| Crop and its softness | `mask` and its `feather` |
+| Opacity, composite mode | `opacity`, `blend` |
+| Fades of a clip | Keys of `opacity` |
+| Speed, backwards and still too | `stretch`, or a keyed `time-remap` where it changes |
+| Dissolves | Fades of the clips; one that adds or takes the lighter of both is a layer of its own with that `blend`; one that blurs has a `gaussian-blur` |
+| Wipes and irises | A keyed `mask` on the clip that comes in |
+| Push, slide, split, barn door | Keys of `position`; a clip that parts is a layer for each part |
+| Dip to colour | A black over both |
 | Sound clips; an even crossfade of 0 dB | Audio layers; `volume` that rises and falls at every frame |
 
 ## What is reported and left out
 
-- **Settings of a clip** other than those above, each by its number and value: keyed ones, opacity, rotation, anchor and the other sides of a crop, scaling, stabilisation, volume. No file at hand shows which number is which.
-- **Speed.** A clip that does not play as fast as its source plays at 100 %; the report says how fast it should, where a straight line gives that.
+- **Settings of a clip** other than those above, each by its number and value: keyed ones, a lens correction, stabilisation, volume.
+- **Speed of a sound**, which plays at 100 %, and a change of speed along a curve.
 - **Effects** and plug-ins, by their names.
 - **Colour grades**, of a clip or of a whole timeline: that there is one, not what it does ([D411](decisions/D411-a-drp-import-says-where-it-leaves-out-a-grade.md)). Those of groups of clips, and of a generator in the media, are not looked at.
-- **Adjustment clips**, and a composition of nodes over what a clip shows. The composition can be imported by itself.
-- **Transitions** other than the two above, which are cuts, and the curve of any.
-- **Composite modes** without a counterpart: subtract, divide, lighter and darker colour, and those that make a matte.
-- **Subtitles**, clips in further layers of a track, a second sound of a file, and the switches of a track, whose meaning is not known: a track that is switched off may be drawn.
+- **Adjustment clips**.
+- **Parts of a composition of nodes** that have no counterpart, each by its name: in a scene, the shadows of letters and of cylinders and those a directional light throws, and plug-ins ([`.comp` import](comp-import.md)).
+- **Transitions** made of nodes or by a plug-in, which are cuts, and what is changed of any: its angle, border or curve. A wipe between pictures of which one leans is a cut too.
+- **Composite modes** that make a matte.
+- **Subtitles**, clips in further layers of a track and a second sound of a file.
 
 ## How sure each part is
 
-No project at hand came with an original render. What is read rests on the files.
+Projects made for it in the original application, each clip different in one setting, are compared with the application's own frames without loss ([D455](decisions/D455-what-the-originals-own-frames-of-a-drp-settle.md)). What such a pair shows is certain; the rest rests on the files.
 
-| What | How it is known |
-|---|---|
-| Place, length and in point of clips, start and length of a timeline | Agree with each other in every timeline at hand, sources of another rate too |
-| Which file, timeline, angle or composition a clip shows | Ids that match |
-| Position, crop on the right | One project: its positions come to whole pixels, and the two halves of its split screen meet |
-| Zoom | The same project, three clips: two equal numbers of the filter that holds the position |
-| Composite modes | The numbers of the application's published guide for scripts. Difference and two that make a matte occur |
-| That up is positive | The same guide; no frame shows it |
-| That a picture fits into the frame unless set otherwise | The application's default. A project can set another, which is not read |
-| That a cross dissolve is even | Assumed, from its name |
-| That the 0 dB crossfade is even in level | Assumed, from its name |
+A case is the same where in none of its compared frames more than 0.3 % of the pixels differ by more than 40 of 255 levels in a channel, nor the largest channel by 1.5 levels on average. Titles are mostly black, so for them it also takes that less than 1 % of what is drawn differs so by more than its edges.
+
+| What | Cases | The same | What differs |
+|---|---|---|---|
+| Settings of a clip: opacity, rotation, position, zoom, anchor, flips, crop, lean, how it is fitted | 38 | 37 | A lens correction |
+| The same, stronger and together | 29 | 28 | A lean past the eye |
+| Composite modes | 32 | 30 | Hue and saturation, by 2 levels |
+| Transitions, 16 to 9 | 26 | 25 | The edge of a spiral, by its smoothing |
+| Transitions, 9 to 16 | 19 | 17 | The edges of a spiral and a push |
+| Transitions between clips that do not fill the frame, over other tracks | 23 | 23 | |
+| Speed, frame rates, mixed frames, fades | 14 | 14 | |
+| Timelines in timelines, compound clips, clips and tracks that are off | 29 | 29 | |
+| Plain texts: ten fonts, sides, lines, tracking | 53 | 53 | |
+| Compositions of nodes: backgrounds, shapes, masks, merges, blurs, colours | 60 | 59 | A `BrightnessContrast` of everything at once, by 2 levels |
+| Keys, paths and modifiers, and compositions over a clip | 19 | 19 | |
+| Shading elements: outlines, shadows, boxes, softness | 48 | 45 | A glow without an end, a gradient on a box or on a whole text |
+| Offsets, see-through colours, slanted faces | 44 | 44 | |
+| Eases, letters in turns, masks on a tool, channel operations | 44 | 42 | A division by nothing; letters that take turns over two lines |
+| Gradients, dashes, sizes and slants of letters | 47 | 41 | Gradients on boxes, a glow without an end, the dots of one dotted line |
+| Alignment, frames, vectors, lean of texts | 32 | 31 | Lines a frame wraps |
+| Fades and offsets of what has a hole or an alpha | 44 | 44 | |
+| One setting each of a text, a follower, a merge, a shape or a filter ([D456](decisions/D456-texts-of-a-composition-of-nodes-stand-in-space.md)) | 312 | 284 | A gradient on a box (11); an edge grown by a few px (7); a directional blur of another kind or with a glow (3); a square brush (2); five others |
+| The titles the application comes with, as they are | 111 | 111 | |
+
+Not compared, since the application's interface for scripts makes none or the free version draws none: adjustment clips, keys on a clip's own settings, changed transitions, subtitles, colour grades, sound, a lens correction, and titles of the application that nobody changed, of which a file holds the name alone.
 
 ## Where it is
 
@@ -79,6 +100,7 @@ No project at hand came with an original render. What is read rests on the files
 | What a clip changes of its picture | `drp/settings.rs` |
 | The model, and the tree `inspect` prints | `drp/model.rs`, `drp/tree.rs` |
 | Layers from clips | `drp/layers.rs` |
+| The shapes of transitions | `drp/joins.rs` |
 | Fades, crops and files, shared with the other formats of timelines | `timeline.rs` |
 
-To support a setting the report names by number, find files that differ in it alone, then read it in `settings.rs` and say in `layers.rs` what it does.
+To support a setting the report names by number, make projects that differ in it alone and render them in the original, then read it in `settings.rs` and say in `layers.rs` what it does.
