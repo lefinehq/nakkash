@@ -1,1 +1,1 @@
-- `grid` now centres lines on integer `anchor` pixels, uses effective width `border - 1` (`border / 2` below 2, 0 at 0), and integrates exact 2D box-filtered coverage (`lx + ly - lx * ly`) over each pixel's layer footprint on CPU and GPU (D508).
+- `grid` draws lines thinner than 1 px as thin as they are, and none at `border` 0, where it drew a line half seen. Its edges stay one pixel of the picture soft at any size, and crossing lines cover the exact share of a pixel, on the processor and the graphics card (D508).

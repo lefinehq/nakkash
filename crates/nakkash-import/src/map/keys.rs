@@ -24,8 +24,9 @@ pub(crate) enum Convert {
     Level,
     /// A number in an effect's own units, times the scene's units per one.
     Times(f64),
-    /// A number, less this: a size the original draws that much smaller
-    /// than it says.
+    /// A number, less this, but never less than half of what it says: a
+    /// line the original draws that much thinner, and fades rather than
+    /// loses when it is thin.
     Less(f64),
     /// A number in an effect's own units, times this share of the width of
     /// the layer's effect space, in px: a size the original measures
@@ -101,12 +102,28 @@ impl Convert {
 
     /// What the scene takes away from the project's value times
     /// [`Convert::factor`] for the component `dim`; speeds ignore it.
-    pub(crate) fn offset(self, dim: usize) -> f64 {
+    fn offset(self, dim: usize) -> f64 {
         match self {
             Convert::Sized { origin, .. } => origin[dim.min(1)],
             Convert::LightAngle => -270.0,
-            Convert::Less(n) => n,
             _ => 0.0,
+        }
+    }
+
+    /// The project's number `n` as the scene's, for the component `dim`.
+    fn scene(self, n: f64, dim: usize) -> f64 {
+        match self {
+            Convert::Less(k) => (n - k).max(n / 2.0),
+            _ => n * self.factor(dim) - self.offset(dim),
+        }
+    }
+
+    /// The scene's number `n` as the project's, for the component `dim`:
+    /// what [`Convert::scene`] makes `n` of.
+    pub(crate) fn project(self, n: f64, dim: usize) -> f64 {
+        match self {
+            Convert::Less(k) => (n + k).min(n * 2.0),
+            _ => (n + self.offset(dim)) / self.factor(dim),
         }
     }
 
@@ -153,7 +170,7 @@ impl Convert {
 
     /// The scene value of `value`, or `None` when it is not of this kind.
     pub(crate) fn value(self, value: &Value) -> Option<Json> {
-        let scene = |n: f64, dim| n * self.factor(dim) - self.offset(dim);
+        let scene = |n: f64, dim| self.scene(n, dim);
         match (self, value) {
             (
                 Convert::Number

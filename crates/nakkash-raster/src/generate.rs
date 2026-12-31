@@ -339,11 +339,10 @@ pub struct GridLines {
 }
 
 impl GridLines {
-    /// The geometric width of a grid line in the layer's coordinates:
-    /// `border - 1` for `border >= 2` (matching `(border / 2 - d).clamp(0, 1)`
-    /// at 1× pixel pitch) and `border / 2` below 2, clamped at 0.
+    /// How wide a line is drawn, in the layer's coordinates: the border as
+    /// it is, and nothing below 0.
     pub fn line_width(&self) -> f32 {
-        (self.border - 1.0).max(0.5 * self.border).max(0.0)
+        self.border.max(0.0)
     }
 
     /// The footprint of one output pixel in the layer's coordinates along
@@ -413,8 +412,8 @@ pub(crate) fn grid(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         ((periods * w + o1 + o2) / px).clamp(0.0, 1.0)
     };
     each_in_layer(pixels, back, |[x, y], under, at| {
-        let lx = line((x - 0.5) - anchor[0], cell[0], pixel_step[0]);
-        let ly = line((y - 0.5) - anchor[1], cell[1], pixel_step[1]);
+        let lx = line(x - anchor[0], cell[0], pixel_step[0]);
+        let ly = line(y - anchor[1], cell[1], pixel_step[1]);
         let on = lx + ly - lx * ly;
         let on = if cells { 1.0 - on } else { on };
         composite(operation, under, color, on * opacity, at)

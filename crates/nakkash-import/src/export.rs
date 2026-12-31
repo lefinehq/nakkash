@@ -348,7 +348,7 @@ fn project_value(
         .components()
         .iter()
         .enumerate()
-        .map(|(i, n)| (n + convert.offset(i)) / convert.factor(i))
+        .map(|(i, n)| convert.project(*n, i))
         .collect();
     if numbers.iter().any(|n| !n.is_finite()) {
         return Err("a value that is not a finite number".into());
