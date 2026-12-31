@@ -8,6 +8,7 @@
 
 use vello_cpu::kurbo::{Affine, Point, Rect};
 
+use crate::ToLayer;
 use crate::effect::Space;
 use crate::pixels::Pixels;
 
@@ -16,7 +17,7 @@ use crate::pixels::Pixels;
 pub(crate) struct Pen<'a> {
     pixels: &'a mut Pixels,
     transform: Affine,
-    back: Affine,
+    back: ToLayer,
     bounds: Option<Rect>,
     /// How many pixels of the grid a px of the layer is.
     scale: f64,
@@ -51,7 +52,7 @@ impl<'a> Pen<'a> {
         Pen {
             pixels,
             transform: space.transform,
-            back: space.transform.inverse(),
+            back: space.to_layer(),
             bounds: space.bounds,
             scale,
             half: thickness * scale / 2.0,
@@ -100,7 +101,7 @@ impl<'a> Pen<'a> {
     /// Lays `color` with `cover` over the grid's pixel `(x, y)`.
     fn lay(&mut self, x: i64, y: i64, color: [f32; 4], cover: f32) {
         if let Some(bounds) = self.bounds {
-            let at = self.back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+            let at = self.back.pixel(x as usize, y as usize);
             if !bounds.contains(at) {
                 return;
             }

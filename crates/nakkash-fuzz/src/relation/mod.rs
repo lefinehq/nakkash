@@ -165,10 +165,10 @@ pub const RELATIONS: [Relation; 14] = [
                  the two sample edges' coverage differently, so the mean and the share past a \
                  level are bounded, never the largest (calibrated: at most a mean of 0.2 and \
                  0.3 % past 32 levels); a scene that draws on the grid of px it runs on, by an \
-                 effect of `transform::ON_THE_GRID`, dashes repeating within 2 px or an \
-                 extrusion a point light shades, is left out, as twice the px draw it \
-                 otherwise, and so is one whose root camera draws a 3D layer, whose depth \
-                 twice the px do not double",
+                 effect of `transform::ON_THE_GRID`, a non-linear `channel-combiner`, dashes \
+                 repeating within 2 px or an extrusion a point light shades, is left out, as \
+                 twice the px draw it otherwise, and so is one whose root camera draws a 3D \
+                 layer, whose depth twice the px do not double",
     },
     Relation {
         name: "remap-identity",
@@ -188,9 +188,10 @@ pub const RELATIONS: [Relation; 14] = [
                  `transform::GAINS` set past its most is left out, as it multiplies that \
                  rounding too, and so is one whose lights shade a layer by more than \
                  `transform::MOST_LIGHT_GAIN`, or with an effect of `transform::CUTS`, which \
-                 jumps where a level crosses a value, or with a `grade` steep near black; a \
+                 jumps where a level crosses a value, or with a `grade` steep near black, or with \
+                 a `glass` whose slope, refraction or lighting amplifies a level past the rule; a \
                  layer a steep blend lays is drawn in floats at either quality (D274, D341, \
-                 D309, D364, D375)",
+                 D309, D364, D375, D394)",
     },
     Relation {
         name: "still-blur",

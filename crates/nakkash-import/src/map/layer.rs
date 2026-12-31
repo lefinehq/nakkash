@@ -20,10 +20,22 @@ use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
 use crate::format::EffectSpace;
 use crate::model::{
-    AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer, LayerKind,
-    LightType, Property, Source, Stream, TrackMatte, Value,
+    AlphaMode, AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer,
+    LayerKind, LightType, Property, Source, Stream, TrackMatte, Value,
 };
 use nakkash_format::shorthand::MatteMode;
+
+/// The scene's `alpha` shorthand for non-default footage alpha interpretation.
+fn alpha_json(alpha: AlphaMode) -> Option<Json> {
+    match alpha {
+        AlphaMode::Straight => None,
+        AlphaMode::Premultiplied { color: [0, 0, 0] } => Some(json!("premultiplied")),
+        AlphaMode::Premultiplied { color: [r, g, b] } => {
+            Some(json!(format!("premultiplied #{r:02X}{g:02X}{b:02X}")))
+        }
+        AlphaMode::Ignore => Some(json!("ignore")),
+    }
+}
 
 /// The scene's matte mode for a project's track matte, none without one,
 /// or the file's code for a kind the scene has no mode for.
@@ -136,7 +148,7 @@ impl<'p> Walk<'p> {
             && matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
             && !layer.switches.three_d
             && !layer.switches.adjustment;
-        let place = Place {
+        let mut place = Place {
             at: format!("{comp_name}/{}", layer.name),
             clock: Clock {
                 start: layer.start_time,
@@ -181,6 +193,12 @@ impl<'p> Walk<'p> {
         out.keys.insert("id".into(), json!(ids[&layer.id]));
         let replaced = replacing_effect(layer);
         self.content(layer, source, replaced, &mut out, &place);
+        // A flat continuously rasterised vector image layer runs its effects
+        // over the composition it sits in, in that composition's coordinates
+        // (D517). Masks and anchor still use `source_unit`.
+        if out.keys.contains_key("continuous") && !layer.switches.three_d {
+            place.size = place.comp_size;
+        }
         // A layer that plays a file, and one that may play its
         // composition's sound.
         let plays = out.keys.contains_key(AUDIO);
@@ -513,6 +531,7 @@ impl<'p> Walk<'p> {
                         false => pivot(self, out, Some(&why)),
                     };
                 }
+                let is_vector = matches!(file, Media::Vector(..));
                 let (key, path) = match file {
                     Media::Vector(path, vector) => {
                         self.vector(footage, vector, continuous, out, place);
@@ -538,6 +557,9 @@ impl<'p> Walk<'p> {
                 out.keys.insert(key.into(), json!(path));
                 out.keys
                     .insert("box".into(), json!([footage.width, footage.height]));
+                if !is_vector && let Some(alpha) = alpha_json(footage.alpha) {
+                    out.keys.insert("alpha".into(), alpha);
+                }
                 self.mark_media(item, Some(stored), key, true, None, out);
                 self.mapping.count(&format!("footage: {key}"), Fate::Mapped);
                 if footage.pixel_aspect != 1.0 {
@@ -608,6 +630,9 @@ impl<'p> Walk<'p> {
         out.keys.insert(key.into(), Json::Null);
         out.keys
             .insert("box".into(), json!([footage.width, footage.height]));
+        if let Some(alpha) = alpha_json(footage.alpha) {
+            out.keys.insert("alpha".into(), alpha);
+        }
         self.mark_media(item, stored, key, false, Some(why), out);
     }
 

@@ -28,6 +28,7 @@ use nakkash_format::Result;
 use vello_cpu::kurbo::Affine;
 
 use crate::accel::{Accelerator, Surface};
+use crate::effect::Effect;
 use crate::identity::{Id, Identities};
 use crate::list::{Layer, Node};
 use crate::memory;
@@ -239,7 +240,10 @@ fn count(
         matches!(
             n,
             Node::Layer(l)
-                if l.adjust && l.blend.steep() && l.opacity > 0.0 && !l.effects.is_empty()
+                if l.adjust
+                    && (l.blend.steep() || l.effects.iter().any(Effect::steep))
+                    && l.opacity > 0.0
+                    && !l.effects.is_empty()
         )
     });
     for (i, node) in nodes.iter().enumerate() {
@@ -255,10 +259,12 @@ fn count(
         };
         // Each drawing inside, with whether it is drawn with float colours.
         let mut inner: Vec<(&[Node], bool)> = Vec::new();
-        for input in layer.effects.iter().filter_map(|effect| effect.input()) {
-            let input = std::slice::from_ref(&**input);
-            if drawn_alone(input, ids, seen) {
-                inner.push((input, inner_floats));
+        for effect in &layer.effects {
+            if let Some(input) = effect.input() {
+                let input = std::slice::from_ref(&**input);
+                if drawn_alone(input, ids, seen) {
+                    inner.push((input, inner_floats || effect.steep()));
+                }
             }
         }
         if let Some(matte) = &layer.matte {
@@ -271,9 +277,12 @@ fn count(
             || drawn_alone(&layer.children, ids, seen)
         {
             // The moments of a shutter, the body of a finished layer, and a
-            // steep-blended layer are drawn with float colours at either
-            // quality ([`Layer::shutter`], [`crate::blend::BlendMode::steep`]).
-            inner.push((&layer.children, inner_floats || layer.shutter));
+            // steep-blended layer or effect are drawn with float colours at
+            // either quality ([`Layer::shutter`], [`crate::blend::BlendMode::steep`],
+            // [`Effect::steep`]). An adjusting layer's children are its region
+            // mask rather than its floated effect input.
+            let steep_fx = !layer.adjust && layer.effects.iter().any(Effect::steep);
+            inner.push((&layer.children, inner_floats || layer.shutter || steep_fx));
         }
         for (nodes, floats) in inner {
             count(nodes, floats, ids, left, seen);

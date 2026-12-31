@@ -85,6 +85,7 @@ mod stroke;
 mod style;
 mod stylize;
 pub mod taper;
+mod to_layer;
 mod total;
 mod vector;
 
@@ -140,7 +141,7 @@ pub use list::{
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
 pub use noise::{Clipping as NoiseClipping, Noise};
-pub use picture::Picture;
+pub use picture::{Picture, unmatte_to_premultiplied};
 pub use pixels::{Pixel, Pixels, footprint};
 pub use plan::{
     Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, PLANS, Passes, Plan,
@@ -164,6 +165,7 @@ pub use style::{
     WidthSpace,
 };
 pub use taper::{TAPER_UNITS, Taper, TaperEnd, TaperUnits, WAVE_UNITS, Wave, WaveUnits};
+pub use to_layer::ToLayer;
 pub use total::{Total, TotalPiece};
 pub use vector::{Level as VectorLevel, Streak as VectorStreak, VectorBlur};
 /// The geometry and font types display lists are made of: vocabulary crates

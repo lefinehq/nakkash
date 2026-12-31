@@ -1,0 +1,1 @@
+- Flat adjusting layers whose effects read pixels past the frame edge as transparent now widen their input buffer over off-frame content below, matching the original's edges for displaced and blurred footage while leaving bounded adjusting layers below unapplied outside the frame ([D515](docs/design/decisions/D515-adjusting-layer-widens-below-for-off-frame-reads.md)).

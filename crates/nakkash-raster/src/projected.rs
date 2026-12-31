@@ -27,7 +27,7 @@ use skrifa::{FontRef, GlyphId, MetadataProvider};
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
 
 use crate::echo::EchoSample;
-use crate::effect::{Effect, Reach};
+use crate::effect::{Effect, Reach, SpillPasses};
 use crate::homography::Homography;
 use crate::list::{Clip, Finish, GlyphDraw, Layer, LayerMask, Node};
 use crate::par;
@@ -47,6 +47,25 @@ const MAX_FRAMES: f64 = 2.0;
 
 /// The longest side of a projected layer's buffer, in px.
 pub(crate) const MAX_SIDE: f64 = 8192.0;
+
+/// Maximum full-box buffer pixel area for choosing a perspective map's scale
+/// from its finite layer box instead of the viewport-clipped region ([D398]).
+///
+/// [D398]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D398-projected-buffers-fix-scale-and-mipmap-alignment-under-translation.md
+const MAX_BOX_PIXELS: f64 = 4096.0 * 4096.0;
+
+/// Coarsest mipmap level whose `2^level` block grid `Plan::made` aligns buffer
+/// origins to when not snapped to the canvas grid ([D398]).
+///
+/// [D398]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D398-projected-buffers-fix-scale-and-mipmap-alignment-under-translation.md
+const MAX_ALIGN_LEVEL: u32 = 6;
+
+/// Maximum absolute buffer coordinate (in px) for anchoring mipmap block
+/// alignment to a finite layer box's origin while keeping exact `f64`
+/// integer arithmetic ([D399]).
+///
+/// [D399]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D399-projected-buffers-anchor-mipmap-alignment-to-finite-layer-boxes.md
+const MAX_ANCHOR: f64 = (1u64 << 44) as f64;
 
 /// The clear px kept round a buffer, so its content's edges fade out
 /// inside it as they are sampled, and kernels a px or two wide on its grid
@@ -190,16 +209,23 @@ pub(crate) fn extent(layer: &Layer) -> Extent {
 /// a corner pin lays is drawn ([D89]).
 ///
 /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
-pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
-    let content = match layer.bounds {
+fn content_extent(layer: &Layer) -> Extent {
+    match layer.bounds {
         Some(bounds) => Extent::Box(bounds),
         None => nodes_extent(&layer.children),
-    };
+    }
+}
+
+fn extent_from(layer: &Layer, content: Extent, effects: &[Effect]) -> Extent {
     let drawn = after_effects(content, effects, layer.bounds, Some(layer));
     match layer.clip_after(effects) {
         Some(clip) => drawn.within(clip_box(&clip)),
         None => drawn,
     }
+}
+
+pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
+    extent_from(layer, content_extent(layer), effects)
 }
 
 /// Where `extent` draws once `effects` have run on it, for a layer whose
@@ -295,7 +321,26 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
         .iter()
         .fold(Extent::Nothing, |drawn, node| match node {
             Node::Layer(layer) if layer.adjust => {
-                after_effects(drawn, &layer.effects, layer.bounds, None).union(drawn)
+                if layer.opacity <= 0.0 || layer.effects.is_empty() {
+                    return drawn;
+                }
+                let grown = after_effects(drawn, &layer.effects, layer.bounds, None);
+                if layer.children.is_empty() {
+                    return drawn.union(grown);
+                }
+                let region = nodes_extent(&layer.children);
+                let placed = match &layer.projection {
+                    Some(projection) => std::iter::once(&projection.matrix)
+                        .chain(&projection.samples)
+                        .fold(Extent::Nothing, |all, map| all.union(region.projected(map))),
+                    None => region.moved(layer.transform),
+                };
+                let bounded = match placed {
+                    Extent::Nothing => Extent::Nothing,
+                    Extent::Box(rect) => grown.within(rect),
+                    Extent::Everywhere => grown,
+                };
+                drawn.union(bounded)
             }
             Node::Layer(layer) => {
                 let own = extent(layer);
@@ -450,24 +495,6 @@ pub(crate) fn grid_reach(layer: &Layer) -> Option<f64> {
 }
 
 /// How far the drawing of `layer` reads from each point it shows, in its
-/// own units, as its masks and `effects`, the first of its own, run on its
-/// buffer: `None` when one reads anywhere in its box.
-pub(crate) fn reach_of(layer: &Layer, effects: &[Effect]) -> Option<f64> {
-    let masks = mask_reach(&layer.masks);
-    let reads_orig = effects.iter().any(Effect::reads_original);
-    let mut on_pixels = effects
-        .iter()
-        .skip_while(|e| !reads_orig && e.movement().is_some());
-    on_pixels.try_fold(masks, |sum, effect| match effect.movement() {
-        Some(_) => None,
-        None => match effect.reach() {
-            Reach::Within(by) => Some(sum + f64::from(by)),
-            Reach::Bounds | Reach::Grows(_) | Reach::Anywhere => None,
-        },
-    })
-}
-
-/// How far the drawing of `layer` reads from each point it shows, in its
 /// own units, as its masks and effects run on its buffer: `None` when
 /// some effect reads anywhere in its box.
 pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
@@ -498,14 +525,16 @@ pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
 pub(crate) const LANDED_REACH: f64 = 8.0;
 
 /// The scale a flat layer is drawn at when drawing it at the size it
-/// lands at would not be exact ([D76]): its own size, in buffer px per unit
-/// of its coordinates. That is when what holds it (`parent`, to the
+/// lands at would not be exact ([D76], [D505]): its own size, in buffer px
+/// per unit of its coordinates. That is when what holds it (`parent`, to the
 /// canvas) shrinks it and one of its effects reads less than
 /// [`LANDED_REACH`] px of the canvas round each pixel, and none reads its
-/// whole box or beyond; `None` otherwise, and for a layer with motion
-/// blur of a drawing made once, which is laid as moves.
+/// whole box or beyond; `None` otherwise, and for an adjusting, crossing,
+/// projected, or motion-blurred layer.
+///
+/// [D505]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D505-shrunk-fine-reach-layers-draw-whole-at-fast.md
 pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
-    if !layer.motion.is_empty() || layer.projection.is_some() {
+    if layer.adjust || layer.crossing || !layer.motion.is_empty() || layer.projection.is_some() {
         return None;
     }
     let least = |a: Affine| {
@@ -528,6 +557,24 @@ pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
         Reach::Bounds | Reach::Grows(_) | Reach::Anywhere => false,
     });
     (shrink < 1.0 - 1e-9 && own > 0.0 && local && fine).then_some(own)
+}
+
+/// The product of `layer`'s leading movement effects that fold into its
+/// children's transform (matching [`crate::render::Steps::of`]).
+pub(crate) fn leading_move(layer: &Layer) -> Affine {
+    if layer
+        .effects
+        .iter()
+        .any(|e| e.reads_original() || e.is_echo())
+    {
+        return Affine::IDENTITY;
+    }
+    layer
+        .effects
+        .iter()
+        .take_while(|e| e.movement().is_some())
+        .filter_map(Effect::movement)
+        .fold(Affine::IDENTITY, |done, next| next.transform * done)
 }
 
 /// The density a layer drawn as pixels ([`Layer::rasterized`])
@@ -557,9 +604,44 @@ pub(crate) fn own_px(layer: &Layer, parent: Affine) -> Option<f64> {
 pub(crate) fn holds_own_px(children: &[Node], transform: Affine) -> bool {
     children.iter().any(|child| match child {
         Node::Layer(layer) => {
+            if layer.adjust || layer.crossing || !layer.finishes.is_empty() || layer.opacity <= 0.0
+            {
+                return false;
+            }
             own_px(layer, transform).is_some()
                 || (layer.projection.is_none()
-                    && holds_own_px(&layer.children, transform * layer.transform))
+                    && holds_own_px(
+                        &layer.children,
+                        transform * layer.transform * leading_move(layer),
+                    ))
+        }
+        Node::Path(_) | Node::Glyphs(_) | Node::Image(_) | Node::Sphere(_) => false,
+    })
+}
+
+/// Whether a layer among `children`, drawn in the coordinates `transform`
+/// takes to the grid, or a layer under one, is drawn whole at its own
+/// size ([`whole_scale`], [D76], [D505]). Like [`holds_own_px`], such a
+/// layer is laid on the float canvas (`open == 0`), so any isolated
+/// ancestor is laid via `floated` / `alone` rather than held open in the
+/// vello context.
+///
+/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
+/// [D505]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D505-shrunk-fine-reach-layers-draw-whole-at-fast.md
+pub(crate) fn holds_whole_scale(children: &[Node], transform: Affine) -> bool {
+    children.iter().any(|child| match child {
+        Node::Layer(layer) => {
+            if layer.adjust || layer.crossing || !layer.finishes.is_empty() || layer.opacity <= 0.0
+            {
+                return false;
+            }
+            whole_scale(layer, transform).is_some()
+                || (layer.projection.is_none()
+                    && own_px(layer, transform).is_none()
+                    && holds_whole_scale(
+                        &layer.children,
+                        transform * layer.transform * leading_move(layer),
+                    ))
         }
         Node::Path(_) | Node::Glyphs(_) | Node::Image(_) | Node::Sphere(_) => false,
     })
@@ -615,6 +697,133 @@ pub(crate) struct Plan {
     pub(crate) filter: Filter,
 }
 
+#[derive(Clone, Copy)]
+enum ReachMode<'a> {
+    Flat(Option<f64>),
+    Steps(&'a Layer, &'a [Effect]),
+}
+
+/// The region of `layer`'s plane a buffer must hold for `effects` (a prefix
+/// of `layer.effects`) to produce exact pixels on `seen_box` ([D500]).
+///
+/// Mirrors `Painter::widened_grid` ([D187]) in layer coordinates: when every
+/// effect from `start` on has a bounded local reach (`Reach::Within`), step
+/// `k` needs `needs[k]` intersected with the layer's extent at step `k` when
+/// `k == start` or `effects[k - 1].spills().is_some()`, and `needs[0]`
+/// otherwise so an effect that reads the buffer's edges keeps the full reach.
+/// Multi-pass spilling blurs also retain the intermediate-pass rectangles
+/// needed so energy written past `needs[k]` on one pass is not dropped before
+/// a later pass reads it back ([`SpillPasses`]).
+/// Falls back to the full bounded `extent` (or `seen_box` when unbounded)
+/// whenever an effect from `start` on moves pixels, reads globally, or
+/// overflows `f64`.
+///
+/// [D187]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D187-a-widened-grid-holds-only-what-later-effects-read.md
+/// [D500]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D500-projected-buffers-bound-spilling-effects-step-by-step.md
+fn step_region(layer: &Layer, effects: &[Effect], extent: Extent, seen_box: Rect) -> Option<Rect> {
+    let flat_none = || match extent {
+        Extent::Nothing => None,
+        Extent::Box(b) => Some(b),
+        Extent::Everywhere => Some(seen_box),
+    };
+    let start = match effects.iter().any(|e| e.reads_original() || e.is_echo()) {
+        true => 0,
+        false => effects
+            .iter()
+            .take_while(|e| e.movement().is_some())
+            .count(),
+    };
+    let mut needs = vec![seen_box; effects.len() + 1];
+    for k in (start..effects.len()).rev() {
+        let effect = &effects[k];
+        if effect.movement().is_some() {
+            return flat_none();
+        }
+        let Reach::Within(by) = effect.reach() else {
+            return flat_none();
+        };
+        let by = f64::from(by).max(0.0);
+        needs[k] = needs[k + 1].inflate(by, by);
+    }
+    let masks = mask_reach(&layer.masks).max(0.0);
+    let content_need = needs[start].inflate(masks, masks);
+    needs[..=start].fill(content_need);
+    let finite = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite());
+    if !needs.iter().all(finite) {
+        return flat_none();
+    }
+    let content = (!effects.is_empty()).then(|| content_extent(layer));
+    let mut region: Option<Rect> = None;
+    let mut prev_held = Extent::Nothing;
+    for k in start..=effects.len() {
+        let spill =
+            (k > start && effects[k - 1].spills().is_some()).then(|| effects[k - 1].spill_passes());
+        if let Some(SpillPasses::ShiftedBlur {
+            offset,
+            step,
+            passes,
+        }) = spill
+        {
+            if !offset.is_finite() || !step.is_finite() {
+                return flat_none();
+            }
+            let src = prev_held.moved(Affine::translate(offset));
+            let need_k = needs[k];
+            let mut add = |held: Extent| {
+                let r = match held {
+                    Extent::Nothing => return true,
+                    Extent::Everywhere => need_k,
+                    Extent::Box(b) => b,
+                };
+                if !finite(&r) {
+                    return false;
+                }
+                if r.width() > 0.0 && r.height() > 0.0 {
+                    region = Some(region.map_or(r, |g| g.union(r)));
+                }
+                true
+            };
+            if offset != vello_cpu::kurbo::Vec2::ZERO {
+                let total = passes as f64 * step;
+                let kept = src.within(need_k.inflate(total, total));
+                if !add(kept) {
+                    return flat_none();
+                }
+            }
+            for p in 0..passes.saturating_sub(1) {
+                let fwd = (p + 1) as f64 * step;
+                let bwd = (passes - 1 - p) as f64 * step;
+                let mid = src.inflate(fwd).within(need_k.inflate(bwd, bwd));
+                if !add(mid) {
+                    return flat_none();
+                }
+            }
+        }
+        let cut = k == start
+            || matches!(
+                spill,
+                Some(SpillPasses::Single | SpillPasses::ShiftedBlur { .. })
+            );
+        let need = if cut { needs[k] } else { needs[0] };
+        let at_step = if k == effects.len() {
+            extent
+        } else {
+            extent_from(layer, content.expect("non-empty effects"), &effects[..k])
+        };
+        let held_extent = at_step.within(need);
+        if let Extent::Box(held) = held_extent {
+            if !finite(&held) {
+                return flat_none();
+            }
+            if held.width() > 0.0 && held.height() > 0.0 {
+                region = Some(region.map_or(held, |g| g.union(held)));
+            }
+        }
+        prev_held = held_extent;
+    }
+    region
+}
+
 impl Plan {
     /// The buffer of a layer that draws within `extent` and reads `reach`
     /// from each point it shows (`None`: anywhere in `extent`), laid
@@ -642,7 +851,41 @@ impl Plan {
     ) -> Option<Plan> {
         Plan::made(
             extent,
-            reach,
+            ReachMode::Flat(reach),
+            maps,
+            (width, height),
+            density,
+            Filter::Footprint,
+        )
+    }
+
+    /// As [`Plan::at`], bounding `layer`'s buffer step by step for spilling
+    /// effects ([D500]).
+    ///
+    /// [D500]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D500-projected-buffers-bound-spilling-effects-step-by-step.md
+    pub(crate) fn for_layer(
+        layer: &Layer,
+        maps: &[Homography],
+        width: u16,
+        height: u16,
+        density: Density,
+    ) -> Option<Plan> {
+        Plan::for_layer_inflated(layer, 0.0, maps, width, height, density)
+    }
+
+    /// As [`Plan::for_layer`], inflating the layer's extent by `inflate` on
+    /// every side (e.g. for extruded bevel walls).
+    pub(crate) fn for_layer_inflated(
+        layer: &Layer,
+        inflate: f64,
+        maps: &[Homography],
+        width: u16,
+        height: u16,
+        density: Density,
+    ) -> Option<Plan> {
+        Plan::made(
+            extent(layer).inflate(inflate),
+            ReachMode::Steps(layer, &layer.effects),
             maps,
             (width, height),
             density,
@@ -669,6 +912,7 @@ impl Plan {
     /// [`Filter::Box`].
     ///
     /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
+    #[cfg(test)]
     pub(crate) fn pinned(
         extent: Extent,
         reach: Option<f64>,
@@ -678,7 +922,28 @@ impl Plan {
     ) -> Option<Plan> {
         Plan::made(
             extent,
-            reach,
+            ReachMode::Flat(reach),
+            maps,
+            (width, height),
+            Density::AtLeast(0.0),
+            Filter::Box,
+        )
+    }
+
+    /// As [`Plan::pinned`], bounding `layer`'s buffer step by step for
+    /// spilling effects before a pin ([D500]).
+    ///
+    /// [D500]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D500-projected-buffers-bound-spilling-effects-step-by-step.md
+    pub(crate) fn pinned_layer(
+        layer: &Layer,
+        effects: &[Effect],
+        maps: &[Homography],
+        width: u16,
+        height: u16,
+    ) -> Option<Plan> {
+        Plan::made(
+            extent_of(layer, effects),
+            ReachMode::Steps(layer, effects),
             maps,
             (width, height),
             Density::AtLeast(0.0),
@@ -690,7 +955,7 @@ impl Plan {
     /// [`PIN_OVERSAMPLE`] times denser than its maps magnify it.
     fn made(
         extent: Extent,
-        reach: Option<f64>,
+        reach: ReachMode<'_>,
         maps: &[Homography],
         (width, height): (u16, u16),
         density: Density,
@@ -727,11 +992,16 @@ impl Plan {
             .filter(|p| !p.is_empty())
             .map(|p| polygon_box(p))
             .reduce(|a, b| a.union(b))?;
-        let region = match (reach, extent) {
-            (Some(reach), Extent::Box(b)) => seen_box.inflate(reach, reach).intersect(b),
-            (Some(reach), _) => seen_box.inflate(reach, reach),
-            (None, Extent::Box(b)) => b,
-            (None, _) => seen_box,
+        let region = match reach {
+            ReachMode::Flat(Some(reach)) => match extent {
+                Extent::Box(b) => seen_box.inflate(reach, reach).intersect(b),
+                _ => seen_box.inflate(reach, reach),
+            },
+            ReachMode::Flat(None) => match extent {
+                Extent::Box(b) => b,
+                _ => seen_box,
+            },
+            ReachMode::Steps(layer, effects) => step_region(layer, effects, extent, seen_box)?,
         };
         if !(region.width() > 0.0 && region.height() > 0.0) {
             return None;
@@ -742,25 +1012,69 @@ impl Plan {
             .flat_map(|(map, polygon)| probes(polygon).map(|p| map.magnification(p)))
             .fold(0.0, f64::max);
         let room = MAX_SIDE - 2.0 * BORDER - 1.0;
-        let (least, scale) = match density {
-            Density::AtLeast(least) => (least, (most * over).max(least)),
-            Density::Exactly(scale) => (scale, scale),
-        };
+        let cap = (room / region.width()).min(room / region.height());
         let roomy = match (density, filter) {
             (Density::AtLeast(_), Filter::Footprint) => {
                 (MAX_FRAMES * w * h / region.width() / region.height()).sqrt()
             }
             _ => 0.0,
         };
-        let scale = scale
-            .min(roomy.max(MAX_SCALE))
-            .min(room / region.width())
-            .min(room / region.height());
+        let ceiling = roomy.max(MAX_SCALE);
+        let (least, scale) = match density {
+            Density::AtLeast(least) if maps.iter().all(is_affine) => {
+                (least, (most * over).max(least).min(ceiling).min(cap))
+            }
+            Density::AtLeast(least) => {
+                // Perspective maps whose finite box stays wholly in front of the
+                // camera and fits within MAX_BOX_PIXELS take scale from the full
+                // box so whole-pixel viewport shifts never drift buffer density
+                // or subpixel phase; unbounded, camera-crossing, or oversized
+                // boxes quantize scale to powers of two (D398).
+                let full_box = match extent {
+                    Extent::Box(b)
+                        if maps
+                            .iter()
+                            .all(|m| start.iter().all(|&p| m.map(p)[2] > 0.0)) =>
+                    {
+                        let box_most = maps
+                            .iter()
+                            .flat_map(|map| probes(&start).map(|p| map.magnification(p)))
+                            .fold(0.0, f64::max);
+                        let s = (box_most * over).max(least).min(ceiling);
+                        let (bw, bh) = (b.width() * s, b.height() * s);
+                        (s.is_finite()
+                            && s > 0.0
+                            && bw <= room
+                            && bh <= room
+                            && bw * bh <= MAX_BOX_PIXELS)
+                            .then_some(s)
+                    }
+                    _ => None,
+                };
+                let scale = match full_box {
+                    Some(s) => s,
+                    None => {
+                        let raw = (most * over).max(least);
+                        if !(raw.is_finite() && raw > 0.0 && cap.is_finite() && cap > 0.0) {
+                            return None;
+                        }
+                        let s = ceil_pow2(raw).min(ceiling);
+                        if s > cap { floor_pow2(cap) } else { s }
+                    }
+                };
+                (least, scale)
+            }
+            Density::Exactly(scale) => (scale, scale.min(MAX_SCALE).min(cap)),
+        };
         if !(scale.is_finite() && scale > 0.0) {
             return None;
         }
-        // The region starts on a whole buffer px, so a map that only moves
-        // by whole px lays the buffer's px exactly on the canvas's. A
+        // The region starts on a whole buffer px, aligned to the coarsest
+        // mipmap block grid read over `seen` (up to `2^MAX_ALIGN_LEVEL`) so
+        // halved copies never regroup when the viewport shifts (D398). Finite
+        // `Extent::Box` layers anchor that grid to the box's own scaled origin
+        // (D399) so unclipped boxes keep their tight origin and mipmap phase
+        // while clipped views stay aligned under whole-pixel translation. A
         // buffer drawn larger than it lands starts on a whole px of the
         // canvas instead, so its halved copies' px fall on the canvas's.
         // Where a map all but flattens an axis (a scale keyed to 0), one px
@@ -775,17 +1089,58 @@ impl Plan {
             .flatten()
             .map(|origin| Rect::new(origin.x, origin.y, region.x1, region.y1))
             .filter(|grown| fits(*grown));
-        let region = match grid {
-            Some(grown) => grown,
+        let (region, local) = match grid {
+            Some(grown) => {
+                let local = Affine::translate((BORDER, BORDER))
+                    * Affine::scale(scale)
+                    * Affine::translate((-grown.x0, -grown.y0));
+                (grown, local)
+            }
             None => {
-                let snap = |v: f64| (v * scale).floor() / scale;
-                Rect::new(snap(region.x0), snap(region.y0), region.x1, region.y1)
+                let mut step = 1u32 << max_mip_level(maps, &seen, scale, filter);
+                let rx = (region.x0 * scale).floor();
+                let ry = (region.y0 * scale).floor();
+                let anchor = |lo: f64, hi: f64| {
+                    let a = (lo * scale).floor();
+                    let b = (hi * scale).ceil();
+                    if a.is_finite()
+                        && b.is_finite()
+                        && a.abs() <= MAX_ANCHOR
+                        && b.abs() <= MAX_ANCHOR
+                    {
+                        a
+                    } else {
+                        0.0
+                    }
+                };
+                let (anchor_x, anchor_y) = match extent {
+                    Extent::Box(b) => (anchor(b.x0, b.x1), anchor(b.y0, b.y1)),
+                    Extent::Everywhere | Extent::Nothing => (0.0, 0.0),
+                };
+                let snap_rect = |step: u32| {
+                    let s = f64::from(step);
+                    let ox = anchor_x + ((rx - anchor_x) / s).floor() * s;
+                    let oy = anchor_y + ((ry - anchor_y) / s).floor() * s;
+                    (
+                        Rect::new(ox / scale, oy / scale, region.x1, region.y1),
+                        ox,
+                        oy,
+                    )
+                };
+                let fits_side = |r: Rect| {
+                    (r.width() * scale + 2.0 * BORDER).ceil() <= MAX_SIDE
+                        && (r.height() * scale + 2.0 * BORDER).ceil() <= MAX_SIDE
+                };
+                let (mut snapped, mut ox, mut oy) = snap_rect(step);
+                while step > 1 && !fits_side(snapped) {
+                    step /= 2;
+                    (snapped, ox, oy) = snap_rect(step);
+                }
+                let local = Affine::new([scale, 0.0, 0.0, scale, BORDER - ox, BORDER - oy]);
+                (snapped, local)
             }
         };
         let side = |length: f64| (length * scale + 2.0 * BORDER).ceil() as u16;
-        let local = Affine::translate((BORDER, BORDER))
-            * Affine::scale(scale)
-            * Affine::translate((-region.x0, -region.y0));
         let landed = maps
             .iter()
             .zip(&seen)
@@ -803,6 +1158,77 @@ impl Plan {
             filter,
         })
     }
+}
+
+/// Whether `map` has no perspective terms (`w` is constant across the plane).
+fn is_affine(map: &Homography) -> bool {
+    let [_, _, w] = map.rows();
+    w[0] == 0.0 && w[1] == 0.0
+}
+
+/// Smallest power of two `>= x` for positive finite `x`.
+fn ceil_pow2(x: f64) -> f64 {
+    let bits = x.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i32 - 1023;
+    let mantissa = bits & 0x000f_ffff_ffff_ffff;
+    if exp == -1023 {
+        2.0_f64.powi(x.log2().ceil() as i32)
+    } else {
+        let e = if mantissa == 0 { exp } else { exp + 1 };
+        f64::from_bits(((e + 1023) as u64) << 52)
+    }
+}
+
+/// Largest power of two `<= x` for positive finite `x`.
+fn floor_pow2(x: f64) -> f64 {
+    let bits = x.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i32 - 1023;
+    if exp == -1023 {
+        2.0_f64.powi(x.log2().floor() as i32)
+    } else {
+        f64::from_bits(((exp + 1023) as u64) << 52)
+    }
+}
+
+/// The coarsest mipmap level `maps` read over `seen` at buffer `scale` under
+/// `filter`, capped at [`MAX_ALIGN_LEVEL`].
+fn max_mip_level(maps: &[Homography], seen: &[Vec<Point>], scale: f64, filter: Filter) -> u32 {
+    let mut level = 0u32;
+    for (map, polygon) in maps.iter().zip(seen) {
+        for p in probes(polygon) {
+            let Some(j) = map.jacobian(p) else {
+                continue;
+            };
+            let [s_max, s_min] = crate::homography::singular_values(j);
+            if !(s_max > 0.0 && s_min > 0.0) {
+                level = MAX_ALIGN_LEVEL;
+                continue;
+            }
+            let (short, long) = (scale / s_max, scale / s_min);
+            let needed = match filter {
+                Filter::Footprint => {
+                    if long <= 1.0 + 1e-9 {
+                        0
+                    } else {
+                        let probes = if long < 1.5 * short {
+                            1.0
+                        } else {
+                            (long / short).round().min(MAX_ANISOTROPY as f64)
+                        };
+                        let width = (long / probes).max(short);
+                        if width <= 1.0 {
+                            0
+                        } else {
+                            (width.log2() + 0.01).ceil().max(1.0) as u32
+                        }
+                    }
+                }
+                Filter::Box => box_level(short, long) as u32,
+            };
+            level = level.max(needed.min(MAX_ALIGN_LEVEL));
+        }
+    }
+    level
 }
 
 /// Whether `map` only scales the plane by `scale` and moves it, with no

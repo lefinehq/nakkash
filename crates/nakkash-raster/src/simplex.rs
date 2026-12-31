@@ -145,9 +145,9 @@ pub(crate) fn simplex_noise(pixels: &mut Pixels, values: &[ParamValue], space: &
         [color[0] * a, color[1] * a, color[2] * a, a]
     });
     let middle = if folded { 0.0 } else { 0.5 };
-    let back = space.transform.inverse();
-    each_in_layer(pixels, back, |_, _, [column, row]| {
-        let p = back * Point::new(f64::from(column) + 0.5, f64::from(row) + 0.5);
+    let inv = space.transform.inverse();
+    each_in_layer(pixels, space.to_layer(), |_, _, [column, row]| {
+        let p = inv * Point::new(f64::from(column) + 0.5, f64::from(row) + 0.5);
         let x = (p.x - center[0]) / cell[0];
         let y = (center[1] - p.y) / cell[1];
         let p = [x * cos + y * sin, y * cos - x * sin, depth];

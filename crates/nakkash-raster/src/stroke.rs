@@ -320,7 +320,7 @@ pub(crate) fn path_stroke(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     }
 
     if let Some(bounds) = space.bounds {
-        let back = space.transform.inverse();
+        let back = space.to_layer();
         clip_to_bounds(&mut cover, width, bounds, back);
     }
 
@@ -340,9 +340,9 @@ pub(crate) fn path_stroke(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     });
 }
 
-/// Clips stroke coverage to `bounds` in layer coordinates (`back * grid_center`).
-fn clip_to_bounds(cover: &mut [f32], width: usize, bounds: Rect, back: Affine) {
-    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+/// Clips stroke coverage to `bounds` in layer coordinates (`back.point(grid_center)`).
+fn clip_to_bounds(cover: &mut [f32], width: usize, bounds: Rect, back: crate::ToLayer) {
+    if !back.is_finite() {
         cover.fill(0.0);
         return;
     }
@@ -353,7 +353,7 @@ fn clip_to_bounds(cover: &mut [f32], width: usize, bounds: Rect, back: Affine) {
         |y, row, ()| {
             let fy = y as f64 + 0.5;
             for (x, c) in row.iter_mut().enumerate() {
-                if *c > 0.0 && !bounds.contains(back * Point::new(x as f64 + 0.5, fy)) {
+                if *c > 0.0 && !bounds.contains(back.point(Point::new(x as f64 + 0.5, fy))) {
                     *c = 0.0;
                 }
             }

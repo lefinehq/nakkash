@@ -9,8 +9,6 @@
 //!
 //! [D153]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D153-noise-moves-each-level-by-a-hashed-draw-for-each-moment.md
 
-use vello_cpu::kurbo::Point;
-
 use crate::colour::{choice, number};
 use crate::effect::{ParamValue, Space};
 use crate::generate::lattice;
@@ -108,15 +106,23 @@ pub(crate) fn noise_plan(values: &[ParamValue], space: &Space) -> Noise {
     }
 }
 
+/// Whether `add-noise` wraps straight colour levels across 0/1 so 8-bit input
+/// rounding jumps past `fast` quality's two-level bound ([D502]).
+///
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn add_noise_steep(values: &[ParamValue]) -> bool {
+    number(values, 0) > 0.0 && choice(values, 3) != 0
+}
+
 /// `add-noise`: each straight colour level moved by [`Noise::offsets`] of
 /// the layer px the pixel's centre shows, and clipped or wrapped; alpha,
 /// and pixels with none, are kept.
 pub(crate) fn noise(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let plan = noise_plan(values, space);
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     // No amount moves nothing, and a transform with no inverse shows no
     // px of the layer.
-    if plan.amount <= 0.0 || !back.as_coeffs().iter().all(|c| c.is_finite()) {
+    if plan.amount <= 0.0 || !back.is_finite() {
         return;
     }
     let width = usize::from(pixels.width());
@@ -125,7 +131,7 @@ pub(crate) fn noise(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         if alpha <= 0.0 {
             return;
         }
-        let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
+        let at = back.pixel(i % width, i / width);
         // A px of the layer past ±2³¹ draws as the last one.
         let offsets = plan.offsets([at.x.floor() as i32, at.y.floor() as i32]);
         for c in 0..3 {

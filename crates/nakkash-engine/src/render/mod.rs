@@ -31,7 +31,7 @@ use nakkash_format::item::props::{
 use nakkash_format::key::{AUDIO, BLEND, IMAGE, VIDEO};
 use nakkash_format::property::Prop;
 use nakkash_format::shorthand::{MatteMode, RectShape};
-use nakkash_format::{ImageContent, Place, Result, VideoContent};
+use nakkash_format::{ImageContent, MediaAlpha, Place, Result, VideoContent};
 use nakkash_format::{Input, Reads, Value};
 use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
@@ -58,8 +58,9 @@ use nakkash_scene::{
 /// from shapes, such as a rounded rectangle's corners, in pixels.
 const TOLERANCE: f64 = 0.01;
 
-/// Finds the picture or vector footage an image layer's `image` names.
-pub(crate) type Pictures<'a> = dyn Fn(&str) -> Result<Still> + 'a;
+/// Finds the picture or vector footage an image layer's `image` names,
+/// decoded with `alpha` interpretation.
+pub(crate) type Pictures<'a> = dyn Fn(&str, MediaAlpha) -> Result<Still> + 'a;
 
 /// Finds the sound an audio layer's `audio` plays, laid out for the mix.
 pub(crate) type Sounds<'a> = dyn Fn(&str) -> Result<std::sync::Arc<nakkash_audio::Sound>> + 'a;
@@ -1191,7 +1192,11 @@ fn attach_inputs(
                     }
                 };
                 let (space, onto) = match nakkash_scene::pin::collapses(&list[ctx.i], node) {
-                    true if matches!(node.content, ContentState::Comp(..)) => {
+                    true if matches!(
+                        node.content,
+                        ContentState::Comp(..) | ContentState::Image(_)
+                    ) =>
+                    {
                         (Affine::IDENTITY, around)
                     }
                     true => (
@@ -1785,15 +1790,23 @@ fn glyph_travel(from: &NodeMoment, to: &NodeMoment) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// The space a collapsed flat shape or text layer's effects run in (D120):
-/// the canvas it sits in, scaled about where the layer's anchor lands there
-/// by the geometric mean of the layer's own scale, never below 1, as
-/// `√|sx·sy|`. `.aep` projects run such a layer's effects after its
-/// transform, yet its lengths (a shadow's distance and softness, a glow's
-/// radius) grow with the layer's own magnification and do not shrink with
-/// it; neither its parents' scale nor its rotation moves them. Points stay
-/// where they are on the canvas.
+/// The space a collapsed flat layer's effects run in: for a `shapes` or
+/// `text` layer ([D120]), the canvas it sits in, scaled about where the
+/// layer's anchor lands there by the geometric mean of the layer's own
+/// scale, never below 1, as `√|sx·sy|`. `.aep` projects run such a layer's
+/// effects after its transform, yet its lengths (a shadow's distance and
+/// softness, a glow's radius) grow with the layer's own magnification and do
+/// not shrink with it; neither its parents' scale nor its rotation moves
+/// them. Points stay where they are on the canvas. A flat `continuous`
+/// image layer with effects ([D517]) runs them in unscaled composition
+/// space (`Affine::IDENTITY`).
+///
+/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
+/// [D517]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D517-continuous-image-layers-run-effects-after-transform.md
 fn effect_space(node: &NodeState) -> Affine {
+    if matches!(node.content, ContentState::Image(_)) {
+        return Affine::IDENTITY;
+    }
     let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
         .as_point()
         .unwrap_or([1.0, 1.0]);
@@ -1802,11 +1815,13 @@ fn effect_space(node: &NodeState) -> Affine {
 
 /// The layer of one node as [`drawing_up_to`] draws it, collapsed into the
 /// canvas it sits in only when `collapse` says so: a composition's layers
-/// drawn straight into it ([D54]), or a shape or text layer's effects run
-/// over it after its transform ([D120]).
+/// drawn straight into it ([D54]), a shape or text layer's effects run
+/// over it after its transform ([D120]), or a flat `continuous` image
+/// layer's effects run over it in composition coordinates ([D517]).
 ///
 /// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md
 /// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
+/// [D517]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D517-continuous-image-layers-run-effects-after-transform.md
 #[allow(clippy::too_many_arguments)]
 fn drawing_up_to(
     sources: Sources<'_>,
@@ -2448,7 +2463,7 @@ fn image(content: &ImageContent, pictures: &Pictures<'_>) -> Result<Option<Node>
         return Ok(None);
     };
     let frame = content.frame;
-    match pictures(path).map_err(|e| e.at(IMAGE))? {
+    match pictures(path, content.alpha).map_err(|e| e.at(IMAGE))? {
         Still::Picture(picture) => {
             let whole = whole(&picture);
             let fitted = content.fit.place(content.crop.unwrap_or(whole), frame);

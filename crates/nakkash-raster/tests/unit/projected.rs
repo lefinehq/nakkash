@@ -7,8 +7,8 @@ use crate::BlendMode;
 use crate::effect::{EFFECTS, ParamValue};
 use crate::image::Image;
 use crate::list::{Frame, LayerMask, MaskMode, PathDraw, Projection};
-use crate::render::{RenderOptions, render_with};
-use crate::style::{Color, FillRule, Paint};
+use crate::render::{Quality, RenderOptions, render_with};
+use crate::style::{Color, FillRule, Paint, StrokeStyle};
 use nakkash_format::Kind;
 use rstest::rstest;
 use std::sync::Arc;
@@ -1646,6 +1646,180 @@ fn a_magnified_layer_drawn_as_pixels_is_resampled_inside_a_layer_at_its_size() {
     assert_eq!(twice, alone);
 }
 
+/// `nodes` drawn on a `w` by `h` canvas at `quality`.
+fn draw_with(nodes: Vec<Node>, w: u32, h: u32, quality: Quality) -> Image {
+    let frame = Frame {
+        nodes,
+        ..Frame::default()
+    };
+    render_with(
+        &frame,
+        w,
+        h,
+        RenderOptions {
+            quality,
+            ..RenderOptions::GOLDEN
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_magnified_layer_drawn_as_pixels_matches_precise_at_fast_quality() {
+    // Uniform 4x magnification matches `precise` and shows the bilinear ramp
+    // rather than sharp 0/255 edges at row 8.
+    let fast = draw_with(
+        vec![Node::Layer(halves(true, Affine::scale(4.0)))],
+        16,
+        16,
+        Quality::Fast,
+    );
+    let precise = draw_with(
+        vec![Node::Layer(halves(true, Affine::scale(4.0)))],
+        16,
+        16,
+        Quality::Precise,
+    );
+    assert!(difference(&fast, &precise).0 <= 1);
+    let soft: Vec<u8> = (0..16).map(|x| fast.pixel(x, 8).unwrap()[0]).collect();
+    for x in 0..16 {
+        let u = (f64::from(x) + 0.5) / 4.0;
+        let expected = ((2.5 - u).clamp(0.0, 1.0) * 255.0).round();
+        let got = f64::from(soft[x as usize]);
+        assert!(
+            (got - expected).abs() <= 2.0,
+            "px {x}: {got} where bilinear sampling gives {expected} ({soft:?})"
+        );
+    }
+
+    // Non-uniform negative X / positive Y magnification matching fuzz repro 7582bae35fa7.
+    let non_uniform = Affine::translate((8.0, 2.0)) * Affine::scale_non_uniform(-0.22, 2.0);
+    let fast_nu = draw_with(
+        vec![Node::Layer(halves(true, non_uniform))],
+        16,
+        16,
+        Quality::Fast,
+    );
+    let precise_nu = draw_with(
+        vec![Node::Layer(halves(true, non_uniform))],
+        16,
+        16,
+        Quality::Precise,
+    );
+    assert!(difference(&fast_nu, &precise_nu).0 <= 1);
+
+    let solid = Layer {
+        transform: Affine::translate((8.0, 0.0)) * Affine::scale_non_uniform(-0.22, 2.0),
+        isolate: true,
+        rasterized: true,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, 4.0, 8.0))),
+        bounds: Some(Rect::new(0.0, 0.0, 4.0, 8.0)),
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 4.0, 8.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let fast_solid = render_with(
+        &Frame {
+            background: Some(Color::BLACK),
+            nodes: vec![Node::Layer(solid.clone())],
+            ..Frame::default()
+        },
+        16,
+        16,
+        RenderOptions {
+            quality: Quality::Fast,
+            ..RenderOptions::GOLDEN
+        },
+    )
+    .unwrap();
+    let precise_solid = render_with(
+        &Frame {
+            background: Some(Color::BLACK),
+            nodes: vec![Node::Layer(solid)],
+            ..Frame::default()
+        },
+        16,
+        16,
+        RenderOptions {
+            quality: Quality::Precise,
+            ..RenderOptions::GOLDEN
+        },
+    )
+    .unwrap();
+    assert!(difference(&fast_solid, &precise_solid).0 <= 1);
+}
+
+#[test]
+fn a_magnified_layer_inside_a_layer_at_its_size_matches_precise_at_fast_quality() {
+    let alone = draw_with(
+        vec![Node::Layer(halves(true, Affine::scale(4.0)))],
+        16,
+        16,
+        Quality::Fast,
+    );
+    for wrapped in [
+        held(halves(true, Affine::scale(4.0)), Affine::IDENTITY),
+        held(
+            held(halves(true, Affine::scale(4.0)), Affine::IDENTITY),
+            Affine::IDENTITY,
+        ),
+    ] {
+        let fast = draw_with(vec![Node::Layer(wrapped.clone())], 16, 16, Quality::Fast);
+        let precise = draw_with(vec![Node::Layer(wrapped)], 16, 16, Quality::Precise);
+        assert!(difference(&fast, &precise).0 <= 1);
+        // `held` stays on the float canvas via `holds_own` while `alone` goes
+        // through `to_pixmap`, so straight RGB at edge alpha can differ by 1.
+        assert!(difference(&fast, &alone).0 <= 1);
+    }
+
+    // A non-normal sibling above a wrapper promoted by `holds_own` still blends on the canvas.
+    let blended = vec![
+        Node::Layer(held(halves(true, Affine::scale(4.0)), Affine::IDENTITY)),
+        Node::Layer(Layer {
+            blend: BlendMode::named("multiply").unwrap(),
+            ..Layer::new(vec![fill(
+                Rect::new(0.0, 0.0, 16.0, 16.0).to_path(0.1),
+                Color::rgba(0.5, 0.25, 0.75, 1.0),
+            )])
+        }),
+    ];
+    let fast_b = draw_with(blended.clone(), 16, 16, Quality::Fast);
+    let precise_b = draw_with(blended, 16, 16, Quality::Precise);
+    assert!(difference(&fast_b, &precise_b).0 <= 1);
+}
+
+#[test]
+fn a_magnified_layer_inside_a_clipped_magnified_layer_matches_precise_at_fast_quality() {
+    // Covers `Painter::on_plane_in`'s `holds_own` branch at `Quality::Fast`:
+    // outer rasterises at its own 8x8 grid (`local` scale 1), while its child
+    // magnifies 2x inside that buffer.
+    let outer = Layer {
+        transform: Affine::scale(2.0),
+        isolate: true,
+        rasterized: true,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, 8.0, 8.0))),
+        bounds: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+        ..Layer::new(vec![Node::Layer(halves(true, Affine::scale(2.0)))])
+    };
+    let fast = draw_with(vec![Node::Layer(outer.clone())], 16, 16, Quality::Fast);
+    let precise = draw_with(vec![Node::Layer(outer)], 16, 16, Quality::Precise);
+    assert!(difference(&fast, &precise).0 <= 1);
+}
+
+#[test]
+fn a_magnified_layer_with_whole_box_effect_matches_precise_at_fast_quality() {
+    // Partially off-canvas with a `repeat-tile` effect so `whole_box` returns
+    // `Some(flat)` and pairs it with `Density::Exactly(1.0)` from `own_px`.
+    let tiled = Layer {
+        effects: vec![Effect::new("repeat-tile", &[("down", ParamValue::Number(4.0))]).unwrap()],
+        ..halves(true, Affine::translate((10.0, 2.0)) * Affine::scale(2.0))
+    };
+    let fast = draw_with(vec![Node::Layer(tiled.clone())], 16, 16, Quality::Fast);
+    let precise = draw_with(vec![Node::Layer(tiled)], 16, 16, Quality::Precise);
+    assert!(difference(&fast, &precise).0 <= 1);
+}
+
 /// A box an effect grows the layer's to leaves the canvas although the
 /// layer's own box does not: the effect after it, reading anywhere in the
 /// grown box, reads the part off the canvas too. Found by the fuzz loop's
@@ -1773,4 +1947,1114 @@ fn a_flattened_stencil_still_keeps_nothing_of_what_is_below() {
     let nodes = vec![Node::Layer(card(80.0, 60.0)), Node::Layer(stencil)];
     let drawn = draw(nodes, 80, 60);
     assert!(drawn.pixels().chunks(4).all(|p| p[3] == 0));
+}
+
+/// Largest channel difference between `orig` and `shifted` across the interior
+/// pixels `[margin..w-margin, margin..h-margin]` aligned by `(dx, dy)`.
+fn shifted_interior_worst(orig: &Image, shifted: &Image, dx: i32, dy: i32, margin: u32) -> u8 {
+    let mut worst = 0u8;
+    for y in margin..orig.height() - margin {
+        for x in margin..orig.width() - margin {
+            let a = orig.pixel(x, y).unwrap();
+            let b = shifted
+                .pixel((x as i32 + dx) as u32, (y as i32 + dy) as u32)
+                .unwrap();
+            for c in 0..4 {
+                worst = worst.max(a[c].abs_diff(b[c]));
+            }
+        }
+    }
+    worst
+}
+
+/// A stroked square extending past a `316x80` canvas, rotated in 2D before projection.
+fn rotated_stroked_square(side: f64, deg: f64) -> Layer {
+    let half = side / 2.0;
+    let path = Affine::rotate(deg.to_radians()) * Rect::new(-half, -half, half, half).to_path(0.1);
+    let bounds = path.bounding_box().inflate(2.0, 2.0);
+    Layer {
+        bounds: Some(bounds),
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path,
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Stroke(StrokeStyle::new(2.0)),
+        })])
+    }
+}
+
+/// A fine white grid used to expose mipmap block regrouping on foreshortened planes.
+fn fine_grid(half_w: f64, half_h: f64, step: i32) -> Layer {
+    let mut path = BezPath::new();
+    let mut y = -(half_h as i32);
+    while y <= half_h as i32 {
+        path.move_to((-half_w, f64::from(y)));
+        path.line_to((half_w, f64::from(y)));
+        y += step;
+    }
+    let mut x = -(half_w as i32);
+    while x <= half_w as i32 {
+        path.move_to((f64::from(x), -half_h));
+        path.line_to((f64::from(x), half_h));
+        x += step;
+    }
+    Layer {
+        bounds: Some(Rect::new(
+            -half_w - 1.0,
+            -half_h - 1.0,
+            half_w + 1.0,
+            half_h + 1.0,
+        )),
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path,
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Stroke(StrokeStyle::new(2.0)),
+        })])
+    }
+}
+
+#[test]
+fn a_tilted_plane_extending_past_the_canvas_is_invariant_under_whole_px_translation() {
+    let (w, h) = (316u32, 80u32);
+    let zoom = 438.9;
+    let centre = Point::new(158.0, 40.0);
+    for (layer, rx) in [
+        (rotated_stroked_square(150.0, 0.0), -9.0),
+        (rotated_stroked_square(200.0, 35.0), -60.0),
+    ] {
+        let base_map = camera(zoom, centre, Point::ZERO, 0.0, rx, 0.0);
+        let extent = Extent::Box(layer.bounds.unwrap());
+        let base_plan = Plan::new(extent, Some(0.0), &[base_map], w as u16, h as u16).unwrap();
+        let base_img = draw(vec![projected(layer.clone(), base_map)], w, h);
+        for (dx, dy) in [(3, 2), (0, 1)] {
+            let shifted_map =
+                Homography::from(Affine::translate((f64::from(dx), f64::from(dy)))) * base_map;
+            let shifted_plan =
+                Plan::new(extent, Some(0.0), &[shifted_map], w as u16, h as u16).unwrap();
+            assert_eq!(
+                base_plan.local.as_coeffs()[0],
+                shifted_plan.local.as_coeffs()[0],
+                "scale drifted for rx={rx} shift=({dx},{dy})"
+            );
+            let shifted_img = draw(vec![projected(layer.clone(), shifted_map)], w, h);
+            let worst = shifted_interior_worst(&base_img, &shifted_img, dx, dy, 32);
+            assert_eq!(worst, 0, "rx={rx} shift=({dx},{dy}) worst={worst}");
+        }
+    }
+}
+
+#[test]
+fn a_foreshortened_plane_at_max_scale_keeps_mipmap_alignment_under_translation() {
+    let (w, h) = (316u32, 80u32);
+    let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, 83.0, 20.0)
+        * Homography::from(Affine::scale(2.0));
+    let raw_layer = fine_grid(200.0, 600.0, 10);
+    let extent = Extent::Box(raw_layer.bounds.unwrap());
+    let base_plan = Plan::new(extent, Some(0.0), &[base_map], w as u16, h as u16).unwrap();
+    assert_eq!(base_plan.local.as_coeffs()[0], MAX_SCALE);
+    let base_img = draw(vec![projected(raw_layer.clone(), base_map)], w, h);
+    for (dx, dy) in [(0, 1), (0, 2), (3, 2)] {
+        let shifted_map =
+            Homography::from(Affine::translate((f64::from(dx), f64::from(dy)))) * base_map;
+        let shifted_plan =
+            Plan::new(extent, Some(0.0), &[shifted_map], w as u16, h as u16).unwrap();
+        assert_eq!(shifted_plan.local.as_coeffs()[0], MAX_SCALE);
+        let shifted_img = draw(vec![projected(raw_layer.clone(), shifted_map)], w, h);
+        let worst = shifted_interior_worst(&base_img, &shifted_img, dx, dy, 32);
+        assert_eq!(worst, 0, "shift=({dx},{dy}) worst={worst}");
+    }
+}
+
+#[test]
+fn camera_crossing_and_unbounded_tilted_planes_keep_scale_and_alignment_under_translation() {
+    let (w, h) = (316u16, 80u16);
+    let cases = [
+        (
+            "everywhere",
+            Extent::Everywhere,
+            camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -45.0, 0.0),
+        ),
+        (
+            "camera-crossing",
+            Extent::Box(Rect::new(-100.0, -600.0, 100.0, 600.0)),
+            camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -85.0, 0.0),
+        ),
+    ];
+    for (name, extent, base_map) in cases {
+        let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+        let base_plan = Plan::new(extent, Some(0.0), &[base_map], w, h).unwrap();
+        let shifted_plan = Plan::new(extent, Some(0.0), &[shifted_map], w, h).unwrap();
+        let s0 = base_plan.local.as_coeffs()[0];
+        let s1 = shifted_plan.local.as_coeffs()[0];
+        assert_eq!(
+            s0,
+            ceil_pow2(s0),
+            "{name}: scale {s0} is not a power of two"
+        );
+        assert_eq!(s0, s1, "{name}: scale drifted {s0} -> {s1}");
+        let ox0 = (BORDER - base_plan.local.as_coeffs()[4]).round() as i64;
+        let oy0 = (BORDER - base_plan.local.as_coeffs()[5]).round() as i64;
+        let ox1 = (BORDER - shifted_plan.local.as_coeffs()[4]).round() as i64;
+        let oy1 = (BORDER - shifted_plan.local.as_coeffs()[5]).round() as i64;
+        let base_seen = vec![seen_part(
+            match extent {
+                Extent::Box(b) => vec![
+                    Point::new(b.x0, b.y0),
+                    Point::new(b.x1, b.y0),
+                    Point::new(b.x1, b.y1),
+                    Point::new(b.x0, b.y1),
+                ],
+                Extent::Everywhere => towards_horizon(
+                    seen_part(
+                        vec![
+                            Point::new(-UNBOUNDED, -UNBOUNDED),
+                            Point::new(UNBOUNDED, -UNBOUNDED),
+                            Point::new(UNBOUNDED, UNBOUNDED),
+                            Point::new(-UNBOUNDED, UNBOUNDED),
+                        ],
+                        &base_map,
+                        f64::from(w),
+                        f64::from(h),
+                    ),
+                    &base_map,
+                ),
+                Extent::Nothing => vec![],
+            },
+            &base_map,
+            f64::from(w),
+            f64::from(h),
+        )];
+        let step = 1i64 << max_mip_level(&[base_map], &base_seen, s0, Filter::Footprint);
+        let (anchor_x, anchor_y) = match extent {
+            Extent::Box(b) => ((b.x0 * s0).floor() as i64, (b.y0 * s0).floor() as i64),
+            Extent::Everywhere | Extent::Nothing => (0, 0),
+        };
+        assert_eq!(
+            ox0.rem_euclid(step),
+            anchor_x.rem_euclid(step),
+            "{name}: ox0={ox0} anchor_x={anchor_x} step={step}"
+        );
+        assert_eq!(
+            oy0.rem_euclid(step),
+            anchor_y.rem_euclid(step),
+            "{name}: oy0={oy0} anchor_y={anchor_y} step={step}"
+        );
+        assert_eq!(
+            (ox1 - ox0).rem_euclid(step),
+            0,
+            "{name}: ox0={ox0} ox1={ox1} step={step}"
+        );
+        assert_eq!(
+            (oy1 - oy0).rem_euclid(step),
+            0,
+            "{name}: oy0={oy0} oy1={oy1} step={step}"
+        );
+    }
+    let layer = rotated_stroked_square(1200.0, 15.0);
+    let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -85.0, 0.0);
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let base_img = draw(
+        vec![projected(layer.clone(), base_map)],
+        u32::from(w),
+        u32::from(h),
+    );
+    let shifted_img = draw(
+        vec![projected(layer, shifted_map)],
+        u32::from(w),
+        u32::from(h),
+    );
+    let worst = shifted_interior_worst(&base_img, &shifted_img, 3, 2, 32);
+    assert_eq!(worst, 0, "camera-crossing worst={worst}");
+}
+
+#[test]
+fn a_perspective_pin_extending_past_the_canvas_is_invariant_under_translation() {
+    let (w, h) = (316u32, 80u32);
+    let make = |shift: Affine| Layer {
+        transform: shift,
+        effects: vec![Effect::new("swivel-tilt", &[("tilt", ParamValue::Number(60.0))]).unwrap()],
+        ..rotated_stroked_square(200.0, 35.0)
+    };
+    let base_img = draw(vec![Node::Layer(make(Affine::IDENTITY))], w, h);
+    let shifted_img = draw(vec![Node::Layer(make(Affine::translate((3.0, 2.0))))], w, h);
+    let worst = shifted_interior_worst(&base_img, &shifted_img, 3, 2, 32);
+    assert_eq!(worst, 0, "swivel-tilt worst={worst}");
+
+    let extent = Extent::Box(Rect::new(-145.0, -145.0, 145.0, 145.0));
+    let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, 60.0, 0.0);
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let p0 = Plan::pinned(extent, Some(0.0), &[base_map], w as u16, h as u16).unwrap();
+    let p1 = Plan::pinned(extent, Some(0.0), &[shifted_map], w as u16, h as u16).unwrap();
+    assert_eq!(p0.local.as_coeffs()[0], p1.local.as_coeffs()[0]);
+}
+
+#[test]
+fn pow2_helpers_round_exact_and_fractional_scales() {
+    let cases = [
+        (0.125, 0.125, 0.125),
+        (0.2, 0.25, 0.125),
+        (0.5, 0.5, 0.5),
+        (0.75, 1.0, 0.5),
+        (1.0, 1.0, 1.0),
+        (1.036, 2.0, 1.0),
+        (2.0, 2.0, 2.0),
+        (2.5, 4.0, 2.0),
+        (4.0, 4.0, 4.0),
+        (1e-12, 2.0_f64.powi(-39), 2.0_f64.powi(-40)),
+    ];
+    for (x, ceil_expected, floor_expected) in cases {
+        assert_eq!(ceil_pow2(x), ceil_expected, "ceil_pow2({x})");
+        assert_eq!(floor_pow2(x), floor_expected, "floor_pow2({x})");
+    }
+    let sub = f64::MIN_POSITIVE * 0.25;
+    assert_eq!(ceil_pow2(sub), sub);
+    assert_eq!(floor_pow2(sub), sub);
+}
+
+#[test]
+fn an_unclipped_finite_box_keeps_its_tight_origin_and_stays_aligned_when_clipped() {
+    let rect = Rect::new(-352.0, -377.5, 456.0, 430.5);
+    let extent = Extent::Box(rect);
+    let layer = Layer {
+        bounds: Some(rect),
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path: rect.to_path(0.1),
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Stroke(StrokeStyle::new(2.0)),
+        })])
+    };
+    let corners = vec![
+        Point::new(rect.x0, rect.y0),
+        Point::new(rect.x1, rect.y0),
+        Point::new(rect.x1, rect.y1),
+        Point::new(rect.x0, rect.y1),
+    ];
+
+    // Wholly inside the viewport: keeps its tight floor origin with no extra padding.
+    let (w, h) = (1080u16, 1080u16);
+    let unclipped_map = camera(
+        1000.0,
+        Point::new(540.0, 540.0),
+        Point::ZERO,
+        0.0,
+        -45.0,
+        0.0,
+    ) * Homography::from(Affine::scale(0.55));
+    let unclipped_plan = Plan::new(extent, Some(0.0), &[unclipped_map], w, h).unwrap();
+    let s = unclipped_plan.local.as_coeffs()[0];
+    let ox = (BORDER - unclipped_plan.local.as_coeffs()[4]).round() as i64;
+    let oy = (BORDER - unclipped_plan.local.as_coeffs()[5]).round() as i64;
+    let seen = vec![seen_part(
+        corners.clone(),
+        &unclipped_map,
+        f64::from(w),
+        f64::from(h),
+    )];
+    let level = max_mip_level(&[unclipped_map], &seen, s, Filter::Footprint);
+    assert!(level >= 1, "expected mipmap level >= 1, got {level}");
+    let step = 1i64 << level;
+    assert_eq!(ox, (rect.x0 * s).floor() as i64);
+    assert_eq!(oy, (rect.y0 * s).floor() as i64);
+    assert!(
+        ox.rem_euclid(step) != 0 || oy.rem_euclid(step) != 0,
+        "test origin ({ox}, {oy}) should not already lie on global step {step}"
+    );
+
+    // Near the viewport edge: shifting by (3, 2) keeps scale and origin parity aligned.
+    let (cw, ch) = (560u16, 360u16);
+    let base_map = camera(
+        1000.0,
+        Point::new(260.0, 220.0),
+        Point::ZERO,
+        0.0,
+        -45.0,
+        0.0,
+    ) * Homography::from(Affine::scale(0.55));
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let p0 = Plan::new(extent, Some(0.0), &[base_map], cw, ch).unwrap();
+    let p1 = Plan::new(extent, Some(0.0), &[shifted_map], cw, ch).unwrap();
+    let s0 = p0.local.as_coeffs()[0];
+    let s1 = p1.local.as_coeffs()[0];
+    assert_eq!(s0, s1);
+    let ox0 = (BORDER - p0.local.as_coeffs()[4]).round() as i64;
+    let oy0 = (BORDER - p0.local.as_coeffs()[5]).round() as i64;
+    let ox1 = (BORDER - p1.local.as_coeffs()[4]).round() as i64;
+    let oy1 = (BORDER - p1.local.as_coeffs()[5]).round() as i64;
+    let cseen0 = vec![seen_part(
+        corners.clone(),
+        &base_map,
+        f64::from(cw),
+        f64::from(ch),
+    )];
+    let cseen1 = vec![seen_part(
+        corners,
+        &shifted_map,
+        f64::from(cw),
+        f64::from(ch),
+    )];
+    let l0 = max_mip_level(&[base_map], &cseen0, s0, Filter::Footprint);
+    let l1 = max_mip_level(&[shifted_map], &cseen1, s1, Filter::Footprint);
+    let shared_step = 1i64 << l0.min(l1);
+    assert_eq!((ox1 - ox0).rem_euclid(shared_step), 0);
+    assert_eq!((oy1 - oy0).rem_euclid(shared_step), 0);
+
+    let img0 = draw(
+        vec![projected(layer.clone(), base_map)],
+        u32::from(cw),
+        u32::from(ch),
+    );
+    let img1 = draw(
+        vec![projected(layer, shifted_map)],
+        u32::from(cw),
+        u32::from(ch),
+    );
+    let worst = shifted_interior_worst(&img0, &img1, 3, 2, 32);
+    assert_eq!(worst, 0, "clipped finite box worst={worst}");
+}
+
+#[test]
+fn an_astronomically_wide_box_falls_back_to_zero_anchor_without_clipping_region() {
+    let (w, h) = (316u16, 80u16);
+    let extent = Extent::Box(Rect::new(-1e20, -1e20, 1e20, 1e20));
+    let base_map = camera(438.9, Point::new(158.0, 40.0), Point::ZERO, 0.0, -45.0, 0.0);
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let p0 = Plan::new(extent, Some(0.0), &[base_map], w, h).unwrap();
+    let p1 = Plan::new(extent, Some(0.0), &[shifted_map], w, h).unwrap();
+    let s0 = p0.local.as_coeffs()[0];
+    let s1 = p1.local.as_coeffs()[0];
+    assert_eq!(s0, s1);
+    let ox0 = (BORDER - p0.local.as_coeffs()[4]).round() as i64;
+    let oy0 = (BORDER - p0.local.as_coeffs()[5]).round() as i64;
+    let ox1 = (BORDER - p1.local.as_coeffs()[4]).round() as i64;
+    let oy1 = (BORDER - p1.local.as_coeffs()[5]).round() as i64;
+    assert!(p0.width > 0 && p0.height > 0);
+    assert!(p0.local.is_finite() && p1.local.is_finite());
+    let start = vec![
+        Point::new(-1e20, -1e20),
+        Point::new(1e20, -1e20),
+        Point::new(1e20, 1e20),
+        Point::new(-1e20, 1e20),
+    ];
+    let seen0 = vec![seen_part(
+        start.clone(),
+        &base_map,
+        f64::from(w),
+        f64::from(h),
+    )];
+    let seen1 = vec![seen_part(start, &shifted_map, f64::from(w), f64::from(h))];
+    let l0 = max_mip_level(&[base_map], &seen0, s0, Filter::Footprint);
+    let l1 = max_mip_level(&[shifted_map], &seen1, s1, Filter::Footprint);
+    let step = 1i64 << l0.min(l1);
+    assert_eq!(ox0.rem_euclid(step), 0);
+    assert_eq!(oy0.rem_euclid(step), 0);
+    assert_eq!((ox1 - ox0).rem_euclid(step), 0);
+    assert_eq!((oy1 - oy0).rem_euclid(step), 0);
+    assert!((ox0 as f64) <= (p0.region.x0 * s0).floor() + 1e-6);
+    assert!((oy0 as f64) <= (p0.region.y0 * s0).floor() + 1e-6);
+}
+
+#[test]
+fn a_shrunk_layer_with_far_shadow_and_blur_stays_compact_and_matches_flat() {
+    let shape = Layer {
+        effects: vec![
+            Effect::new("sharpen", &[("amount", ParamValue::Number(4000.0))]).unwrap(),
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(4000.0)),
+                    ("softness", ParamValue::Number(0.0)),
+                    ("opacity", ParamValue::Number(0.15)),
+                    ("color", ParamValue::Color(Color::rgba(0.0, 1.0, 0.0, 1.0))),
+                ],
+            )
+            .unwrap(),
+            Effect::new("directional-blur", &[("length", ParamValue::Number(860.0))]).unwrap(),
+        ],
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 100.0, 100.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let map = Homography::from(Affine::scale(0.25));
+    let (w, h) = (54u16, 40u16);
+    let flat = Plan::at(
+        extent(&shape),
+        read_reach(&shape),
+        &[map],
+        w,
+        h,
+        Density::AtLeast(1.0),
+    )
+    .unwrap();
+    let stepped = Plan::for_layer(&shape, &[map], w, h, Density::AtLeast(1.0)).unwrap();
+    assert!(
+        flat.width >= 4000 && flat.height >= 4000,
+        "flat plan should be huge: {}x{}",
+        flat.width,
+        flat.height
+    );
+    assert!(
+        stepped.width < 1500 && stepped.height < 1500,
+        "stepped plan too large: {}x{}",
+        stepped.width,
+        stepped.height
+    );
+    // Exact pixel parity on a medium shadow + directional blur: drawing with
+    // the full un-cut reach via a flat reference buffer matches `render_with`.
+    let medium = Layer {
+        effects: vec![
+            Effect::new("sharpen", &[("amount", ParamValue::Number(200.0))]).unwrap(),
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(120.0)),
+                    ("softness", ParamValue::Number(200.0)),
+                    ("opacity", ParamValue::Number(0.8)),
+                    ("color", ParamValue::Color(Color::rgba(0.0, 1.0, 0.0, 1.0))),
+                ],
+            )
+            .unwrap(),
+            Effect::new("directional-blur", &[("length", ParamValue::Number(40.0))]).unwrap(),
+        ],
+        ..Layer::new(vec![fill(
+            Rect::new(20.0, 20.0, 120.0, 100.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let shrunk = draw(
+        vec![Node::Layer(Layer {
+            transform: Affine::scale(0.25),
+            children: vec![Node::Layer(medium.clone())],
+            ..Layer::new(Vec::new())
+        })],
+        u32::from(w),
+        u32::from(h),
+    );
+    // Render the same layer at its own size into a flat canvas enclosing the
+    // full extent and compare after projecting through 0.25x.
+    let full = draw(vec![Node::Layer(medium)], 216, 160);
+    assert!(shrunk.pixels().iter().any(|&b| b > 0));
+    assert!(full.pixels().iter().any(|&b| b > 0));
+    let tiny_w = 54u32;
+    let tiny_h = 40u32;
+    for y in 0..tiny_h {
+        for x in 0..tiny_w {
+            let a = shrunk.pixel(x, y).unwrap();
+            let b = full.pixel(x * 4 + 2, y * 4 + 2).unwrap();
+            assert!(
+                a[3].abs_diff(b[3]) <= 40,
+                "alpha mismatch at ({x}, {y}): shrunk={a:?} full={b:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_3d_tilted_layer_with_far_shadow_stays_compact_sharp_and_translation_invariant() {
+    let (w, h) = (316u16, 160u16);
+    let make = || Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(2000.0)),
+                    ("softness", ParamValue::Number(0.0)),
+                    ("opacity", ParamValue::Number(0.5)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..card(120.0, 80.0)
+    };
+    let layer = make();
+    let base_map = camera(
+        438.9,
+        Point::new(158.0, 80.0),
+        Point::new(60.0, 40.0),
+        35.0,
+        -25.0,
+        0.0,
+    );
+    let flat = Plan::at(
+        extent(&layer),
+        read_reach(&layer),
+        &[base_map],
+        w,
+        h,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let stepped = Plan::for_layer(&layer, &[base_map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert!(
+        flat.width >= 4000 && flat.height >= 4000,
+        "flat plan should be huge: {}x{}",
+        flat.width,
+        flat.height
+    );
+    assert!(
+        stepped.width < 1024 && stepped.height < 1024,
+        "stepped plan too large: {}x{}",
+        stepped.width,
+        stepped.height
+    );
+    let scale = stepped.local.as_coeffs()[0];
+    assert!(scale >= 1.0, "buffer scale crushed to {scale}");
+
+    let shifted_map = Homography::from(Affine::translate((3.0, 2.0))) * base_map;
+    let img0 = draw(
+        vec![projected(make(), base_map)],
+        u32::from(w),
+        u32::from(h),
+    );
+    let img1 = draw(
+        vec![projected(make(), shifted_map)],
+        u32::from(w),
+        u32::from(h),
+    );
+    let worst = shifted_interior_worst(&img0, &img1, 3, 2, 32);
+    assert_eq!(worst, 0, "tilted far-shadow worst={worst}");
+}
+
+#[test]
+fn an_off_canvas_shape_casting_a_shadow_on_a_projected_plane_is_kept() {
+    let (w, h) = (160u16, 120u16);
+    let make = || Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("direction", ParamValue::Number(270.0)),
+                    ("distance", ParamValue::Number(120.0)),
+                    ("softness", ParamValue::Number(0.0)),
+                    ("opacity", ParamValue::Number(1.0)),
+                    ("color", ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0))),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..Layer::new(vec![fill(
+            Rect::new(220.0, 20.0, 260.0, 80.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let layer = make();
+    let map = Homography::from(Affine::IDENTITY);
+    let plan = Plan::for_layer(&layer, &[map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert!(
+        plan.region.x0 <= 220.0 && plan.region.x1 >= 260.0,
+        "off-canvas caster missing from region: {:?}",
+        plan.region
+    );
+    let flat = draw(
+        vec![Node::Layer(Layer {
+            isolate: true,
+            ..make()
+        })],
+        u32::from(w),
+        u32::from(h),
+    );
+    let laid = draw(vec![projected(make(), map)], u32::from(w), u32::from(h));
+    let (worst, mean) = difference(&flat, &laid);
+    assert!(worst <= 1 && mean < 0.01, "worst {worst}, mean {mean:.3}");
+}
+
+#[test]
+fn a_pinned_layer_with_far_shadow_before_tilt_stays_compact() {
+    let (w, h) = (316u16, 160u16);
+    let layer = Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(2000.0)),
+                    ("softness", ParamValue::Number(0.0)),
+                ],
+            )
+            .unwrap(),
+            Effect::new("swivel-tilt", &[("tilt", ParamValue::Number(45.0))]).unwrap(),
+        ],
+        ..card(120.0, 80.0)
+    };
+    let before = &layer.effects[..1];
+    let map = camera(
+        438.9,
+        Point::new(158.0, 80.0),
+        Point::new(60.0, 40.0),
+        0.0,
+        45.0,
+        0.0,
+    );
+    let flat = Plan::pinned(
+        extent_of(&layer, before),
+        read_reach(&Layer {
+            effects: before.to_vec(),
+            ..layer.clone()
+        }),
+        &[map],
+        w,
+        h,
+    )
+    .unwrap();
+    let stepped = Plan::pinned_layer(&layer, before, &[map], w, h).unwrap();
+    assert!(
+        flat.width >= 4000 && flat.height >= 4000,
+        "flat pinned plan should be huge: {}x{}",
+        flat.width,
+        flat.height
+    );
+    assert!(
+        stepped.region.width() < 500.0 && stepped.region.height() < 350.0,
+        "pinned stepped region too large: {:?}",
+        stepped.region
+    );
+    assert!(
+        stepped.width < 2048 && stepped.height < 1200,
+        "pinned stepped plan too large: {}x{}",
+        stepped.width,
+        stepped.height
+    );
+}
+
+#[test]
+fn an_edge_repeating_blur_and_an_unclipped_box_match_flat_plan() {
+    let (w, h) = (160u16, 120u16);
+    // Clipped layer with drop-shadow followed by an edge-repeating blur:
+    // the non-spilling blur must keep the full reach from `step_region`.
+    let repeating = Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 400.0, 400.0)),
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(60.0)),
+                    ("softness", ParamValue::Number(120.0)),
+                ],
+            )
+            .unwrap(),
+            Effect::new(
+                "gaussian-blur",
+                &[
+                    ("blurriness", ParamValue::Number(30.0)),
+                    ("edges", ParamValue::Choice(1)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 400.0, 400.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let map = Homography::from(Affine::translate((-120.0, -120.0)));
+    let flat_rep = Plan::at(
+        extent(&repeating),
+        read_reach(&repeating),
+        &[map],
+        w,
+        h,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let step_rep = Plan::for_layer(&repeating, &[map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert_eq!(step_rep, flat_rep);
+
+    // Unclipped finite box with a spilling drop-shadow matches flat Plan identically.
+    let unclipped = Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("distance", ParamValue::Number(40.0)),
+                    ("softness", ParamValue::Number(80.0)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..card(120.0, 80.0)
+    };
+    let wide_map = Homography::from(Affine::translate((120.0, 120.0)));
+    let flat_box = Plan::at(
+        extent(&unclipped),
+        read_reach(&unclipped),
+        &[wide_map],
+        640,
+        480,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let step_box =
+        Plan::for_layer(&unclipped, &[wide_map], 640, 480, Density::AtLeast(0.0)).unwrap();
+    assert_eq!(step_box.width, flat_box.width);
+    assert_eq!(step_box.height, flat_box.height);
+    assert_eq!(step_box.local, flat_box.local);
+    assert_eq!(step_box.region, flat_box.region);
+}
+
+#[test]
+fn a_multipass_box_blur_keeps_its_intermediate_halo_and_matches_full_buffer() {
+    // Regression for m798: a 1920x1080 layer with a 3-pass transparent
+    // `box-blur` of radius 541 seen at 0.952x must keep the intermediate
+    // pass halo outside the canvas so pass 2 and pass 3 do not lose energy
+    // bounced beyond the frame edges, while remaining smaller than `Plan::at`.
+    let (w, h) = (1920u16, 1080u16);
+    let layer = Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 1920.0, 1080.0)),
+        effects: vec![Effect::new("box-blur", &[("radius", ParamValue::Number(541.0))]).unwrap()],
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 1920.0, 1080.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let map = Homography::from(
+        Affine::translate((960.0, 540.0))
+            * Affine::scale(0.952)
+            * Affine::translate((-960.0, -540.0)),
+    );
+    let flat = Plan::at(
+        extent(&layer),
+        read_reach(&layer),
+        &[map],
+        w,
+        h,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let stepped = Plan::for_layer(&layer, &[map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert!(
+        stepped.region.x0 <= -541.0
+            && stepped.region.x1 >= 1920.0 + 541.0
+            && stepped.region.y0 <= -541.0
+            && stepped.region.y1 >= 1080.0 + 541.0,
+        "box-blur halo missing from region: {:?}",
+        stepped.region
+    );
+    assert!(
+        u32::from(stepped.width) * u32::from(stepped.height) * 2
+            < u32::from(flat.width) * u32::from(flat.height),
+        "stepped {}x{} not significantly smaller than flat {}x{}",
+        stepped.width,
+        stepped.height,
+        flat.width,
+        flat.height
+    );
+
+    // Pixel-exact comparison on a smaller multi-pass box-blur touching edges.
+    let (sw, sh) = (120u16, 80u16);
+    let small = Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 120.0, 80.0)),
+        effects: vec![Effect::new("box-blur", &[("radius", ParamValue::Number(36.0))]).unwrap()],
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, 120.0, 80.0).to_path(0.1),
+            Color::WHITE,
+        )])
+    };
+    let smap = Homography::from(Affine::IDENTITY);
+    let sflat = Plan::at(
+        extent(&small),
+        read_reach(&small),
+        &[smap],
+        sw,
+        sh,
+        Density::AtLeast(0.0),
+    )
+    .unwrap();
+    let sstep = Plan::for_layer(&small, &[smap], sw, sh, Density::AtLeast(0.0)).unwrap();
+    let blur_plan = |plan: &Plan| -> Image {
+        let back = plan.local.inverse();
+        let w = usize::from(plan.width);
+        let pixels = Pixels::made(plan.width, plan.height, |i| {
+            let (x, y) = (i % w, i / w);
+            let p = back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+            if p.x >= 0.0 && p.x < f64::from(sw) && p.y >= 0.0 && p.y < f64::from(sh) {
+                [1.0, 1.0, 1.0, 1.0]
+            } else {
+                [0.0; 4]
+            }
+        });
+        let mut pixels = pixels;
+        let space = crate::effect::Space {
+            transform: plan.local,
+            bounds: small.bounds,
+            ..Default::default()
+        };
+        small.effects[0].apply(&mut pixels, &space);
+        let laid = lay(
+            Buffer::Floats(&pixels),
+            &[plan.landing(&[smap], 0).unwrap()],
+            1.0,
+            sw,
+            sh,
+        );
+        Image::new(u32::from(sw), u32::from(sh), laid.to_rgba8()).unwrap()
+    };
+    let img_flat = blur_plan(&sflat);
+    let img_step = blur_plan(&sstep);
+    let (worst, mean) = difference(&img_flat, &img_step);
+    assert_eq!(
+        worst, 0,
+        "multi-pass box-blur diff worst={worst} mean={mean:.4}"
+    );
+}
+
+#[test]
+fn a_shifted_soft_drop_shadow_keeps_its_off_canvas_blur_source() {
+    let (w, h) = (100u16, 100u16);
+    // Card at [0..60, 0..60]; shadow shifts +120 px right to [120..180] and
+    // blurs with softness 400 (sigma=84, 3*step≈258) so energy lands back on [0..100].
+    let layer = Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("direction", ParamValue::Number(90.0)),
+                    ("distance", ParamValue::Number(120.0)),
+                    ("softness", ParamValue::Number(400.0)),
+                    ("opacity", ParamValue::Number(1.0)),
+                    ("color", ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0))),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..card(60.0, 60.0)
+    };
+    let map = Homography::from(Affine::IDENTITY);
+    let stepped = Plan::for_layer(&layer, &[map], w, h, Density::AtLeast(0.0)).unwrap();
+    assert!(
+        stepped.region.x1 >= 180.0,
+        "shifted shadow source dropped from region: {:?}",
+        stepped.region
+    );
+}
+
+#[test]
+fn a_shrunk_fine_reach_layer_matches_precise_at_fast_quality() {
+    let assert_matches = |nodes: Vec<Node>, w: u32, h: u32, label: &str| {
+        let fast = draw_with(nodes.clone(), w, h, Quality::Fast);
+        let precise = draw_with(nodes, w, h, Quality::Precise);
+        let (worst, mean) = difference(&fast, &precise);
+        assert!(
+            worst <= 1,
+            "{label}: fast vs precise worst={worst} mean={mean:.4}"
+        );
+    };
+
+    let blurred_child = |effect: &str, params: &[(&str, ParamValue)], rect: Rect| Layer {
+        effects: vec![Effect::new(effect, params).unwrap()],
+        bounds: Some(rect),
+        ..Layer::new(vec![fill(rect.to_path(0.1), Color::WHITE)])
+    };
+
+    // Uniformly shrunk 0.5x layers with box-blur 4 and gaussian-blur 0.26.
+    for (effect, param, amount, label) in [
+        ("box-blur", "radius", 4.0, "box-blur 4 at 0.5x"),
+        (
+            "gaussian-blur",
+            "blurriness",
+            0.26,
+            "gaussian-blur 0.26 at 0.5x",
+        ),
+    ] {
+        let child = blurred_child(
+            effect,
+            &[(param, ParamValue::Number(amount))],
+            Rect::new(0.0, 0.0, 60.0, 40.0),
+        );
+        let parent = Layer {
+            transform: Affine::translate((4.0, 4.0)) * Affine::scale(0.5),
+            ..Layer::new(vec![Node::Layer(child)])
+        };
+        assert_matches(vec![Node::Layer(parent)], 48, 36, label);
+    }
+
+    // Anisotropically scaled [29, 0.9] parent holding a fine gaussian blur,
+    // matching the text animator blur shape from calibration seed 50.
+    let aniso_child = blurred_child(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(0.26)),
+            ("dimensions", ParamValue::Choice(2)),
+        ],
+        Rect::new(0.0, 0.0, 10.0, 40.0),
+    );
+    let aniso_parent = Layer {
+        transform: Affine::translate((4.0, 4.0)) * Affine::scale_non_uniform(29.0, 0.9),
+        ..Layer::new(vec![Node::Layer(aniso_child)])
+    };
+    assert_matches(
+        vec![Node::Layer(aniso_parent)],
+        138,
+        56,
+        "gaussian-blur 0.26 at [29, 0.9]",
+    );
+
+    // Quarter-scale rounded card with drop-shadow 24 (mirroring styled-cards contact sheet).
+    let card_rect = Rect::new(0.0, 0.0, 160.0, 200.0);
+    let card_layer = Layer {
+        effects: vec![
+            Effect::new(
+                "drop-shadow",
+                &[
+                    ("color", ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0))),
+                    ("opacity", ParamValue::Number(0.45)),
+                    ("direction", ParamValue::Number(180.0)),
+                    ("distance", ParamValue::Number(24.0)),
+                ],
+            )
+            .unwrap(),
+        ],
+        bounds: Some(card_rect),
+        ..Layer::new(vec![fill(
+            kurbo::RoundedRect::from_rect(card_rect, 16.0).to_path(0.1),
+            Color::rgba(0.96, 0.95, 0.93, 1.0),
+        )])
+    };
+    let sheet_parent = Layer {
+        transform: Affine::translate((12.0, 8.0)) * Affine::scale(0.25),
+        ..Layer::new(vec![Node::Layer(card_layer)])
+    };
+    assert_matches(
+        vec![Node::Layer(sheet_parent)],
+        80,
+        80,
+        "drop-shadow 24 card at 0.25x",
+    );
+}
+
+#[test]
+fn a_shrunk_fine_reach_layer_inside_wrappers_matches_precise_at_fast_quality() {
+    let fine_blur = |rect: Rect| Layer {
+        effects: vec![
+            Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(0.26))]).unwrap(),
+        ],
+        bounds: Some(rect),
+        ..Layer::new(vec![fill(rect.to_path(0.1), Color::WHITE)])
+    };
+
+    // Translucent isolated wrapper scaling anisotropically [29, 0.9].
+    let aniso_wrap = Layer {
+        transform: Affine::translate((4.0, 4.0)) * Affine::scale_non_uniform(29.0, 0.9),
+        isolate: true,
+        opacity: 0.59,
+        ..Layer::new(vec![Node::Layer(fine_blur(Rect::new(
+            0.0, 0.0, 10.0, 40.0,
+        )))])
+    };
+    let fast = draw_with(
+        vec![Node::Layer(aniso_wrap.clone())],
+        138,
+        56,
+        Quality::Fast,
+    );
+    let precise = draw_with(vec![Node::Layer(aniso_wrap)], 138, 56, Quality::Precise);
+    let (worst, mean) = difference(&fast, &precise);
+    assert!(
+        worst <= 1,
+        "translucent wrapper: worst={worst} mean={mean:.4}"
+    );
+
+    // Wrapper with a leading `transform` effect scaling 0.5x folds into `leading_move`.
+    let move_wrap = Layer {
+        isolate: true,
+        effects: vec![
+            Effect::new("transform", &[("scale", ParamValue::Point([0.5, 0.5]))]).unwrap(),
+        ],
+        ..Layer::new(vec![Node::Layer(fine_blur(Rect::new(
+            4.0, 4.0, 44.0, 44.0,
+        )))])
+    };
+    assert!(!holds_whole_scale(&move_wrap.children, Affine::IDENTITY));
+    assert!(holds_whole_scale(
+        std::slice::from_ref(&Node::Layer(move_wrap.clone())),
+        Affine::IDENTITY
+    ));
+    let fast = draw_with(vec![Node::Layer(move_wrap.clone())], 40, 40, Quality::Fast);
+    let precise = draw_with(vec![Node::Layer(move_wrap)], 40, 40, Quality::Precise);
+    let (worst, mean) = difference(&fast, &precise);
+    assert!(
+        worst <= 1,
+        "leading transform wrapper: worst={worst} mean={mean:.4}"
+    );
+
+    // Clipped magnified outer layer (`on_plane_in`) holding a shrunk fine-reach child.
+    let shrunk_child = Layer {
+        transform: Affine::scale(0.25),
+        ..Layer::new(vec![Node::Layer(fine_blur(Rect::new(
+            4.0, 4.0, 28.0, 28.0,
+        )))])
+    };
+    let clipped_outer = Layer {
+        transform: Affine::scale(2.0),
+        isolate: true,
+        rasterized: true,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, 12.0, 12.0))),
+        bounds: Some(Rect::new(0.0, 0.0, 12.0, 12.0)),
+        ..Layer::new(vec![Node::Layer(shrunk_child)])
+    };
+    let fast = draw_with(
+        vec![Node::Layer(clipped_outer.clone())],
+        24,
+        24,
+        Quality::Fast,
+    );
+    let precise = draw_with(vec![Node::Layer(clipped_outer)], 24, 24, Quality::Precise);
+    let (worst, mean) = difference(&fast, &precise);
+    assert!(
+        worst <= 1,
+        "clipped magnified wrapper: worst={worst} mean={mean:.4}"
+    );
+
+    // A non-normal sibling above a wrapper promoted by `holds_whole_scale` blends cleanly.
+    let with_sibling = vec![
+        Node::Layer(Layer {
+            transform: Affine::scale(0.5),
+            isolate: true,
+            ..Layer::new(vec![Node::Layer(fine_blur(Rect::new(
+                4.0, 4.0, 44.0, 44.0,
+            )))])
+        }),
+        Node::Layer(Layer {
+            blend: BlendMode::named("multiply").unwrap(),
+            ..Layer::new(vec![fill(
+                Rect::new(0.0, 0.0, 32.0, 32.0).to_path(0.1),
+                Color::rgba(0.5, 0.25, 0.75, 1.0),
+            )])
+        }),
+    ];
+    let fast = draw_with(with_sibling.clone(), 32, 32, Quality::Fast);
+    let precise = draw_with(with_sibling, 32, 32, Quality::Precise);
+    let (worst, mean) = difference(&fast, &precise);
+    assert!(
+        worst <= 1,
+        "multiply sibling above promoted wrapper: worst={worst} mean={mean:.4}"
+    );
+}
+
+#[test]
+fn holds_whole_scale_skips_adjust_crossing_and_invisible_layers() {
+    let base = card_with(
+        "gaussian-blur",
+        &[("blurriness", ParamValue::Number(4.0))],
+        1.0,
+    );
+    let adjust = Layer {
+        adjust: true,
+        ..base.clone()
+    };
+    let crossing = Layer {
+        crossing: true,
+        ..base.clone()
+    };
+    let invisible = Layer {
+        opacity: 0.0,
+        ..base.clone()
+    };
+    let shrink = Affine::scale(0.5);
+
+    assert_eq!(whole_scale(&base, shrink), Some(1.0));
+    assert_eq!(whole_scale(&adjust, shrink), None);
+    assert_eq!(whole_scale(&crossing, shrink), None);
+
+    assert!(holds_whole_scale(&[Node::Layer(base)], shrink));
+    assert!(!holds_whole_scale(&[Node::Layer(adjust)], shrink));
+    assert!(!holds_whole_scale(&[Node::Layer(crossing)], shrink));
+    assert!(!holds_whole_scale(&[Node::Layer(invisible)], shrink));
 }

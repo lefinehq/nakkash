@@ -584,8 +584,10 @@ impl OperateParams {
             self.boxed = 0;
             return self;
         };
-        let [a, b, c, d, ..] = cover.back.as_coeffs();
-        let shift = cover.back * nakkash_raster::kurbo::Point::new(0.5, 0.5);
+        let [a, b, c, d] = cover.back.linear();
+        let shift = cover
+            .back
+            .point(nakkash_raster::kurbo::Point::new(0.5, 0.5));
         let r = cover.bounds;
         self.boxed = 1;
         self.back = [a, b, c, d].map(|v| v as f32);

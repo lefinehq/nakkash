@@ -1,0 +1,1 @@
+- Fixed `fast` quality layer compositing to keep `opacity` in `f32` and fuse opacity, layer mask, and compositing into one float pass rounded once via `FineKernel::composite_layer` (`U8Kernel`), reducing rounding drift on translucent and masked layers (D396).

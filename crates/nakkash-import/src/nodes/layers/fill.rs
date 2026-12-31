@@ -462,6 +462,7 @@ impl Lowering<'_> {
                 pixel_aspect: 1.0,
                 frame_rate: rate,
                 duration: seconds,
+                alpha: crate::model::AlphaMode::Straight,
                 source,
             }),
         )

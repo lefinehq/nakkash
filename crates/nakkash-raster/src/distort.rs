@@ -6,7 +6,7 @@
 //! ([`Space::bounds`]); a layer without one, such as shapes or text, uses
 //! the frame's box seen from the layer.
 
-use vello_cpu::kurbo::{Affine, Point, Rect, Shape, Vec2};
+use vello_cpu::kurbo::{Affine, Point, Rect, Vec2};
 
 use crate::blur::Edges;
 use crate::channel::{Level, Reading};
@@ -35,7 +35,7 @@ pub(crate) fn layer_box(pixels: &Pixels, space: &Space) -> Rect {
 pub fn distortion_box(space: &Space, width: u16, height: u16) -> Rect {
     space.layer_box().unwrap_or_else(|| {
         let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-        (space.transform.inverse() * frame.to_path(0.1)).bounding_box()
+        space.to_layer().bounding_box(frame)
     })
 }
 
@@ -516,16 +516,16 @@ fn remap_with(
 ) -> Pixels {
     let source = &*pixels;
     let to: Affine = space.transform;
-    let back = to.inverse();
+    let back = space.to_layer();
     // A transform with no inverse flattens the layer to a line or a point:
     // no pixel shows any point of it, so the distortion draws nothing.
-    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+    if !back.is_finite() {
         let drawn = Pixels::made(source.width(), source.height(), |_| [0.0; 4]);
         return std::mem::replace(pixels, drawn);
     }
     let width = usize::from(source.width());
     let drawn = Pixels::made(source.width(), source.height(), |i| {
-        let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
+        let at = back.pixel(i % width, i / width);
         match from([at.x as f32, at.y as f32], source) {
             Some([x, y]) => {
                 let there = to * Point::new(f64::from(x), f64::from(y));
@@ -904,46 +904,35 @@ pub(crate) fn page_turn(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     remap(pixels, space, |at| plan.source(at));
 }
 
-/// `lens`' plan: the disc of `radius` about `center` seen as a ball the
-/// layer is wrapped round: its middle drawn at the layer's own size, more
-/// and more of the layer gathered towards its rim (`convergence` above 0),
-/// or the other way (below 0); nothing shows outside the disc ([D156]).
+/// `lens`' plan: the disc of `radius` about `center` bent radially by a
+/// quadratic curve in normalized radius (`convergence` above 0 swells the
+/// middle outward, below 0 gathers more of the layer inward); nothing shows
+/// outside the disc ([D156], [D514]).
 ///
 /// [D156]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md
+/// [D514]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D514-lens-diagonal-radius-quadratic-convergence-and-bulge-bezier-warp.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RoundLens {
     /// The lens' centre, in px of the layer.
     pub center: [f32; 2],
     /// The lens' radius, in px of the layer.
     pub radius: f32,
-    /// How strongly it bends, -2 to 1: 1 the ball, 0 none, -1 the ball
-    /// turned the other way, -2 that twice over.
+    /// How strongly it bends, -2 to 1: 1 swells the middle outward and
+    /// converges the rim to the centre, 0 bends nothing, -2 gathers up to
+    /// three radii into the disc.
     pub convergence: f32,
 }
 
 impl RoundLens {
     /// How far from the centre the layer shows, in radii, for a point
-    /// `share` of the radius out (0 to 1), bent by `convergence`. At 1 it
-    /// is `asin(share)`: the layer laid round a ball of the lens' radius
-    /// by arc length from its front, so the middle keeps the layer's size
-    /// and the rim shows the layer π/2 radii out. Below 0 it bends towards
-    /// the inverse, `sin(share)`, taken once for every whole unit; between
-    /// whole values it is that share of the way to the next bend. Every
-    /// bend keeps the centre, its size there and its order, so no ring of
-    /// the layer shows twice.
+    /// `share` of the radius out (0 to 1), bent by `convergence`:
+    /// `s * (1 - convergence * s * s)`. At 0 nothing bends; near the centre
+    /// every bend keeps the layer's own size (slope 1). Below 0 it gathers
+    /// more of the layer inward (up to 3 radii at the rim for `-2`); above
+    /// 0 it swells the middle outward (reaching 0 at the rim for `1`).
     pub fn source_share(share: f32, convergence: f32) -> f32 {
         let share = share.clamp(0.0, 1.0);
-        let bend: fn(f32) -> f32 = match convergence >= 0.0 {
-            true => |s| s.min(1.0).asin(),
-            false => f32::sin,
-        };
-        let strength = convergence.abs();
-        let whole = strength.floor();
-        let mut from = share;
-        for _ in 0..whole as usize {
-            from = bend(from);
-        }
-        from + (bend(from) - from) * (strength - whole)
+        share * (1.0 - convergence * share * share)
     }
 
     /// The point of the layer that shows at `at`: inside the disc, the
@@ -1730,7 +1719,7 @@ pub enum Lay {
     Center,
     /// Stretched over the layer's box, corner to corner.
     Stretch,
-    /// At its own size from the layer's middle, repeated on every side.
+    /// At its own size from the layer's top-left corner, repeated on every side.
     Tile,
 }
 
@@ -1739,22 +1728,19 @@ impl Lay {
     /// layer's point `[x, y]` reads, with `map` laid on `target`, the
     /// layer's box.
     pub(crate) fn point(self, target: Rect, map: Rect, [x, y]: [f64; 2]) -> [f64; 2] {
-        if self == Lay::Stretch {
-            return [
+        match self {
+            Lay::Stretch => [
                 map.x0 + (x - target.x0) / target.width().max(1e-6) * map.width(),
                 map.y0 + (y - target.y0) / target.height().max(1e-6) * map.height(),
-            ];
-        }
-        let m = [
-            x - target.center().x + map.center().x,
-            y - target.center().y + map.center().y,
-        ];
-        match self {
-            Lay::Tile if map.width() > 0.0 && map.height() > 0.0 => [
-                map.x0 + (m[0] - map.x0).rem_euclid(map.width()),
-                map.y0 + (m[1] - map.y0).rem_euclid(map.height()),
             ],
-            _ => m,
+            Lay::Tile if map.width() > 0.0 && map.height() > 0.0 => [
+                map.x0 + (x - target.x0).rem_euclid(map.width()),
+                map.y0 + (y - target.y0).rem_euclid(map.height()),
+            ],
+            Lay::Center | Lay::Tile => [
+                x - target.center().x + map.center().x,
+                y - target.center().y + map.center().y,
+            ],
         }
     }
 }
@@ -1802,6 +1788,19 @@ pub(crate) fn displacement_map_plan(values: &[ParamValue]) -> DisplacementMap {
     }
 }
 
+/// Whether `displacement-map` reads a pixel level to shift pixels, amplifying
+/// 8-bit input rounding past `fast` quality's two-level bound ([D502]).
+///
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn displacement_map_steep(values: &[ParamValue]) -> bool {
+    let hx = number(values, 0);
+    let vy = number(values, 1);
+    let zoom = number(values, 4);
+    (hx.is_finite() && hx != 0.0 && choice(values, 6) < 8)
+        || (vy.is_finite() && vy != 0.0 && choice(values, 7) < 8)
+        || (zoom.is_finite() && zoom != 0.0)
+}
+
 /// The levels of `displacement-map`'s `zoom-from`, in the order of its
 /// choices.
 const ZOOM_CHANNELS: [MapLevel; 5] = {
@@ -1815,7 +1814,7 @@ const ZOOM_CHANNELS: [MapLevel; 5] = {
 /// and 0 the other, or, with another level at rest, twice the most for each
 /// 1 it is away from that. A `zoom` reads each pixel that much nearer to its
 /// centre where the level is 1. The map's box sits centred on the layer's, stretched
-/// over it, or tiled from it, as `behaviour` says; a point the map's box
+/// over it, or tiled from its top-left corner, as `behaviour` says; a point the map's box
 /// does not reach, such as the top and bottom of a tall layer under a
 /// wide map centred on it, does not move; with `edges` `wrap`,
 /// what moves past the layer's box comes back on the other side, and with
@@ -2059,10 +2058,12 @@ pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     });
 }
 
-/// `twirl`: rotates pixels around `center` by `angle` degrees with quadratic
-/// radial falloff to zero at `radius` % of the layer's half-diagonal ([D248]).
+/// `twirl`: rotates pixels around `center` by `angle` degrees with
+/// raised-cosine radial falloff `0.5 * (1 + cos(pi * dist / max_r))` to
+/// zero at `radius` % of the layer's longer side ([D248], [D511]).
 ///
 /// [D248]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D248-twirl-rotates-pixels-around-a-centre-with-radial-falloff.md
+/// [D511]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D511-twirl-uses-longer-side-radius-and-raised-cosine-falloff.md
 pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let angle = number(values, 0);
     let radius = number(values, 1);
@@ -2071,8 +2072,8 @@ pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     }
     let center = point(values, 2);
     let bounds = layer_box(pixels, space);
-    let max_r = (radius / 100.0) * 0.5 * (bounds.width().hypot(bounds.height()) as f32);
-    if max_r <= 0.0 {
+    let max_r = (radius / 100.0) * (bounds.width().max(bounds.height()) as f32);
+    if !max_r.is_finite() || max_r <= 0.0 {
         return;
     }
     let angle_rad = angle.to_radians();
@@ -2083,8 +2084,9 @@ pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         if dist >= max_r {
             return Some(p);
         }
-        let t = 1.0 - dist / max_r;
-        let theta = -angle_rad * t * t;
+        let u = dist / max_r;
+        let falloff = 0.5 * (1.0 + (std::f32::consts::PI * u).cos());
+        let theta = -angle_rad * falloff;
         let (s, c) = theta.sin_cos();
         Some([center[0] + dx * c - dy * s, center[1] + dx * s + dy * c])
     });
@@ -2317,8 +2319,8 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         return;
     }
     let to: Affine = space.transform;
-    let back = to.inverse();
-    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+    let back = space.to_layer();
+    if !back.is_finite() {
         return;
     }
     let scale_x = if units_percent { w } else { 1.0 };
@@ -2341,7 +2343,7 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let drawn = Pixels::made(source.width(), source.height(), |i| {
         let px = i % width;
         let py = i / width;
-        let at = back * Point::new(px as f64 + 0.5, py as f64 + 0.5);
+        let at = back.pixel(px, py);
         let (x, y) = (at.x as f32, at.y as f32);
         let l = sample_at(x - dx * 0.5, y);
         let r = sample_at(x + dx * 0.5, y + dy);
@@ -2571,6 +2573,32 @@ pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     });
 }
 
+/// Inverts the cubic Bezier axial bulge mapping
+/// `u_dst = u_src * (1 + 0.5 * bend * (1 - u_src^2))` for `bend` in `[-1, 1]`.
+fn invert_bulge_axis(u_dst: f32, bend: f32) -> f32 {
+    let k = 0.5 * f64::from(bend);
+    if k.abs() < 1e-6 {
+        return u_dst;
+    }
+    let y = f64::from(u_dst);
+    if k > 0.0 {
+        if y.abs() > 1.0 {
+            return u_dst;
+        }
+        let p = (1.0 + k) / k;
+        let q = y / k;
+        let r = 2.0 * (p / 3.0).sqrt();
+        let arg = (3.0 * q / (p * r)).clamp(-1.0, 1.0);
+        (r * (arg.asin() / 3.0).sin()) as f32
+    } else {
+        let m = -k;
+        let p = (1.0 - m) / m;
+        let q = y / m;
+        let r = 2.0 * (p / 3.0).sqrt();
+        (r * ((3.0 * q / (p * r)).asinh() / 3.0).sinh()) as f32
+    }
+}
+
 /// `shape-warp`: parametric envelope distortion (`arc`, `arch`, `bulge`,
 /// `flag`, `wave`, `fish`, `rise`, `fisheye`, `inflate`, `squeeze`, `twist`)
 /// along horizontal or vertical axes with perspective distortion.
@@ -2628,11 +2656,12 @@ pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
                 let w_top = ((1.0 - v) * 0.5).clamp(0.0, 1.0);
                 sv += bend * 0.35 * (1.0 - u * u) * w_top;
             }
-            // bulge: positive bend bows the middle outward and pinches the ends inward to fit the box
+            // bulge: cubic Bezier envelope expanding (bend > 0) or pinching (bend < 0)
+            // along and across the warp axis while keeping the box corners fixed (D514).
             4 => {
-                let norm = 1.0 + 0.5 * bend.max(0.0);
-                let s = ((1.0 + bend * 0.5 * (1.0 - u * u)) / norm).max(0.2);
-                sv /= s;
+                su = invert_bulge_axis(u, bend);
+                let lateral = (1.0 + 0.5625 * bend * (1.0 - su * su)).max(0.2);
+                sv = v / lateral;
             }
             // flag
             7 => {
@@ -2722,8 +2751,8 @@ pub(crate) fn sphere_map(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     let x0 = bounds.x0 as f32;
     let y0 = bounds.y0 as f32;
     let to: Affine = space.transform;
-    let back = to.inverse();
-    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+    let back = space.to_layer();
+    if !back.is_finite() {
         return;
     }
 
@@ -2748,7 +2777,7 @@ pub(crate) fn sphere_map(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     let drawn = Pixels::made(source.width(), source.height(), |i| {
         let px = i % width;
         let py = i / width;
-        let at = back * Point::new(px as f64 + 0.5, py as f64 + 0.5);
+        let at = back.pixel(px, py);
         let nx = (at.x as f32 - offset[0]) / radius;
         let ny = (at.y as f32 - offset[1]) / radius;
         let r2 = nx * nx + ny * ny;

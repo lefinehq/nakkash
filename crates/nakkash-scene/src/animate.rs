@@ -604,19 +604,21 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
             p if p == props::ANIMATOR_SKEW_AXIS => {
                 effect.stands[about].skew_axis += item.number(prop) * amount;
             }
+            // Opacities move from the glyph's current value toward each
+            // animator's value in order (D510), so a later animator can reveal
+            // a glyph an earlier one hid.
             p if p == props::ANIMATOR_OPACITY => {
                 effect.state.opacity =
-                    (effect.state.opacity * toward(1.0, item.number(prop), amount)).clamp(0.0, 1.0);
+                    toward(effect.state.opacity, item.number(prop), amount).clamp(0.0, 1.0);
             }
             // Each ink fades as the part's opacity does, apart from the other.
             p if p == props::ANIMATOR_FILL_OPACITY => {
                 effect.fill_opacity =
-                    (effect.fill_opacity * toward(1.0, item.number(prop), amount)).clamp(0.0, 1.0);
+                    toward(effect.fill_opacity, item.number(prop), amount).clamp(0.0, 1.0);
             }
             p if p == props::ANIMATOR_STROKE_OPACITY => {
-                effect.stroke_opacity = (effect.stroke_opacity
-                    * toward(1.0, item.number(prop), amount))
-                .clamp(0.0, 1.0);
+                effect.stroke_opacity =
+                    toward(effect.stroke_opacity, item.number(prop), amount).clamp(0.0, 1.0);
             }
             p if p == props::ANIMATOR_FILL => {
                 effect.state.fill = mix(effect.state.fill, item.color(prop))
@@ -985,8 +987,8 @@ fn anchors_by(node: &TextNode, parts: &Parts, by: AnchorBy) -> Vec<Point> {
         .collect()
 }
 
-/// A slant of `skew` degrees along the direction `axis` degrees clockwise
-/// from across, as a shape group's skew slants
+/// A slant of `skew` degrees along the direction `axis` degrees
+/// counter-clockwise from across, as a shape group's skew slants
 /// ([`nakkash_format::property::slant`]).
 fn slant(skew: f64, axis: f64) -> Affine {
     nakkash_format::property::slant(skew, axis)

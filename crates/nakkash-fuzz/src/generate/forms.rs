@@ -12,8 +12,8 @@
 
 use nakkash_format::shorthand::MATTE_MODES;
 use nakkash_format::text::{
-    ALIGNS, ANCHORS_BY, CAPS, KERNINGS, MISSING_GLYPHS, OUTLINES, PAINT_ORDERS, PAINTS_ACROSS,
-    SCRIPTS, STROKE_CAPS, STROKE_JOINS, STROKE_SPACES,
+    ALIGNS, ANCHORS_BY, CAPS, COMPOSERS, KERNINGS, MISSING_GLYPHS, OUTLINES, PAINT_ORDERS,
+    PAINTS_ACROSS, SCRIPTS, STROKE_CAPS, STROKE_JOINS, STROKE_SPACES,
 };
 use nakkash_format::{BLEND_MODES, key};
 
@@ -254,7 +254,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 54] = [
+pub const LAYER: [Row; 55] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -303,6 +303,7 @@ pub const LAYER: [Row; 54] = [
     left(key::CROP, MEDIA),
     left(key::CONTINUOUS, MEDIA),
     draw(key::FIT, Form::Fit, 0.15),
+    left(key::ALPHA, MEDIA),
     left(key::FRAME_RATE, MEDIA),
     left(key::CUTOUT, MEDIA),
     left(key::TRACKS, MEDIA),
@@ -363,7 +364,7 @@ pub fn matte_modes() -> Vec<&'static str> {
 const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
 
 /// The text style keys, in `STYLE_KEYS` order.
-pub const STYLE: [Row; 41] = [
+pub const STYLE: [Row; 42] = [
     draw("font", Form::Font, 0.3),
     draw("italic", Form::Flag, 0.2),
     draw("fill", Form::Colour, 0.4),
@@ -399,6 +400,7 @@ pub const STYLE: [Row; 41] = [
     draw("space-before", Form::Number(0.0, 60.0), 0.1),
     draw("space-after", Form::Number(0.0, 60.0), 0.1),
     draw("auto-leading", Form::Number(0.0, 3.0), 0.1),
+    draw("composer", Form::Choice(|| names(&COMPOSERS)), 0.05),
     draw("anchor-by", Form::Choice(|| names(&ANCHORS_BY)), 0.2),
     draw("anchor-align", Form::Fraction, 0.15),
     left(

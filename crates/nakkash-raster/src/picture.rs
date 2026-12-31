@@ -26,7 +26,7 @@
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
-use nakkash_format::{Diagnostic, Kind, Result};
+use nakkash_format::{Diagnostic, Kind, MediaAlpha, Result};
 use vello_cpu::kurbo::Affine;
 use vello_cpu::peniko::{ImageAlphaType, ImageQuality, ImageSampler};
 use vello_cpu::{ImageSource, PixelMetadata, Pixmap};
@@ -65,15 +65,35 @@ impl Picture {
     /// or that its decoder rejects, and an out-of-range one for a picture
     /// above 65535 pixels a side.
     pub fn decode(bytes: &[u8]) -> Result<Picture> {
-        Picture::from_image(&decode_image(bytes)?)
+        Picture::decode_with_alpha(bytes, MediaAlpha::Straight)
     }
 
-    /// A picture of `image`'s pixels.
+    /// Reads a picture file's bytes (PNG, JPEG, TIFF, WebP or BMP),
+    /// recognised by how they start, interpreting its alpha channel as
+    /// `alpha` says (D513). Colours are taken as sRGB.
+    ///
+    /// # Errors
+    /// As [`Picture::decode`].
+    pub fn decode_with_alpha(bytes: &[u8], alpha: MediaAlpha) -> Result<Picture> {
+        Picture::from_image_with_alpha(&decode_image(bytes)?, alpha)
+    }
+
+    /// A picture of `image`'s pixels, interpreted as straight alpha.
     ///
     /// # Errors
     /// An out-of-range diagnostic for an image above 65535 pixels a side,
     /// which the rasteriser cannot hold, or with no pixels at all.
     pub fn from_image(image: &Image) -> Result<Picture> {
+        Picture::from_image_with_alpha(image, MediaAlpha::Straight)
+    }
+
+    /// A picture of `image`'s pixels, interpreting its alpha channel as
+    /// `alpha` says (D513).
+    ///
+    /// # Errors
+    /// An out-of-range diagnostic for an image above 65535 pixels a side,
+    /// which the rasteriser cannot hold, or with no pixels at all.
+    pub fn from_image_with_alpha(image: &Image, alpha: MediaAlpha) -> Result<Picture> {
         let side = |pixels: u32| u16::try_from(pixels).ok().filter(|&side| side > 0);
         let (Some(width), Some(height)) = (side(image.width()), side(image.height())) else {
             return Err(Diagnostic::new(
@@ -82,12 +102,31 @@ impl Picture {
             )
             .expected("1 to 65535 pixels a side"));
         };
-        let pixels = Pixmap::from_parts(
-            image.pixels().to_vec(),
-            width,
-            height,
-            PixelMetadata::new(ImageAlphaType::Alpha, true),
-        );
+        let (bytes, metadata) = match alpha {
+            MediaAlpha::Straight => (
+                image.pixels().to_vec(),
+                PixelMetadata::new(ImageAlphaType::Alpha, true),
+            ),
+            MediaAlpha::Premultiplied(matte) => {
+                let mut bytes = image.pixels().to_vec();
+                unmatte_to_premultiplied(&mut bytes, matte);
+                (
+                    bytes,
+                    PixelMetadata::new(ImageAlphaType::AlphaPremultiplied, true),
+                )
+            }
+            MediaAlpha::Ignore => {
+                let mut bytes = image.pixels().to_vec();
+                for pixel in bytes.chunks_exact_mut(4) {
+                    pixel[3] = 255;
+                }
+                (
+                    bytes,
+                    PixelMetadata::new(ImageAlphaType::AlphaPremultiplied, false),
+                )
+            }
+        };
+        let pixels = Pixmap::from_parts(bytes, width, height, metadata);
         Ok(Picture {
             levels: Arc::new(Levels {
                 full: Arc::new(pixels),
@@ -328,6 +367,30 @@ impl Taps {
             .filter(|&i| !self.spans[i].is_empty())
             .map(|i| (self.starts[i], self.starts[i] + self.spans[i].len()))
             .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+    }
+}
+
+/// Converts RGBA8 pixels whose RGB channels are premultiplied over `matte`
+/// into black-matted premultiplied RGBA8, clamping RGB to alpha so the
+/// rasteriser's premultiplied invariant always holds.
+pub fn unmatte_to_premultiplied(pixels: &mut [u8], matte: [u8; 3]) {
+    if matte == [0, 0, 0] {
+        for pixel in pixels.chunks_exact_mut(4) {
+            let a = pixel[3];
+            for channel in &mut pixel[..3] {
+                *channel = (*channel).min(a);
+            }
+        }
+        return;
+    }
+    let bg = matte.map(|c| f32::from(c) / 255.0);
+    for pixel in pixels.chunks_exact_mut(4) {
+        let a = pixel[3];
+        let clear = f32::from(255 - a);
+        let limit = f32::from(a);
+        for (channel, bg) in pixel[..3].iter_mut().zip(bg) {
+            *channel = (f32::from(*channel) - bg * clear).round().clamp(0.0, limit) as u8;
+        }
     }
 }
 

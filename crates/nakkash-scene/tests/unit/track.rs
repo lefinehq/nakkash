@@ -229,6 +229,75 @@ fn an_overshooting_spatial_ease_carries_on_past_the_end() {
 }
 
 #[test]
+fn a_spatial_speed_span_ray_scales_instead_of_extending_past_the_end() {
+    let fast_out = Curve::Speed {
+        out_speed: 1_992.857_143,
+        out_reach: 0.14,
+        in_speed: 0.0,
+        in_reach: 0.66,
+    };
+    let straight = Track::new(
+        ValueType::Point,
+        vec![
+            key(0.0, p(0.0, 0.0), fast_out),
+            KeySpec::linear(44.0, p(0.0, 186.0)),
+        ],
+        30.0,
+        true,
+    );
+    let max_y = (0..=44)
+        .map(|f| straight.sample(f64::from(f)).as_point().unwrap()[1])
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(max_y <= 186.0 + 1e-9, "overshot to {max_y}");
+    let at_14 = straight.sample(14.0).as_point().unwrap()[1];
+    assert!(
+        (at_14 / 186.0 - 0.9039).abs() < 1e-3,
+        "at 14/44: {}",
+        at_14 / 186.0
+    );
+
+    // Curved path with mild overshoot (y1 ~= 1.118): ray-scaling shifts
+    // progress earlier even before the end where the raw curve is still < 1.
+    let curved = PathSpan::new(
+        Point::new(0.0, 0.0),
+        Point::new(400.0, 0.0),
+        [Vec2::new(100.0, 160.0), Vec2::new(-100.0, 160.0)],
+        Curve::Speed {
+            out_speed: 1_130.577_516,
+            out_reach: 1.0,
+            in_speed: 0.0,
+            in_reach: 0.0001,
+        },
+        0.483,
+    );
+    let raw_ease = Ease::from_curve(
+        Curve::Speed {
+            out_speed: 1_130.577_516,
+            out_reach: 1.0,
+            in_speed: 0.0,
+            in_reach: 0.0001,
+        },
+        curved.length,
+        0.483,
+    );
+    let (_, covered) = curved.sample(25.0 / 29.0);
+    let raw_covered = raw_ease.sample(0.0, curved.length, 25.0 / 29.0) / curved.length;
+    assert!(covered > 0.0 && covered < 1.0, "covered={covered}");
+    assert!(raw_covered < 1.0, "raw_covered={raw_covered}");
+    assert!(
+        covered < raw_covered - 0.005,
+        "expected earlier progress: {covered} vs {raw_covered}"
+    );
+    assert!(
+        (0..=50).all(|i| {
+            let (_, s) = curved.sample(f64::from(i) / 50.0);
+            (0.0..=1.0).contains(&s)
+        }),
+        "curved span stayed in [0, 1]"
+    );
+}
+
+#[test]
 fn keys_are_sorted_stably() {
     let t = numbers(vec![
         KeySpec::linear(5.0, n(1.0)),

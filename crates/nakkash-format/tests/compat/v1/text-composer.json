@@ -1,0 +1,6 @@
+{"nakkash":1,"size":"480x240","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"latin","at":"240 80","text":"TRACKED","font":"Inter Variable 40 600","fill":"#1E3A5F","style":{"align":"center","tracking":200,"composer":"latin"}},
+{"id":"multi","at":"240 160","text":"TRACKED","font":"Inter Variable 40 600","fill":"#101010","style":{"align":"center","tracking":200,"composer":"multi-script"},
+ "paragraphs":[{"composer":"multi-script"}]}
+]}

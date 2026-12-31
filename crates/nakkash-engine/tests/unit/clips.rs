@@ -13,6 +13,13 @@ fn an_opaque_matte_keeps_a_pixel_and_a_clear_one_clears_it() {
     );
 }
 
+#[test]
+fn cut_premultiplied_scales_all_four_channels_and_keeps_rgb_within_alpha() {
+    let mut pixels = vec![100, 50, 20, 200, 80, 40, 10, 128, 10, 10, 10, 20];
+    cut_premultiplied(&mut pixels, &[65535, 32768, 0]);
+    assert_eq!(pixels, [100, 50, 20, 200, 40, 20, 5, 64, 0, 0, 0, 0]);
+}
+
 mod baked {
     use nakkash_baked::{Alpha, Made, MatteWriter};
     use nakkash_fonts::Cache;

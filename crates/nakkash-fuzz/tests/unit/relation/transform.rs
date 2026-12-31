@@ -82,6 +82,9 @@ fn supersample_doubles_the_canvas_and_the_instance() {
 #[case::an_animated_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"2f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","dash":6,"anim":{"gap":[[0,1],[1,8]]}}]}]}), false)]
 // Edges found on a letter's 3x3 px (repro 8bc9366709b1).
 #[case::find_edges_on_a_letter(json!({"nakkash":1,"size":"25x150","dur":"1f","layers":[{"id":"l0","text":"Ş","fx":[{"find-edges":"dark-on-light"}]}]}), false)]
+// A disc resampled off the grid and magnified by pi/2 (repro 5891e6af8026).
+#[case::spherize_on_a_rect(json!({"nakkash":1,"size":"146x57","dur":"1f","layers":[{"id":"l0","rect":"245x69 r23","anim":{"position":[[0,[102.26,69.88],"linear"]]},"fx":[{"spherize":2580}]}]}), false)]
+#[case::spherize_in_a_composition(json!({"nakkash":1,"size":"146x57","dur":"1f","comps":{"c0":{"size":"146x57","dur":"1f","layers":[{"id":"l0","rect":"100x30","fx":[{"spherize":400}]}]}},"layers":[{"id":"l1","comp":"c0"}]}), false)]
 // An extrusion a point light shades (repro 1235e9b7089f), and a sphere a 2D collapsed instance hands to the
 // root's camera (repro 1c757d2f4d40 is the same sphere in the root).
 #[case::a_point_lit_extrusion(json!({"nakkash":1,"dur":"1f","comps":{"w0":{"size":"144x254","dur":"2f","layers":[{"id":"l0","text":"AVAWAY Away","fill":"#875B58","fx":[{"extrude":14494,"ambient":0,"light-intensity":88,"light-offset":[-0.24,0.16],"light-type":"point"}]}]}},"layers":[{"id":"l0","comp":"w0"}]}), false)]
@@ -95,6 +98,44 @@ fn supersample_doubles_the_canvas_and_the_instance() {
 #[case::a_distantly_lit_extrusion(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","text":"Hi","fx":[{"extrude":300,"light-intensity":1,"light-type":"distant"}]}]}), true)]
 #[case::a_sphere_in_an_uncollapsed_composition(json!({"nakkash":1,"size":"64x97","dur":"1f","comps":{"c":{"size":"64x97","dur":"1f","layers":[{"id":"l3","sphere":100}]}},"layers":[{"id":"i","comp":"c"}]}), true)]
 fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(supersample(&scene).is_some(), compared);
+}
+
+#[rstest::rstest]
+// Repro 2d91595d531d: white glyph with magenta stroke under `channel-combiner: "hue"`.
+#[case::repro_2d91595d531d(json!({"nakkash":1,"size":"306x64","dur":"6f","layers":[{"id":"l0","text":"П","animate":[{"animator":[],"stroke":"#FF00FF"}],"fx":[{"channel-combiner":"hue"}]}]}), false)]
+#[case::default_rgb_to_hls(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"rgb-to-hls"}]}]}), false)]
+#[case::hls_to_rgb(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"hls-to-rgb"}]}]}), false)]
+#[case::yuv_to_rgb(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"yuv-to-rgb"}]}]}), false)]
+#[case::straight_to_premultiplied(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"straight-to-premultiplied"}]}]}), false)]
+#[case::green_with_default_lightness_target(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"green"}]}]}), false)]
+#[case::red_to_alpha(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"alpha"}]}]}), false)]
+#[case::red_to_alpha_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"alpha-only"}]}]}), false)]
+#[case::red_to_hue(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"hue"}]}]}), false)]
+#[case::red_to_hue_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"hue-only"}]}]}), false)]
+#[case::red_to_saturation(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"saturation"}]}]}), false)]
+#[case::red_to_red_solid_alpha(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"red","solid-alpha":"on"}]}]}), false)]
+#[case::rgb_to_yuv_solid_alpha(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"rgb-to-yuv","solid-alpha":"on"}]}]}), false)]
+#[case::alpha_to_alpha_inverted(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"alpha","to":"alpha","inverted":"on"}]}]}), false)]
+#[case::alpha_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"alpha","to":"lightness-only"}]}]}), false)]
+#[case::max_rgb_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"max-rgb","to":"lightness-only"}]}]}), false)]
+#[case::min_rgb_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"min-rgb","to":"lightness-only"}]}]}), false)]
+#[case::lightness_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"lightness","to":"lightness-only"}]}]}), false)]
+#[case::saturation_to_lightness_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"saturation","to":"lightness-only"}]}]}), false)]
+#[case::non_linear_in_a_composition(json!({"nakkash":1,"size":"48x48","dur":"1f","comps":{"c0":{"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"hue"}]}]}},"layers":[{"id":"i0","comp":"c0"}]}), false)]
+// Linear modes commute with 2 × 2 averaging and stay compared.
+#[case::rgb_to_yuv(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"rgb-to-yuv"}]}]}), true)]
+#[case::red_to_red(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"red"}]}]}), true)]
+#[case::red_to_lightness_only_inverted(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"red","to":"lightness-only","inverted":"on"}]}]}), true)]
+#[case::luminance_to_saturation_only_inverted(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"luminance","to":"saturation-only","inverted":"on"}]}]}), true)]
+#[case::alpha_to_alpha(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"alpha","to":"alpha"}]}]}), true)]
+#[case::alpha_to_alpha_only(json!({"nakkash":1,"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30","fx":[{"channel-combiner":"alpha","to":"alpha-only"}]}]}), true)]
+#[case::comp_named_channel_combiner_without_effect(json!({"nakkash":1,"size":"48x48","dur":"1f","comps":{"channel-combiner":{"size":"48x48","dur":"1f","layers":[{"id":"l0","rect":"30x30"}]}},"layers":[{"id":"i0","comp":"channel-combiner"}]}), true)]
+fn supersample_leaves_out_non_linear_channel_combiner(
+    #[case] scene: Value,
+    #[case] compared: bool,
+) {
     valid(&scene);
     assert_eq!(supersample(&scene).is_some(), compared);
 }
@@ -326,4 +367,25 @@ fn quality_skips_bevel_and_extrude_alpha_cuts() {
     });
     valid(&extrude);
     assert!(fast(&extrude).is_none());
+}
+
+#[rstest::rstest]
+// Repro d09ee1cb8f54: blurred text under `glass: -591`, 6 levels apart.
+#[case::repro_d09ee1cb8f54(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","text":"A","animate":[{"animator":[],"blur":[0,1]}],"fx":[{"glass":-591}]}]}), false)]
+#[case::default_glass_height_20(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":20}]}]}), false)]
+#[case::zero_softness_amplifies_height_1(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":1,"softness":0}]}]}), false)]
+#[case::animated_softness_dropping_to_zero(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":1,"anim":{"softness":[[0,20],[1,0]]}}]}]}), false)]
+#[case::high_displacement(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":1,"displacement":1000}]}]}), false)]
+#[case::high_light_intensity_at_zero_height(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":0,"light-intensity":10}]}]}), false)]
+#[case::high_ambient_at_zero_height(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":0,"ambient":3}]}]}), false)]
+#[case::normal_shading_without_refraction(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":15,"displacement":0,"softness":0,"specular":0}]}]}), false)]
+#[case::steep_glass_in_a_composition(json!({"nakkash":1,"dur":"1f","comps":{"c":{"size":"64x64","dur":"1f","layers":[{"id":"r","rect":"40x40","fx":[{"glass":20}]}]}},"layers":[{"id":"i","comp":"c"}]}), false)]
+// Gentle glass scenes stay compared, including D391 repro 42f2f5164415.
+#[case::repro_42f2f5164415_stays_compared(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","sphere":233.69,"fx":[{"glass":1}]},{"id":"l5","light":"ambient","color":"#C7C175"}]}), true)]
+#[case::flat_default_glass(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":0}]}]}), true)]
+#[case::gentle_unrefracted_glass(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"glass":5,"displacement":0,"softness":0,"specular":0}]}]}), true)]
+#[case::comp_named_glass_without_effect(json!({"nakkash":1,"dur":"1f","comps":{"glass":{"size":"64x64","dur":"1f","layers":[{"id":"r","rect":"40x40"}]}},"layers":[{"id":"i","comp":"glass"}]}), true)]
+fn fast_leaves_out_glass_past_its_rounding_gain(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(fast(&scene).is_some(), compared);
 }

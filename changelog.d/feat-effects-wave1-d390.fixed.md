@@ -1,0 +1,1 @@
+- `trim` now runs outlines backwards when `start` is after `end`, and rotates a closed outline's starting seam to `offset` even on a full-length trim, fixing chained trims in `m574` and `m779` ([D390](docs/design/decisions/D390-trim-runs-backwards-when-start-is-after-end.md)).

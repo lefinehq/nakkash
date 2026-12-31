@@ -757,10 +757,19 @@ fn skewed(skew: f64, axis: f64, amount: f64, by: Vec2) -> Vec2 {
 // Points on the axis stay; the chosen share scales the skew, not the slant.
 #[case(45.0, 0.0, 1.0, Vec2::new(10.0, 0.0), Vec2::new(10.0, 0.0))]
 #[case(60.0, 0.0, 0.75, Vec2::new(0.0, -10.0), Vec2::new(10.0, -10.0))]
-// An axis turned a quarter clockwise turns the whole slant with it: the
-// right side, where the top was, moves down, where forward was.
+// An axis turned a quarter counter-clockwise produces the same slant as a
+// quarter clockwise because R(-90) * K * R(90) == R(90) * K * R(-90): the
+// right side moves down.
 #[case(45.0, 90.0, 1.0, Vec2::new(10.0, 0.0), Vec2::new(10.0, 10.0))]
 #[case(45.0, 90.0, 1.0, Vec2::new(0.0, 10.0), Vec2::new(0.0, 10.0))]
+// Non-right angles distinguish counter-clockwise from clockwise.
+#[case(45.0, 45.0, 1.0, Vec2::new(10.0, -10.0), Vec2::new(10.0, -10.0))]
+#[case(45.0, 45.0, 1.0, Vec2::new(10.0, 10.0), Vec2::new(0.0, 20.0))]
+#[case(45.0, -45.0, 1.0, Vec2::new(10.0, 10.0), Vec2::new(10.0, 10.0))]
+#[case(45.0, -45.0, 1.0, Vec2::new(10.0, -10.0), Vec2::new(20.0, 0.0))]
+// Partial amount scales both skew and skew-axis linearly (60 * 0.75 = 45).
+#[case(60.0, 60.0, 0.75, Vec2::new(10.0, -10.0), Vec2::new(10.0, -10.0))]
+#[case(60.0, 60.0, 0.75, Vec2::new(10.0, 10.0), Vec2::new(0.0, 20.0))]
 fn skew_leans_each_part_along_its_axis_about_its_anchor(
     #[case] skew: f64,
     #[case] axis: f64,
@@ -1087,6 +1096,62 @@ fn rotate_x_and_rotate_y_scale_by_selector_and_project_about_pivot() {
         .in_glyph_3d(world, 0.0, centre, 60.0, 0.0)
         .expect("in front of camera");
     assert!((tilted.as_coeffs()[3] - 0.5).abs() < 1e-6);
+}
+
+#[test]
+fn a_later_opacity_animator_blends_from_the_current_opacity() {
+    // Hide-then-reveal range: chars 3..=8 hidden, then chars 4..=6 revealed.
+    let reveal_range = r#""text":"CREATIVES","animate":[{"animator":[{"range":"char","start":0.3,"end":1.0,"smooth":0}],"opacity":0},{"animator":[{"range":"char","start":0.4,"end":0.8,"smooth":0}],"opacity":1}]"#;
+    assert_eq!(
+        opacities(reveal_range, 0.0),
+        [1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0]
+    );
+
+    // Hide-then-partial-reveal from 0 toward 1 by 0.59.
+    let partial_reveal = r#""text":"a","animate":[{"animator":[{"range":"char"}],"opacity":0.5},{"animator":[{"range":"char"}],"opacity":0},{"animator":[{"range":"char","amount":0.59}],"opacity":1}]"#;
+    let state = frame(partial_reveal, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert!((glyphs[0].opacity - 0.59).abs() < 1e-9);
+
+    // Hide-then-partial-target moves from 0 to 0.3.
+    let partial_target = r#""text":"a","animate":[{"animator":[{"range":"char"}],"opacity":0},{"animator":[{"range":"char"}],"opacity":0.3}]"#;
+    let state = frame(partial_target, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert!((glyphs[0].opacity - 0.3).abs() < 1e-9);
+
+    // Same non-zero target keeps the current value under positive and negative choice.
+    for amount in [1.0, -1.0] {
+        let same_target = format!(
+            r#""text":"a","animate":[{{"animator":[{{"range":"char"}}],"opacity":0.65}},{{"animator":[{{"range":"char","amount":{amount}}}],"opacity":0.65}}]"#
+        );
+        let state = frame(&same_target, 0.0);
+        let (_, glyphs) = text_of(&state.nodes[0]);
+        assert!((glyphs[0].opacity - 0.65).abs() < 1e-9, "amount {amount}");
+    }
+
+    // Repeated fades to zero remain equivalent to multiplication, including negative choice.
+    let two_fades = r#""text":"a","animate":[{"animator":[{"range":"char","amount":0.5}],"opacity":0},{"animator":[{"range":"char","amount":0.5}],"opacity":0}]"#;
+    let state = frame(two_fades, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert!((glyphs[0].opacity - 0.25).abs() < 1e-9);
+
+    let negated_fade = r#""text":"a","animate":[{"animator":[{"range":"char","amount":0.5}],"opacity":0},{"animator":[{"range":"char","amount":-0.5}],"opacity":0}]"#;
+    let state = frame(negated_fade, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert!((glyphs[0].opacity - 0.75).abs() < 1e-9);
+}
+
+#[test]
+fn later_fill_and_stroke_opacity_animators_blend_from_the_current_ink_opacity() {
+    let keys = r##""text":"ab","fill":"#000000","style":{"stroke":"#000000","stroke-width":2},"animate":[{"animator":[{"range":"char"}],"fill-opacity":0,"stroke-opacity":0},{"animator":[{"range":"char","end":0.5}],"fill-opacity":1},{"animator":[{"range":"char","start":0.5}],"stroke-opacity":0.5},{"animator":[],"fill":"#FFFFFF"}]"##;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs[0].fill, [1.0, 1.0, 1.0, 1.0]);
+    assert_eq!(glyphs[0].stroke[3], 0.0);
+    assert_eq!(glyphs[0].opacity, 1.0);
+    assert_eq!(glyphs[1].fill, [1.0, 1.0, 1.0, 0.0]);
+    assert!((glyphs[1].stroke[3] - 0.5).abs() < 1e-9);
+    assert_eq!(glyphs[1].opacity, 1.0);
 }
 
 #[test]

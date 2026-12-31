@@ -235,6 +235,122 @@ fn a_grid_draws_its_lines_or_its_cells() {
     close(cells.get(10, 5), [0.0; 4]);
 }
 
+#[test]
+fn a_grid_centres_lines_on_anchor_pixels_and_matches_border_widths() {
+    let run = |w: u16,
+               h: u16,
+               anchor: [f32; 2],
+               corner: [f32; 2],
+               width: f32,
+               height: f32,
+               border: f32,
+               size: u8| {
+        let values = [
+            At(anchor),
+            At(corner),
+            Number(width),
+            Number(height),
+            Number(border),
+            color(1.0, 0.0, 0.0),
+            Number(1.0),
+            Choice(size),
+            Choice(0),
+            Choice(0),
+        ];
+        let mut pixels = solid(w, h);
+        grid(&mut pixels, &values, &ONE);
+        pixels
+    };
+
+    // Border 0 draws nothing.
+    let zero = run(20, 20, [0.0, 0.0], [0.0, 0.0], 10.0, 10.0, 0.0, 1);
+    for y in 0..20 {
+        for x in 0..20 {
+            close(zero.get(x, y), [0.0; 4]);
+        }
+    }
+
+    // Border 1 draws a half-alpha line centred on x = 10.
+    let one = run(20, 20, [0.0, 0.0], [0.0, 0.0], 10.0, 10.0, 1.0, 1);
+    close(one.get(10, 5), [0.5, 0.0, 0.0, 0.5]);
+    close(one.get(9, 5), [0.0; 4]);
+    close(one.get(11, 5), [0.0; 4]);
+
+    // Border 2 with step 2 (stripes-map-04): odd rows lit, even rows empty.
+    let two = run(10, 10, [-4.625, 1.0], [1960.0, 3.0], 1.0, 1.0, 2.0, 0);
+    for y in 0..10 {
+        let want = if y % 2 == 1 {
+            [1.0, 0.0, 0.0, 1.0]
+        } else {
+            [0.0; 4]
+        };
+        close(two.get(5, y), want);
+    }
+
+    // Border 4 with step 6 (stripes-map-05): 3 px lit around y ≡ 1 mod 6, 3 px empty.
+    let four = run(10, 10, [-4.625, 1.0], [1960.0, 7.0], 1.0, 1.0, 4.0, 0);
+    for y in 0..10 {
+        let want = if [0, 1, 2, 6, 7, 8].contains(&y) {
+            [1.0, 0.0, 0.0, 1.0]
+        } else {
+            [0.0; 4]
+        };
+        close(four.get(5, y), want);
+    }
+
+    // Border 12 with step 192: 11 rows (15..=25) centred on anchor y = 20.
+    let twelve = run(10, 40, [-100.0, 20.0], [1000.0, 212.0], 1.0, 1.0, 12.0, 0);
+    for y in 15..=25 {
+        close(twelve.get(5, y), [1.0, 0.0, 0.0, 1.0]);
+    }
+    close(twelve.get(5, 14), [0.0; 4]);
+    close(twelve.get(5, 26), [0.0; 4]);
+}
+
+#[test]
+fn a_grid_matches_its_2x_supersampled_average() {
+    let double = Space {
+        transform: Affine::scale(2.0),
+        ..ONE
+    };
+    for border in [1.0f32, 2.0, 2.8, 5.0] {
+        let values = [
+            At([1.3, 2.7]),
+            At([0.0, 0.0]),
+            Number(7.3),
+            Number(5.5),
+            Number(border),
+            color(1.0, 0.0, 0.0),
+            Number(1.0),
+            Choice(2),
+            Choice(0),
+            Choice(0),
+        ];
+        let mut base = solid(32, 32);
+        grid(&mut base, &values, &ONE);
+        let mut hi = solid(64, 64);
+        grid(&mut hi, &values, &double);
+        for y in 0..32i64 {
+            for x in 0..32i64 {
+                let got = base.get(x, y);
+                let mut avg = [0.0f32; 4];
+                for dy in 0..2i64 {
+                    for dx in 0..2i64 {
+                        let p = hi.get(2 * x + dx, 2 * y + dy);
+                        for c in 0..4 {
+                            avg[c] += 0.25 * p[c];
+                        }
+                    }
+                }
+                assert!(
+                    got.iter().zip(&avg).all(|(g, a)| (g - a).abs() < 1e-4),
+                    "border {border} at ({x}, {y}): {got:?} != {avg:?}"
+                );
+            }
+        }
+    }
+}
+
 /// The alphas of a `width` by `height` grey layer cut by blinds 10 px wide,
 /// half hidden, turned `direction` degrees, its box `bounds` (the frame's
 /// when `None`).
@@ -320,6 +436,69 @@ fn venetian_blinds_feather_averages_periodically_without_wrap_jumps() {
     }
 }
 
+/// D518: stripes anchor on integer pixel centres, so a 1 px visible stripe
+/// straddling an integer boundary splits evenly across the two adjacent pixels.
+#[test]
+fn venetian_blinds_centres_on_integer_pixels_and_splits_narrow_stripes() {
+    let mut pixels = solid(40, 1);
+    let values = [Number(0.9), Number(360.0), Number(10.0), Number(0.0)];
+    venetian_blinds(&mut pixels, &values, &ONE);
+    let close_to = |x: i64, want: f32| {
+        let got = pixels.get(x, 0)[3];
+        assert!(
+            (got - want).abs() < 1e-5,
+            "at x={x}: got {got}, want {want}"
+        );
+    };
+    close_to(18, 0.0);
+    close_to(19, 0.5);
+    close_to(20, 0.5);
+    close_to(21, 0.0);
+    close_to(29, 0.5);
+    close_to(30, 0.5);
+}
+
+/// D518: 2D box filtering over the pixel's projected edges matches the 2×2
+/// average of a doubled render across angles and feather widths.
+#[test]
+fn venetian_blinds_matches_2x_supersampled_average_across_angles_and_feathers() {
+    let double = Space {
+        transform: Affine::scale(2.0),
+        ..ONE
+    };
+    for direction in [0.0f32, -36.0, 45.0, 90.0] {
+        for feather in [0.0f32, 0.25, 1.0, 4.5, 17.0] {
+            let values = [
+                Number(0.53),
+                Number(direction),
+                Number(7.0),
+                Number(feather),
+            ];
+            let mut base = solid(32, 32);
+            venetian_blinds(&mut base, &values, &ONE);
+            let mut hi = solid(64, 64);
+            venetian_blinds(&mut hi, &values, &double);
+            let exact = feather == 0.0 || direction % 90.0 == 0.0;
+            let tol = if exact { 1e-4 } else { 1.0 / 255.0 };
+            for y in 0..32i64 {
+                for x in 0..32i64 {
+                    let got = base.get(x, y)[3];
+                    let mut avg = 0.0f32;
+                    for dy in 0..2i64 {
+                        for dx in 0..2i64 {
+                            avg += 0.25 * hi.get(2 * x + dx, 2 * y + dy)[3];
+                        }
+                    }
+                    assert!(
+                        (got - avg).abs() < tol,
+                        "dir={direction} feather={feather} at ({x}, {y}): {got} != {avg} (tol {tol})"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// The alphas of a 40 by 30 layer, dissolved in 10 by 6 px blocks by
 /// `completion`.
 fn dissolved(completion: f32) -> Pixels {
@@ -339,7 +518,7 @@ fn block_dissolve_shows_all_at_the_start_and_nothing_at_the_end() {
 #[test]
 fn block_dissolve_hides_whole_blocks_and_never_shows_one_again() {
     let plan = BlockDissolve {
-        back: Affine::IDENTITY,
+        back: crate::ToLayer::IDENTITY,
         completion: 0.0,
         block: [10.0, 6.0],
     };
@@ -868,4 +1047,178 @@ fn extended_fractal_types_and_center_subscale_produce_distinct_valid_noise() {
     fractal_noise(&mut p_off, &off, &space);
     fractal_noise(&mut p_on, &on, &space);
     assert_ne!(p_off, p_on);
+}
+
+fn black(width: u16, height: u16) -> Pixels {
+    let mut pixels = Pixels::transparent(width, height);
+    pixels.data_mut().fill([0.0, 0.0, 0.0, 1.0]);
+    pixels
+}
+
+fn flare_space(width: u16, height: u16) -> Space {
+    Space {
+        bounds: Some(vello_cpu::kurbo::Rect::new(
+            0.0,
+            0.0,
+            f64::from(width),
+            f64::from(height),
+        )),
+        ..ONE
+    }
+}
+
+fn flare_values(brightness: f32, center: [f32; 2], blend: f32, optic: u8) -> [ParamValue; 4] {
+    [Number(brightness), At(center), Number(blend), Choice(optic)]
+}
+
+fn luma(px: [f32; 4]) -> f32 {
+    0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2]
+}
+
+#[test]
+fn lens_flare_zero_brightness_or_full_blend_is_identity() {
+    let space = flare_space(64, 64);
+    let base = solid(64, 64);
+    for optic in 0u8..=2 {
+        let mut zero = base.clone();
+        lens_flare(
+            &mut zero,
+            &flare_values(0.0, [32.0, 32.0], 0.0, optic),
+            &space,
+        );
+        assert_eq!(zero.data(), base.data(), "zero brightness optic {optic}");
+
+        let mut blended = base.clone();
+        lens_flare(
+            &mut blended,
+            &flare_values(1.5, [32.0, 32.0], 1.0, optic),
+            &space,
+        );
+        assert_eq!(blended.data(), base.data(), "full blend optic {optic}");
+    }
+}
+
+#[test]
+fn lens_flare_blend_interpolates_after_clamping_hot_core() {
+    let space = flare_space(100, 100);
+    let mut pixels = black(100, 100);
+    lens_flare(
+        &mut pixels,
+        &flare_values(0.65, [50.0, 50.0], 0.72, 2),
+        &space,
+    );
+    let got = pixels.get(50, 50);
+    for (c, v) in got[..3].iter().enumerate() {
+        assert!(
+            (*v - 0.28).abs() < 1e-2,
+            "channel {c} got {v}, expected ~0.28 in {got:?}"
+        );
+    }
+    assert!((got[3] - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn lens_flare_prime_105_is_isotropic_and_monotonically_decreasing() {
+    let space = flare_space(200, 200);
+    let mut p105 = black(200, 200);
+    lens_flare(
+        &mut p105,
+        &flare_values(1.0, [100.5, 100.5], 0.0, 2),
+        &space,
+    );
+
+    // Integer pixel offsets all at exact distance r = 25 px (3-4-5 triple scaled by 5).
+    let pts = [
+        (125, 100),
+        (75, 100),
+        (100, 125),
+        (100, 75),
+        (120, 115),
+        (115, 120),
+        (80, 115),
+        (115, 80),
+    ];
+    let ring_lumas: Vec<f32> = pts.iter().map(|&(x, y)| luma(p105.get(x, y))).collect();
+    let lo = ring_lumas.iter().copied().fold(f32::INFINITY, f32::min);
+    let hi = ring_lumas.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        hi - lo < 1e-5,
+        "prime-105 should be isotropic at exact r=25, got {ring_lumas:?}"
+    );
+
+    let mut zoom = black(200, 200);
+    lens_flare(
+        &mut zoom,
+        &flare_values(1.0, [100.5, 100.5], 0.0, 0),
+        &space,
+    );
+    let z0 = luma(zoom.get(125, 100));
+    let z_diag = luma(zoom.get(120, 115));
+    assert!(
+        (z0 - z_diag).abs() > 1e-2,
+        "zoom-50-300 should keep diffraction spikes: axis={z0}, diag={z_diag}"
+    );
+
+    let mut prev = luma(p105.get(100, 100));
+    for x in 101i64..=195 {
+        let cur = luma(p105.get(x, 100));
+        assert!(
+            cur <= prev + 1e-6,
+            "prime-105 must decrease monotonically at x={x}: {prev} -> {cur}"
+        );
+        prev = cur;
+    }
+}
+
+#[test]
+fn lens_flare_off_center_adds_coaxial_ghosts_and_preserves_alpha() {
+    let space = flare_space(200, 200);
+    let mut pixels = black(200, 200);
+    for x in 0u16..200 {
+        pixels.data_mut()[usize::from(x)] = [0.0; 4];
+    }
+    lens_flare(
+        &mut pixels,
+        &flare_values(1.0, [30.0, 100.0], 0.0, 2),
+        &space,
+    );
+
+    for x in 0i64..200 {
+        assert_eq!(pixels.get(x, 0), [0.0; 4]);
+    }
+    for px in pixels.data() {
+        assert!(px[3] >= 0.0 && px[3] <= 1.0, "alpha out of range: {px:?}");
+        for c in &px[..3] {
+            assert!(*c >= 0.0 && *c <= px[3] + 1e-5, "bad premul pixel: {px:?}");
+        }
+    }
+    // Compare coaxial ghost position (t = 1.25 -> x = 117.5, y = 100, r = 87.5)
+    // against an off-axis point at the same distance from center (x = 30, y = 188).
+    let on_axis = luma(pixels.get(118, 100));
+    let off_axis = luma(pixels.get(30, 188));
+    assert!(
+        on_axis > off_axis + 5e-3,
+        "expected coaxial ghost light: on_axis={on_axis}, off_axis={off_axis}"
+    );
+}
+
+#[test]
+fn lens_flare_brightness_scales_radius_and_intensity_monotonically() {
+    let space = flare_space(200, 200);
+    let sample = |brightness: f32| {
+        let mut pixels = black(200, 200);
+        lens_flare(
+            &mut pixels,
+            &flare_values(brightness, [100.0, 100.0], 0.0, 2),
+            &space,
+        );
+        luma(pixels.get(140, 100))
+    };
+    let low = sample(0.25);
+    let mid = sample(0.5);
+    let high = sample(0.9);
+    assert!(
+        low < mid && mid < high,
+        "expected monotonic r=40 falloff: low={low}, mid={mid}, high={high}"
+    );
 }

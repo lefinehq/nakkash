@@ -80,6 +80,21 @@ fn only_paragraph_keys_off_their_default_are_written(#[case] align: &str, #[case
     assert_eq!(keys.get("align").is_none(), left_out);
     assert_eq!(keys.get("indent-first"), Some(&json!(12)));
     assert_eq!(keys.get("space-after"), None);
+    assert_eq!(keys.get("composer"), None);
+}
+
+#[rstest]
+#[case::latin(Composer::Latin, None)]
+#[case::unknown(Composer::Other(9), None)]
+#[case::multi_script(Composer::MultiScript, Some(json!("multi-script")))]
+fn only_the_multi_script_composer_is_written(
+    #[case] composer: Composer,
+    #[case] expected: Option<Json>,
+) {
+    let mut style = sample_document().paragraphs[0].style;
+    style.composer = composer;
+    let keys = paragraph(&style);
+    assert_eq!(keys.get("composer").cloned(), expected);
 }
 
 /// The sample document with its one run split into `ranges`, the later

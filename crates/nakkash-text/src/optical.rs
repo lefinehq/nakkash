@@ -1,5 +1,5 @@
 //! Optical kerning: the space between two characters set from their shapes
-//! instead of the font's kerning pairs ([D176], [D216]).
+//! instead of the font's kerning pairs ([D176], [D216], [D525]).
 //!
 //! Each glyph is read as two profiles, the white space between its advance
 //! box and its ink on the left and on the right, in [`BANDS`] horizontal
@@ -10,18 +10,24 @@
 //! shifted Log-Sum-Exp soft minimum ([`SOFTNESS`]) over those overlapping
 //! bands, so tight horizontal encroachments dominate without ignoring near
 //! neighbors. The pair then moves part of the way ([`PULL`]) from that gap
-//! toward a share ([`OO_SHARE`]) of the face's own optical gap between `oo`
-//! and `OO`, linearly interpolated by the pair's mean inked height; a face
-//! without either uses whichever reference it has or [`TARGET`].
+//! toward a target interpolated between [`LOWER_SHARE`] of the face's `oo`
+//! gap and [`UPPER_SHARE`] of its `OO` gap: uppercase characters (and tall
+//! numerals) take the upper tier, lowercase x-height glyphs take the lower
+//! tier, lowercase ascenders blend at [`ASCENDER_BLEND`], and punctuation
+//! inherits its partner's tier (falling back to height interpolation when
+//! neither character has a tier, or whichever reference exists / [`TARGET`]).
+//! Below [`DISPLAY_SIZE`] px, the target receives a small clearance lift
+//! proportional to `1 / size`.
 //!
 //! A glyph that draws no ink, such as a space, has no profile and keeps the
 //! font's own advance; one with neither ink nor advance or absent from the
 //! face is also left unkerned. The constants were fitted to the line widths
-//! that projects store for optically kerned text
+//! and per-pair adjustments that projects store for optically kerned text
 //! (`docs/design/aep-evidence.md`, `OK1`).
 //!
 //! [D176]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D176-optical-kerning-from-glyph-profiles.md
 //! [D216]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md
+//! [D525]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D525-optical-kerning-overhang-cap-case-targets-and-small-size-lift.md
 
 use std::collections::HashMap;
 
@@ -36,11 +42,11 @@ use crate::font::Face;
 const BANDS: usize = 32;
 
 /// The largest gap one band counts, in ems: deeper space, as inside a `C`,
-/// reads no wider.
-const CAP: f64 = 0.2;
+/// reads no wider, while open overhangs like `AT` and `LY` remain unclipped.
+const CAP: f64 = 0.4;
 
 /// Soft-minimum temperature for band aggregation, in ems.
-const SOFTNESS: f64 = 0.03;
+const SOFTNESS: f64 = 0.025;
 
 /// The optical gap a pair is moved toward when the face has neither `o` nor
 /// `O`, in ems.
@@ -49,8 +55,24 @@ const TARGET: f64 = 0.12;
 /// How far a pair moves from its optical gap toward its target.
 const PULL: f64 = 0.5;
 
-/// The share of the face's `oo` / `OO` gap a pair is moved toward.
-const OO_SHARE: f64 = 0.9;
+/// The share of the face's `oo` gap used as the lower-case target.
+const LOWER_SHARE: f64 = 0.88;
+
+/// The share of the face's `OO` gap used as the capital target.
+const UPPER_SHARE: f64 = 0.94;
+
+/// Target tier assigned to lowercase characters with ascenders above the
+/// midpoint between `o` and `O` heights.
+const ASCENDER_BLEND: f64 = 0.35;
+
+/// Display font size in pixels at and above which no small-size lift applies.
+const DISPLAY_SIZE: f64 = 72.0;
+
+/// Lower clamp for the small-size optical clearance lift, in pixels.
+const MIN_OPTICAL_SIZE: f64 = 6.0;
+
+/// Optical clearance lift coefficient in pixels relative to [`DISPLAY_SIZE`].
+const SMALL_SIZE_LIFT: f64 = 1.0;
 
 /// How many straight pieces a curve is measured as.
 const CURVE_PIECES: u16 = 8;
@@ -75,23 +97,72 @@ struct FaceTargets {
 }
 
 impl FaceTargets {
-    /// Target gap interpolated by the pair's mean inked height between `oo`
-    /// and `OO`, falling back to whichever reference exists or [`TARGET`].
-    fn for_pair(self, a: &Profile, b: &Profile) -> f64 {
-        let height = 0.5 * (a.top + b.top);
-        match (self.lower, self.upper) {
+    /// Target gap interpolated between the face's `oo` and `OO` targets by
+    /// character tier (with punctuation inheriting its partner's tier and
+    /// small text gaining a clearance lift below [`DISPLAY_SIZE`] px),
+    /// falling back to height interpolation or [`TARGET`].
+    fn for_pair(self, first: char, a: &Profile, second: char, b: &Profile, size: f64) -> f64 {
+        let base = match (self.lower, self.upper) {
             (Some((lo_h, lo_t)), Some((hi_h, hi_t))) => {
-                let span = hi_h - lo_h;
-                if span.abs() <= 1e-6 {
-                    0.5 * (lo_t + hi_t)
-                } else {
-                    let t = ((height - lo_h) / span).clamp(0.0, 1.0);
-                    lo_t + t * (hi_t - lo_t)
-                }
+                let t = match (
+                    char_tier(first, a, lo_h, hi_h),
+                    char_tier(second, b, lo_h, hi_h),
+                ) {
+                    (Some(t1), Some(t2)) => 0.5 * (t1 + t2),
+                    (Some(t1), None) => t1,
+                    (None, Some(t2)) => t2,
+                    (None, None) => {
+                        let span = hi_h - lo_h;
+                        if span.abs() <= 1e-6 {
+                            0.5
+                        } else {
+                            ((0.5 * (a.top + b.top) - lo_h) / span).clamp(0.0, 1.0)
+                        }
+                    }
+                };
+                lo_t + t * (hi_t - lo_t)
             }
             (Some((_, t)), None) | (None, Some((_, t))) => t,
             (None, None) => TARGET,
-        }
+        };
+        base + small_size_lift(size)
+    }
+}
+
+/// Maps a character to its interpolation tier in `[0, 1]` between lower-case
+/// (`oo`) and capital (`OO`) rhythm, or `None` for uncased punctuation/symbols
+/// so they inherit their neighbour's tier.
+fn char_tier(c: char, profile: &Profile, lo_h: f64, hi_h: f64) -> Option<f64> {
+    let mid = 0.5 * (lo_h + hi_h);
+    if c.is_uppercase() {
+        Some(1.0)
+    } else if c.is_lowercase() {
+        Some(if profile.top > mid {
+            ASCENDER_BLEND
+        } else {
+            0.0
+        })
+    } else if c.is_numeric() {
+        Some(if profile.top > mid { 1.0 } else { 0.0 })
+    } else if c.is_alphabetic() {
+        let span = hi_h - lo_h;
+        Some(if span.abs() <= 1e-6 {
+            0.5
+        } else {
+            ((profile.top - lo_h) / span).clamp(0.0, 1.0)
+        })
+    } else {
+        None
+    }
+}
+
+/// Extra optical target clearance, in ems, for text set smaller than
+/// [`DISPLAY_SIZE`] px.
+fn small_size_lift(size: f64) -> f64 {
+    if size >= DISPLAY_SIZE || !size.is_finite() {
+        0.0
+    } else {
+        (SMALL_SIZE_LIFT / size.max(MIN_OPTICAL_SIZE) - SMALL_SIZE_LIFT / DISPLAY_SIZE).max(0.0)
     }
 }
 
@@ -105,16 +176,24 @@ pub(crate) struct Profiles {
 
 impl Profiles {
     /// How much the space between `first` and `second`, both in face `index`
-    /// of `face`, changes, in ems: negative to set them closer; 0 when either
-    /// has no ink, overlaps in no inked band, or is not in the face.
-    pub(crate) fn kern(&mut self, index: usize, face: &Face, first: char, second: char) -> f64 {
+    /// of `face` at font size `size` px, changes, in ems: negative to set them
+    /// closer; 0 when either has no ink, overlaps in no inked band, or is not
+    /// in the face.
+    pub(crate) fn kern(
+        &mut self,
+        index: usize,
+        face: &Face,
+        first: char,
+        second: char,
+        size: f64,
+    ) -> f64 {
         let targets = self.targets(index, face);
         match (
             self.profile(index, face, first),
             self.profile(index, face, second),
         ) {
             (Some(a), Some(b)) => {
-                let target = targets.for_pair(&a, &b);
+                let target = targets.for_pair(first, &a, second, &b, size);
                 pair(&a, &b).map_or(0.0, |gap| PULL * (target - gap))
             }
             _ => 0.0,
@@ -126,14 +205,14 @@ impl Profiles {
         if let Some(&targets) = self.targets.get(&index) {
             return targets;
         }
-        let mut sample = |c| {
+        let mut sample = |c, share| {
             let p = self.profile(index, face, c)?;
             let gap = pair(&p, &p)?;
-            Some((p.top, OO_SHARE * gap))
+            Some((p.top, share * gap))
         };
         let targets = FaceTargets {
-            lower: sample('o'),
-            upper: sample('O'),
+            lower: sample('o', LOWER_SHARE),
+            upper: sample('O', UPPER_SHARE),
         };
         self.targets.insert(index, targets);
         targets

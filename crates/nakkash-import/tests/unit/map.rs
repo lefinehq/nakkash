@@ -1802,8 +1802,8 @@ mod effects {
     }
 
     /// CC Lens takes its centre as a point of the layer, its Size as a
-    /// radius in px (Size 100 spans the width of the layer's effect space)
-    /// and its convergence in percent as a share; a convergence the
+    /// radius in px (Size 100 spans the diagonal of the layer's effect
+    /// space) and its convergence in percent as a share; a convergence the
     /// project leaves out takes its definition's 100, a share of 1.
     #[test]
     fn a_lens_takes_its_centre_size_and_convergence() {
@@ -1842,9 +1842,9 @@ mod effects {
         )
         .expect("imports");
         let fx = &import.json["layers"][0]["fx"];
-        // Size 500 spans five widths of the layer's effect space, here its
-        // 200 px wide composition: a radius of 500 px.
-        assert_eq!(fx[0]["lens"], 500.0, "{fx}");
+        // Size 500 spans five diagonals of the layer's effect space, here its
+        // 200 by 100 px composition: a radius of 2.5 * hypot(200, 100) px.
+        assert_eq!(fx[0]["lens"], 559.016994, "{fx}");
         assert!(
             fx[0]["convergence"].is_null() || fx[0]["convergence"] == 1.0,
             "{fx}"
@@ -3785,6 +3785,7 @@ mod effects {
                 pixel_aspect: 1.0,
                 frame_rate: 0.0,
                 duration: 0.0,
+                alpha: crate::model::AlphaMode::Straight,
                 source: crate::model::Source::Solid {
                     color: crate::model::Color {
                         r: 1.0,
@@ -3824,6 +3825,7 @@ mod effects {
                 pixel_aspect: 1.0,
                 frame_rate: 0.0,
                 duration: 0.0,
+                alpha: crate::model::AlphaMode::Straight,
                 source: crate::model::Source::Solid {
                     color: crate::model::Color {
                         r: 1.0,

@@ -834,8 +834,8 @@ mod text;
 
 pub use effect::{Control, EffectDefinition, Parameter};
 pub use text::{
-    BaselineOption, Caps, CharacterStyle, ComposedLine, ComposedSegment, Justification, Kerning,
-    LeadingType, LineJoin, Outlines, ParagraphStyle, Run, TextDocument, TextFrame,
+    BaselineOption, Caps, CharacterStyle, ComposedLine, ComposedSegment, Composer, Justification,
+    Kerning, LeadingType, LineJoin, Outlines, ParagraphStyle, Run, TextDocument, TextFrame,
 };
 
 coded! {
@@ -991,6 +991,29 @@ pub struct Span {
     pub end: f64,
 }
 
+/// How a footage item's alpha channel is interpreted (`sspc` 0x45..0x49).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum AlphaMode {
+    /// Straight (unpremultiplied) alpha, or no alpha channel.
+    #[default]
+    Straight,
+    /// RGB channels premultiplied over a matte colour `[r, g, b]` (`0..=255`).
+    Premultiplied {
+        /// Matte colour `[r, g, b]`.
+        color: [u8; 3],
+    },
+    /// Ignore the alpha channel and treat every pixel as opaque.
+    Ignore,
+}
+
+impl AlphaMode {
+    /// Whether this is the default ([`AlphaMode::Straight`]).
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::Straight)
+    }
+}
+
 /// A footage item's media: its size and timing, and where it comes from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Footage {
@@ -1004,6 +1027,9 @@ pub struct Footage {
     pub frame_rate: f64,
     /// Duration in seconds; 0 for stills and solids.
     pub duration: f64,
+    /// How the footage's alpha channel is interpreted.
+    #[serde(default, skip_serializing_if = "AlphaMode::is_default")]
+    pub alpha: AlphaMode,
     /// Where the pixels come from.
     #[serde(flatten)]
     pub source: Source,

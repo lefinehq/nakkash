@@ -1,0 +1,1 @@
+- Multi-script composer paragraphs now align unwrapped point lines on their full advance less twice their trailing tracking, fixing centered tracked point text alignment and stored layout offsets (D523).

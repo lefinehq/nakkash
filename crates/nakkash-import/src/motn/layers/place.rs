@@ -114,7 +114,7 @@ impl<'p> Lowering<'p> {
         let anchor = [
             anchor[0].scaled(1.0 / unit[0], middle),
             anchor[1].scaled(-1.0 / unit[1], middle),
-            anchor[2].scaled(-1.0, 0.0),
+            anchor[2].scaled(-1.0 / unit[1], 0.0),
         ];
         let anchor = self.stream(&[&anchor[0], &anchor[1], &anchor[2]], Moves::Along, vector);
         let mut children: Vec<Child> = vec![Property::new("ADBE Anchor Point", anchor).into()];

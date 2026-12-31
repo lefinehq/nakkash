@@ -4860,7 +4860,7 @@ pub static TWIRL: Registry = Registry {
             "radius",
             20.0,
             Some((0.0, 100.0)),
-            "twirl extent as a percentage of the layer's half-diagonal",
+            "twirl extent as a percentage of the layer's longer side",
         ),
         point(
             "center",
@@ -9074,7 +9074,7 @@ pub static ANIMATOR: Registry = Registry {
             "skew-axis",
             0.0,
             None,
-            "the direction a part slants along, in degrees clockwise from across",
+            "the direction a part slants along, in degrees counter-clockwise from across",
         ),
         number(
             "opacity",

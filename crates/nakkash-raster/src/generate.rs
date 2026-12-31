@@ -6,7 +6,9 @@
 //! A generator draws where the layer is: where what the layer drew has
 //! alpha, which for a solid, the usual canvas of a generator, is its box.
 
-use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
+use vello_cpu::kurbo::{Affine, Point, Rect};
+
+use crate::ToLayer;
 
 use crate::colour::{choice, number, rgb};
 use crate::composite::Operation;
@@ -38,16 +40,19 @@ pub(crate) fn alpha(values: &[ParamValue], i: usize) -> f32 {
 /// the layer's there.
 pub(crate) fn each_in_layer(
     pixels: &mut Pixels,
-    back: Affine,
+    back: ToLayer,
     paint: impl Fn([f32; 2], [f32; 4], [u32; 2]) -> [f32; 4] + Sync,
 ) {
+    if !back.is_finite() {
+        return;
+    }
     let width = usize::from(pixels.width());
     par::each(pixels.data_mut(), |i, pixel| {
         let coverage = pixel[3];
         if coverage.is_nan() || coverage <= 0.0 {
             return;
         }
-        let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
+        let at = back.pixel(i % width, i / width);
         if !at.x.is_finite() || !at.y.is_finite() {
             return;
         }
@@ -155,7 +160,7 @@ pub const RAMP_SCATTER_DIVISOR: f32 = 65_536.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ramp {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// Where the ramp starts, in the layer's coordinates.
     pub start: [f32; 2],
     /// From `start` to where the ramp ends.
@@ -185,7 +190,7 @@ pub(crate) fn ramp_plan(values: &[ParamValue], space: &Space) -> Ramp {
     let (from_a, to_a) = (alpha(values, 1), alpha(values, 3));
     let d = [end[0] - start[0], end[1] - start[1]];
     Ramp {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         start,
         direction: d,
         length2: d[0] * d[0] + d[1] * d[1],
@@ -241,7 +246,7 @@ pub(crate) fn ramp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FourColor {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// Where each colour is, in the layer's coordinates.
     pub points: [[f32; 2]; 4],
     /// The straight colours.
@@ -266,7 +271,7 @@ pub const FOUR_COLOR_SOFT: f32 = 100.0;
 /// [`FourColor`] from `four-color`'s values in `space`.
 pub(crate) fn four_color_plan(values: &[ParamValue], space: &Space) -> FourColor {
     FourColor {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         points: std::array::from_fn(|i| point(values, 2 * i)),
         colors: std::array::from_fn(|i| rgb(values, 2 * i + 1)),
         power: 2.0 * 100.0 / number(values, 8).max(1.0),
@@ -316,7 +321,7 @@ pub(crate) fn four_color(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GridLines {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// Where a corner of the cells is, in the layer's coordinates.
     pub anchor: [f32; 2],
     /// A cell's width and height, at least 0.001 px.
@@ -333,6 +338,23 @@ pub struct GridLines {
     pub operation: Operation,
 }
 
+impl GridLines {
+    /// The geometric width of a grid line in the layer's coordinates:
+    /// `border - 1` for `border >= 2` (matching `(border / 2 - d).clamp(0, 1)`
+    /// at 1× pixel pitch) and `border / 2` below 2, clamped at 0.
+    pub fn line_width(&self) -> f32 {
+        (self.border - 1.0).max(0.5 * self.border).max(0.0)
+    }
+
+    /// The footprint of one output pixel in the layer's coordinates along
+    /// each axis, floored above zero for exact periodic box integration.
+    pub fn pixel_step(&self) -> [f32; 2] {
+        let [ia, ib, ic, id] = self.back.linear();
+        [ia.hypot(ic) as f32, ib.hypot(id) as f32]
+            .map(|p| if p.is_finite() { p.max(1e-6) } else { 1.0 })
+    }
+}
+
 /// [`GridLines`] from `grid`'s values in `space`.
 pub(crate) fn grid_plan(values: &[ParamValue], space: &Space) -> GridLines {
     let (anchor, corner) = (point(values, 0), point(values, 1));
@@ -344,7 +366,7 @@ pub(crate) fn grid_plan(values: &[ParamValue], space: &Space) -> GridLines {
     }
     .map(|c| c.max(1e-3));
     GridLines {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         anchor,
         cell,
         border,
@@ -359,24 +381,41 @@ pub(crate) fn grid_plan(values: &[ParamValue], space: &Space) -> GridLines {
 /// reaching to `corner`, or `width` square, or `width` by `height`; with
 /// `invert`, the cells instead of the lines. See [`GridLines`].
 pub(crate) fn grid(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = grid_plan(values, space);
+    let width = plan.line_width();
+    let pixel_step = plan.pixel_step();
     let GridLines {
         back,
         anchor,
         cell,
-        border,
         color,
         opacity,
         cells,
         operation,
-    } = grid_plan(values, space);
-    // A pixel's share of a line, in px of the layer's own units.
-    let line = |at: f32, step: f32| {
-        let off = (at / step).rem_euclid(1.0) * step;
-        let distance = off.min(step - off);
-        (border / 2.0 - distance + 0.5).clamp(0.0, 1.0)
+        ..
+    } = plan;
+    // Share of a pixel interval `px` wide around `at` covered by stripes
+    // `width` wide repeating every `step`, centred at multiples of `step`.
+    let line = |at: f32, step: f32, px: f32| -> f32 {
+        let w = width.min(step);
+        if w <= 0.0 {
+            return 0.0;
+        }
+        if w >= step {
+            return 1.0;
+        }
+        let periods = (px / step).floor();
+        let rem = (px - periods * step).max(0.0);
+        let a = (at + 0.5 * w - 0.5 * rem).rem_euclid(step);
+        let b = a + rem;
+        let o1 = (b.min(w) - a).max(0.0);
+        let o2 = (b.min(step + w) - a.max(step)).max(0.0);
+        ((periods * w + o1 + o2) / px).clamp(0.0, 1.0)
     };
     each_in_layer(pixels, back, |[x, y], under, at| {
-        let on = line(x - anchor[0], cell[0]).max(line(y - anchor[1], cell[1]));
+        let lx = line((x - 0.5) - anchor[0], cell[0], pixel_step[0]);
+        let ly = line((y - 0.5) - anchor[1], cell[1], pixel_step[1]);
+        let on = lx + ly - lx * ly;
         let on = if cells { 1.0 - on } else { on };
         composite(operation, under, color, on * opacity, at)
     });
@@ -387,7 +426,7 @@ pub(crate) fn grid(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VenetianBlinds {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The layer's box; `None` for the frame's, as the layer sees it. The
     /// stripes are counted from its centre.
     pub bounds: Option<Rect>,
@@ -409,10 +448,149 @@ impl VenetianBlinds {
     pub fn centre(&self, width: u16, height: u16) -> [f32; 2] {
         let bounds = self.bounds.unwrap_or_else(|| {
             let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-            (self.back * frame.to_path(0.1)).bounding_box()
+            self.back.bounding_box(frame)
         });
         let centre = bounds.center();
         [centre.x as f32, centre.y as f32]
+    }
+
+    /// Projected widths of one output pixel's horizontal and vertical edges
+    /// along the stripe normal `across`, sorted `[major, minor]` (D518).
+    pub fn pixel_step(&self) -> [f32; 2] {
+        let [ia, ib, ic, id] = self.back.linear();
+        let cos = f64::from(self.across[0]);
+        let sin = f64::from(self.across[1]);
+        let a = (ia * cos + ib * sin).abs() as f32;
+        let b = (ic * cos + id * sin).abs() as f32;
+        let (a, b) = if a.is_finite() && b.is_finite() {
+            (a, b)
+        } else {
+            (1.0, 0.0)
+        };
+        if a >= b { [a, b] } else { [b, a] }
+    }
+}
+
+/// Above this many stripe periods across a filter width, `f32` cannot resolve
+/// individual stripes and coverage settles at the periodic mean `1 - completion`.
+const BLINDS_MAX_PERIODS: f32 = 16_777_216.0;
+
+/// Two-point Gauss-Legendre node offset as a fraction of interval width:
+/// `1 / (2 * sqrt(3))`.
+const GAUSS_LEGENDRE_2: f32 = 0.288_675_13;
+
+/// Integral of the unit step `1_{t >= 0}` over the centred 2D box
+/// `[-ha, ha] × [-hb, hb]` with `ha >= hb >= 0.0`, unnormalised (max `4 * ha * hb`).
+fn step2d_unnorm(d: f32, ha: f32, hb: f32) -> f32 {
+    let s = ha + hb;
+    if d <= -s {
+        return 0.0;
+    }
+    let m = ha - hb;
+    if d < -m {
+        let t = d + s;
+        return 0.5 * t * t;
+    }
+    if d <= m {
+        return 2.0 * hb * (d + ha);
+    }
+    let full = 4.0 * ha * hb;
+    if d < s {
+        let t = s - d;
+        return full - 0.5 * t * t;
+    }
+    full
+}
+
+/// Exact average coverage of stripes of period `width` hidden on
+/// `[0, completion * width)` over the Minkowski sum of two centred intervals
+/// of widths `a0` and `b0`.
+fn blinds_2box(along: f32, width: f32, completion: f32, a0: f32, b0: f32) -> f32 {
+    let (a, b) = if a0 >= b0 { (a0, b0) } else { (b0, a0) };
+    let a = a.max(1e-6);
+    let edge = completion * width;
+    let show = width - edge;
+    let mean = 1.0 - completion;
+    let limit = width * BLINDS_MAX_PERIODS;
+    if !a.is_finite() || !b.is_finite() || a >= limit || b >= limit {
+        return mean;
+    }
+    let u = along.rem_euclid(width);
+    if b <= a * 1e-5 {
+        let periods = (a / width).floor();
+        let rem = (a - periods * width).max(0.0);
+        let lo = (u - 0.5 * rem).rem_euclid(width);
+        let hi = lo + rem;
+        let o1 = (hi.min(width) - lo.max(edge)).max(0.0);
+        let o2 = (hi.min(width + width) - lo.max(width + edge)).max(0.0);
+        return ((periods * show + o1 + o2) / a).clamp(0.0, 1.0);
+    }
+    let area = a * b;
+    if !area.is_finite() || area <= 0.0 {
+        return mean;
+    }
+    let ma = (a / width).floor();
+    let ra = (a - ma * width).max(0.0);
+    let mb = (b / width).floor();
+    let rb = (b - mb * width).max(0.0);
+    let rem_area = ra * rb;
+    let (ha, hb) = if ra >= rb {
+        (0.5 * ra, 0.5 * rb)
+    } else {
+        (0.5 * rb, 0.5 * ra)
+    };
+    let mut i2 = 0.0;
+    for k in -1..=1 {
+        let kw = (k as f32) * width;
+        let d0 = u - (kw + edge);
+        let d1 = u - (kw + width);
+        i2 += step2d_unnorm(d0, ha, hb) - step2d_unnorm(d1, ha, hb);
+    }
+    if ma == 0.0 && mb == 0.0 {
+        (i2 / area).clamp(0.0, 1.0)
+    } else {
+        (mean + (i2 - rem_area * mean) / area).clamp(0.0, 1.0)
+    }
+}
+
+/// Average coverage of `venetian-blinds` over the Minkowski sum of the output
+/// pixel's projected edges (`sx`, `sy`) and the `feather` box (D518).
+fn blinds_shown(along: f32, width: f32, completion: f32, sx: f32, sy: f32, feather: f32) -> f32 {
+    let c = completion.clamp(0.0, 1.0);
+    if c <= 0.0 {
+        return 1.0;
+    }
+    if c >= 1.0 {
+        return 0.0;
+    }
+    let mut w0 = sx.max(0.0);
+    let mut w1 = sy.max(0.0);
+    let mut w2 = feather.max(0.0);
+    if w1 > w0 {
+        std::mem::swap(&mut w0, &mut w1);
+    }
+    if w2 > w1 {
+        std::mem::swap(&mut w1, &mut w2);
+    }
+    if w1 > w0 {
+        std::mem::swap(&mut w0, &mut w1);
+    }
+    if w2 <= w0 * 1e-5 {
+        return blinds_2box(along, width, c, w0, w1);
+    }
+    if !w2.is_finite() || w2 >= width * BLINDS_MAX_PERIODS {
+        return 1.0 - c;
+    }
+    let m2 = (w2 / width).floor();
+    let r2 = (w2 - m2 * width).max(0.0);
+    let off = GAUSS_LEGENDRE_2 * r2;
+    let rem = 0.5
+        * (blinds_2box(along - off, width, c, w0, w1) + blinds_2box(along + off, width, c, w0, w1));
+    if m2 == 0.0 {
+        rem
+    } else {
+        let mean = 1.0 - c;
+        (mean + (rem - mean) * (r2 / w2)).clamp(0.0, 1.0)
     }
 }
 
@@ -420,7 +598,7 @@ impl VenetianBlinds {
 pub(crate) fn venetian_blinds_plan(values: &[ParamValue], space: &Space) -> VenetianBlinds {
     let (sin, cos) = number(values, 1).to_radians().sin_cos();
     VenetianBlinds {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         bounds: space.layer_box(),
         completion: number(values, 0),
         across: [cos, sin],
@@ -431,12 +609,13 @@ pub(crate) fn venetian_blinds_plan(values: &[ParamValue], space: &Space) -> Vene
 
 /// `venetian-blinds`: the layer cut into stripes `width` px wide, running
 /// across `direction` (0° upright stripes, turning clockwise) from the
-/// centre of the layer's box (D197), each hidden from one side by
-/// `completion`, with a soft edge `feather` px wide. See
-/// [`VenetianBlinds`].
+/// centre of the layer's box aligned to integer pixel centres (D197, D518),
+/// each hidden from one side by `completion`, box-filtered over each pixel's
+/// layer footprint and a soft edge `feather` px wide. See [`VenetianBlinds`].
 pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let plan = venetian_blinds_plan(values, space);
     let [cx, cy] = plan.centre(pixels.width(), pixels.height());
+    let [sx, sy] = plan.pixel_step();
     let VenetianBlinds {
         back,
         completion,
@@ -446,20 +625,10 @@ pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space:
         ..
     } = plan;
     each_in_layer(pixels, back, |[x, y], under, _| {
-        // Counted from the centre of the layer's box (D197).
-        let along = ((x - cx) * cos + (y - cy) * sin).rem_euclid(width);
-        let edge = completion.clamp(0.0, 1.0) * width;
-        let shown = if feather > 0.0 {
-            let periods = (feather / width).floor();
-            let rem = feather - periods * width;
-            let a = (along - 0.5 * rem).rem_euclid(width);
-            let b = a + rem;
-            let o1 = (b.min(width) - a.max(edge)).max(0.0);
-            let o2 = (b.min(width + width) - a.max(width + edge)).max(0.0);
-            ((periods * (width - edge) + o1 + o2) / feather).clamp(0.0, 1.0)
-        } else {
-            f32::from(u8::from(along >= edge))
-        };
+        // Counted from the centre of the layer's box, anchored on integer
+        // pixel coordinates (D197, D518).
+        let along = ((x - 0.5) - cx) * cos + ((y - 0.5) - cy) * sin;
+        let shown = blinds_shown(along, width, completion, sx, sy, feather);
         [under[0], under[1], under[2], shown]
     });
 }
@@ -472,7 +641,7 @@ pub const BLOCK_SEED: u32 = 0xB10C_D155;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BlockDissolve {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The share of the blocks hidden, 0 to 1.
     pub completion: f32,
     /// A block's width and height, at least 1 px.
@@ -504,7 +673,7 @@ impl BlockDissolve {
 /// [`BlockDissolve`] from `block-dissolve`'s values in `space`.
 pub(crate) fn block_dissolve_plan(values: &[ParamValue], space: &Space) -> BlockDissolve {
     BlockDissolve {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         completion: number(values, 0),
         block: [number(values, 1).max(1.0), number(values, 2).max(1.0)],
     }
@@ -530,7 +699,7 @@ pub(crate) fn block_dissolve(pixels: &mut Pixels, values: &[ParamValue], space: 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LinearWipe {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The layer's box; `None` for the frame's, as the layer sees it.
     pub bounds: Option<Rect>,
     /// How far the edge has crossed the box.
@@ -553,7 +722,7 @@ impl LinearWipe {
     pub fn edge(&self, width: u16, height: u16) -> f32 {
         let bounds = self.bounds.unwrap_or_else(|| {
             let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-            (self.back * frame.to_path(0.1)).bounding_box()
+            self.back.bounding_box(frame)
         });
         let corners = [
             [bounds.x0, bounds.y0],
@@ -575,7 +744,7 @@ impl LinearWipe {
 pub(crate) fn linear_wipe_plan(values: &[ParamValue], space: &Space) -> LinearWipe {
     let (sin, cos) = number(values, 1).to_radians().sin_cos();
     LinearWipe {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         bounds: space.layer_box(),
         completion: number(values, 0),
         turn: [sin, cos],
@@ -614,7 +783,7 @@ fn shown(beyond: f32, feather: f32) -> f32 {
 #[derive(Debug, Clone, PartialEq)]
 pub struct IrisWipe {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The hole's corners in order, in the layer's coordinates; `None`
     /// when its radii leave no hole.
     pub outline: Option<Vec<[f32; 2]>>,
@@ -638,7 +807,7 @@ pub(crate) fn iris_wipe_plan(values: &[ParamValue], space: &Space) -> IrisWipe {
         .collect();
     let hides_nothing = outer <= 0.0 && (!star || inner <= 0.0);
     IrisWipe {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         outline: (!hides_nothing).then_some(outline),
         feather: number(values, 5),
     }
@@ -709,7 +878,7 @@ pub(crate) fn radial_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         1 => start - wedge,
         _ => start - wedge / 2.0,
     };
-    each_in_layer(pixels, space.transform.inverse(), |at, under, _| {
+    each_in_layer(pixels, space.to_layer(), |at, under, _| {
         let shown = match completion >= 1.0 {
             true => 0.0,
             false => shown(wedge_distance(at, center, from, wedge), feather),
@@ -810,7 +979,7 @@ pub enum Overflow {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FractalNoise {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// How far levels spread from mid grey.
     pub contrast: f32,
     /// What is added to every level.
@@ -862,7 +1031,7 @@ pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> Fracta
         [(b.x0 + b.x1) as f32 * 0.5, (b.y0 + b.y1) as f32 * 0.5]
     });
     FractalNoise {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         contrast: number(values, 0),
         brightness: number(values, 1),
         rotation: number(values, 2).to_radians(),
@@ -950,7 +1119,7 @@ pub(crate) fn cell_pattern(pixels: &mut Pixels, values: &[ParamValue], space: &S
         2 => Overflow::WrapBack,
         _ => Overflow::Clip,
     };
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let hash_u32 = |cx: i32, cy: i32, s: u32| -> u32 {
         let mut h = (cx as u32).wrapping_mul(0x9E37_79B9)
             ^ (cy as u32).wrapping_mul(0x85EB_CA6B)
@@ -1029,14 +1198,38 @@ pub(crate) fn cell_pattern(pixels: &mut Pixels, values: &[ParamValue], space: &S
     });
 }
 
-/// `lens-flare`: renders an optical flare core, diffraction spikes, halo ring,
-/// and coaxial bokeh ghosts along the line from `center` through the layer
-/// centre, screened onto the layer and blended by `blend`.
+struct LensGhost {
+    t: f32,
+    rad_frac: f32,
+    tint: [f32; 3],
+    strength: f32,
+    rim_strength: f32,
+}
+
+struct LensOptic {
+    core_amp: f32,
+    core_decay: f32,
+    core_tint: [f32; 3],
+    corona_amp: f32,
+    corona_decay: f32,
+    corona_tint: [f32; 3],
+    halo_tint: [f32; 3],
+    spikes: f32,
+    spike_strength: f32,
+    ring_radius: f32,
+    ring_strength: f32,
+    ghosts: [LensGhost; 4],
+}
+
+/// `lens-flare`: renders an optical flare core, corona, optional diffraction
+/// spikes and halo ring, and coaxial bokeh ghosts along the line from `center`
+/// through the layer centre. The flare is scaled by `sqrt(brightness)`, clamped
+/// to `[0, 1]`, screened onto the layer's straight RGB, and then mixed back
+/// with the original pixel by `blend`.
 pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let brightness = number(values, 0).max(0.0);
     let blend = number(values, 2).clamp(0.0, 1.0);
-    let gain = brightness * (1.0 - blend);
-    if gain <= 1e-5 {
+    if brightness <= 1e-5 || blend >= 1.0 - 1e-5 {
         return;
     }
     let center = point(values, 1);
@@ -1054,81 +1247,202 @@ pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
         ((bounds.y0 + bounds.y1) * 0.5) as f32,
     ];
     let axis = [mid[0] - center[0], mid[1] - center[1]];
+    let has_axis = axis[0] * axis[0] + axis[1] * axis[1] > 1e-6;
     let diag = w.hypot(h).max(1.0);
-    let scale = (diag * 0.28 * brightness.sqrt().clamp(0.25, 2.5)).max(8.0);
-    let (core_tint, halo_tint, spikes, ghosts) = match optic {
+    let radius_scale = brightness.clamp(0.35, 2.5);
+    let scale = (diag * 0.28 * radius_scale).max(8.0);
+    let amp = brightness.sqrt();
+    let keep = 1.0 - blend;
+    let profile = match optic {
         // prime-35
-        1 => (
-            [1.0, 0.94, 0.86],
-            [1.0, 0.65, 0.35],
-            8.0,
-            [
-                (0.55, 0.045, [0.45, 0.85, 0.55], 0.16),
-                (1.15, 0.075, [0.95, 0.65, 0.30], 0.14),
-                (1.55, 0.035, [0.35, 0.65, 1.0], 0.12),
-                (-0.30, 0.055, [1.0, 0.45, 0.35], 0.10),
+        1 => LensOptic {
+            core_amp: 1.15,
+            core_decay: 7.5,
+            core_tint: [1.0, 0.94, 0.86],
+            corona_amp: 0.40,
+            corona_decay: 2.4,
+            corona_tint: [1.0, 0.94, 0.86],
+            halo_tint: [1.0, 0.65, 0.35],
+            spikes: 8.0,
+            spike_strength: 0.32,
+            ring_radius: 0.55,
+            ring_strength: 0.14,
+            ghosts: [
+                LensGhost {
+                    t: 0.55,
+                    rad_frac: 0.045,
+                    tint: [0.45, 0.85, 0.55],
+                    strength: 0.16,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: 1.15,
+                    rad_frac: 0.075,
+                    tint: [0.95, 0.65, 0.30],
+                    strength: 0.14,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: 1.55,
+                    rad_frac: 0.035,
+                    tint: [0.35, 0.65, 1.0],
+                    strength: 0.12,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: -0.30,
+                    rad_frac: 0.055,
+                    tint: [1.0, 0.45, 0.35],
+                    strength: 0.10,
+                    rim_strength: 0.45,
+                },
             ],
-        ),
+        },
         // prime-105
-        2 => (
-            [0.92, 0.96, 1.0],
-            [0.60, 0.65, 1.0],
-            6.0,
-            [
-                (0.60, 0.04, [0.75, 0.50, 1.0], 0.14),
-                (1.25, 0.07, [0.45, 0.70, 1.0], 0.12),
-                (1.70, 0.05, [0.95, 0.55, 0.75], 0.10),
-                (-0.35, 0.04, [0.65, 0.80, 1.0], 0.09),
+        2 => LensOptic {
+            core_amp: 1.45,
+            core_decay: 8.0,
+            core_tint: [0.88, 0.95, 1.0],
+            corona_amp: 0.70,
+            corona_decay: 2.6,
+            corona_tint: [0.95, 0.90, 1.0],
+            halo_tint: [0.95, 0.90, 1.0],
+            spikes: 0.0,
+            spike_strength: 0.0,
+            ring_radius: 0.55,
+            ring_strength: 0.0,
+            ghosts: [
+                LensGhost {
+                    t: 0.60,
+                    rad_frac: 0.045,
+                    tint: [0.85, 0.70, 1.0],
+                    strength: 0.04,
+                    rim_strength: 0.0,
+                },
+                LensGhost {
+                    t: 1.25,
+                    rad_frac: 0.065,
+                    tint: [0.60, 0.75, 1.0],
+                    strength: 0.032,
+                    rim_strength: 0.0,
+                },
+                LensGhost {
+                    t: 1.70,
+                    rad_frac: 0.045,
+                    tint: [0.95, 0.65, 0.85],
+                    strength: 0.028,
+                    rim_strength: 0.0,
+                },
+                LensGhost {
+                    t: -0.35,
+                    rad_frac: 0.035,
+                    tint: [0.75, 0.85, 1.0],
+                    strength: 0.024,
+                    rim_strength: 0.0,
+                },
             ],
-        ),
+        },
         // zoom-50-300 (default)
-        _ => (
-            [1.0, 0.97, 0.90],
-            [1.0, 0.55, 0.30],
-            12.0,
-            [
-                (0.50, 0.04, [0.35, 0.85, 0.85], 0.15),
-                (1.10, 0.08, [0.95, 0.50, 0.30], 0.13),
-                (1.60, 0.05, [0.55, 0.45, 0.95], 0.11),
-                (-0.25, 0.035, [0.95, 0.75, 0.35], 0.10),
+        _ => LensOptic {
+            core_amp: 1.15,
+            core_decay: 7.5,
+            core_tint: [1.0, 0.97, 0.90],
+            corona_amp: 0.40,
+            corona_decay: 2.4,
+            corona_tint: [1.0, 0.97, 0.90],
+            halo_tint: [1.0, 0.55, 0.30],
+            spikes: 12.0,
+            spike_strength: 0.32,
+            ring_radius: 0.55,
+            ring_strength: 0.14,
+            ghosts: [
+                LensGhost {
+                    t: 0.50,
+                    rad_frac: 0.04,
+                    tint: [0.35, 0.85, 0.85],
+                    strength: 0.15,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: 1.10,
+                    rad_frac: 0.08,
+                    tint: [0.95, 0.50, 0.30],
+                    strength: 0.13,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: 1.60,
+                    rad_frac: 0.05,
+                    tint: [0.55, 0.45, 0.95],
+                    strength: 0.11,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: -0.25,
+                    rad_frac: 0.035,
+                    tint: [0.95, 0.75, 0.35],
+                    strength: 0.10,
+                    rim_strength: 0.45,
+                },
             ],
-        ),
+        },
     };
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     each_in_layer(pixels, back, |p, under, _at| {
         let dx = p[0] - center[0];
         let dy = p[1] - center[1];
         let r = dx.hypot(dy);
         let rn = r / scale;
-        // Core glow + softer corona
-        let core = (-rn * 7.5).exp() * 1.15 + (-rn * 2.4).exp() * 0.40;
-        // Subtle radial diffraction rays
-        let theta = dy.atan2(dx);
-        let ray_mod = (theta * spikes).cos().abs().powi(6);
-        let rays = (-rn * 3.2).exp() * ray_mod * 0.32;
-        // Soft chromatic ring around the flare
-        let ring_d = (rn - 0.55).abs() * 9.0;
-        let ring = (-ring_d * ring_d).exp() * 0.14;
-
+        let core = (-rn * profile.core_decay).exp() * profile.core_amp;
+        let corona = (-rn * profile.corona_decay).exp() * profile.corona_amp;
+        let rays = if profile.spike_strength > 0.0 {
+            let theta = dy.atan2(dx);
+            let ray_mod = (theta * profile.spikes).cos().abs().powi(6);
+            (-rn * 3.2).exp() * ray_mod * profile.spike_strength
+        } else {
+            0.0
+        };
+        let ring = if profile.ring_strength > 0.0 {
+            let ring_d = (rn - profile.ring_radius).abs() * 9.0;
+            (-ring_d * ring_d).exp() * profile.ring_strength
+        } else {
+            0.0
+        };
+        let halo = rays + ring;
         let mut f = [
-            core * core_tint[0] + (rays + ring) * halo_tint[0],
-            core * core_tint[1] + (rays + ring) * halo_tint[1],
-            core * core_tint[2] + (rays + ring) * halo_tint[2],
+            core * profile.core_tint[0]
+                + corona * profile.corona_tint[0]
+                + halo * profile.halo_tint[0],
+            core * profile.core_tint[1]
+                + corona * profile.corona_tint[1]
+                + halo * profile.halo_tint[1],
+            core * profile.core_tint[2]
+                + corona * profile.corona_tint[2]
+                + halo * profile.halo_tint[2],
         ];
 
-        // Coaxial optical ghost discs
-        for &(t, rad_frac, tint, strength) in &ghosts {
-            let gx = center[0] + axis[0] * t;
-            let gy = center[1] + axis[1] * t;
-            let gr = (diag * rad_frac).max(4.0);
-            let gd = (p[0] - gx).hypot(p[1] - gy) / gr;
-            if gd < 1.3 {
-                let disc = (1.0 - gd * gd).clamp(0.0, 1.0);
-                let rim = (-((gd - 0.85) * 6.0).powi(2)).exp() * 0.45;
-                let g_val = (disc * 0.55 + rim) * strength;
-                f[0] += g_val * tint[0];
-                f[1] += g_val * tint[1];
-                f[2] += g_val * tint[2];
+        if has_axis {
+            for g in &profile.ghosts {
+                let gx = center[0] + axis[0] * g.t;
+                let gy = center[1] + axis[1] * g.t;
+                let gr = (diag * g.rad_frac * radius_scale).max(4.0);
+                let gd = (p[0] - gx).hypot(p[1] - gy) / gr;
+                if gd < 1.3 {
+                    let disc = (1.0 - gd * gd).clamp(0.0, 1.0);
+                    let rim = if g.rim_strength > 0.0 {
+                        (-((gd - 0.85) * 6.0).powi(2)).exp() * g.rim_strength
+                    } else {
+                        0.0
+                    };
+                    let g_val = if g.rim_strength > 0.0 {
+                        (disc * 0.55 + rim) * g.strength
+                    } else {
+                        disc * g.strength
+                    };
+                    f[0] += g_val * g.tint[0];
+                    f[1] += g_val * g.tint[1];
+                    f[2] += g_val * g.tint[2];
+                }
             }
         }
 
@@ -1140,9 +1454,10 @@ pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
         let mut out = [0.0f32; 4];
         for c in 0..3 {
             let u = (under[c] * inv_a).clamp(0.0, 1.0);
-            let fc = (f[c] * gain).clamp(0.0, 1.0);
-            let screened = u + fc - u * fc;
-            out[c] = screened * a;
+            let fc = (f[c] * amp).clamp(0.0, 1.0);
+            let flared = u + fc - u * fc;
+            let blended = u + (flared - u) * keep;
+            out[c] = blended * a;
         }
         out[3] = a;
         out

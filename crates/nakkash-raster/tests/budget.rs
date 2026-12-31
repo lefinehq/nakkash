@@ -313,3 +313,187 @@ fn a_far_reaching_shadow_widens_the_grid_only_where_the_layer_draws(
     let stats = memory::stats();
     assert!(stats.peak_working < 64 << 20, "{stats:?}");
 }
+
+/// A shrunk layer (`whole_scale`, D76) or a 3D projected layer whose stack
+/// contains a far-reaching spilling effect bounds its `projected::Plan` region
+/// step by step ([D500]) rather than allocating an 8192 × 8192 float buffer.
+/// Found by the scene fuzzer (`70890c59239d` `l0`, `stopped by its time limit`,
+/// left open by D187): sharpen 4000, drop-shadow 4000 (softness 0) and
+/// directional-blur 860 at quarter scale on a 54 × 40 canvas held 4096 MiB of
+/// working grids.
+#[rstest]
+fn projected_and_whole_scale_far_spilling_effects_stay_within_budget(
+    #[values(false, true)] as_3d: bool,
+) {
+    let _turn = turn();
+    memory::reset_peaks();
+    let effects = vec![
+        effect("sharpen", &[("amount", ParamValue::Number(4000.0))]),
+        effect(
+            "drop-shadow",
+            &[
+                ("distance", ParamValue::Number(4000.0)),
+                ("softness", ParamValue::Number(0.0)),
+                ("opacity", ParamValue::Number(0.15)),
+            ],
+        ),
+        effect("directional-blur", &[("length", ParamValue::Number(860.0))]),
+    ];
+    let rect = Node::Path(PathDraw {
+        path: Rect::new(0.0, 0.0, 100.0, 100.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame = if as_3d {
+        let map = nakkash_raster::Homography::from(Affine::new([0.9, 0.1, -0.05, 0.9, 10.0, 10.0]));
+        Frame {
+            nodes: vec![Node::Layer(Layer {
+                projection: Some(nakkash_raster::Projection::new(map)),
+                effects,
+                ..Layer::new(vec![rect])
+            })],
+            ..Frame::default()
+        }
+    } else {
+        Frame {
+            nodes: vec![Node::Layer(Layer {
+                transform: Affine::scale(0.25),
+                children: vec![Node::Layer(Layer {
+                    effects,
+                    ..Layer::new(vec![rect])
+                })],
+                ..Layer::new(Vec::new())
+            })],
+            ..Frame::default()
+        }
+    };
+    render_with(&frame, 54, 40, RenderOptions::default()).expect("drawn");
+    let stats = memory::stats();
+    assert!(stats.peak_working < 64 << 20, "{stats:?}");
+}
+
+/// Giant off-canvas untapered strokes, dashed strokes, and tapered dashed
+/// strokes cull to the painter's view ([D504]) so they stay bounded in both
+/// working memory and runtime. Covers the geometry of open fuzz cases
+/// `limit-time-stroke-17` (10^11-tall 100-point star) and `limit-memory-dash-16`
+/// (2e6-unit dashed ellipse just past D188's 1 px cutoff).
+#[test]
+fn giant_off_canvas_strokes_and_dashes_stay_within_budget() {
+    let _turn = turn();
+    memory::reset_peaks();
+
+    let mut star = nakkash_raster::kurbo::BezPath::new();
+    for i in 0..200 {
+        let angle = std::f64::consts::TAU * f64::from(i) / 200.0;
+        let r = if i % 2 == 0 { 100.0 } else { 50.0 };
+        let p = (angle.cos() * r, angle.sin() * r * 1e11);
+        if i == 0 {
+            star.move_to(p);
+        } else {
+            star.line_to(p);
+        }
+    }
+    star.close_path();
+
+    let ellipse =
+        nakkash_raster::kurbo::Ellipse::new((0.0, 0.0), (990_000.0, 2.0), 0.0).to_path(0.1);
+    let dashed = nakkash_raster::StrokeStyle {
+        dashes: Some(nakkash_raster::Dashes {
+            offset: 0.0,
+            pattern: vec![1.5],
+        }),
+        ..nakkash_raster::StrokeStyle::new(2.0)
+    };
+    let tapered_dashed = nakkash_raster::StrokeStyle {
+        taper: Some(nakkash_raster::taper::Taper {
+            start: nakkash_raster::taper::TaperEnd {
+                length: 0.5,
+                ..nakkash_raster::taper::TaperEnd::default()
+            },
+            ..nakkash_raster::taper::Taper::default()
+        }),
+        ..dashed.clone()
+    };
+
+    let white = Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0));
+    let frame = Frame {
+        nodes: vec![
+            Node::Path(PathDraw {
+                path: star,
+                paint: white.clone(),
+                style: DrawStyle::Stroke(nakkash_raster::StrokeStyle::new(2.0)),
+            }),
+            Node::Path(PathDraw {
+                path: ellipse.clone(),
+                paint: white.clone(),
+                style: DrawStyle::Stroke(dashed),
+            }),
+            Node::Path(PathDraw {
+                path: ellipse,
+                paint: white,
+                style: DrawStyle::Stroke(tapered_dashed),
+            }),
+        ],
+        ..Frame::default()
+    };
+    let start = std::time::Instant::now();
+    render_with(&frame, WIDTH, HEIGHT, RenderOptions::default()).expect("drawn");
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
+    let stats = memory::stats();
+    assert!(stats.peak_working < 64 << 20, "{stats:?}");
+}
+
+/// Giant `particles` and `particle-world` frames stay bounded by the
+/// scale-invariant overdraw cap (`MOST_OVERDRAW`, [D522]) rather than
+/// evaluating billions of pixels across all 20,000 live particles.
+#[test]
+fn giant_particles_stay_within_time_and_memory_budget() {
+    let _turn = turn();
+    memory::reset_peaks();
+    let (w, h) = (640, 360);
+    let mut layer_2d = Layer::new(Vec::new());
+    layer_2d.time = 1.0;
+    layer_2d.effects = vec![effect(
+        "particles",
+        &[
+            ("rate", ParamValue::Number(20_000.0)),
+            ("longevity", ParamValue::Number(1.0)),
+            ("position", ParamValue::Point([320.0, 180.0])),
+            ("birth-size", ParamValue::Number(500.0)),
+            ("death-size", ParamValue::Number(500.0)),
+            ("shape", ParamValue::Choice(0)),
+            ("opacity-map", ParamValue::Choice(1)),
+        ],
+    )];
+    let mut layer_3d = Layer::new(Vec::new());
+    layer_3d.time = 1.0;
+    layer_3d.bounds = Some(Rect::new(0.0, 0.0, f64::from(w), f64::from(h)));
+    layer_3d.effects = vec![effect(
+        "particle-world",
+        &[
+            ("rate", ParamValue::Number(20_000.0)),
+            ("longevity", ParamValue::Number(1.0)),
+            ("birth-size", ParamValue::Number(50.0)),
+            ("death-size", ParamValue::Number(50.0)),
+            ("shape", ParamValue::Choice(4)),
+            ("opacity-map", ParamValue::Choice(1)),
+        ],
+    )];
+    let frame = Frame {
+        nodes: vec![Node::Layer(layer_2d), Node::Layer(layer_3d)],
+        ..Frame::default()
+    };
+    let start = std::time::Instant::now();
+    render_with(&frame, w, h, RenderOptions::default()).expect("drawn");
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
+    let stats = memory::stats();
+    assert!(stats.peak_working < 64 << 20, "{stats:?}");
+}

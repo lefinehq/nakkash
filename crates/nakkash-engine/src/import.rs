@@ -165,8 +165,11 @@ const MAX_LAYOUT_PASSES: usize = 8;
 ///   property while its own expression runs.
 /// - **Limits.** After 8 imports again, what is still not
 ///   measured stays not baked, and is reported.
-/// - **Fits.** Last, the size in each fitted text's `fit` is measured the
-///   same way, as the text is set as written ([D77]).
+/// - **Fits.** Before each measurement pass, `measure_fits` widens boxes
+///   for stored line breaks and writes each fitted text's written size so
+///   `sourceRectAtTime` measures text as the final scene draws it rather than
+///   shrunk by provisional estimates ([D512]). It runs again after the final
+///   re-import so the finished scene carries final fits and box widths ([D77]).
 ///
 /// # Errors
 /// As [`import_scene`] and [`substitute_fonts`]. A scene that does not
@@ -174,6 +177,7 @@ const MAX_LAYOUT_PASSES: usize = 8;
 /// rectangles it would give are reported as not measured, with why.
 ///
 /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
+/// [D512]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D512-measure-text-fits-before-layout-passes.md
 pub fn measure_layouts(
     path: impl AsRef<Path>,
     options: &Options,
@@ -189,24 +193,40 @@ pub fn measure_layouts(
     let mut layered = opened.layered();
     let mut options = prepared(&layered, path, options, scene)?;
     for _ in 0..MAX_LAYOUT_PASSES {
-        let asks = to_measure(&import.unmeasured);
-        if asks.is_empty() {
+        if !measure_pass(import, fonts, &mut options.layouts)? {
             break;
         }
-        stage_ok("layout", || {
-            measure(import, &asks, fonts, &mut options.layouts)
-        });
         if !layered.texts.is_empty() {
             options.layouts.know(&layered.texts);
             layered = opened.measured(&options.layouts);
         }
         *import = stage("map", || layered.import(&options))?;
         substitute_fonts(import, fonts)?;
-        if import.unmeasured.is_empty() {
-            break;
-        }
     }
     measure_fits(import, fonts)
+}
+
+/// Measures one pass of `import.unmeasured` into `layouts`, returning `false`
+/// when nothing remains to measure. Runs [`measure_fits`] first so each text
+/// layer's `fit` and widened box match the final imported scene before
+/// `sourceRectAtTime` reads its rectangle ([D512]).
+///
+/// [D512]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D512-measure-text-fits-before-layout-passes.md
+fn measure_pass(
+    import: &mut Import,
+    fonts: &FontSet,
+    layouts: &mut nakkash_import::bake::Layouts,
+) -> Result<bool> {
+    if import.unmeasured.is_empty() {
+        return Ok(false);
+    }
+    measure_fits(import, fonts)?;
+    let asks = to_measure(&import.unmeasured);
+    if asks.is_empty() {
+        return Ok(false);
+    }
+    stage_ok("layout", || measure(import, &asks, fonts, layouts));
+    Ok(true)
 }
 
 /// Widens each box text's box that breaks the project's lines sooner in

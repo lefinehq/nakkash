@@ -268,6 +268,7 @@ impl Dip {
             pixel_aspect: 1.0,
             frame_rate: 0.0,
             duration: 0.0,
+            alpha: crate::model::AlphaMode::Straight,
             source: Source::Solid {
                 color: Color {
                     r: level,

@@ -7,9 +7,10 @@
 use std::collections::BTreeMap;
 
 use crate::model::{
-    BaselineOption, BlendMode, Caps, CharacterStyle, Child, Color, Composition, ExpressionEngine,
-    Group, Item, Justification, Kerning, Layer, LayerKind, LeadingType, LineJoin, MotionBlur,
-    ParagraphStyle, Platform, Project, Property, Span, Stream, Switches, TrackMatte, Version,
+    BaselineOption, BlendMode, Caps, CharacterStyle, Child, Color, Composer, Composition,
+    ExpressionEngine, Group, Item, Justification, Kerning, Layer, LayerKind, LeadingType, LineJoin,
+    MotionBlur, ParagraphStyle, Platform, Project, Property, Span, Stream, Switches, TrackMatte,
+    Version,
 };
 
 /// What makes a solid of a layer in space, which only a scene's layer is.
@@ -319,6 +320,7 @@ impl ParagraphStyle {
             leading_type: LeadingType::Roman,
             auto_hyphenate: false,
             every_line_composer: false,
+            composer: Composer::Latin,
         }
     }
 }

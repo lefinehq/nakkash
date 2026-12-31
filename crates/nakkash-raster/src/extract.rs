@@ -47,12 +47,24 @@ pub struct Extract {
 /// `extract`'s plan from its values: `black`, `white`, `black-softness`,
 /// `white-softness`, then `channel` and `keep`.
 pub(crate) fn extract_plan(values: &[ParamValue], _: &Space) -> Extract {
+    extract_from(values)
+}
+
+fn extract_from(values: &[ParamValue]) -> Extract {
     Extract {
         level: EXTRACT_LEVELS[choice(values, 4).min(EXTRACT_LEVELS.len() - 1)],
         range: [number(values, 0) - 0.5, number(values, 1) + 0.5],
         softness: [number(values, 2), number(values, 3)].map(|s| s.max(0.0)),
         inverted: choice(values, 5) == 1,
     }
+}
+
+/// Whether `extract` amplifies 8-bit input rounding via hard cuts or ramps
+/// narrower than the full 8-bit span.
+pub(crate) fn extract_steep(values: &[ParamValue]) -> bool {
+    let plan = extract_from(values);
+    (plan.range[0] > 0.0 && plan.softness[0] < STEPS)
+        || (plan.range[1] < STEPS && plan.softness[1] < STEPS)
 }
 
 impl Extract {

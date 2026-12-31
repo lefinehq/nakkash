@@ -1,0 +1,9 @@
+{"nakkash":1,"size":"316x80","dur":"1f",
+"comps":{
+"w0":{"size":"316x80","dur":"3f",
+"layers":[
+{"id":"l0","shapes":[{"star":1},{"stroke":"#FFFFFF"}],"3d":true,"rotate-x":-9}
+]}},
+"layers":[
+{"id":"l0","comp":"w0"}
+]}

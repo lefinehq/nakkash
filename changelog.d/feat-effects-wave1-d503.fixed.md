@@ -1,0 +1,1 @@
+- `offscreen` and `unsafe` layout checks no longer measure lights or filter layers; `rules::draws` now exhaustively classifies non-drawing content kinds (`Audio`, `Pivot`, `Bone`, `Camera`, `Light`, `Filter`), so 3D-oriented lights no longer produce broken 2D fix hints (D503).

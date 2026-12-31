@@ -1,0 +1,1 @@
+- Left `glass` effects whose bump slope, refraction, or lighting amplify 8-bit input rounding past two levels out of the `quality` fuzz relation, keeping gentle `glass` scenes compared (D394).

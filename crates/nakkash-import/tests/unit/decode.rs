@@ -482,3 +482,45 @@ fn a_folder_that_names_no_pictures_in_it_stays_a_file(
     let path = Some("/art/smoke".into());
     assert_eq!(source, Source::File { path });
 }
+
+#[rstest]
+#[case::straight_222(222, 32, 0, [0, 0, 0], 0, AlphaMode::Straight)]
+#[case::premul_black_222(222, 32, 1, [0, 0, 0], 1, AlphaMode::Premultiplied { color: [0, 0, 0] })]
+#[case::premul_color_222(222, 32, 1, [255, 128, 0], 1, AlphaMode::Premultiplied { color: [255, 128, 0] })]
+#[case::premul_black_286(286, 32, 1, [0, 0, 0], 1, AlphaMode::Premultiplied { color: [0, 0, 0] })]
+#[case::ignore_32bit(222, 32, 0, [0, 0, 0], 3, AlphaMode::Ignore)]
+#[case::rgb_24bit_stays_straight(222, 24, 0, [0, 0, 0], 3, AlphaMode::Straight)]
+#[case::audio_0bit_stays_straight(222, 0, 0, [0, 0, 0], 3, AlphaMode::Straight)]
+fn reads_sspc_alpha_interpretation(
+    #[case] size: usize,
+    #[case] depth: u16,
+    #[case] flags: u8,
+    #[case] matte: [u8; 3],
+    #[case] mode: u8,
+    #[case] expected: AlphaMode,
+) {
+    let sspc = record(
+        size,
+        &[
+            (0x16, b"MOoV"),
+            (0x1E, &100u32.to_be_bytes()),
+            (0x22, &50u32.to_be_bytes()),
+            (0x3E, &depth.to_be_bytes()),
+            (0x45, &[flags, matte[0], matte[1], matte[2], mode]),
+            (0x88, &[0, 0, 0, 1, 0, 0, 0, 1]),
+        ],
+    );
+    let alias = serde_json::json!({"fullpath": "/art/clip.mov"}).to_string();
+    let pin = list(
+        b"Pin ",
+        &[
+            chunk(b"sspc", &sspc),
+            list(b"Als2", &[chunk(b"alas", alias.as_bytes())]),
+        ],
+    );
+    let project = decoded(&project(94, &[item(Idta::FOOTAGE, 4, "", &[pin])]));
+    let ItemKind::Footage(footage) = &project.items[0].kind else {
+        panic!("footage")
+    };
+    assert_eq!(footage.alpha, expected);
+}

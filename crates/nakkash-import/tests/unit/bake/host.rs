@@ -276,6 +276,31 @@ fn a_2d_layers_transform_reads_in_two_components_a_3d_layers_in_three() {
 }
 
 #[test]
+fn an_anchor_point_on_a_sourced_3d_layer_reads_depth_in_source_height() {
+    let mut sourced = layer(
+        1,
+        "Card",
+        vec![transform(vec![property(
+            "ADBE Anchor Point",
+            Stream::Static(Value::Vector3([0.5, 0.5, 196.0 / 1080.0])),
+        )])],
+    );
+    sourced.source = Some(10);
+    sourced.switches.three_d = true;
+    let mut proj = project(vec![(5, "Main", comp(vec![sourced], 2.0))]);
+    proj.items
+        .push(crate::test_support::build::solid(10, 1920, 1080));
+    let (host, _) = ProjectHost::new(&proj, &super::super::Layouts::default());
+    let main = child(&host, PROJECT, Select::Name("Main"));
+    let card = child(&host, main, Select::Name("Card"));
+    let node = child(&host, card, Select::Attribute("anchorPoint"));
+    assert_eq!(
+        host.value_at(node, 0.0, false),
+        Ok(Val::Vector(vec![960.0, 540.0, 196.0]))
+    );
+}
+
+#[test]
 fn a_glow_threshold_reads_in_percent() {
     // The file keeps Glow Threshold from 0 to 255, its default 153; an
     // expression sees it as the original shows it, 60 %, and a value an
