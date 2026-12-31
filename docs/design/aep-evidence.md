@@ -1064,5 +1064,14 @@ On a spatial motion path timed by a `speed(...)` curve, any handle whose rise le
 |---|---|---|
 | SP1. Spatial `speed(...)` handles ray-scale along their tangent ray into `[0, length]` rather than extrapolating or clamping only their ordinate. | On `m713` (`hexagons-column/control-1` and `control-2`, `dt = 44/30 s`, `length = 186 px`, `speed(1992.857143, 0.14, 0, 0.66)`, `y1 = 2.200`), raw handles overshoot up to `s = 1.323` and naive Y-clamping misses `f0014` (`p = 5/44`) by `-11 px`, while ray-scaling matches `f0014` (`0.6432` vs `0.6399`, `+0.40 px`), `f0012` (`0.9039` vs `0.9034`, `+0.06 px`), `f0015` (`0.9611` vs `0.9639`, `-0.35 px`), and `f0013` (`0.9928` vs `0.9919`, `+0.11 px`). On `m565` `f0004` (`shape-layer-3/4`, curved `length = 488.6 px`, `y1 = 1.118`, `p = 25/29`), ray-scaling predicts `(+2.15, -3.84) px` shift versus measured `(+2.07, -3.76) px` even though `s < 1`. On `m544` `f0005` (`transition/white-2` and `white`, `length = 1093 px`, `y2 = -0.892`), ray-scaling matches edges within `~1 px` (`176.3` vs `175`, `736.6` vs `735`) whereas naive Y-clamping misses by `87 px` and `315 px`. Rebuilt local RGB MAE drops across every affected frame: `m713` `f0012`–`f0016` (`0.015406 → 0.009219`, `0.012105 → 0.009108`, `0.016247 → 0.009249`, `0.014628 → 0.009201`, `0.011767 → 0.009963`), `m565` `f0004` (`0.005195 → 0.005138`), and `m544` `f0005` (`0.015254 → 0.003835`). | measured |
 
+## Lens flare
+
+`lens-flare` applies `blend` after clamping and screening the flare, scales radius linearly with `brightness.clamp(0.35, 2.5)`, and draws `prime-105` as a smooth isotropic core and corona without diffraction spikes or a ring at `rn = 0.55` ([D459](decisions/D459-lens-flare-post-clamp-blend-linear-radius-and-prime-105-profile.md)).
+
+| Belief | Evidence | Held, 2026-12-31 |
+|---|---|---|
+| LF1. `lens-flare` blends after clamping/screening, scales radius linearly with `brightness` (floor `0.35`) with amplitude `sqrt(brightness)`, and `prime-105` renders smoothly without spikes or a chromatic ring. | Inverting `m563`'s post-flare stack (`hue-saturation`, `brightness-contrast`, `curves`) on `f0004`–`f0006` shows an isotropic monotonically decaying reference with no 12-spoke pinwheel and no ring bump at `rn = 0.55`, while `m774` (`brightness = 0.651894`, `blend = 0.72`) requires post-clamp blending and narrower radius to match both its bright bottom core and tighter outer skirt. Rebuilt local single-frame MAE drops on every active frame: `m563` `f0004`–`f0006` (`0.01243 → 0.01213`, `0.01760 → 0.01437`, `0.00979 → 0.00766`; `f0007` unchanged at `0.00435`) and `m774` `f0002`, `f0005`, `f0008`, `f0012`, `f0016` (`0.04614 → 0.04227`, `0.02849 → 0.02693`, `0.02803 → 0.02636`, `0.03619 → 0.03393`, `0.02013 → 0.01899`; bottom region `y > 700, x = 500..1420` down `0.0063`–`0.0126`). | measured |
+
+
 
 

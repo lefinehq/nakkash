@@ -1198,14 +1198,38 @@ pub(crate) fn cell_pattern(pixels: &mut Pixels, values: &[ParamValue], space: &S
     });
 }
 
-/// `lens-flare`: renders an optical flare core, diffraction spikes, halo ring,
-/// and coaxial bokeh ghosts along the line from `center` through the layer
-/// centre, screened onto the layer and blended by `blend`.
+struct LensGhost {
+    t: f32,
+    rad_frac: f32,
+    tint: [f32; 3],
+    strength: f32,
+    rim_strength: f32,
+}
+
+struct LensOptic {
+    core_amp: f32,
+    core_decay: f32,
+    core_tint: [f32; 3],
+    corona_amp: f32,
+    corona_decay: f32,
+    corona_tint: [f32; 3],
+    halo_tint: [f32; 3],
+    spikes: f32,
+    spike_strength: f32,
+    ring_radius: f32,
+    ring_strength: f32,
+    ghosts: [LensGhost; 4],
+}
+
+/// `lens-flare`: renders an optical flare core, corona, optional diffraction
+/// spikes and halo ring, and coaxial bokeh ghosts along the line from `center`
+/// through the layer centre. The flare is scaled by `sqrt(brightness)`, clamped
+/// to `[0, 1]`, screened onto the layer's straight RGB, and then mixed back
+/// with the original pixel by `blend`.
 pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let brightness = number(values, 0).max(0.0);
     let blend = number(values, 2).clamp(0.0, 1.0);
-    let gain = brightness * (1.0 - blend);
-    if gain <= 1e-5 {
+    if brightness <= 1e-5 || blend >= 1.0 - 1e-5 {
         return;
     }
     let center = point(values, 1);
@@ -1223,45 +1247,145 @@ pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
         ((bounds.y0 + bounds.y1) * 0.5) as f32,
     ];
     let axis = [mid[0] - center[0], mid[1] - center[1]];
+    let has_axis = axis[0] * axis[0] + axis[1] * axis[1] > 1e-6;
     let diag = w.hypot(h).max(1.0);
-    let scale = (diag * 0.28 * brightness.sqrt().clamp(0.25, 2.5)).max(8.0);
-    let (core_tint, halo_tint, spikes, ghosts) = match optic {
+    let radius_scale = brightness.clamp(0.35, 2.5);
+    let scale = (diag * 0.28 * radius_scale).max(8.0);
+    let amp = brightness.sqrt();
+    let keep = 1.0 - blend;
+    let profile = match optic {
         // prime-35
-        1 => (
-            [1.0, 0.94, 0.86],
-            [1.0, 0.65, 0.35],
-            8.0,
-            [
-                (0.55, 0.045, [0.45, 0.85, 0.55], 0.16),
-                (1.15, 0.075, [0.95, 0.65, 0.30], 0.14),
-                (1.55, 0.035, [0.35, 0.65, 1.0], 0.12),
-                (-0.30, 0.055, [1.0, 0.45, 0.35], 0.10),
+        1 => LensOptic {
+            core_amp: 1.15,
+            core_decay: 7.5,
+            core_tint: [1.0, 0.94, 0.86],
+            corona_amp: 0.40,
+            corona_decay: 2.4,
+            corona_tint: [1.0, 0.94, 0.86],
+            halo_tint: [1.0, 0.65, 0.35],
+            spikes: 8.0,
+            spike_strength: 0.32,
+            ring_radius: 0.55,
+            ring_strength: 0.14,
+            ghosts: [
+                LensGhost {
+                    t: 0.55,
+                    rad_frac: 0.045,
+                    tint: [0.45, 0.85, 0.55],
+                    strength: 0.16,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: 1.15,
+                    rad_frac: 0.075,
+                    tint: [0.95, 0.65, 0.30],
+                    strength: 0.14,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: 1.55,
+                    rad_frac: 0.035,
+                    tint: [0.35, 0.65, 1.0],
+                    strength: 0.12,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: -0.30,
+                    rad_frac: 0.055,
+                    tint: [1.0, 0.45, 0.35],
+                    strength: 0.10,
+                    rim_strength: 0.45,
+                },
             ],
-        ),
+        },
         // prime-105
-        2 => (
-            [0.92, 0.96, 1.0],
-            [0.60, 0.65, 1.0],
-            6.0,
-            [
-                (0.60, 0.04, [0.75, 0.50, 1.0], 0.14),
-                (1.25, 0.07, [0.45, 0.70, 1.0], 0.12),
-                (1.70, 0.05, [0.95, 0.55, 0.75], 0.10),
-                (-0.35, 0.04, [0.65, 0.80, 1.0], 0.09),
+        2 => LensOptic {
+            core_amp: 1.45,
+            core_decay: 8.0,
+            core_tint: [0.88, 0.95, 1.0],
+            corona_amp: 0.70,
+            corona_decay: 2.6,
+            corona_tint: [0.95, 0.90, 1.0],
+            halo_tint: [0.95, 0.90, 1.0],
+            spikes: 0.0,
+            spike_strength: 0.0,
+            ring_radius: 0.55,
+            ring_strength: 0.0,
+            ghosts: [
+                LensGhost {
+                    t: 0.60,
+                    rad_frac: 0.045,
+                    tint: [0.85, 0.70, 1.0],
+                    strength: 0.04,
+                    rim_strength: 0.0,
+                },
+                LensGhost {
+                    t: 1.25,
+                    rad_frac: 0.065,
+                    tint: [0.60, 0.75, 1.0],
+                    strength: 0.032,
+                    rim_strength: 0.0,
+                },
+                LensGhost {
+                    t: 1.70,
+                    rad_frac: 0.045,
+                    tint: [0.95, 0.65, 0.85],
+                    strength: 0.028,
+                    rim_strength: 0.0,
+                },
+                LensGhost {
+                    t: -0.35,
+                    rad_frac: 0.035,
+                    tint: [0.75, 0.85, 1.0],
+                    strength: 0.024,
+                    rim_strength: 0.0,
+                },
             ],
-        ),
+        },
         // zoom-50-300 (default)
-        _ => (
-            [1.0, 0.97, 0.90],
-            [1.0, 0.55, 0.30],
-            12.0,
-            [
-                (0.50, 0.04, [0.35, 0.85, 0.85], 0.15),
-                (1.10, 0.08, [0.95, 0.50, 0.30], 0.13),
-                (1.60, 0.05, [0.55, 0.45, 0.95], 0.11),
-                (-0.25, 0.035, [0.95, 0.75, 0.35], 0.10),
+        _ => LensOptic {
+            core_amp: 1.15,
+            core_decay: 7.5,
+            core_tint: [1.0, 0.97, 0.90],
+            corona_amp: 0.40,
+            corona_decay: 2.4,
+            corona_tint: [1.0, 0.97, 0.90],
+            halo_tint: [1.0, 0.55, 0.30],
+            spikes: 12.0,
+            spike_strength: 0.32,
+            ring_radius: 0.55,
+            ring_strength: 0.14,
+            ghosts: [
+                LensGhost {
+                    t: 0.50,
+                    rad_frac: 0.04,
+                    tint: [0.35, 0.85, 0.85],
+                    strength: 0.15,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: 1.10,
+                    rad_frac: 0.08,
+                    tint: [0.95, 0.50, 0.30],
+                    strength: 0.13,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: 1.60,
+                    rad_frac: 0.05,
+                    tint: [0.55, 0.45, 0.95],
+                    strength: 0.11,
+                    rim_strength: 0.45,
+                },
+                LensGhost {
+                    t: -0.25,
+                    rad_frac: 0.035,
+                    tint: [0.95, 0.75, 0.35],
+                    strength: 0.10,
+                    rim_strength: 0.45,
+                },
             ],
-        ),
+        },
     };
     let back = space.to_layer();
     each_in_layer(pixels, back, |p, under, _at| {
@@ -1269,35 +1393,56 @@ pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
         let dy = p[1] - center[1];
         let r = dx.hypot(dy);
         let rn = r / scale;
-        // Core glow + softer corona
-        let core = (-rn * 7.5).exp() * 1.15 + (-rn * 2.4).exp() * 0.40;
-        // Subtle radial diffraction rays
-        let theta = dy.atan2(dx);
-        let ray_mod = (theta * spikes).cos().abs().powi(6);
-        let rays = (-rn * 3.2).exp() * ray_mod * 0.32;
-        // Soft chromatic ring around the flare
-        let ring_d = (rn - 0.55).abs() * 9.0;
-        let ring = (-ring_d * ring_d).exp() * 0.14;
-
+        let core = (-rn * profile.core_decay).exp() * profile.core_amp;
+        let corona = (-rn * profile.corona_decay).exp() * profile.corona_amp;
+        let rays = if profile.spike_strength > 0.0 {
+            let theta = dy.atan2(dx);
+            let ray_mod = (theta * profile.spikes).cos().abs().powi(6);
+            (-rn * 3.2).exp() * ray_mod * profile.spike_strength
+        } else {
+            0.0
+        };
+        let ring = if profile.ring_strength > 0.0 {
+            let ring_d = (rn - profile.ring_radius).abs() * 9.0;
+            (-ring_d * ring_d).exp() * profile.ring_strength
+        } else {
+            0.0
+        };
+        let halo = rays + ring;
         let mut f = [
-            core * core_tint[0] + (rays + ring) * halo_tint[0],
-            core * core_tint[1] + (rays + ring) * halo_tint[1],
-            core * core_tint[2] + (rays + ring) * halo_tint[2],
+            core * profile.core_tint[0]
+                + corona * profile.corona_tint[0]
+                + halo * profile.halo_tint[0],
+            core * profile.core_tint[1]
+                + corona * profile.corona_tint[1]
+                + halo * profile.halo_tint[1],
+            core * profile.core_tint[2]
+                + corona * profile.corona_tint[2]
+                + halo * profile.halo_tint[2],
         ];
 
-        // Coaxial optical ghost discs
-        for &(t, rad_frac, tint, strength) in &ghosts {
-            let gx = center[0] + axis[0] * t;
-            let gy = center[1] + axis[1] * t;
-            let gr = (diag * rad_frac).max(4.0);
-            let gd = (p[0] - gx).hypot(p[1] - gy) / gr;
-            if gd < 1.3 {
-                let disc = (1.0 - gd * gd).clamp(0.0, 1.0);
-                let rim = (-((gd - 0.85) * 6.0).powi(2)).exp() * 0.45;
-                let g_val = (disc * 0.55 + rim) * strength;
-                f[0] += g_val * tint[0];
-                f[1] += g_val * tint[1];
-                f[2] += g_val * tint[2];
+        if has_axis {
+            for g in &profile.ghosts {
+                let gx = center[0] + axis[0] * g.t;
+                let gy = center[1] + axis[1] * g.t;
+                let gr = (diag * g.rad_frac * radius_scale).max(4.0);
+                let gd = (p[0] - gx).hypot(p[1] - gy) / gr;
+                if gd < 1.3 {
+                    let disc = (1.0 - gd * gd).clamp(0.0, 1.0);
+                    let rim = if g.rim_strength > 0.0 {
+                        (-((gd - 0.85) * 6.0).powi(2)).exp() * g.rim_strength
+                    } else {
+                        0.0
+                    };
+                    let g_val = if g.rim_strength > 0.0 {
+                        (disc * 0.55 + rim) * g.strength
+                    } else {
+                        disc * g.strength
+                    };
+                    f[0] += g_val * g.tint[0];
+                    f[1] += g_val * g.tint[1];
+                    f[2] += g_val * g.tint[2];
+                }
             }
         }
 
@@ -1309,9 +1454,10 @@ pub(crate) fn lens_flare(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
         let mut out = [0.0f32; 4];
         for c in 0..3 {
             let u = (under[c] * inv_a).clamp(0.0, 1.0);
-            let fc = (f[c] * gain).clamp(0.0, 1.0);
-            let screened = u + fc - u * fc;
-            out[c] = screened * a;
+            let fc = (f[c] * amp).clamp(0.0, 1.0);
+            let flared = u + fc - u * fc;
+            let blended = u + (flared - u) * keep;
+            out[c] = blended * a;
         }
         out[3] = a;
         out
