@@ -46,6 +46,64 @@ pub(crate) fn without(left_out: char) -> Vec<u8> {
     sfnt(0, version, &tables)
 }
 
+/// The fixture with a horizontal format-0 legacy `kern` table for `pairs`,
+/// optionally dropping `GPOS` so tests can verify both the fallback path and
+/// `GPOS` precedence.
+pub(crate) fn with_kern_table(keep_gpos: bool, pairs: &[(char, char, i16)]) -> Vec<u8> {
+    let font = skrifa::FontRef::new(FIXTURE).expect("the fixture is a font");
+    let charmap = font.charmap();
+    let mut mapped: Vec<(u16, u16, i16)> = pairs
+        .iter()
+        .map(|&(left, right, value)| {
+            let l = u16::try_from(charmap.map(left).expect("left glyph").to_u32()).expect("gid16");
+            let r =
+                u16::try_from(charmap.map(right).expect("right glyph").to_u32()).expect("gid16");
+            (l, r, value)
+        })
+        .collect();
+    mapped.sort_by_key(|&(l, r, _)| (l, r));
+    let (version, mut tables) = tables_of(FIXTURE);
+    tables.retain(|(tag, _)| *tag != *b"kern" && (keep_gpos || *tag != *b"GPOS"));
+    tables.push((*b"kern", kern_table(&mapped)));
+    tables.sort_by_key(|(tag, _)| *tag);
+    sfnt(0, version, &tables)
+}
+
+/// An OpenType version-0 `kern` table with one horizontal format-0 subtable.
+fn kern_table(pairs: &[(u16, u16, i16)]) -> Vec<u8> {
+    let n_pairs = u16::try_from(pairs.len()).expect("few kern pairs");
+    let entry_selector = if n_pairs == 0 {
+        0
+    } else {
+        (u16::BITS - 1 - n_pairs.leading_zeros()) as u16
+    };
+    let search_range = if n_pairs == 0 {
+        0
+    } else {
+        (1u16 << entry_selector) * 6
+    };
+    let range_shift = n_pairs * 6 - search_range;
+    let subtable_len = 14u16 + n_pairs * 6;
+    let mut out = Vec::with_capacity(4 + usize::from(subtable_len));
+    // Table header: version 0, one subtable.
+    out.extend(0u16.to_be_bytes());
+    out.extend(1u16.to_be_bytes());
+    // Subtable header: version 0, length, coverage (horizontal = 0x0001).
+    out.extend(0u16.to_be_bytes());
+    out.extend(subtable_len.to_be_bytes());
+    out.extend(1u16.to_be_bytes());
+    // Format-0 header.
+    for field in [n_pairs, search_range, entry_selector, range_shift] {
+        out.extend(field.to_be_bytes());
+    }
+    for &(left, right, value) in pairs {
+        out.extend(left.to_be_bytes());
+        out.extend(right.to_be_bytes());
+        out.extend(value.to_be_bytes());
+    }
+    out
+}
+
 /// A `cmap` table of one Windows full-repertoire subtable, format 12, of
 /// `mappings`, each `(character, glyph)` in rising order, one group each.
 fn cmap_table(mappings: &[(u32, u32)]) -> Vec<u8> {

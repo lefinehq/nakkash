@@ -30,6 +30,7 @@ mod fallback;
 mod first;
 mod fit;
 mod font;
+mod kern;
 mod layout;
 mod optical;
 mod set;

@@ -1435,3 +1435,306 @@ fn rtl_point_text_trailing_space_stays_out_of_line_width_and_bounds() {
         "bare ink {bare_ink:?} vs {bare_bounds:?}; spaced ink {spaced_ink:?} vs {spaced_bounds:?}"
     );
 }
+
+fn fixture_setter() -> Typesetter {
+    let mut set = FontSet::new();
+    set.add_bytes(crate::test_support::FIXTURE.to_vec(), "fixture.ttf")
+        .expect("the fixture is a font");
+    Typesetter::new(set)
+}
+
+fn fixture_style(size: f64) -> CharacterStyle {
+    style("FixtureSans-Black", size)
+}
+
+fn fixture_lay(text: &StyledText) -> TextLayout {
+    fixture_setter().layout(text).expect("fixture lays out")
+}
+
+#[rstest]
+#[case::left(Justification::Left, 0.0)]
+#[case::center(Justification::Center, 0.5)]
+#[case::right(Justification::Right, 1.0)]
+fn paragraph_end_glyph_kerns_against_space_on_point_lines(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+) {
+    // FixtureSans-Black (upem 2000) kerns ('L', ' ') by -60 units = -3.0 px at 100 px.
+    let mut bare = StyledText::plain("ALL", fixture_style(100.0));
+    bare.paragraphs[0].justification = justification;
+    let bare_layout = fixture_lay(&bare);
+
+    let mut spaced = StyledText::plain("ALL ", fixture_style(100.0));
+    spaced.paragraphs[0].justification = justification;
+    let spaced_layout = fixture_lay(&spaced);
+
+    let mut unkerned = bare.clone();
+    unkerned.runs[0].style.kerning = Kerning::None;
+    let unkerned_layout = fixture_lay(&unkerned);
+
+    let expected_kern = -60.0 / 2000.0 * 100.0;
+    let bare_l = bare_layout.runs[0].glyphs.last().unwrap();
+    let spaced_l = &spaced_layout.runs[0].glyphs[2];
+    let raw_l = unkerned_layout.runs[0].glyphs.last().unwrap();
+    assert!(
+        close(bare_l.advance, raw_l.advance + expected_kern),
+        "bare L {} vs {}",
+        bare_l.advance,
+        raw_l.advance + expected_kern
+    );
+    // An explicit trailing space already shapes ('L', ' ') once; it must not double-kern.
+    assert!(
+        close(bare_l.advance, spaced_l.advance),
+        "double-kerned: {} vs {}",
+        bare_l.advance,
+        spaced_l.advance
+    );
+    let line = &bare_layout.lines[0];
+    assert!(close(*line.advances.last().unwrap(), line.width));
+    assert!(close(line.x, -anchor * line.width));
+    let unkerned_line = &unkerned_layout.lines[0];
+    assert!(close(
+        line.x - unkerned_line.x,
+        -anchor * (line.width - unkerned_line.width)
+    ));
+}
+
+#[rstest]
+#[case::left(Justification::Left, 0.0)]
+#[case::center(Justification::Center, 0.5)]
+#[case::right(Justification::Right, 1.0)]
+fn paragraph_end_glyph_kerns_against_space_in_boxes_without_double_kerning_wraps(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+) {
+    // Hard-ended lines ('L' = -60, 'T' = -61 at 50 px -> -1.50, -1.525 px).
+    let mut hard = StyledText::plain("ALL\nCAT", fixture_style(50.0));
+    hard.frame = TextFrame::Box {
+        left: 10.0,
+        top: 20.0,
+        width: 300.0,
+        height: 400.0,
+    };
+    hard.paragraphs
+        .iter_mut()
+        .for_each(|p| p.justification = justification);
+    let hard_layout = fixture_lay(&hard);
+    let mut hard_none = hard.clone();
+    hard_none.runs[0].style.kerning = Kerning::None;
+    let hard_none_layout = fixture_lay(&hard_none);
+    let line_last_advance = |layout: &TextLayout, line: usize| {
+        layout
+            .runs
+            .iter()
+            .filter(|r| r.line == line)
+            .flat_map(|r| &r.glyphs)
+            .last()
+            .unwrap()
+            .advance
+    };
+    assert!(close(
+        line_last_advance(&hard_layout, 0) - line_last_advance(&hard_none_layout, 0),
+        -60.0 / 2000.0 * 50.0
+    ));
+    assert!(close(
+        line_last_advance(&hard_layout, 1) - line_last_advance(&hard_none_layout, 1),
+        -61.0 / 2000.0 * 50.0
+    ));
+    for line in &hard_layout.lines {
+        assert!(close(line.x, 10.0 + anchor * (300.0 - line.width)));
+    }
+
+    // Soft-wrapped line ends in a real space shaped by HarfRust; do not double-kern it.
+    let mut wrap = StyledText::plain("ALL ALL", fixture_style(100.0));
+    wrap.frame = TextFrame::Box {
+        left: 0.0,
+        top: 0.0,
+        width: 240.0,
+        height: 400.0,
+    };
+    let wrap_layout = fixture_lay(&wrap);
+    assert_eq!(wrap_layout.lines.len(), 2);
+    let l0_last = wrap_layout
+        .runs
+        .iter()
+        .find(|r| r.line == 0)
+        .unwrap()
+        .glyphs
+        .iter()
+        .rev()
+        .nth(1)
+        .unwrap();
+    let l1_last = wrap_layout
+        .runs
+        .iter()
+        .find(|r| r.line == 1)
+        .unwrap()
+        .glyphs
+        .last()
+        .unwrap();
+    assert!(
+        close(l0_last.advance, l1_last.advance),
+        "soft wrap {} vs hard end {}",
+        l0_last.advance,
+        l1_last.advance
+    );
+}
+
+#[test]
+fn justify_all_box_line_does_not_apply_trailing_space_kern() {
+    let mut styled = StyledText::plain("ALL CAT", fixture_style(50.0));
+    styled.frame = TextFrame::Box {
+        left: 0.0,
+        top: 0.0,
+        width: 300.0,
+        height: 200.0,
+    };
+    styled.paragraphs[0].justification = Justification::JustifyAll;
+    let layout = fixture_lay(&styled);
+    let last_glyph = layout.runs[0].glyphs.last().unwrap();
+    assert!(close(last_glyph.x + last_glyph.advance, 300.0));
+}
+
+#[test]
+fn kerning_none_and_optical_skip_trailing_space_kern() {
+    let mut none = StyledText::plain("ALL", fixture_style(100.0));
+    none.runs[0].style.kerning = Kerning::None;
+    let none_layout = fixture_lay(&none);
+    let (face, coords) = {
+        let mut set = FontSet::new();
+        set.add_bytes(crate::test_support::FIXTURE.to_vec(), "fixture.ttf")
+            .unwrap();
+        let f = set.faces()[0].clone();
+        (f, Vec::new())
+    };
+    let font = FontRef::from_index(face.data.data.as_ref(), face.data.index).unwrap();
+    let metrics = font.glyph_metrics(FontSize::new(100.0), LocationRef::new(&coords));
+    let last = none_layout.runs[0].glyphs.last().unwrap();
+    let raw_l = f64::from(metrics.advance_width(GlyphId::new(last.id)).unwrap());
+    assert!(close(last.advance, raw_l));
+
+    let mut opt = StyledText::plain("L", fixture_style(100.0));
+    opt.runs[0].style.kerning = Kerning::Optical;
+    let opt_layout = fixture_lay(&opt);
+    assert!(close(opt_layout.lines[0].width, raw_l));
+}
+
+#[test]
+fn line_separator_kerns_closing_glyph_against_space() {
+    let layout = fixture_lay(&StyledText::plain("ALL\u{2028}CAT", fixture_style(100.0)));
+    assert_eq!(layout.lines.len(), 2);
+    let mut unkerned = StyledText::plain("ALL\u{2028}CAT", fixture_style(100.0));
+    unkerned.runs[0].style.kerning = Kerning::None;
+    let raw = fixture_lay(&unkerned);
+    let line_last_advance = |l: &TextLayout, line: usize| {
+        l.runs
+            .iter()
+            .filter(|r| r.line == line)
+            .flat_map(|r| &r.glyphs)
+            .last()
+            .unwrap()
+            .advance
+    };
+    assert!(close(
+        line_last_advance(&layout, 0) - line_last_advance(&raw, 0),
+        -60.0 / 2000.0 * 100.0
+    ));
+    assert!(close(
+        line_last_advance(&layout, 1) - line_last_advance(&raw, 1),
+        -61.0 / 2000.0 * 100.0
+    ));
+}
+
+#[test]
+fn trailing_space_kern_scales_with_horizontal_scale_and_stays_independent_of_tracking() {
+    let mut tracked = StyledText::plain("ALL", fixture_style(100.0));
+    tracked.runs[0].style.tracking = 100.0;
+    tracked.runs[0].style.horizontal_scale = 0.5;
+    tracked.paragraphs[0].justification = Justification::Center;
+    let mut unkerned = tracked.clone();
+    unkerned.runs[0].style.kerning = Kerning::None;
+    let a = fixture_lay(&tracked);
+    let b = fixture_lay(&unkerned);
+    let expected = -60.0 / 2000.0 * 50.0;
+    assert!(close(a.lines[0].width - b.lines[0].width, expected));
+    let trailing_tracking = 100.0 / 1000.0 * 50.0;
+    assert!(close(
+        a.lines[0].x,
+        -0.5 * (a.lines[0].width - trailing_tracking)
+    ));
+    // Multi-script composer still subtracts twice trailing tracking.
+    let mut multi = tracked.clone();
+    multi.paragraphs[0].composer = crate::style::Composer::MultiScript;
+    let m = fixture_lay(&multi);
+    assert!(close(m.lines[0].width, a.lines[0].width));
+    assert!(close(
+        m.lines[0].x,
+        -0.5 * (m.lines[0].width - 2.0 * trailing_tracking)
+    ));
+}
+
+#[test]
+fn font_without_space_glyph_skips_trailing_space_kern() {
+    let mut set = FontSet::new();
+    set.add_bytes(crate::test_support::without(' '), "no-space.ttf")
+        .expect("fixture without space");
+    let mut setter = Typesetter::new(set);
+    let kerned = setter
+        .layout(&StyledText::plain("ALL", fixture_style(100.0)))
+        .unwrap();
+    let mut none = StyledText::plain("ALL", fixture_style(100.0));
+    none.runs[0].style.kerning = Kerning::None;
+    let raw = setter.layout(&none).unwrap();
+    assert!(close(kerned.lines[0].width, raw.lines[0].width));
+}
+
+#[test]
+fn legacy_kern_table_fallback_and_gpos_precedence() {
+    // Without GPOS, the legacy format-0 kern table supplies ('L', ' ') = -60.
+    let mut legacy_set = FontSet::new();
+    legacy_set
+        .add_bytes(
+            crate::test_support::with_kern_table(false, &[('L', ' ', -60)]),
+            "legacy.ttf",
+        )
+        .expect("legacy kern fixture");
+    let mut legacy = Typesetter::new(legacy_set);
+    let kerned = legacy
+        .layout(&StyledText::plain("ALL", fixture_style(100.0)))
+        .unwrap();
+    let mut none = StyledText::plain("ALL", fixture_style(100.0));
+    none.runs[0].style.kerning = Kerning::None;
+    let raw = legacy.layout(&none).unwrap();
+    assert!(close(
+        kerned.lines[0].width - raw.lines[0].width,
+        -60.0 / 2000.0 * 100.0
+    ));
+
+    // When GPOS defines kern, the legacy kern table must not also apply.
+    let mut both_set = FontSet::new();
+    both_set
+        .add_bytes(
+            crate::test_support::with_kern_table(true, &[('L', ' ', -200)]),
+            "both.ttf",
+        )
+        .expect("both GPOS and kern fixture");
+    let mut both = Typesetter::new(both_set);
+    let both_layout = both
+        .layout(&StyledText::plain("ALL", fixture_style(100.0)))
+        .unwrap();
+    let gpos_only = fixture_lay(&StyledText::plain("ALL", fixture_style(100.0)));
+    assert!(close(both_layout.lines[0].width, gpos_only.lines[0].width));
+
+    // Direct check of kern::before_space on matching and non-matching glyphs.
+    let run = &gpos_only.runs[0];
+    let l_id = run.glyphs.last().unwrap().id;
+    assert!(close(
+        crate::kern::before_space(&run.font, &run.coords, 100.0, l_id),
+        -3.0
+    ));
+    let b_id = fixture_lay(&StyledText::plain("B", fixture_style(100.0))).runs[0].glyphs[0].id;
+    assert_eq!(
+        crate::kern::before_space(&run.font, &run.coords, 100.0, b_id),
+        0.0
+    );
+}
