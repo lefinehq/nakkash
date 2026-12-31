@@ -1,1 +1,0 @@
-- `twirl` now measures `radius` as a percentage of the layer's own longer side (`max(width, height)`) rather than the grown half-diagonal, and uses raised-cosine radial falloff `0.5 · (1 + cos(π · r / max_r))` instead of quadratic falloff (D511).

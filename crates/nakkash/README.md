@@ -11,7 +11,7 @@ Describe a video as a small scene file. nakkash checks it, edits it and renders 
 - **Native rendering.** Float-precision compositing, true motion blur, H.264/HEVC/ProRes/AV1 straight out.
 - **Existing work comes in.** `.aep`, `.prproj`, `.fcpxml`, `.motn` and `.drp` projects, `.mogrt` and `.moti` templates, `.comp`, `.setting` and `.drfx` compositions of nodes, and Lottie files (`.json`, `.lottie`) import as scenes. Imports are partial: each one prints what it carried over and what it left out ([compatibility](https://github.com/lefinehq/nakkash/blob/main/docs/compatibility.md)).
 
-**Status:** `v1.2.0` — install with `cargo install --locked nakkash`, download prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), try the zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md)).
+**Status:** `v1.3.0` — install with `cargo install --locked nakkash`, download prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), try the zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md)).
 
 ## Showcase
 
@@ -40,7 +40,7 @@ Every frame below is rendered natively by nakkash.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb)
 
-Install from [crates.io](https://crates.io/crates/nakkash), try nakkash in a browser in the [Colab interactive demo and benchmark notebook](https://github.com/lefinehq/nakkash/blob/main/notebooks/README.md), or download a `v1.2.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases):
+Install from [crates.io](https://crates.io/crates/nakkash), try nakkash in a browser in the [Colab interactive demo and benchmark notebook](https://github.com/lefinehq/nakkash/blob/main/notebooks/README.md), or download a `v1.3.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases):
 
 ```sh
 cargo install --locked nakkash

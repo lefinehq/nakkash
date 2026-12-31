@@ -1,1 +1,0 @@
-- Left non-linear and discontinuous `channel-combiner` modes out of the `supersample` fuzz relation while keeping linear colour/channel remappings compared (D498).

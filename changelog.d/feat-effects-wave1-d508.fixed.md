@@ -1,1 +1,0 @@
-- `grid` draws lines thinner than 1 px as thin as they are, and none at `border` 0, where it drew a line half seen. Its edges stay one pixel of the picture soft at any size, and crossing lines cover the exact share of a pixel, on the processor and the graphics card (D508).

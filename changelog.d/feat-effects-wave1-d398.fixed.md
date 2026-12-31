@@ -1,1 +1,0 @@
-- Fixed projected and perspective-pinned buffers to take perspective scale from the full finite layer box (or quantize to powers of two for unbounded, camera-crossing, or oversized boxes) and align non-grid buffer origins to the coarsest mipmap block grid read, keeping renders invariant under whole-pixel translations (D398).

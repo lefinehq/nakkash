@@ -1,1 +1,0 @@
-- Untapered strokes, dashed strokes at or above `1` px, and tapered dashed strokes now cull geometry outside the painter's view before expanding or dashing, preserving exact dash phases and closed-subpath seams while fixing the last two open fuzz limit cases (`limit-time-stroke-17` and `limit-memory-dash-16`) (D504).

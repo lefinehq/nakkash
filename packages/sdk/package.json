@@ -1,6 +1,6 @@
 {
   "name": "@nakkash/sdk",
-  "version": "1.1.1",
+  "version": "1.3.0",
   "description": "Type-safe TypeScript scene builder and CLI runner for the nakkash video engine.",
   "license": "Apache-2.0 OR MIT",
   "type": "module",
