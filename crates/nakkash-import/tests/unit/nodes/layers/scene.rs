@@ -4,7 +4,7 @@ use pretty_assertions::assert_eq;
 
 use super::*;
 use crate::nodes::layers::Lowered;
-use crate::nodes::layers::tests::{lowered, notes, numbers, stacks};
+use crate::nodes::layers::tests::{anchor_depths, lowered, notes, numbers, stacks};
 
 /// How many px a unit of the file is in a picture 100 px high whose camera
 /// is the usual one.
@@ -157,6 +157,10 @@ fn a_cylinder_is_a_picture_rolled_all_the_way() {
     let scale = numbers(rolled, "ADBE Scale").unwrap();
     near(scale[0], UNIT / (200.0 / std::f64::consts::TAU));
     near(scale[1], 2.0 * UNIT / 100.0);
+    // It turns about the middle of the cylinder, a radius behind it.
+    let depths = anchor_depths(&made);
+    assert_eq!(depths.len(), 1, "{depths:?}");
+    near(depths[0], 200.0 / std::f64::consts::TAU);
 
     let made = scene("C", &shape("SurfaceTorusInputs"));
     assert!(
