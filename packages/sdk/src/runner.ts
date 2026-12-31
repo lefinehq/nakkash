@@ -20,7 +20,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { SceneBuilder } from "./scene.ts";
-import type { SceneDoc } from "./types.ts";
+import { toFrames } from "./time.ts";
+import type { SceneDoc, TimeValue } from "./types.ts";
 
 /** Input accepted by runner functions: a builder, plain document, or path on disk. */
 export type SceneInput = SceneBuilder | SceneDoc | string;
@@ -488,6 +489,40 @@ export function checkScene(
   });
 }
 
+/** Where a layer is at one moment, as `nakkash at` prints it. */
+export interface LayerBox {
+  /** The layer's address, such as `title` or `card/title`. */
+  id: string;
+  /** Where its anchor stands, in px of the canvas. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Runs `nakkash at`: where the layers `ids`, or all of them, are at `time`. */
+export function locate(
+  input: SceneInput,
+  time: string,
+  ids: string[] = [],
+  opts: BinaryOptions = {},
+): LayerBox[] {
+  return withSceneFile(input, opts.cwd, (scenePath) => {
+    const args = ["at", scenePath, time, ...ids];
+    const proc = run(resolveBin(opts), args, opts.cwd ?? dirname(scenePath));
+    if (proc.status !== 0) {
+      throw new Error((proc.stderr || proc.stdout || "nakkash at failed").trim());
+    }
+    return proc.stdout.split(/\r?\n/).flatMap((line) => {
+      const [id, ...rest] = line.trim().split(/\s+/);
+      const value = (key: string) =>
+        Number(rest.find((part) => part.startsWith(`${key}=`))?.slice(key.length + 1));
+      const box = { x: value("x"), y: value("y"), w: value("w"), h: value("h") };
+      return id && Object.values(box).every(Number.isFinite) ? [{ id, ...box }] : [];
+    });
+  });
+}
+
 /** Extracts 64-hex SHA-256 digests from `nakkash render --digest` output. */
 export function parseDigests(stdout: string): string[] {
   const digests: string[] = [];
@@ -638,6 +673,59 @@ export function renderContactSheet(
 }
 
 /**
+ * The frame each cut of a scene falls on: where a composition on the scene's
+ * own timeline starts after another has shown. A `span` against a label is
+ * read from the scene's `labels`.
+ */
+export function cutFrames(scene: SceneBuilder | SceneDoc): number[] {
+  const doc = JSON.parse(serialiseInput(scene)) as SceneDoc;
+  const fps = doc.fps ?? 30;
+  const time = (value: TimeValue): number => {
+    const label = doc.labels?.[String(value)];
+    return label === undefined ? toFrames(value, fps) : time(label);
+  };
+  const starts = (doc.layers ?? []).flatMap((layer) => {
+    if (typeof layer.comp !== "string" || typeof layer.span !== "string") return [];
+    const start = /^(.+?)-[^-]+$/.exec(layer.span)?.[1];
+    try {
+      return start === undefined ? [] : [Math.round(time(start as TimeValue))];
+    } catch {
+      return []; // a time worked out from a label: name its frames yourself
+    }
+  });
+  const sorted = [...new Set(starts)].sort((a, b) => a - b);
+  // The first one shows the film's start, which nothing is cut from.
+  return sorted.slice(1);
+}
+
+/**
+ * A sheet of what happens at each cut, a row a cut: the frames just before
+ * it and just after it, `around` frames from it (default 12, 5 and 1 before,
+ * then the cut itself, 4 and 12 after). A layer that pops, a beat that ends
+ * on an empty frame or a push whose halves do not meet show here and not in a
+ * sheet of each beat's middle.
+ */
+export function renderCutSheet(
+  scene: SceneBuilder | SceneDoc,
+  opts: Omit<ContactSheetOptions, "frames" | "columns" | "beat"> & {
+    around?: number[];
+    /** The cuts, when they are not where `cutFrames` finds them. */
+    cuts?: number[];
+  },
+): ContactSheetResult {
+  const { around = [-12, -5, -1, 0, 4, 12], cuts = cutFrames(scene), ...rest } = opts;
+  if (cuts.length === 0) {
+    throw new Error("the scene has no cut: no second composition starts on its timeline");
+  }
+  const doc = JSON.parse(serialiseInput(scene)) as SceneDoc;
+  const last = Math.max(0, Math.round(toFrames(doc.dur as TimeValue, doc.fps ?? 30)) - 1);
+  const frames = cuts.flatMap((cut) =>
+    around.map((d) => Math.min(last, Math.max(0, cut + d))),
+  );
+  return renderContactSheet(scene, { ...rest, frames, columns: around.length });
+}
+
+/**
  * Single-command verification loop: writes the scene once, runs structured
  * `nakkash check --json`, renders one native labeled contact sheet (auto-sampling
  * beats when no frames are given), and optionally diffs sampled frame digests
@@ -752,6 +840,7 @@ Options:
   --pretty                  Pretty-print emitted JSON
   --verify                  Single-command check + native labeled contact sheet
   --measure[=<rule,...>]    List what the check measured, all of it or that of these rules
+  --cuts                    Draw a sheet of the frames around every cut, a row a cut (default cut-sheet.png)
   --state <file>            Track changed frames across --verify runs
   --json                    Print structured JSON output for check / --verify
   -o, --out <file|dir>      Render MP4, single PNG, PNG dir, or sheet destination
@@ -801,6 +890,7 @@ export function runCli(
   let frames: string | undefined;
   let beat: string | undefined;
   let sheetMode = false;
+  let cutsMode = false;
   let sheetFrames: number[] | undefined;
   let tileWidth: number | undefined;
   let columns: number | undefined;
@@ -885,6 +975,9 @@ export function runCli(
         }
         break;
       }
+      case "--cuts":
+        cutsMode = true;
+        break;
       case "--tile-width":
         tileWidth = Number(takeValue(i++, arg));
         break;
@@ -1022,6 +1115,24 @@ export function runCli(
     if (!check.ok) {
       return check.exitCode || 1;
     }
+  }
+
+  if (cutsMode) {
+    const sheet = renderCutSheet(scene, {
+      bin,
+      out: out ?? "cut-sheet.png",
+      tileWidth: tileWidth ?? 320,
+      labels,
+      quality: quality ?? "fast",
+      gpu,
+      timings,
+    });
+    if (sheet.stderr) process.stderr.write(sheet.stderr);
+    if (!sheet.ok) return 1;
+    process.stderr.write(
+      `cuts ${sheet.outPath} (${sheet.frames.length} frames, ${sheet.durationMs}ms)\n`,
+    );
+    return 0;
   }
 
   if (sheetMode) {
