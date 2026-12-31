@@ -446,3 +446,54 @@ fn giant_off_canvas_strokes_and_dashes_stay_within_budget() {
     let stats = memory::stats();
     assert!(stats.peak_working < 64 << 20, "{stats:?}");
 }
+
+/// Giant `particles` and `particle-world` frames stay bounded by the
+/// scale-invariant overdraw cap (`MOST_OVERDRAW`, [D455]) rather than
+/// evaluating billions of pixels across all 20,000 live particles.
+#[test]
+fn giant_particles_stay_within_time_and_memory_budget() {
+    let _turn = turn();
+    memory::reset_peaks();
+    let (w, h) = (640, 360);
+    let mut layer_2d = Layer::new(Vec::new());
+    layer_2d.time = 1.0;
+    layer_2d.effects = vec![effect(
+        "particles",
+        &[
+            ("rate", ParamValue::Number(20_000.0)),
+            ("longevity", ParamValue::Number(1.0)),
+            ("position", ParamValue::Point([320.0, 180.0])),
+            ("birth-size", ParamValue::Number(500.0)),
+            ("death-size", ParamValue::Number(500.0)),
+            ("shape", ParamValue::Choice(0)),
+            ("opacity-map", ParamValue::Choice(1)),
+        ],
+    )];
+    let mut layer_3d = Layer::new(Vec::new());
+    layer_3d.time = 1.0;
+    layer_3d.bounds = Some(Rect::new(0.0, 0.0, f64::from(w), f64::from(h)));
+    layer_3d.effects = vec![effect(
+        "particle-world",
+        &[
+            ("rate", ParamValue::Number(20_000.0)),
+            ("longevity", ParamValue::Number(1.0)),
+            ("birth-size", ParamValue::Number(50.0)),
+            ("death-size", ParamValue::Number(50.0)),
+            ("shape", ParamValue::Choice(4)),
+            ("opacity-map", ParamValue::Choice(1)),
+        ],
+    )];
+    let frame = Frame {
+        nodes: vec![Node::Layer(layer_2d), Node::Layer(layer_3d)],
+        ..Frame::default()
+    };
+    let start = std::time::Instant::now();
+    render_with(&frame, w, h, RenderOptions::default()).expect("drawn");
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
+    let stats = memory::stats();
+    assert!(stats.peak_working < 64 << 20, "{stats:?}");
+}

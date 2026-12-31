@@ -35,8 +35,53 @@ fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
     }
 }
 
-/// The most particles one frame draws, which keeps a frame's cost bounded.
-pub const MOST_PARTICLES: usize = 20_000;
+/// The most particles one frame draws, which bounds per-particle iteration
+/// and memory even for tiny or zero-sized particles.
+pub const MOST_PARTICLES: usize = 200_000;
+
+/// The most total unclipped grid-space particle bounding-box area one frame
+/// draws, measured as a multiple of the frame grid's area. Evaluating boxes
+/// against the grid area keeps the cap invariant under uniform supersampling
+/// and translation.
+pub const MOST_OVERDRAW: f64 = 20.0;
+
+/// The share of `grid_area` covered by an unclipped axis-aligned box `w × h`,
+/// clamped to at most `1.0` per particle.
+fn overdraw_share(w: f64, h: f64, grid_area: f64) -> f64 {
+    if !(w > 0.0 && h > 0.0) {
+        return 0.0;
+    }
+    let area = w * h;
+    if area.is_finite() {
+        (area / grid_area).min(1.0)
+    } else {
+        1.0
+    }
+}
+
+/// Evaluates a 2D particle's opacity at normalized `life` in `0..1`.
+fn particle_opacity(max_opacity: f32, fade: usize, life: f32) -> f32 {
+    (max_opacity
+        * match fade {
+            // Fade out.
+            0 => 1.0 - life,
+            // Constant.
+            1 => 1.0,
+            // Fade out sharp: holds, then drops in the last fifth.
+            2 => ((1.0 - life) * 5.0).min(1.0),
+            // Fade in.
+            3 => life,
+            // Fade in and out.
+            _ => 1.0 - (2.0 * life - 1.0).abs(),
+        })
+    .clamp(0.0, 1.0)
+}
+
+/// Evaluates a 2D particle's diameter in layer px at normalized `life`.
+fn particle_size(birth_size: f32, death_size: f32, variation: f32, life: f32, draw4: f32) -> f32 {
+    ((birth_size + (death_size - birth_size) * life) * (1.0 + (draw4 - 0.5) * 2.0 * variation))
+        .max(0.0)
+}
 
 /// How far back in time a `line` particle reaches by default, in seconds:
 /// one frame at 24 frames a second, the motion CC Particle Systems II draws
@@ -176,31 +221,29 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
             &held
         }
     };
-    if longevity > 0.0 && now >= 0.0 {
+    let last_raw = births.at(now);
+    if longevity > 0.0 && now >= 0.0 && last_raw.is_finite() && last_raw >= 0.0 {
         // Those born before `now - longevity` have died.
         let first = births.at(now - longevity).ceil().max(0.0) as u64;
-        let last = births.at(now).floor().max(0.0) as u64;
-        // Past the cap, the oldest are left out.
-        let first = first.max((last + 1).saturating_sub(MOST_PARTICLES as u64));
+        let last = last_raw.floor() as u64;
+        // Past the particle or overdraw cap, the oldest are left out.
+        let first = first.max(last.saturating_sub((MOST_PARTICLES - 1) as u64));
         let [a, b, c, d, ..] = space.transform.as_coeffs();
         let scale = ((a * d - b * c).abs().sqrt()) as f32;
         // The layer's axes on the grid, one px of the layer long, which a
         // star's rays follow.
         let axes = [[a as f32, b as f32], [c as f32, d as f32]];
+        let grid_area = (f64::from(pixels.width()) * f64::from(pixels.height())).max(1.0);
+        let axis_reach = f64::from(
+            axes[0][0]
+                .hypot(axes[0][1])
+                .max(axes[1][0].hypot(axes[1][1])),
+        );
         let on_grid = |at: [f32; 2]| {
             let p = space.transform * Point::new(f64::from(at[0]), f64::from(at[1]));
             [p.x as f32, p.y as f32]
         };
-        for i in first..=last {
-            // The total never falls, so once one is never born, none after it is.
-            let Some(born) = births.passes(i as f32) else {
-                break;
-            };
-            let age = now - born;
-            if !(0.0..longevity).contains(&age) {
-                continue;
-            }
-            let life = age / longevity;
+        let motion = |i: u64| {
             let draw = |n: u32| random(seed, i, n);
             // A start within the producer's ellipse.
             let (turn, reach) = (draw(0) * std::f32::consts::TAU, draw(1).sqrt());
@@ -239,71 +282,145 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 ],
                 _ => [heading.cos() * mag, heading.sin() * mag],
             };
-            let at = |t: f32| {
-                let mut pos = flight(start, speed, gravity, resistance, t);
-                // Twirly (3) and Vortex (4) continuously swirl around the producer.
-                if animation == 3 || animation == 4 {
-                    let omega = if animation == 4 {
-                        (extra.abs() * 2.5).min(12.0)
-                    } else {
-                        (extra.abs().max(0.25) * 1.5).min(8.0)
-                    };
-                    let theta = omega * t;
-                    let (s, c) = theta.sin_cos();
-                    let rx = pos[0] - position[0];
-                    let ry = pos[1] - position[1];
-                    pos = [position[0] + rx * c - ry * s, position[1] + rx * s + ry * c];
-                }
-                pos
-            };
-            let size = ((birth_size + (death_size - birth_size) * life)
-                * (1.0 + (draw(4) - 0.5) * 2.0 * variation))
-                .max(0.0);
-            let radius = size * scale / 2.0;
-            let opacity = max_opacity
-                * match fade {
-                    // Fade out.
-                    0 => 1.0 - life,
-                    // Constant.
-                    1 => 1.0,
-                    // Fade out sharp: holds, then drops in the last fifth.
-                    2 => ((1.0 - life) * 5.0).min(1.0),
-                    // Fade in.
-                    3 => life,
-                    // Fade in and out.
-                    _ => 1.0 - (2.0 * life - 1.0).abs(),
+            (start, speed)
+        };
+        let pos_at = |start: [f32; 2], speed: [f32; 2], t: f32| {
+            let mut pos = flight(start, speed, gravity, resistance, t);
+            // Twirly (3) and Vortex (4) continuously swirl around the producer.
+            if animation == 3 || animation == 4 {
+                let omega = if animation == 4 {
+                    (extra.abs() * 2.5).min(12.0)
+                } else {
+                    (extra.abs().max(0.25) * 1.5).min(8.0)
                 };
-            let color: [f32; 3] =
-                std::array::from_fn(|c| birth_color[c] + (death_color[c] - birth_color[c]) * life);
-            let paint = Paint {
-                color,
-                opacity: opacity.clamp(0.0, 1.0),
-                transfer,
+                let theta = omega * t;
+                let (s, c) = theta.sin_cos();
+                let rx = pos[0] - position[0];
+                let ry = pos[1] - position[1];
+                pos = [position[0] + rx * c - ry * s, position[1] + rx * s + ry * c];
+            }
+            pos
+        };
+        // Pass 1: walk newest to oldest to keep as many particles as fit in `MOST_OVERDRAW`.
+        let mut used_overdraw = 0.0_f64;
+        let mut start_i: Option<u64> = None;
+        for i in (first..=last).rev() {
+            let Some(born) = births.passes(i as f32) else {
+                continue;
             };
-            let centre = on_grid(at(age));
-            match shape {
-                // Back along its path, no further than its birth.
-                Shape::Line => streak_line(
-                    &mut out,
-                    [on_grid(at((age - streak).max(0.0))), centre],
-                    LINE_WIDTH * scale,
-                    paint,
-                ),
-                Shape::Star => star(&mut out, centre, size, (axes, scale), paint),
-                Shape::MotionPolygon => {
-                    let prev = on_grid(at((age - 0.01).max(0.0)));
-                    let ang = (centre[1] - prev[1]).atan2(centre[0] - prev[0]);
-                    regular_polygon(&mut out, centre, radius, 3, ang, 1.5, paint);
+            let age = now - born;
+            if !(0.0..longevity).contains(&age) {
+                continue;
+            }
+            let life = age / longevity;
+            let opacity = particle_opacity(max_opacity, fade, life);
+            let cost = if opacity <= 0.0 {
+                0.0
+            } else {
+                match shape {
+                    Shape::Line => {
+                        let (p_start, p_speed) = motion(i);
+                        let to = pos_at(p_start, p_speed, age);
+                        let from = pos_at(p_start, p_speed, (age - streak).max(0.0));
+                        let dlx = f64::from(to[0] - from[0]);
+                        let dly = f64::from(to[1] - from[1]);
+                        let dgx = (a * dlx + c * dly).abs();
+                        let dgy = (b * dlx + d * dly).abs();
+                        let lw = f64::from(LINE_WIDTH) * f64::from(scale);
+                        overdraw_share(dgx + lw, dgy + lw, grid_area)
+                    }
+                    Shape::Star => {
+                        let size = particle_size(
+                            birth_size,
+                            death_size,
+                            variation,
+                            life,
+                            random(seed, i, 4),
+                        );
+                        let side = 2.0 * f64::from(STAR_REACH) * f64::from(size) * axis_reach;
+                        overdraw_share(side, side, grid_area)
+                    }
+                    Shape::MotionPolygon => {
+                        let size = particle_size(
+                            birth_size,
+                            death_size,
+                            variation,
+                            life,
+                            random(seed, i, 4),
+                        );
+                        let side = 1.5 * f64::from(size) * f64::from(scale);
+                        overdraw_share(side, side, grid_area)
+                    }
+                    _ => {
+                        let size = particle_size(
+                            birth_size,
+                            death_size,
+                            variation,
+                            life,
+                            random(seed, i, 4),
+                        );
+                        let side = f64::from(size) * f64::from(scale);
+                        overdraw_share(side, side, grid_area)
+                    }
                 }
-                Shape::TriPolygon => {
-                    let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
-                    regular_polygon(&mut out, centre, radius, 3, ang, 1.0, paint);
+            };
+            if used_overdraw + cost > MOST_OVERDRAW {
+                break;
+            }
+            used_overdraw += cost;
+            start_i = Some(i);
+        }
+        // Pass 2: draw oldest to newest.
+        if let Some(start_i) = start_i {
+            for i in start_i..=last {
+                // The total never falls, so once one is never born, none after it is.
+                let Some(born) = births.passes(i as f32) else {
+                    break;
+                };
+                let age = now - born;
+                if !(0.0..longevity).contains(&age) {
+                    continue;
                 }
-                Shape::QuadPolygon | Shape::Cube => {
-                    let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
-                    regular_polygon(&mut out, centre, radius, 4, ang, 1.0, paint);
+                let life = age / longevity;
+                let draw = |n: u32| random(seed, i, n);
+                let (start, speed) = motion(i);
+                let at = |t: f32| pos_at(start, speed, t);
+                let size = particle_size(birth_size, death_size, variation, life, draw(4));
+                let radius = size * scale / 2.0;
+                let opacity = particle_opacity(max_opacity, fade, life);
+                let color: [f32; 3] = std::array::from_fn(|c| {
+                    birth_color[c] + (death_color[c] - birth_color[c]) * life
+                });
+                let paint = Paint {
+                    color,
+                    opacity,
+                    transfer,
+                };
+                let centre = on_grid(at(age));
+                match shape {
+                    // Back along its path, no further than its birth.
+                    Shape::Line => streak_line(
+                        &mut out,
+                        [on_grid(at((age - streak).max(0.0))), centre],
+                        LINE_WIDTH * scale,
+                        paint,
+                    ),
+                    Shape::Star => star(&mut out, centre, size, (axes, scale), paint),
+                    Shape::MotionPolygon => {
+                        let prev = on_grid(at((age - 0.01).max(0.0)));
+                        let ang = (centre[1] - prev[1]).atan2(centre[0] - prev[0]);
+                        regular_polygon(&mut out, centre, radius, 3, ang, 1.5, paint);
+                    }
+                    Shape::TriPolygon => {
+                        let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
+                        regular_polygon(&mut out, centre, radius, 3, ang, 1.0, paint);
+                    }
+                    Shape::QuadPolygon | Shape::Cube => {
+                        let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
+                        regular_polygon(&mut out, centre, radius, 4, ang, 1.0, paint);
+                    }
+                    dot => splat(&mut out, centre, radius, dot, paint),
                 }
-                dot => splat(&mut out, centre, radius, dot, paint),
             }
         }
     }
@@ -988,9 +1105,15 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
     let [a, b, c, d, ..] = space.transform.as_coeffs();
     let grid_scale = ((a * d - b * c).abs().sqrt()) as f32;
     let axes = [[a as f32, b as f32], [c as f32, d as f32]];
+    let grid_area = (f64::from(pixels.width()) * f64::from(pixels.height())).max(1.0);
+    let axis_reach = f64::from(
+        axes[0][0]
+            .hypot(axes[0][1])
+            .max(axes[1][0].hypot(axes[1][1])),
+    );
     let texture = space.input.as_ref().map(|input| Texture::of(input, space));
 
-    let project = |p3: [f32; 3]| -> Option<([f32; 2], f32, f32)> {
+    let project = |p3: [f32; 3]| -> Option<([f32; 2], [f32; 2], f32, f32)> {
         let r = rotate_3d(p3, cam_rx, cam_ry, cam_rz);
         let z_cam = r[2] + cam_dist;
         if z_cam <= 0.25 {
@@ -1000,12 +1123,17 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
         let lx = centre_layer[0] + r[0] * persp * world_unit;
         let ly = centre_layer[1] + r[1] * persp * world_unit;
         let gp = space.transform * Point::new(f64::from(lx), f64::from(ly));
-        Some(([gp.x as f32, gp.y as f32], persp, z_cam))
+        Some(([gp.x as f32, gp.y as f32], [lx, ly], persp, z_cam))
     };
 
+    let last_raw = births.at(now);
+    if !last_raw.is_finite() || last_raw < 0.0 {
+        *pixels = out;
+        return;
+    }
     let first = births.at(now - longevity).ceil().max(0.0) as u64;
-    let last = births.at(now).floor().max(0.0) as u64;
-    let first = first.max((last + 1).saturating_sub(MOST_PARTICLES as u64));
+    let last = last_raw.floor() as u64;
+    let first = first.max(last.saturating_sub((MOST_PARTICLES - 1) as u64));
 
     struct Live {
         z_cam: f32,
@@ -1017,10 +1145,11 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
         paint: Paint,
     }
     let mut live: Vec<Live> = Vec::new();
+    let mut used_overdraw = 0.0_f64;
 
-    for i in first..=last {
+    for i in (first..=last).rev() {
         let Some(born) = births.passes(i as f32) else {
-            break;
+            continue;
         };
         let age = now - born;
         if !(0.0..longevity).contains(&age) {
@@ -1085,14 +1214,14 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
         };
 
         let p_now = flight_3d(start, vel, pull, resistance, age);
-        let Some((centre, persp, z_cam)) = project(p_now) else {
+        let Some((centre, layer_now, persp, z_cam)) = project(p_now) else {
             continue;
         };
-        let prev = if shape == 0 {
+        let (prev, layer_prev) = if shape == 0 {
             let p_prev = flight_3d(start, vel, pull, resistance, (age - STREAK).max(0.0));
-            project(p_prev).map_or(centre, |(pt, _, _)| pt)
+            project(p_prev).map_or((centre, layer_now), |(pt, lp, _, _)| (pt, lp))
         } else {
-            centre
+            (centre, layer_now)
         };
 
         let size_world = (birth_size + (death_size - birth_size) * life)
@@ -1127,21 +1256,60 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
         let angle = (draw(8) - 0.5) * 2.0 * init_rot + (draw(9) - 0.5) * 2.0 * rot_speed * age;
         let tilt = (draw(10) - 0.5) * std::f32::consts::PI + (draw(11) - 0.5) * rot_speed * age;
 
-        live.push(Live {
-            z_cam,
-            centre,
-            prev,
-            radius_px,
-            angle,
-            tilt,
-            paint: Paint {
-                color,
-                opacity: opacity.clamp(0.0, 1.0),
-                transfer,
-            },
-        });
+        let opacity = opacity.clamp(0.0, 1.0);
+        let cost = if opacity <= 0.0 {
+            0.0
+        } else {
+            match shape {
+                0 => {
+                    let dlx = f64::from(layer_now[0] - layer_prev[0]);
+                    let dly = f64::from(layer_now[1] - layer_prev[1]);
+                    let dgx = (a * dlx + c * dly).abs();
+                    let dgy = (b * dlx + d * dly).abs();
+                    let lw = f64::from(LINE_WIDTH) * f64::from(grid_scale);
+                    overdraw_share(dgx + lw, dgy + lw, grid_area)
+                }
+                1 => {
+                    let star_size = (radius_px * 2.0 / grid_scale.max(1e-4)).max(0.0);
+                    let side = 2.0 * f64::from(STAR_REACH) * f64::from(star_size) * axis_reach;
+                    overdraw_share(side, side, grid_area)
+                }
+                2..=8 => {
+                    let side = 2.0 * f64::from(radius_px);
+                    overdraw_share(side, side, grid_area)
+                }
+                _ => {
+                    if texture.is_some() {
+                        let side = 2.0 * f64::from(radius_px);
+                        overdraw_share(side, side, grid_area)
+                    } else {
+                        0.0
+                    }
+                }
+            }
+        };
+        if used_overdraw + cost > MOST_OVERDRAW {
+            break;
+        }
+        used_overdraw += cost;
+        if opacity > 0.0 {
+            live.push(Live {
+                z_cam,
+                centre,
+                prev,
+                radius_px,
+                angle,
+                tilt,
+                paint: Paint {
+                    color,
+                    opacity,
+                    transfer,
+                },
+            });
+        }
     }
 
+    live.reverse();
     if transfer == 0 {
         live.sort_by(|a, b| b.z_cam.total_cmp(&a.z_cam));
     }

@@ -689,3 +689,198 @@ fn small_faded_particle_matches_twice_resolution_averaged() {
         worst * 255.0
     );
 }
+
+#[test]
+fn fine_particles_above_20k_draw_without_old_count_truncation() {
+    // 30,000 live 1 px discs on a 64x64 frame: overdraw is 7.32 < MOST_OVERDRAW.
+    // Particle i in 0..10,000 has age > 2/3 s, travelling past x = 33.3 px;
+    // the newest 20,000 stop at x <= 33.33 px.
+    let values = [
+        Number(30_000.0),
+        Number(1.0),
+        At([0.0, 32.0]),
+        Number(0.0),
+        Number(0.0),
+        Number(50.0),
+        Number(0.0),
+        Number(0.0),
+        Number(90.0),
+        Number(0.0),
+        Number(1.0),
+        Number(1.0),
+        Number(0.0),
+        Number(1.0),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        Number(0.0),
+        Number(STREAK),
+        Number(0.0),
+        Choice(1), // Direction
+        Choice(1), // Disc
+        Choice(1), // Constant opacity
+        Choice(0), // Over
+    ];
+    let mut pixels = Pixels::transparent(64, 64);
+    let space = Space {
+        transform: on_pixels(),
+        time: 1.0,
+        ..Space::default()
+    };
+    particles(&mut pixels, &values, &space);
+    assert!(
+        pixels.get(45, 32)[3] > 0.9,
+        "older particle beyond 20,000 cap did not draw: {:?}",
+        pixels.get(45, 32)
+    );
+    assert_eq!(pixels.get(55, 32), [0.0; 4]);
+}
+
+#[test]
+fn overdraw_budget_caps_giant_particles_and_leaves_out_the_oldest() {
+    // Each 64x64 disc has overdraw cost 1.0, so MOST_OVERDRAW (20.0) keeps only
+    // the newest 20 of 100 live particles.
+    let values_moving = [
+        Number(100.0),
+        Number(1.0),
+        At([0.0, 32.0]),
+        Number(0.0),
+        Number(0.0),
+        Number(100.0),
+        Number(0.0),
+        Number(0.0),
+        Number(90.0),
+        Number(0.0),
+        Number(64.0),
+        Number(64.0),
+        Number(0.0),
+        Number(1.0),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        Number(0.0),
+        Number(STREAK),
+        Number(0.0),
+        Choice(1), // Direction
+        Choice(1), // Disc
+        Choice(1), // Constant opacity
+        Choice(0), // Over
+    ];
+    let mut moving = Pixels::transparent(64, 64);
+    particles(
+        &mut moving,
+        &values_moving,
+        &Space {
+            transform: on_pixels(),
+            time: 1.0,
+            ..Space::default()
+        },
+    );
+    assert!(moving.get(10, 32)[3] > 0.99, "{:?}", moving.get(10, 32));
+    assert_eq!(moving.get(55, 32), [0.0; 4]);
+
+    let mut values_add = values_moving;
+    values_add[2] = At([32.0, 32.0]);
+    values_add[5] = Number(0.0);
+    values_add[13] = Number(0.02);
+    values_add[22] = Choice(2); // Add
+    let mut stacked = Pixels::transparent(64, 64);
+    particles(
+        &mut stacked,
+        &values_add,
+        &Space {
+            transform: on_pixels(),
+            time: 1.0,
+            ..Space::default()
+        },
+    );
+    let alpha = stacked.get(32, 32)[3];
+    assert!(
+        (0.38..=0.42).contains(&alpha),
+        "expected ~20 * 0.02 = 0.40 alpha, got {alpha}"
+    );
+}
+
+#[test]
+fn overdraw_budget_is_invariant_under_supersampling() {
+    // 80 particles of size 40 on 64x64 have cost 1600/4096 = 0.390625 each
+    // (total 31.25 > MOST_OVERDRAW), so exactly 51 survive at both 1x and 2x.
+    let values = [
+        Number(80.0),
+        Number(1.0),
+        At([32.0, 32.0]),
+        Number(0.0),
+        Number(0.0),
+        Number(20.0),
+        Number(0.0),
+        Number(0.0),
+        Number(90.0),
+        Number(0.0),
+        Number(40.0),
+        Number(40.0),
+        Number(0.0),
+        Number(0.05),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        Number(0.0),
+        Number(STREAK),
+        Number(0.0),
+        Choice(0), // Explosive
+        Choice(0), // Faded
+        Choice(1), // Constant opacity
+        Choice(0), // Over
+    ];
+    let run = |w: u16, h: u16, scale: f64| {
+        let mut pixels = Pixels::transparent(w, h);
+        particles(
+            &mut pixels,
+            &values,
+            &Space {
+                transform: Affine::scale(scale),
+                time: 1.0,
+                ..Space::default()
+            },
+        );
+        pixels
+    };
+    let one = run(64, 64, 1.0);
+    let two = run(128, 128, 2.0);
+    let mut worst = 0.0_f32;
+    for y in 0..64 {
+        for x in 0..64 {
+            let p1 = one.get(x, y);
+            for (c, &p1c) in p1.iter().enumerate() {
+                let avg = (two.get(2 * x, 2 * y)[c]
+                    + two.get(2 * x + 1, 2 * y)[c]
+                    + two.get(2 * x, 2 * y + 1)[c]
+                    + two.get(2 * x + 1, 2 * y + 1)[c])
+                    * 0.25;
+                worst = worst.max((p1c - avg).abs());
+            }
+        }
+    }
+    assert!(
+        worst * 255.0 <= 4.0,
+        "1x vs 2x averaged differed by {:.2} levels",
+        worst * 255.0
+    );
+}
+
+#[test]
+fn particle_world_respects_overdraw_budget_and_keeps_newest() {
+    let mut vals = world_values(100.0, 4); // FadedSphere, radius_px > 64 -> cost 1.0 each
+    vals[0] = Number(100.0); // rate
+    vals[1] = Number(1.0); // longevity
+    vals[22] = Number(0.02); // max-opacity
+    vals[42] = Choice(2); // transfer = add
+    let mut pixels = Pixels::transparent(64, 64);
+    let space = Space {
+        bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 64.0, 64.0)),
+        time: 1.0,
+        ..Space::default()
+    };
+    particle_world(&mut pixels, &vals, &space);
+    let alpha = pixels.get(32, 32)[3];
+    assert!(
+        (0.35..=0.45).contains(&alpha),
+        "expected ~20 * 0.02 ≈ 0.39 alpha, got {alpha}"
+    );
+}
