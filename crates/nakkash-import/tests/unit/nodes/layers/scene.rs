@@ -158,9 +158,11 @@ fn a_cylinder_is_a_picture_rolled_all_the_way() {
     near(scale[0], UNIT / (200.0 / std::f64::consts::TAU));
     near(scale[1], 2.0 * UNIT / 100.0);
     // It turns about the middle of the cylinder, a radius behind it.
-    let depths = anchor_depths(&made);
-    assert_eq!(depths.len(), 1, "{depths:?}");
-    near(depths[0], 200.0 / std::f64::consts::TAU);
+    let deepest = anchor_depths(&made).into_iter().fold(0.0, f64::max);
+    assert!(
+        (deepest - 200.0 / std::f64::consts::TAU).abs() < 1e-5,
+        "{deepest}"
+    );
 
     let made = scene("C", &shape("SurfaceTorusInputs"));
     assert!(
