@@ -218,6 +218,10 @@ pub struct ParagraphStyle {
     pub space_after: f64,
     /// Automatic leading, as a multiple of the size.
     pub auto_leading: f64,
+    /// Which text layout composer aligns unwrapped point lines ([D456]).
+    ///
+    /// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-multi-script-composer-point-lines-align-less-twice-trailing-tracking.md
+    pub composer: Composer,
 }
 
 impl Default for ParagraphStyle {
@@ -230,6 +234,7 @@ impl Default for ParagraphStyle {
             space_before: 0.0,
             space_after: 0.0,
             auto_leading: 1.2,
+            composer: Composer::Latin,
         }
     }
 }
@@ -477,6 +482,25 @@ pub const OUTLINES: [(&str, Outlines); 3] = [
     ("truetype", Outlines::TrueType),
 ];
 
+/// Which text layout composer aligns unwrapped point lines ([D456]).
+///
+/// [D456]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D456-multi-script-composer-point-lines-align-less-twice-trailing-tracking.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Composer {
+    /// The standard Latin composer: unwrapped point lines align on their
+    /// advance less the tracking after their last character.
+    Latin,
+    /// The multi-script composer: unwrapped point lines align on their
+    /// advance less twice the tracking after their last character.
+    MultiScript,
+}
+
+/// The names of [`Composer`].
+pub const COMPOSERS: [(&str, Composer); 2] = [
+    ("latin", Composer::Latin),
+    ("multi-script", Composer::MultiScript),
+];
+
 /// The names of [`Align`].
 pub const ALIGNS: [(&str, Align); 7] = [
     ("left", Align::Left),
@@ -671,7 +695,7 @@ fn slant(written: &Json) -> Result<f64> {
 }
 
 /// Every style key: characters, then paragraphs, then the whole text.
-pub static STYLE_KEYS: [StyleKey; 34] = [
+pub static STYLE_KEYS: [StyleKey; 35] = [
     StyleKey {
         name: "font",
         form: "`<family or PostScript name> <size> [<weight>]`, e.g. `Lato-Black 55`",
@@ -934,6 +958,16 @@ pub static STYLE_KEYS: [StyleKey; 34] = [
         on_layer: false,
         set: Setter::Paragraph(|s, j| {
             s.auto_leading = at_least(j, 0.0)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "composer",
+        form: "`latin` or `multi-script`",
+        doc: "which text layout composer aligns unwrapped point lines: `latin` (the default) aligns on the advance less the last character's tracking; `multi-script` less twice that tracking",
+        on_layer: false,
+        set: Setter::Paragraph(|s, j| {
+            s.composer = choice(j, "composer", &COMPOSERS)?;
             Ok(())
         }),
     },

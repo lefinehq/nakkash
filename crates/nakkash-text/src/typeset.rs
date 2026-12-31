@@ -36,7 +36,7 @@ use crate::layout::{Glyph, GlyphRun, Line, TextLayout};
 use crate::optical::Profiles;
 use crate::set::FontSet;
 use crate::style::{
-    CharacterStyle, FAUX_BOLD_TRACKING, Justification, Kerning, Leading, MissingGlyphs,
+    CharacterStyle, Composer, FAUX_BOLD_TRACKING, Justification, Kerning, Leading, MissingGlyphs,
     ParagraphStyle, StyledText, TextFrame,
 };
 
@@ -418,7 +418,11 @@ impl Typesetter {
                         // left (`placed.left_hang`) and hangs past `start`.
                         (start, start - (content + placed.left_hang))
                     } else {
-                        let span = placed.advance - placed.advance_trailing;
+                        let trailing = match paragraph.style.composer {
+                            Composer::Latin => placed.advance_trailing,
+                            Composer::MultiScript => 2.0 * placed.advance_trailing,
+                        };
+                        let span = placed.advance - trailing;
                         let origin = rule.point_indent.shift(paragraph.style) + indent_origin
                             - rule.point_anchor * span;
                         // Unwrapped lines align on their full advance; `line.x`

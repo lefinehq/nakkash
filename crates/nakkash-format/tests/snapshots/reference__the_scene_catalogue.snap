@@ -16936,6 +16936,12 @@ expression: text
       "on_layer": false
     },
     {
+      "name": "composer",
+      "form": "`latin` or `multi-script`",
+      "doc": "which text layout composer aligns unwrapped point lines: `latin` (the default) aligns on the advance less the last character's tracking; `multi-script` less twice that tracking",
+      "on_layer": false
+    },
+    {
       "name": "anchor-by",
       "form": "`char`, `word`, `line` or `all`",
       "doc": "whose anchor each character scales and turns about under animators: its own, its word's, its line's or the whole text's; its own by default",

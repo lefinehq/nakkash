@@ -440,6 +440,18 @@ pub struct ParagraphStyle {
     pub space_after: f64,
     /// Automatic leading as a multiple of the size.
     pub auto_leading: f64,
+    /// Which text layout composer aligns unwrapped point lines.
+    pub composer: Composer,
+}
+
+/// Which text layout composer aligns unwrapped point lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Composer {
+    /// The standard Latin composer: aligns on advance less trailing tracking.
+    #[default]
+    Latin,
+    /// The multi-script composer: aligns on advance less twice trailing tracking.
+    MultiScript,
 }
 
 /// Automatic leading when nothing says otherwise: 120% of the size.
@@ -455,6 +467,7 @@ impl Default for ParagraphStyle {
             space_before: 0.0,
             space_after: 0.0,
             auto_leading: AUTO_LEADING,
+            composer: Composer::Latin,
         }
     }
 }

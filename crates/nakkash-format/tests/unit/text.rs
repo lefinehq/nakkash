@@ -75,6 +75,8 @@ fn key_names_are_unique_and_documented() {
 #[case::normal_script("script", json!("normal"), true)]
 #[case::superscript("script", json!("superscript"), false)]
 #[case::subscript("script", json!("subscript"), false)]
+#[case::latin_composer("composer", json!("latin"), true)]
+#[case::multi_script_composer("composer", json!("multi-script"), false)]
 #[case::layer_font("font", json!("Inter 40"), false)]
 #[case::layer_fill("fill", json!([0, 0, 0, 0]), false)]
 fn a_key_is_at_its_default_only_when_setting_it_changes_nothing(

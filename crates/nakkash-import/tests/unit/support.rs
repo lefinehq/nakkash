@@ -5,10 +5,10 @@
 use std::collections::BTreeMap;
 
 use crate::model::{
-    BaselineOption, Caps, CharacterStyle, Child, Color, Composition, Ease, Expression, Footage,
-    Group, Interpolation, Item, ItemKind, Justification, Kerning, Keyframe, Layer, LayerKind,
-    LeadingType, LineJoin, ParagraphStyle, Project, Property, Reason, Run, Source, Span, Stream,
-    Switches, TextDocument, TextFrame, Value, Version,
+    BaselineOption, Caps, CharacterStyle, Child, Color, Composer, Composition, Ease, Expression,
+    Footage, Group, Interpolation, Item, ItemKind, Justification, Kerning, Keyframe, Layer,
+    LayerKind, LeadingType, LineJoin, ParagraphStyle, Project, Property, Reason, Run, Source, Span,
+    Stream, Switches, TextDocument, TextFrame, Value, Version,
 };
 use crate::{BlendMode, TrackMatte};
 
@@ -236,6 +236,7 @@ pub(crate) fn sample_document() -> TextDocument {
         leading_type: LeadingType::Roman,
         auto_hyphenate: true,
         every_line_composer: false,
+        composer: Composer::Latin,
     };
     let character = CharacterStyle {
         font: "Inter-Bold".into(),

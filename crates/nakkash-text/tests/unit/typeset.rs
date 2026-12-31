@@ -229,6 +229,45 @@ fn tracked_point_lines_align_without_the_tracking_after_their_last_character(
     assert!(close(line.x, -anchor * line.width), "{}", line.x);
 }
 
+#[rstest]
+#[case::left_pos(Justification::Left, 0.0, 200.0)]
+#[case::right_pos(Justification::Right, 1.0, 200.0)]
+#[case::center_pos(Justification::Center, 0.5, 200.0)]
+#[case::center_neg(Justification::Center, 0.5, -100.0)]
+#[case::right_neg(Justification::Right, 1.0, -100.0)]
+fn multi_script_composer_point_lines_subtract_twice_trailing_tracking(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+    #[case] tracking: f64,
+) {
+    let mut point = StyledText::plain("Track ", style(REGULAR, 50.0));
+    point.runs[0].style.tracking = tracking;
+    point.paragraphs[0].justification = justification;
+    point.paragraphs[0].composer = crate::style::Composer::MultiScript;
+    let point = lay(&point);
+    let line = &point.lines[0];
+    let after = tracking / 1000.0 * 50.0;
+    let full = *line.advances.last().unwrap();
+    assert!(close(line.x, -anchor * (full - 2.0 * after)), "{}", line.x);
+    // Faux bold's extra advance is not tracking: it is never doubled.
+    let mut bold = StyledText::plain("Track", style(REGULAR, 50.0));
+    bold.runs[0].style.faux_bold = true;
+    bold.paragraphs[0].justification = justification;
+    bold.paragraphs[0].composer = crate::style::Composer::MultiScript;
+    let bold = lay(&bold);
+    let line = &bold.lines[0];
+    assert!(close(line.x, -anchor * line.width), "{}", line.x);
+}
+
+#[test]
+fn multi_script_composer_does_not_change_box_text_alignment() {
+    let mut latin = boxed("Track", REGULAR, 50.0, Justification::Center);
+    latin.runs[0].style.tracking = 200.0;
+    let mut multi = latin.clone();
+    multi.paragraphs[0].composer = crate::style::Composer::MultiScript;
+    assert!(close(lay(&latin).lines[0].x, lay(&multi).lines[0].x));
+}
+
 /// Stored layouts of point text with start and end indents (53 px
 /// each in `.aep` projects): flush left starts at the start indent, flush
 /// right ends at minus the end indent, centred sits on the origin.

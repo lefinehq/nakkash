@@ -1,6 +1,6 @@
 //! Unit tests for `src/validate/text.rs`: reading a text layer's style.
 
-use crate::text::{Align, Caps, Leading, PaintOrder, TextContent};
+use crate::text::{Align, Caps, Composer, Leading, PaintOrder, TextContent};
 use crate::{Content, Kind, parse_document};
 
 fn text(keys: &str) -> TextContent {
@@ -284,4 +284,20 @@ fn a_keys_words_take_the_layers_base_style() {
     assert_eq!(keyed.paragraphs.len(), 3);
     assert!(keyed.paragraphs.iter().all(|p| p.align == Align::Center));
     assert!(keyed.keys.is_empty());
+}
+
+#[test]
+fn composer_parses_on_style_and_paragraphs_and_rejects_unknown_values() {
+    let t = text(
+        r#""text":"a\nb","style":{"composer":"multi-script"},"paragraphs":[{"composer":"latin"}]"#,
+    );
+    let composers: Vec<Composer> = t.paragraphs.iter().map(|p| p.composer).collect();
+    assert_eq!(composers, [Composer::Latin, Composer::MultiScript]);
+    let json =
+        r#"{"nakkash":1,"dur":"1s","layers":[{"id":"t","text":"a","style":{"composer":"other"}}]}"#;
+    let err = parse_document(json).unwrap_err();
+    assert_eq!(
+        (err.kind, err.path_text().as_deref()),
+        (Kind::UnknownName, Some("t.style.composer"))
+    );
 }

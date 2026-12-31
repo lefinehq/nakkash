@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 
 use nakkash_import::{ItemKind, Project, Stream, TextDocument, Value};
 use nakkash_text::{
-    CharacterStyle, FontQuery, FontSet, Justification, Leading, ParagraphStyle, StyledRun,
-    StyledText, TextFrame, TextLayout, Typesetter,
+    CharacterStyle, Composer, FontQuery, FontSet, Justification, Leading, ParagraphStyle,
+    StyledRun, StyledText, TextFrame, TextLayout, Typesetter,
 };
 
 /// Every `.aep` file under `dir`, sorted, at any depth.
@@ -160,6 +160,12 @@ fn styled(document: &TextDocument) -> StyledText {
                 end_indent: style.end_indent,
                 space_before: style.space_before,
                 space_after: style.space_after,
+                composer: match style.composer {
+                    nakkash_import::Composer::MultiScript => Composer::MultiScript,
+                    nakkash_import::Composer::Latin | nakkash_import::Composer::Other(_) => {
+                        Composer::Latin
+                    }
+                },
                 ..ParagraphStyle::default()
             }
         })

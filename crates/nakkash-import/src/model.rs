@@ -819,8 +819,8 @@ mod text;
 
 pub use effect::{Control, EffectDefinition, Parameter};
 pub use text::{
-    BaselineOption, Caps, CharacterStyle, ComposedLine, ComposedSegment, Justification, Kerning,
-    LeadingType, LineJoin, Outlines, ParagraphStyle, Run, TextDocument, TextFrame,
+    BaselineOption, Caps, CharacterStyle, ComposedLine, ComposedSegment, Composer, Justification,
+    Kerning, LeadingType, LineJoin, Outlines, ParagraphStyle, Run, TextDocument, TextFrame,
 };
 
 coded! {

@@ -14,9 +14,9 @@ use super::report::Fate;
 use super::slots::{Held, address};
 use crate::bake::{Sampled, Samples};
 use crate::model::{
-    BaselineOption, Caps, CharacterStyle, Child, ComposedLine, Group, Justification, Kerning,
-    Keyframe, LeadingType, Outlines, ParagraphStyle, Platform, Property, Stream, TextDocument,
-    TextFrame, Value,
+    BaselineOption, Caps, CharacterStyle, Child, ComposedLine, Composer, Group, Justification,
+    Kerning, Keyframe, LeadingType, Outlines, ParagraphStyle, Platform, Property, Stream,
+    TextDocument, TextFrame, Value,
 };
 
 /// The match names of a text layer's document and its animators.
@@ -651,6 +651,10 @@ fn paragraph(style: &ParagraphStyle) -> Map<String, Json> {
         Justification::JustifyAll => "justify-all",
         Justification::Left | Justification::Other(_) => "left",
     };
+    let composer = match style.composer {
+        Composer::MultiScript => "multi-script",
+        Composer::Latin | Composer::Other(_) => "latin",
+    };
     [
         ("align", json!(align)),
         ("indent-first", num(style.first_line_indent)),
@@ -658,6 +662,7 @@ fn paragraph(style: &ParagraphStyle) -> Map<String, Json> {
         ("indent-end", num(style.end_indent)),
         ("space-before", num(style.space_before)),
         ("space-after", num(style.space_after)),
+        ("composer", json!(composer)),
     ]
     .into_iter()
     .filter(|(name, value)| !is_default(name, value))

@@ -1092,6 +1092,7 @@ The layer's box is the box its lines cover, which for point text starts above an
 | `space-before` | paragraph | a number of px |
 | `space-after` | paragraph | a number of px |
 | `auto-leading` | paragraph | a number, at least 0 |
+| `composer` | paragraph | `latin` or `multi-script` |
 | `anchor-by` | text | `char`, `word`, `line` or `all` |
 | `anchor-align` | text | `[x, y]`, fractions, e.g. `[0, -0.3]` |
 | `path` | text | the id of one of the layer's masks, e.g. `"arc"` |
@@ -1116,6 +1117,8 @@ The layer's box is the box its lines cover, which for point text starts above an
 `missing-glyphs` says what becomes of a character the font has no glyph for: `error` (the default) refuses the text and names the character, and `box` draws the sign the font has for a missing glyph, mostly a box, as wide as the font makes it ([D417](decisions/D417-a-text-may-draw-boxes-for-characters-its-font-lacks.md)).
 
 `lang` says what language the words are in. Capitals follow it: with `caps` `all`, Turkish and Azerbaijani (`tr`, `az`) keep the dot on i, so `ücretsiz` is set `ÜCRETSİZ`, where the default makes `ÜCRETSIZ`. The shaper also uses the font's local forms for the language, such as the Turkish forms that keep `fi` apart. Without it, text is cased and shaped as no particular language.
+
+`composer` selects which text layout composer aligns unwrapped point lines ([D456](decisions/D456-multi-script-composer-point-lines-align-less-twice-trailing-tracking.md)): `latin` (the default) aligns on the line's full advance less the tracking after its last character, while `multi-script` aligns on the full advance less twice that tracking. Box text and wrapped lines are unaffected.
 
 ### Text animators
 

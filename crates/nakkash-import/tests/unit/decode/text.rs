@@ -3,7 +3,7 @@
 use proptest::prelude::*;
 
 use super::*;
-use crate::model::{Caps, Justification, Kerning, LineJoin, Value};
+use crate::model::{Caps, Composer, Justification, Kerning, LineJoin, Value};
 use crate::test_support::{text_body, text_document};
 
 /// Where test bodies are said to be.
@@ -324,6 +324,30 @@ fn realistic_body() -> Vec<u8> {
     ];
     let frame = "<< /0 << /1 << /0 [ 0.0 0.0 4.0 2.0 ] >> >> >>";
     text_body(&["Inter-Bold"], &[frame], &documents).into_bytes()
+}
+
+#[test]
+fn reads_paragraph_composer_key_with_latin_default() {
+    let documents = [
+        text_document("A\r", &[(2, "/35 0")], &[(2, "")], ""),
+        text_document("B\r", &[(2, "/35 1")], &[(2, "")], ""),
+        text_document("C\r", &[(2, "")], &[(2, "")], ""),
+        text_document("D\r", &[(2, "/35 9")], &[(2, "")], ""),
+    ];
+    let docs = read_body(&["Inter-Bold"], &[], &documents).unwrap();
+    let composers: Vec<Composer> = docs
+        .iter()
+        .map(|doc| doc.paragraphs[0].style.composer)
+        .collect();
+    assert_eq!(
+        composers,
+        [
+            Composer::Latin,
+            Composer::MultiScript,
+            Composer::Latin,
+            Composer::Other(9),
+        ]
+    );
 }
 
 proptest! {
