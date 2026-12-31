@@ -2810,8 +2810,8 @@ expression: text
     {
       "name": "export",
       "path": "nakkash export",
-      "usage": "Usage: nakkash export [OPTIONS] --project <FILE> --out <FILE> <SCENE>",
-      "about": "Write an edited scene back into the `.aep` project it was imported from: each changed value the project stores is patched in, every other byte is kept, and what cannot go back is listed with why",
+      "usage": "Usage: nakkash export [OPTIONS] --out <PATH> <--project <FILE>|--draft> <SCENE>",
+      "about": "Write a scene out for another editor. With `--project`, back into the `.aep` project it was imported from: each changed value the project stores is patched in, and every other byte is kept. With `--draft`, as a new draft folder (`draft_info.json` and its media): texts, pictures, videos and sounds stay what they are and motion becomes keys. What cannot go over is listed with why",
       "long_about": null,
       "args": [
         {
@@ -2829,7 +2829,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Path to the edited scene file",
+          "help": "Path to the scene file",
           "long_help": null
         },
         {
@@ -2842,7 +2842,7 @@ expression: text
           "positional": false,
           "takes_value": true,
           "repeatable": false,
-          "required": true,
+          "required": false,
           "global": false,
           "defaults": [],
           "possible_values": [],
@@ -2851,11 +2851,31 @@ expression: text
           "long_help": null
         },
         {
+          "id": "draft",
+          "long": "draft",
+          "short": null,
+          "value_names": [
+            "DRAFT"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write a draft folder",
+          "long_help": null
+        },
+        {
           "id": "out",
           "long": "out",
           "short": "o",
           "value_names": [
-            "FILE"
+            "PATH"
           ],
           "positional": false,
           "takes_value": true,
@@ -2865,7 +2885,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Where to save the patched project; may be the project itself",
+          "help": "Where to save the patched project, which may be the project itself; for a draft, the folder to make, which must not exist",
           "long_help": null
         },
         {
@@ -2882,8 +2902,28 @@ expression: text
           "global": false,
           "defaults": [],
           "possible_values": [],
-          "conflicts_with": [],
+          "conflicts_with": [
+            "draft"
+          ],
           "help": "The composition the scene was imported from, when one was named",
+          "long_help": null
+        },
+        {
+          "id": "draw",
+          "long": "draw",
+          "short": null,
+          "value_names": [
+            "LAYER,..."
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Layers the draft holds as nakkash draws them, such as `card/title`, rather than to be edited",
           "long_help": null
         },
         {

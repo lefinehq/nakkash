@@ -1017,6 +1017,50 @@ fn export_writes_an_unedited_scene_back_unchanged_and_an_edit_into_the_project()
 }
 
 #[test]
+fn export_writes_any_scene_as_a_draft_folder_and_lists_what_it_leaves_out() {
+    let dir = scratch("export-draft");
+    let scene = dir.join("scene.json");
+    fs::write(
+        &scene,
+        r##"{"nakkash":1,"size":"400x200","fps":30,"dur":"1s","layers":[
+            {"id":"title","text":"Merhaba","font":"Inter Variable 40 400","fill":"#FFFFFF",
+             "at":"center center","fx":[{"gaussian-blur":4}]}]}"##,
+    )
+    .unwrap();
+    let scene = scene.to_str().unwrap();
+    let folder = dir.join("Card");
+    let export = |more: &[&str]| {
+        let mut args = vec!["export", scene, "--out", folder.to_str().unwrap()];
+        args.extend(more);
+        nakkash(&args)
+    };
+    // It goes into a project or a draft, and says so.
+    assert_eq!(export(&[]).status.code(), Some(2));
+    let out = export(&["--draft"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stdout(&out));
+    assert!(stdout(&out).contains("title: text"), "{}", stdout(&out));
+    assert!(
+        stdout(&out).contains("title: its effects: gaussian-blur"),
+        "{}",
+        stdout(&out)
+    );
+    for file in [
+        "draft_info.json",
+        "draft_content.json",
+        "draft_meta_info.json",
+    ] {
+        assert!(folder.join(file).is_file(), "{file}");
+    }
+    // Edits made there are never written over.
+    let again = export(&["--draft"]);
+    assert_ne!(again.status.code(), Some(0));
+    fs::remove_dir_all(&folder).unwrap();
+    let out = export(&["--draft", "--draw", "title", "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    assert_eq!(report["layers"][0]["became"], "drawn-picture");
+}
+
+#[test]
 fn a_mogrt_is_opened_as_a_template_and_cannot_be_exported_into() {
     let dir = scratch("mogrt");
     let template = dir.join("bad.mogrt");

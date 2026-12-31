@@ -17,6 +17,7 @@ mod blocks;
 pub mod brief;
 mod clips;
 mod diff;
+mod draft;
 mod embedded;
 mod export;
 mod fidelity;
@@ -62,6 +63,9 @@ mod codegen;
 pub use diff::{
     Diff, DiffOptions, Error as DiffError, Floor, FrameCounts, FrameDiff, FrameLists, Pooled,
     RecordedDiff, Replayer, frame_counts, shown_time,
+};
+pub use draft::{
+    Became, ClipFile, ClipSpec, ClipWriter, DraftLayer, DraftOptions, DraftReport, write_draft,
 };
 pub use embedded::beside as files_beside;
 pub use export::export_project;
