@@ -606,15 +606,16 @@ impl Typesetter {
             {
                 continue;
             }
-            let kern = self
-                .profiles
-                .kern(face, &self.fonts.faces()[face], *first, *second);
+            let font_size = match small {
+                true => style.size * text.small_caps_scale,
+                false => style.size,
+            } * style.script.scale();
+            let kern =
+                self.profiles
+                    .kern(face, &self.fonts.faces()[face], *first, *second, font_size);
             if kern != 0.0 {
                 let scale = style.horizontal_scale * style.script.scale();
-                let size = match small {
-                    true => style.size * text.small_caps_scale,
-                    false => style.size,
-                } * scale;
+                let size = font_size * style.horizontal_scale;
                 let tracking = tracking(style) / 1000.0 * style.size * scale;
                 out.push((range.clone(), tracking + kern * size));
             }
