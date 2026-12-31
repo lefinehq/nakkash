@@ -46,6 +46,8 @@ flate = "flate"
 paeth = "paeth"
 # An exported graph's input names: temporal position.
 tpos = "tpos"
+# A pool of a draft folder's materials, `vocal_beautifys`, by its own name (D495).
+beautifys = "beautifys"
 # Standard HTMLMediaElement DOM event name.
 seeked = "seeked"
 

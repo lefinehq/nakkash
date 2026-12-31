@@ -12,9 +12,18 @@ use nakkash_format::Result;
 
 use crate::stage::stage;
 
-/// One file's reading: set once by the first thread to ask, with the sound
-/// or why it could not be read.
-type Reading = Arc<OnceLock<Result<Arc<Sound>>>>;
+/// A file that was read.
+#[derive(Clone)]
+struct Read {
+    /// Its sound, laid out for the mix.
+    sound: Arc<Sound>,
+    /// How many channels the file itself has.
+    channels: usize,
+}
+
+/// One file's reading: set once by the first thread to ask, with what was
+/// read or why it could not be.
+type Reading = Arc<OnceLock<Result<Read>>>;
 
 /// Sounds by file, each read at most once.
 #[derive(Default)]
@@ -37,6 +46,19 @@ impl Sounds {
     /// An I/O diagnostic naming the file when it cannot be read, or the
     /// decoder's when it is in no format there is a decoder for.
     pub(crate) fn get(&self, path: &Path) -> Result<Arc<Sound>> {
+        self.read(path).map(|read| read.sound)
+    }
+
+    /// How many channels the file at `path` has, before the mix lays it out
+    /// on two.
+    ///
+    /// # Errors
+    /// As [`Sounds::get`].
+    pub(crate) fn channels(&self, path: &Path) -> Result<usize> {
+        self.read(path).map(|read| read.channels)
+    }
+
+    fn read(&self, path: &Path) -> Result<Read> {
         let cell = Arc::clone(
             self.read
                 .lock()
@@ -47,7 +69,10 @@ impl Sounds {
         // Read outside the lock, so other files read at the same time.
         cell.get_or_init(|| {
             stage("sound", || {
-                nakkash_audio::open(path).map(|sound| Arc::new(sound.for_mix()))
+                nakkash_audio::open(path).map(|sound| Read {
+                    channels: sound.channels().len(),
+                    sound: Arc::new(sound.for_mix()),
+                })
             })
         })
         .clone()

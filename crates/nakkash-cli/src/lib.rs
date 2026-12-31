@@ -661,21 +661,38 @@ enum Command {
     /// Trace a flat-colour picture (PNG, JPEG, TIFF, WebP or BMP) into a layered scene: one
     /// shape layer a colour, their boundaries shared, the ink on top.
     Trace(commands::trace::Args),
-    /// Write an edited scene back into the `.aep` project it was imported
-    /// from: each changed value the project stores is patched in, every
-    /// other byte is kept, and what cannot go back is listed with why.
+    /// Write a scene out for another editor. With `--project`, back into the
+    /// `.aep` project it was imported from: each changed value the project
+    /// stores is patched in, and every other byte is kept. With `--draft`,
+    /// as a new draft folder (`draft_info.json` and its media): texts,
+    /// pictures, videos and sounds stay what they are and motion becomes
+    /// keys. What cannot go over is listed with why.
+    #[command(group = clap::ArgGroup::new("to").required(true).args(["project", "draft"]))]
     Export {
-        /// Path to the edited scene file.
+        /// Path to the scene file.
         scene: PathBuf,
         /// The `.aep` project the scene was imported from.
         #[arg(long, value_name = "FILE")]
-        project: PathBuf,
-        /// Where to save the patched project; may be the project itself.
-        #[arg(long, short, value_name = "FILE")]
+        project: Option<PathBuf>,
+        /// Write a draft folder.
+        #[arg(long)]
+        draft: bool,
+        /// Where to save the patched project, which may be the project
+        /// itself; for a draft, the folder to make, which must not exist.
+        #[arg(long, short, value_name = "PATH")]
         out: PathBuf,
         /// The composition the scene was imported from, when one was named.
-        #[arg(long, value_name = "NAME")]
+        #[arg(long, value_name = "NAME", conflicts_with = "draft")]
         comp: Option<String>,
+        /// Layers the draft holds as nakkash draws them, such as
+        /// `card/title`, rather than to be edited.
+        #[arg(
+            long,
+            value_name = "LAYER,...",
+            value_delimiter = ',',
+            requires = "draft"
+        )]
+        draw: Vec<String>,
         /// Print the report as JSON.
         #[arg(long)]
         json: bool,
@@ -1109,14 +1126,18 @@ pub fn run() -> ExitCode {
         Command::Export {
             scene,
             project,
+            draft: _,
             out,
             comp,
+            draw,
             json,
         } => commands::export::run(commands::export::Args {
             scene: &scene,
-            project: &project,
+            to: match &project {
+                Some(project) => commands::export::To::Project { project, comp },
+                None => commands::export::To::Draft { draw },
+            },
             out: &out,
-            comp,
             json,
         }),
         Command::Fonts {
