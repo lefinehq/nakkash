@@ -109,7 +109,7 @@ pub struct Laying<'a> {
     /// How single words are put together.
     pub grouping: Grouping,
     /// The family a new layer is set in; one that has the characters when
-    /// not said ([`family`]).
+    /// not said.
     pub font: Option<&'a str>,
     /// The fonts the scene loads.
     pub fonts: &'a FontSet,
