@@ -100,9 +100,9 @@ fn has_hint(report: &Report) -> bool {
 #[rstest]
 #[case::clean_scene_reports_ok_count(
     include_str!("../../../../crates/nakkash-format/tests/fixtures/title-and-card.json"),
-    // Bounds on both layers, a judder and an easing pass on each entrance,
-    // a text hold, no crowd.
-    report(vec![], 10)
+    // Bounds on both layers, a judder, a jump and an easing pass on each
+    // entrance, a text hold, no crowd.
+    report(vec![], 12)
 )]
 #[case::offscreen_reports_range_amount_and_fix(
     r#"{"nakkash":1,"dur":"5s","layers":[{"id":"card","rect":"300x400","at":"center 1000"}]}"#,
@@ -142,8 +142,8 @@ fn has_hint(report: &Report) -> bool {
             },
             linear("a", 0..=12),
         ],
-        // The crowd and both layout rules pass.
-        3,
+        // The crowd, both layout rules and the steps beside one another pass.
+        4,
     )
 )]
 #[case::empty_scene_is_ok_zero(r#"{"nakkash":1,"dur":"1s","layers":[]}"#, report(vec![], 0))]
@@ -157,8 +157,8 @@ fn reports(#[case] json: &str, #[case] expected: Report) {
     r#"{"id":"card","rect":"300x100","at":"center 1000","in":"fade-up 60px 12f linear @0f"}"#,
     // It crosses the bottom edge for frames 1 to 5 of its rise, then rests
     // inside, though past the safe area: a brief pass in motion, then a rest.
-    // The 60 px rise takes 5 px a frame, at one speed: a judder pass, an
-    // easing finding and a crowd pass.
+    // The 60 px rise takes 5 px a frame, at one speed: a judder pass, a
+    // jump pass, an easing finding and a crowd pass.
     report(
         vec![
             Violation {
@@ -174,7 +174,7 @@ fn reports(#[case] json: &str, #[case] expected: Report) {
             },
             linear("card", 1..=12),
         ],
-        3,
+        4,
     )
 )]
 #[case::left_edge_fix_adds_and_resolves_only_the_moving_axis(

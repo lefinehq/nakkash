@@ -30,16 +30,21 @@
 //! behind, read as above, and its fill against its outline, each read in
 //! the frame as drawn.
 //!
+//! A text none of whose samples shows it may be one no frame shows
+//! ([D531]): then the frames are drawn with it and without it, and when
+//! every pair is the same picture, it is reported as `unseen`.
+//!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 //! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D104-the-checks-measure-text-where-it-can-show.md
 //! [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use nakkash_format::Result;
-use nakkash_query::{Code, Measure, Report, Severity, Unit, Violation};
+use nakkash_query::{Code, Measure, Report, Severity, Unit, Unseen, Violation};
 use nakkash_raster::kurbo::Rect;
 use nakkash_raster::{BlendMode, Frame, Image};
 use nakkash_scene::{
@@ -48,6 +53,7 @@ use nakkash_scene::{
 };
 
 use super::{luminance, over_black, shrunk};
+use crate::render::Moments;
 use crate::session::Session;
 
 /// The least ratio for text below [`LARGE_PX`].
@@ -72,16 +78,29 @@ const OUTLINE_PX: f64 = 3.0;
 /// The least stroke an outline frames letters with, as a share of the
 /// size the text is set in: a hairline around a headline does not.
 const OUTLINE_SHARE: f64 = 0.02;
+/// A ratio below this is that of two colours nobody tells apart.
+const NOTHING: f64 = 1.05;
 
 /// One text layer measured at one frame.
 pub(super) struct Seen {
     /// Its place in the graph's paths.
     index: usize,
     frame: u32,
-    /// The ratio most of its glyphs reach.
-    ratio: f64,
+    /// The ratio most of its glyphs reach; `None` when less than a px of
+    /// them shows.
+    ratio: Option<f64>,
     /// The least ratio it needs.
     limit: f64,
+    /// The places of the copies it was measured together with, itself
+    /// among them.
+    copies: Arc<[usize]>,
+}
+
+impl Seen {
+    /// The ratio it has where it falls short of its limit.
+    fn short(&self) -> Option<f64> {
+        self.ratio.filter(|&ratio| ratio < self.limit)
+    }
 }
 
 /// What one sample found, by its frame: each text measured, or the first
@@ -178,12 +197,14 @@ impl<'a> Contrast<'a> {
 
     /// The `contrast` report of the scene from what each sample found, by
     /// its frame: one error line per run of failing samples of a text
-    /// layer, and a pass for each text layer measured that never fails.
+    /// layer, a pass for each text layer measured that never fails, and the
+    /// texts no frame shows ([`Contrast::unseen`]).
     ///
     /// # Errors
     /// The failure of the first sample that failed, in frame order, with
-    /// its frame.
-    pub(super) fn report(&self, mut found: Vec<Sampled>) -> Result<Report> {
+    /// its frame; else the first failure to draw a frame for a text no
+    /// sample shows.
+    pub(super) fn report(&self, session: &Session, mut found: Vec<Sampled>) -> Result<Report> {
         found.sort_by_key(|(frame, _)| *frame);
         let mut seen = Vec::new();
         for (frame, found) in found {
@@ -204,14 +225,28 @@ impl<'a> Contrast<'a> {
             violations: Vec::new(),
             passed: 0,
         };
+        let mut hidden: Vec<&Arc<[usize]>> = Vec::new();
         for layer in seen.chunk_by(|a, b| a.index == b.index) {
-            let failing: Vec<&Seen> = layer.iter().filter(|s| s.ratio < s.limit).collect();
-            if failing.is_empty() {
+            if layer.iter().all(|s| s.ratio.is_none_or(|r| r < NOTHING))
+                && !hidden.contains(&&layer[0].copies)
+            {
+                hidden.push(&layer[0].copies);
+            }
+            let layer: Vec<&Seen> = layer.iter().filter(|s| s.ratio.is_some()).collect();
+            let failing: Vec<&Seen> = layer
+                .iter()
+                .copied()
+                .filter(|s| s.short().is_some())
+                .collect();
+            if failing.is_empty() && !layer.is_empty() {
                 report.passed += 1;
             }
             for run in failing.chunk_by(|a, b| b.frame == a.frame + self.stride) {
-                let worst = run.iter().min_by(|a, b| a.ratio.total_cmp(&b.ratio));
-                let worst = worst.expect("a run has a sample");
+                let worst = run
+                    .iter()
+                    .filter_map(|s| Some((s.short()?, s)))
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                let (ratio, worst) = worst.expect("a run has a sample");
                 report.violations.push(Violation {
                     copies: Vec::new(),
                     severity: Severity::Error,
@@ -222,7 +257,7 @@ impl<'a> Contrast<'a> {
                     // Down to a tenth, so a ratio just short never prints
                     // as its limit.
                     measure: Measure::Below {
-                        value: (worst.ratio * 10.0).floor() / 10.0,
+                        value: (ratio * 10.0).floor() / 10.0,
                         limit: worst.limit,
                         unit: Unit::Ratio,
                     },
@@ -231,7 +266,77 @@ impl<'a> Contrast<'a> {
                 });
             }
         }
+        for copies in hidden {
+            report
+                .violations
+                .extend(self.unseen(session, &paths, copies)?);
+        }
         Ok(report)
+    }
+
+    /// The finding on `copies`, the copies of one text by their places in
+    /// `paths`, when every frame they draw in is the same picture without
+    /// them: something covers them whole, or they are the colour of what is
+    /// behind them. `None` at the first frame that is not, or when they
+    /// draw in none.
+    fn unseen(
+        &self,
+        session: &Session,
+        paths: &[Vec<&str>],
+        copies: &[usize],
+    ) -> Result<Option<Violation>> {
+        let all: Vec<Vec<&str>> = copies.iter().map(|&i| paths[i].clone()).collect();
+        let shows = AtomicBool::new(false);
+        let drawn = Mutex::new(None::<(u32, u32)>);
+        session.on_threads(session.frames()?, |frame| {
+            if shows.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            let state = session.frame(f64::from(frame)).map_err(|d| (frame, d))?;
+            let there = walk(self.graph, &state)
+                .any(|v| copies.contains(&v.index) && v.visible && v.opacity > 0.0);
+            if !there {
+                return Ok(());
+            }
+            let moments = Moments::new(self.graph);
+            let draw = |state: &FrameState| {
+                session
+                    .list_in(self.graph, state, &moments)
+                    .and_then(|list| shrunk(session, list))
+                    .map_err(|d| (frame, d))
+            };
+            if draw(&state)?.pixels() != draw(&without(&state, &all))?.pixels() {
+                shows.store(true, Ordering::Relaxed);
+                return Ok(());
+            }
+            let mut drawn = drawn.lock().unwrap_or_else(PoisonError::into_inner);
+            *drawn = Some(drawn.map_or((frame, frame), |(first, last)| {
+                (first.min(frame), last.max(frame))
+            }));
+            Ok(())
+        })?;
+        let drawn = drawn.into_inner().unwrap_or_else(PoisonError::into_inner);
+        let Some((first_frame, last_frame)) = drawn.filter(|_| !shows.into_inner()) else {
+            return Ok(None);
+        };
+        let mut addresses = all.iter().map(|ids| address_of(ids));
+        Ok(addresses.next().map(|address| Violation {
+            // Within a composition something often lies over words on
+            // purpose: a placeholder over its label, one language's screen
+            // over another's.
+            severity: match address.layers.len() {
+                1 => Severity::Warning,
+                _ => Severity::Measured,
+            },
+            code: Code::Unseen,
+            address,
+            first_frame,
+            last_frame,
+            measure: Measure::Unseen(Unseen::Covered),
+            fix: None,
+            with: None,
+            copies: addresses.collect(),
+        }))
     }
 }
 
@@ -384,7 +489,7 @@ struct Graphs<'a> {
 
 /// `members`, the copies of one text, measured together at their sample,
 /// `state`, in `graphs`, each display list made by `lists`: one measure for
-/// each, the same ratio against its own limit. None when the glyph
+/// each, the same ratio against its own limit, or no ratio when the glyph
 /// coverage that shows, what is drawn over them taken off, is less than a
 /// px. With `whole`, the frame drawn whole, as [`Contrast::sample`] says,
 /// what is behind such glyphs is not drawn; else it is drawn first, so a
@@ -423,7 +528,7 @@ fn measure(
         && let (Ok(glyphs), Ok(over)) = (&glyphs, &over)
         && showing(glyphs, over) < 1.0
     {
-        return Ok(Vec::new());
+        return Ok(hidden(graphs.graph, members, glyphs));
     }
     let behind = shrunk(session, lists(graphs.graph, &without(state, &all))?)?;
     let whole = match whole {
@@ -433,7 +538,7 @@ fn measure(
     let over = over?;
     let glyphs = glyphs?;
     let Some(ratio) = ratio(&glyphs, &behind, &whole, &over) else {
-        return Ok(Vec::new());
+        return Ok(hidden(graphs.graph, members, &glyphs));
     };
     let short = graphs.graph.root.width.min(graphs.graph.root.height);
     let ratio = match members.iter().all(|text| outlined(text, short)) {
@@ -443,7 +548,31 @@ fn measure(
         }
         false => ratio,
     };
-    Ok(members
+    Ok(seen(graphs.graph, members, Some(ratio)))
+}
+
+/// What a sample says of `members`, the copies of one text in `graph`,
+/// where nothing of them shows: that they are hidden when `glyphs`, their
+/// own drawing, covers a px, and nothing when it does not, as for a line
+/// that waits off the canvas or outside its mask.
+fn hidden(graph: &SceneGraph, members: &[&Text], glyphs: &Image) -> Vec<Seen> {
+    let cover: f64 = glyphs
+        .pixels()
+        .chunks_exact(4)
+        .map(|px| f64::from(px[3]) / 255.0)
+        .sum();
+    match cover >= 1.0 {
+        true => seen(graph, members, None),
+        false => Vec::new(),
+    }
+}
+
+/// `members`, the copies of one text in `graph`, measured together at
+/// `ratio`, each against its own limit.
+fn seen(graph: &SceneGraph, members: &[&Text], ratio: Option<f64>) -> Vec<Seen> {
+    let short = graph.root.width.min(graph.root.height);
+    let copies: Arc<[usize]> = members.iter().map(|text| text.index).collect();
+    members
         .iter()
         .map(|text| {
             let large = text.size * text.scale * 1080.0 / short;
@@ -452,9 +581,10 @@ fn measure(
                 frame: text.frame,
                 ratio,
                 limit: if large >= LARGE_PX { LARGE } else { NORMAL },
+                copies: Arc::clone(&copies),
             }
         })
-        .collect())
+        .collect()
 }
 
 /// The smallest size a text layer is set in, in its own px, when it is

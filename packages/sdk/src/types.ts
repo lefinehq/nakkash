@@ -68,13 +68,17 @@ export type CheckRule =
   | "offscreen"
   | "unsafe"
   | "judder"
+  | "jump"
   | "text_hold"
   | "easing"
   | "contrast"
   | "overlap"
   | "no_frame"
   | "upscale"
-  | "small_text";
+  | "small_text"
+  | "unseen"
+  | "sound_cut"
+  | "no_sound";
 
 /** Per-layer check rule overrides (`"intended"` suppresses findings on that rule). */
 export type CheckOverrides = Partial<Record<CheckRule, "intended">>;

@@ -31,7 +31,7 @@ pub mod vary;
 
 use std::process::ExitCode;
 
-use nakkash_engine::{Code, Report};
+use nakkash_engine::{Code, Report, Violation};
 
 /// Which measurements are listed line by line. What is broken always is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,13 +46,13 @@ pub enum Listed {
 }
 
 impl Listed {
-    /// Whether what `code` finds is listed.
-    pub fn lists(&self, code: Code) -> bool {
-        code.broken()
+    /// Whether `found` is listed.
+    pub fn lists(&self, found: &Violation) -> bool {
+        found.broken()
             || match self {
                 Listed::Broken => false,
                 Listed::All => true,
-                Listed::Rules(rules) => rules.contains(&code),
+                Listed::Rules(rules) => rules.contains(&found.code),
             }
     }
 
@@ -60,7 +60,7 @@ impl Listed {
     pub fn split(&self, report: &mut Report) -> Report {
         let (kept, rest) = std::mem::take(&mut report.violations)
             .into_iter()
-            .partition(|v| self.lists(v.code));
+            .partition(|v| self.lists(v));
         report.violations = kept;
         Report {
             violations: rest,

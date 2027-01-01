@@ -427,13 +427,17 @@ fn under(over: &str) -> String {
 }
 
 #[rstest::rstest]
-// An opaque card in the title's ink hides it: it is not read.
+// An opaque card in the title's ink hides it: it is not read, and no frame
+// shows it.
 #[case::rect(
     r##"{"id":"card","rect":"640x360","fill":"#15171C","at":"center center"}"##,
-    "OK 0"
+    "W unseen title 0-3f the picture is the same without it\nOK 0"
 )]
 // So does a composition drawn over it, by the background it draws.
-#[case::composition_background(r#"{"id":"card","comp":"card"}"#, "OK 0")]
+#[case::composition_background(
+    r#"{"id":"card","comp":"card"}"#,
+    "W unseen title 0-3f the picture is the same without it\nOK 0"
+)]
 // A layer that multiplies or adjusts changes what shows, not whether: the
 // title is read, near 1:1 where ink multiplies it, as set under a tint.
 #[case::multiplied(
@@ -611,4 +615,82 @@ fn a_layer_that_says_its_contrast_is_intended_is_not_reported() {
     };
     assert!(gates("").starts_with("E contrast title"));
     assert_eq!(gates(r#","check":{"contrast":"intended"}"#), "OK 2");
+}
+
+/// The `unseen` lines of a one-second scene of a title and `layers`.
+fn unseen(title: &str, layers: &str) -> Vec<String> {
+    let title = match title.contains("fill") {
+        true => title.to_owned(),
+        false => format!(r##"{title},"fill":"#FFFFFF""##),
+    };
+    let json = format!(
+        r##"{{"nakkash":1,"size":"960x540","fps":10,"dur":"1s","bg":"#24303A","layers":[
+            {{"id":"title","text":"Dana Okafor","font":"Inter Variable 60 700","at":"center center"{title}}}{layers}]}}"##
+    );
+    contrast(&Session::from_str(&json).expect("scene"))
+        .violations
+        .iter()
+        .filter(|v| v.code == Code::Unseen)
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn a_text_no_frame_shows_is_told() {
+    const CARD: &str = r##",{"id":"card","rect":"700x200","fill":"#C8102E","at":"center center""##;
+    let told = ["W unseen title 0-9f the picture is the same without it"];
+    assert_eq!(unseen("", &format!("{CARD}}}")), told);
+    // In the colour of what is behind it, nobody reads it either.
+    assert_eq!(unseen(r##","fill":"#24303A""##, ""), told);
+
+    let shows = |title: &str, layers: &str| {
+        let found = unseen(title, layers);
+        assert!(found.is_empty(), "{title} {layers}: {found:?}");
+    };
+    shows("", "");
+    // The card uncovers it between two samples, five frames apart.
+    shows("", &format!(r#"{CARD},"span":"0f-7f"}}"#));
+    shows(
+        "",
+        &format!(r#"{CARD},"anim":{{"opacity":[[0,1,"hold"],[6,0.5,"hold"],[8,1]]}}}}"#),
+    );
+    // It shines through a card that is blended with it.
+    shows("", &format!(r#"{CARD},"blend":"multiply"}}"#));
+}
+
+#[test]
+fn a_covered_text_within_a_composition_is_measured() {
+    let scene = r##"{"nakkash":1,"size":"960x540","fps":10,"dur":"1s","bg":"#24303A",
+        "comps":{"photo":{"size":"960x540","dur":"1s","layers":[
+          {"id":"label","text":"Your photo here","font":"Inter Variable 60 700","fill":"#FFFFFF","at":"center center"},
+          {"id":"picture","rect":"960x540","fill":"#C8102E","at":"center center"}]}},
+        "layers":[{"id":"photo","comp":"photo"}]}"##;
+    let report = contrast(&Session::from_str(scene).expect("scene"));
+    assert_eq!(
+        report.to_string(),
+        "M unseen photo/label 0-9f the picture is the same without it\nOK 0"
+    );
+}
+
+#[test]
+fn copies_of_a_covered_text_are_told_together() {
+    let copy = r##",{"id":"echo","text":"Dana Okafor","font":"Inter Variable 60 700","fill":"#FFFFFF","at":"center center"}"##;
+    assert!(unseen("", copy).is_empty());
+    let card = r##",{"id":"card","rect":"700x200","fill":"#C8102E","at":"center center"}"##;
+    assert_eq!(
+        unseen("", &format!("{copy}{card}")),
+        ["W unseen title 0-9f the picture is the same without it (the same on echo)"]
+    );
+}
+
+#[test]
+fn a_line_that_never_scrolls_into_view_is_not_hidden() {
+    // A list of numbers stops before its last one comes to the window.
+    let json = r##"{"nakkash":1,"size":"960x540","fps":10,"dur":"1s","bg":"#24303A",
+        "comps":{"tape":{"size":"400x200","dur":"1s","layers":[
+            {"id":"one","text":"1","font":"Inter Variable 90 700","fill":"#FFFFFF","at":"center 100"},
+            {"id":"two","text":"2","font":"Inter Variable 90 700","fill":"#FFFFFF","at":"center 400"}]}},
+        "layers":[{"id":"tape","comp":"tape","at":"center center"}]}"##;
+    let report = contrast(&Session::from_str(json).expect("scene"));
+    assert_eq!(report.to_string(), "OK 1");
 }

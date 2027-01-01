@@ -13,14 +13,18 @@ pub fn rule_of(code: Code) -> Option<CheckRule> {
         Code::Offscreen => Some(CheckRule::Offscreen),
         Code::Unsafe => Some(CheckRule::Unsafe),
         Code::Judder => Some(CheckRule::Judder),
+        Code::Jump => Some(CheckRule::Jump),
         Code::TextHold => Some(CheckRule::TextHold),
         Code::Easing => Some(CheckRule::Easing),
         Code::Contrast => Some(CheckRule::Contrast),
         Code::Overlap => Some(CheckRule::Overlap),
         Code::NoFrame => Some(CheckRule::NoFrame),
+        Code::Unseen => Some(CheckRule::Unseen),
         Code::Upscale => Some(CheckRule::Upscale),
+        Code::SoundCut => Some(CheckRule::SoundCut),
+        Code::NoSound => Some(CheckRule::NoSound),
         Code::SmallText => Some(CheckRule::SmallText),
-        Code::Crowd | Code::Flash | Code::Pin | Code::Still => None,
+        Code::Crowd | Code::Flash | Code::Overload | Code::Pin | Code::Still => None,
     }
 }
 

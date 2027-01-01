@@ -259,6 +259,7 @@ fn a_scene_checked_for_itself_keeps_only_what_is_broken_as_a_fault() {
             reported(Code::Flash, Severity::Error),
             reported(Code::Pin, Severity::Error),
             reported(Code::NoFrame, Severity::Warning),
+            reported(Code::Unseen, Severity::Warning),
         ],
         passed: 1,
     }
@@ -268,7 +269,7 @@ fn a_scene_checked_for_itself_keeps_only_what_is_broken_as_a_fault() {
         .iter()
         .map(|v| v.severity.to_string())
         .collect();
-    assert_eq!(severities, ["M", "M", "M", "E", "E", "W"]);
+    assert_eq!(severities, ["M", "M", "M", "E", "E", "W", "W"]);
     assert!(told.has_errors());
 }
 

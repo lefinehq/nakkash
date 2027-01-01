@@ -505,6 +505,9 @@ pub fn run(path: &Path, req: Request<'_>) -> Result<ExitCode> {
                 req.encoding,
             )?;
             println!("{written}");
+            if written.flattened {
+                eprintln!("{}", flattened(written.codec));
+            }
             Ok(ExitCode::SUCCESS)
         }
         false => pictures_list(&session, &list, req.scale, options, out),
@@ -581,6 +584,21 @@ pub struct Written {
     pub fps: f64,
     /// Whether it holds the scene's sound.
     pub sound: bool,
+    /// Whether a frame had clear px, which the codec does not keep: the
+    /// file has them over black.
+    pub flattened: bool,
+}
+
+/// What is said of a file whose `codec` lost the clear px of its frames.
+fn flattened(codec: Codec) -> String {
+    let kept = match cfg!(target_os = "macos") {
+        true => "; `--codec prores --out film.mov` or a folder of PNG files keeps it",
+        false => "; a folder of PNG files keeps it",
+    };
+    format!(
+        "warning: {} holds no transparency, so what is clear in the scene is black in the file{kept}",
+        codec.label()
+    )
 }
 
 impl std::fmt::Display for Written {
@@ -744,7 +762,11 @@ fn video_list(
     let has_sound = sound.is_some();
     let mut writer: Option<VideoWriter> = None;
     let mut size = (0, 0);
+    // Only a scene whose background is not opaque can leave px clear.
+    let may_be_clear = !codec.keeps_alpha() && session.graph()?.root.background[3] < 1.0;
+    let mut lost = false;
     session.render_in_order_list(frames, scale, options, |_, image| {
+        lost |= may_be_clear && image.pixels().chunks_exact(4).any(|px| px[3] < u8::MAX);
         timed("encode", || {
             let writer = match &mut writer {
                 Some(writer) => writer,
@@ -786,6 +808,7 @@ fn video_list(
         size,
         fps,
         sound: has_sound,
+        flattened: lost,
     })
 }
 

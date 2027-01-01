@@ -1,0 +1,5 @@
+- `nakkash check` warns about a layer no frame shows, such as a name whose span starts after the end or a text under a card, and measures one that is see-through or off the canvas throughout: `W unseen late 0-49f starts at 75f, the end is at 50f` ([D531](docs/design/decisions/D531-a-layer-no-frame-shows-is-reported.md)).
+- `nakkash check` names a key written more than once in one object, of which only the last counts ([D532](docs/design/decisions/D532-check-tells-a-key-written-twice.md)).
+- `nakkash render` says when a video loses the scene's transparency because its codec holds none ([D533](docs/design/decisions/D533-a-video-that-loses-transparency-says-so.md)).
+- `nakkash check` hears the sound: it warns when a sound is cut off where the scene or its composition ends, when the mix goes more than 1 dB above full scale, and when an audio layer's file does not read ([D534](docs/design/decisions/D534-check-hears-the-sound.md)).
+- `nakkash check --measure` tells of a hitch in a move, one step many times longer than those around it, as `jump` ([D535](docs/design/decisions/D535-a-hitch-in-a-move-is-measured.md)).

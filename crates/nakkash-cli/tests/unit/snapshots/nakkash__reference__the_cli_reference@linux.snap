@@ -206,6 +206,10 @@ expression: text
               "help": null
             },
             {
+              "name": "jump",
+              "help": null
+            },
+            {
               "name": "text_hold",
               "help": null
             },
@@ -234,7 +238,23 @@ expression: text
               "help": null
             },
             {
+              "name": "unseen",
+              "help": null
+            },
+            {
               "name": "upscale",
+              "help": null
+            },
+            {
+              "name": "sound_cut",
+              "help": null
+            },
+            {
+              "name": "overload",
+              "help": null
+            },
+            {
+              "name": "no_sound",
               "help": null
             },
             {

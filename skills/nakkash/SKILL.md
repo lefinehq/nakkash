@@ -24,9 +24,13 @@ External assets — live footage, 3D renders, or numbered picture sequences ([D4
 
 | Rule | What it finds | What to write |
 |---|---|---|
-| `flash` (`E`) | a quarter of the frame flashing more than 3 times a second, which can cause seizures | No strobing cuts or flicker. |
+| `flash` (`E`) | a quarter of the frame flashing more than 3 times a second, in brightness or in and out of a strong red, which can cause seizures | No strobing cuts or flicker. |
 | `pin` (`E`) | a `corner-pin` whose corners make no quad, crossed, bent in, flat, or out of the layer's sight, so the layer draws nothing | Name corner pivots in order, top left then clockwise; `"pivots":"screen"` reads `screen-tl`, `-tr`, `-br`, `-bl`. |
 | `no_frame` (`W`) | a `video` layer that shows at a time its clip has no frame for, so it draws nothing | Cut the layer's `span` to its clip, slow the clip with `stretch`, or use a longer one. |
+| `unseen` (`W`) | a layer no frame shows: its `span` outside the scene's time, or a text something covers whole | Mend its `span`, or move the text above what covers it (later in the list is on top). Take the layer out if it is a leftover, or say `"hidden":true`. |
+| `sound_cut` (`W`) | a sound still going where the scene or its composition ends, such as a voice that loses its last words | Make the scene longer, start the sound earlier, fade its `volume` to 0, or end its `span` there to cut it on purpose. |
+| `overload` (`W`) | a mix more than 1 dB above full scale, which is distorted | Lower the `volume` of what plays at once. |
+| `no_sound` (`W`) | an `audio` layer whose file cannot be read or decoded | Mend the path, or use WAV, MP3, FLAC or Ogg Vorbis. |
 
 **Measured.** These are numbers past a reference, told as `M` lines when you ask with `--measure`, or with `--measure=contrast,judder` for some. The references are common practice, not limits of nakkash. An `edit:` at the end of a line is the edit that would bring the number within its reference.
 
@@ -39,6 +43,8 @@ External assets — live footage, 3D renders, or numbered picture sequences ([D4
 | `offscreen` | how far a layer that draws reaches past the canvas | none, but for up to 0.5 s in motion; under a pivot that pushes in, measured at the pivot's starting scale |
 | `unsafe` | how far text or a logo reaches past the title-safe area | 5% in from each side: on 1080x1920, x 54 to 1026 and y 96 to 1824 |
 | `judder` | px a layer moves in one frame without `"mblur":true`, for 1/8 s or more | 11 on a 1080-px-tall canvas |
+| `jump` | how many times longer one step in the middle of a move is than those around it | 6 |
+| `unseen` | a layer see-through or off the canvas throughout | shown at some frame |
 | `easing` | a move's peak speed over its mean | 1.4; 1 is constant speed |
 | `crowd` | layers moving on their own at once | 4 |
 | `still` | how long the picture does not change at all, in a scene of 10 s and up | 1.5 s |

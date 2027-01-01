@@ -10,11 +10,11 @@
 
 use crate::fix::{self, Frame, Seen, Sweep};
 use crate::intent::intended;
-use crate::report::{Code, Measure, Report, Severity, Violation};
+use crate::report::{Code, Measure, Report, Severity, Unseen, Violation};
 use crate::rules::push_in::{Canvases, before_push_in};
 use crate::rules::{
     CRAFT, Craft, EPSILON, Finding, Measured, Move, Overshoot, RULES, Reads, Rule, Sample, bounds,
-    crowd, draws, overlap, push, shows, text_hold, visible,
+    crowd, draws, overlap, push, shows, text_hold, unseen, visible,
 };
 use kurbo::{Affine, Point, Rect};
 use nakkash_format::address::SCENE;
@@ -89,6 +89,9 @@ struct LayerFound {
     /// clip or mask, which tells copies of one layer apart from others
     /// ([`collapse_copies`]).
     swept: Option<Rect>,
+    /// Over which frames and why none shows it, as far as it decides
+    /// itself ([`unseen::Scan::finish`]).
+    unseen: Option<(u32, u32, Unseen)>,
 }
 
 impl Checked {
@@ -214,7 +217,7 @@ impl Checked {
                 }
             }
         }
-        let report = assemble(scene, &layers, &overlaps, &addresses, frames);
+        let report = assemble(scene, graph, paths, &layers, &overlaps, &addresses, frames);
         Checked {
             layers,
             overlaps,
@@ -247,6 +250,8 @@ pub fn changed_layers(
 /// paths' order, then text on text, then the crowd.
 fn assemble(
     scene: &Scene,
+    graph: &SceneGraph,
+    paths: &[Vec<&str>],
     layers: &[LayerFound],
     overlaps: &BTreeMap<(usize, usize), Vec<Run>>,
     addresses: &[Address],
@@ -263,6 +268,32 @@ fn assemble(
     let mut movers = vec![0_usize; frames as usize];
     let mut read = vec![0_usize; frames as usize];
     report.violations.extend(collapse_copies(scene, layers));
+    // A rule of every layer that draws, so it is counted only where it
+    // finds something.
+    for ((layer, ids), address) in layers.iter().zip(paths).zip(addresses) {
+        let Some((first_frame, last_frame, why)) = layer.unseen.filter(|_| {
+            graph
+                .node_at(ids)
+                .is_some_and(|(node, comp)| !unseen::used(node, comp))
+        }) else {
+            continue;
+        };
+        let found = Violation {
+            copies: Vec::new(),
+            severity: Severity::Warning,
+            code: Code::Unseen,
+            address: address.clone(),
+            first_frame,
+            last_frame,
+            measure: Measure::Unseen(why),
+            fix: None,
+            with: None,
+        };
+        rules_run += 1;
+        if !intended(scene, &found) {
+            report.violations.push(found);
+        }
+    }
     for layer in layers {
         report.passed += layer.passed;
         rules_run += layer.rules_run;
@@ -391,6 +422,8 @@ struct Look {
     /// Whether it has a corner pin, and why the first that makes no quad
     /// at the frame does not, when it is visible then.
     pin: Option<Option<Fault>>,
+    /// How much of it the frame shows.
+    presence: unseen::Presence,
 }
 
 /// What every node flagged in `fresh` shows at one frame, and which of
@@ -478,6 +511,7 @@ fn look(
         sample,
         inks,
         pin,
+        presence: unseen::presence(visit, graph.root.canvas()),
     }
 }
 
@@ -644,6 +678,10 @@ impl<'a> Pass<'a> {
                         passed: 0,
                     };
                     found.swept = scan.own;
+                    found.unseen = placed.and_then(|(_, (node, comp))| {
+                        scan.unseen
+                            .finish(node, comp, ids.len() - 1, frames_of(graph))
+                    });
                     found.rules_run = scan.finish(address, placed, graph, &mut report);
                     found.violations = report.violations;
                     found.passed = report.passed;
@@ -754,6 +792,8 @@ struct LayerScan {
     craft: Vec<CraftScan>,
     /// What the `pin` rule has seen of it.
     pin: PinScan,
+    /// What the `unseen` rule has seen of it.
+    unseen: unseen::Scan,
 }
 
 /// What the `pin` rule has seen of one layer: whether it has a corner pin,
@@ -796,6 +836,9 @@ struct CraftScan {
     longest: Option<(Sample, u32)>,
     /// The move now open, for a move rule.
     moving: Option<Move>,
+    /// The two steps before the next, as far as it has shown without a gap,
+    /// for a rule of three steps.
+    steps: [Option<f64>; 2],
     /// Whether it measured anything: a step between two shown frames, or a
     /// whole stretch.
     ran: bool,
@@ -815,6 +858,24 @@ impl CraftScan {
                     Measured::Found(found) => {
                         self.ran = true;
                         add(&mut self.runs, now.frame, found);
+                    }
+                }
+            }
+            Reads::Trio { length, judge } => {
+                let step = before
+                    .filter(|b| b.shown && now.shown)
+                    .map(|b| length(b, now));
+                let [first, middle] = self.steps;
+                self.steps = [middle, step];
+                let (Some(first), Some(middle), Some(last)) = (first, middle, step) else {
+                    return;
+                };
+                match judge([first, middle, last], graph) {
+                    Measured::Skipped => {}
+                    Measured::Passed => self.ran = true,
+                    Measured::Found(found) => {
+                        self.ran = true;
+                        add(&mut self.runs, now.frame - 1, found);
                     }
                 }
             }
@@ -877,7 +938,7 @@ impl CraftScan {
     /// Ends whatever is still open once the frames run out.
     fn end(&mut self, rule: &Craft, graph: &SceneGraph) {
         match rule.reads {
-            Reads::Step(_) => {}
+            Reads::Step(_) | Reads::Trio { .. } => {}
             Reads::Stretch { judge, .. } => {
                 self.close();
                 self.judge_longest(judge, graph);
@@ -933,6 +994,7 @@ impl LayerScan {
             previous: None,
             craft: CRAFT.iter().map(|_| CraftScan::default()).collect(),
             pin: PinScan::default(),
+            unseen: unseen::Scan::default(),
         }
     }
 
@@ -947,6 +1009,7 @@ impl LayerScan {
     ) -> (bool, Option<Vec<Rect>>) {
         self.layout(frame, &mut look, graph);
         self.pin.observe(frame, look.pin);
+        self.unseen.observe(frame, look.presence);
         let now = look.sample;
         let before = self.previous.take().filter(|b| b.frame + 1 == frame);
         for (scan, rule) in self.craft.iter_mut().zip(CRAFT) {

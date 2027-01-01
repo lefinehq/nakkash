@@ -36,7 +36,7 @@ fn scratch_copy(name: &str) -> PathBuf {
 #[test]
 fn the_launch_example_checks_ok() {
     let session = Session::open(LAUNCH).expect("open");
-    assert_eq!(session.check().expect("check").to_string(), "OK 10");
+    assert_eq!(session.check().expect("check").to_string(), "OK 12");
     assert_eq!(session.path(), Some(Path::new(LAUNCH)));
 }
 
