@@ -45,6 +45,15 @@ fn effect(name: &str, params: &[(&str, ParamValue)]) -> Effect {
     Effect::new(name, params).expect("a known effect")
 }
 
+/// A frame is drawn within two seconds. Not asked of a coverage build: it
+/// counts every region it runs, so its time is the counters' as much as the
+/// drawing's. What the frame holds is asked of both.
+fn assert_quick(took: Duration) {
+    if std::env::var_os("CARGO_LLVM_COV").is_none() {
+        assert!(took < Duration::from_secs(2), "{took:?}");
+    }
+}
+
 /// A frame whose layers read one blurred layer three times each, glow,
 /// wrap and are matted: drawings kept for later reads, blocks kept, and
 /// copies the budget can refuse.
@@ -438,11 +447,7 @@ fn giant_off_canvas_strokes_and_dashes_stay_within_budget() {
     };
     let start = std::time::Instant::now();
     render_with(&frame, WIDTH, HEIGHT, RenderOptions::default()).expect("drawn");
-    assert!(
-        start.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        start.elapsed()
-    );
+    assert_quick(start.elapsed());
     let stats = memory::stats();
     assert!(stats.peak_working < 64 << 20, "{stats:?}");
 }
@@ -489,11 +494,7 @@ fn giant_particles_stay_within_time_and_memory_budget() {
     };
     let start = std::time::Instant::now();
     render_with(&frame, w, h, RenderOptions::default()).expect("drawn");
-    assert!(
-        start.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        start.elapsed()
-    );
+    assert_quick(start.elapsed());
     let stats = memory::stats();
     assert!(stats.peak_working < 64 << 20, "{stats:?}");
 }
