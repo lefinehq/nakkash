@@ -3,6 +3,7 @@
 use super::*;
 use crate::render::Moments;
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 use std::str::FromStr;
 
 /// An image of `px`, straight RGBA, one row.
@@ -693,4 +694,23 @@ fn a_line_that_never_scrolls_into_view_is_not_hidden() {
         "layers":[{"id":"tape","comp":"tape","at":"center center"}]}"##;
     let report = contrast(&Session::from_str(json).expect("scene"));
     assert_eq!(report.to_string(), "OK 1");
+}
+
+/// Words come and go between the samples at 0 s and 0.5 s: they are
+/// measured in the middle of their stay, and a flicker of two frames is not.
+#[rstest]
+#[case::a_word_between_two_samples("3f-12f", "E contrast title 7-7f 1.2:1 <3\nOK 0")]
+#[case::a_flicker("6f-8f", "OK 0")]
+#[case::over_a_sample("3f-20f", "E contrast title 15-15f 1.2:1 <3\nOK 0")]
+fn a_text_that_comes_and_goes_between_samples_is_measured(
+    #[case] span: &str,
+    #[case] report: &str,
+) {
+    let scene = format!(
+        r##"{{"nakkash":1,"size":"1080p","fps":30,"dur":"1s","bg":"#666666","layers":[
+            {{"id":"title","text":"Launch","font":"Inter Variable 96 700","fill":"#777777","at":"center center","span":"{span}"}},
+            {{"id":"steady","text":"Week","font":"Inter Variable 96 700","fill":"#FFFFFF","at":"center 200","opacity":0.5}}]}}"##
+    );
+    let found = contrast(&Session::from_str(&scene).expect("scene"));
+    assert_eq!(found.to_string(), report);
 }

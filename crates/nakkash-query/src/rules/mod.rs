@@ -105,8 +105,8 @@ pub(crate) struct Sample {
     pub corners: [Point; 4],
     /// Its own transform in its parent: what moves it on its own.
     pub local: Affine,
-    /// How many characters it reads, for a text layer.
-    pub chars: Option<usize>,
+    /// How long its words take to read, in seconds, for a text layer.
+    pub reading: Option<f64>,
     /// Whether it is drawn with motion blur.
     pub blurred: bool,
 }
@@ -240,14 +240,18 @@ pub(crate) const CRAFT: &[Craft] = &[
 ];
 
 /// The most a layer may move in one frame, in px of the canvas, before the
-/// eye sees it jump: 11 px on a 1080-px-tall canvas, scaled by its height.
+/// eye sees it jump: 11 px on a canvas whose short side is 1080 px.
 pub(crate) fn judder_limit(graph: &SceneGraph) -> f64 {
     11.0 * px(graph)
 }
 
-/// One px of a 1080-px-tall canvas, in px of this one.
+/// One px of a canvas whose short side is 1080 px, in px of this one: a
+/// screen shows a portrait canvas's width as it shows a landscape one's
+/// height, so a move is measured alike on both ([D539]).
+///
+/// [D539]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D539-a-move-is-measured-by-the-short-side.md
 pub(crate) fn px(graph: &SceneGraph) -> f64 {
-    graph.root.height / 1080.0
+    graph.root.width.min(graph.root.height) / 1080.0
 }
 
 /// Float noise below this many pixels is not an overshoot.

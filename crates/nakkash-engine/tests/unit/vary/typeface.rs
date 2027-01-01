@@ -85,3 +85,10 @@ fn a_faces_stroke_is_read_from_the_set() {
     let missing: Font = "Nowhere Sans 40".parse().unwrap();
     assert_eq!(stroke_of(&missing, &set), None);
 }
+
+#[test]
+fn words_written_without_spaces_are_broken_and_repeated_too() {
+    assert_eq!(balanced("你好世界，再见。", 2), "你好世\n界，再见。");
+    assert_eq!(long_copy("你好"), "你好你好");
+    assert_eq!(long_copy("a b"), "a b a b");
+}

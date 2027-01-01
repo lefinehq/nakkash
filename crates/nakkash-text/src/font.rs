@@ -186,6 +186,17 @@ impl Face {
                 .any(|own| name_key(own) == wanted)
     }
 
+    /// Whether it has a glyph for every character of `text` that is drawn.
+    pub fn covers(&self, text: &str) -> bool {
+        let Ok(font) = FontRef::from_index(self.data.data.data(), self.data.index) else {
+            return false;
+        };
+        let glyphs = font.charmap();
+        text.chars()
+            .filter(|c| !(c.is_control() || c.is_whitespace()))
+            .all(|c| glyphs.map(c).is_some_and(|glyph| glyph.to_u32() != 0))
+    }
+
     /// How high above its foot a line of the face goes and how far below, in
     /// ems: the ascent and descent its `hhea` table states, without the gap
     /// between lines. `None` when the font states none.

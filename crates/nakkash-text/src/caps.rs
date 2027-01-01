@@ -50,18 +50,44 @@ const RULES: &[CapsRule] = &[
     },
 ];
 
-/// Capitals a language makes otherwise than Unicode's default does, from
-/// Unicode's SpecialCasing: by language, the letter and its capital.
-const LANGUAGE_CAPITALS: &[(&[&str], char, char)] = &[(&["tr", "az"], 'i', 'İ')];
+/// Letters a language cases otherwise than Unicode's default does, from
+/// Unicode's SpecialCasing: by language, the small letter and its capital.
+const LANGUAGE_PAIRS: &[(&[&str], char, char)] =
+    &[(&["tr", "az"], 'i', 'İ'), (&["tr", "az"], 'ı', 'I')];
 
-/// The capital of `c` in the language `lang`, when that language makes it
-/// otherwise than the default.
-fn language_capital(lang: Option<&str>, c: char) -> Option<char> {
-    let primary = lang?.split(['-', '_']).next()?.to_ascii_lowercase();
-    LANGUAGE_CAPITALS
+/// The pairs of the language `lang`, a tag such as `tr` or `tr-TR`.
+fn pairs(lang: Option<&str>) -> impl Iterator<Item = (char, char)> {
+    let primary = lang
+        .and_then(|lang| lang.split(['-', '_']).next())
+        .map(str::to_ascii_lowercase);
+    LANGUAGE_PAIRS
         .iter()
-        .find(|(languages, letter, _)| *letter == c && languages.contains(&primary.as_str()))
-        .map(|&(_, _, capital)| capital)
+        .filter(move |(languages, ..)| {
+            primary
+                .as_deref()
+                .is_some_and(|primary| languages.contains(&primary))
+        })
+        .map(|&(_, small, capital)| (small, capital))
+}
+
+/// The capital of `c` in the language `lang`, a tag such as `tr`: more than
+/// one character for some letters (`ß` gives `SS`), and `İ` for `i` in
+/// Turkish and Azerbaijani.
+pub fn upper(c: char, lang: Option<&str>) -> impl Iterator<Item = char> {
+    let own = pairs(lang).find(|&(small, _)| small == c).map(|(_, c)| c);
+    let default = own.is_none().then(|| c.to_uppercase());
+    own.into_iter().chain(default.into_iter().flatten())
+}
+
+/// `text` in the small letters of the language `lang`, a tag such as `tr`:
+/// `ı` for `I` in Turkish and Azerbaijani. Of a whole text, since a Greek
+/// sigma is written another way at the end of a word.
+pub fn lower(text: &str, lang: Option<&str>) -> String {
+    let small = |c| pairs(lang).find(|&(_, capital)| capital == c);
+    text.chars()
+        .map(|c| small(c).map_or(c, |(small, _)| small))
+        .collect::<String>()
+        .to_lowercase()
 }
 
 impl Letters {
@@ -121,10 +147,7 @@ pub(crate) fn apply(styled: &StyledText) -> Cased {
                 });
             };
             if rule.upper.includes(c) {
-                match language_capital(run.style.lang.as_deref(), c) {
-                    Some(capital) => push(capital),
-                    None => c.to_uppercase().for_each(&mut push),
-                }
+                upper(c, run.style.lang.as_deref()).for_each(&mut push);
             } else {
                 push(c);
             }

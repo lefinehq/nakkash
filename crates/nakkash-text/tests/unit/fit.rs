@@ -326,3 +326,38 @@ fn a_text_fits_the_size_of_its_own_lines_as_written() {
     assert_eq!(setter.layout_as_written(&squeezed).unwrap(), lay(&words));
     assert!(setter.layout(&squeezed).unwrap().scale < 1.0);
 }
+
+/// The lines `words` wraps to in `lang`, its characters drawn as the sign
+/// for a missing glyph, which is as good as any for where a line ends.
+fn wrapped(words: &str, lang: Option<&str>) -> Vec<String> {
+    let mut text = boxed(words, 40.0, 900.0, None);
+    for run in &mut text.runs {
+        run.style.lang = lang.map(str::to_owned);
+        run.style.missing_glyphs = crate::style::MissingGlyphs::Box;
+    }
+    let lines = lay(&text).lines;
+    lines
+        .iter()
+        .map(|line| words[line.range.clone()].trim_end().to_owned())
+        .collect()
+}
+
+#[test]
+fn korean_wraps_at_its_spaces_when_it_is_said_to_be_korean() {
+    let words = "안녕하세요 여러분안녕하세요여러";
+    assert_eq!(wrapped(words, Some("ko-KR")).join(" "), words);
+    assert_ne!(wrapped(words, None).join(" "), words);
+}
+
+#[test]
+fn thai_wraps_between_its_words() {
+    let words = "สวัสดีชาวโลกสวัสดีชาวโลกสวัสดีชาวโลก";
+    let lines = wrapped(words, None);
+    assert!(lines.len() > 1, "{lines:?}");
+    assert!(
+        lines.iter().all(|line| line.starts_with("สวัสดี")
+            || line.starts_with("ชาว")
+            || line.starts_with("โลก")),
+        "{lines:?}"
+    );
+}

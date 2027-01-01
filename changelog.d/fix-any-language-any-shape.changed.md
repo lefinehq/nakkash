@@ -1,0 +1,2 @@
+- `judder`, `jump`, `easing`, `crowd` and `overlap` measure a portrait canvas by its width, as `contrast` and `small_text` do ([D539](docs/design/decisions/D539-a-move-is-measured-by-the-short-side.md)).
+- `createScene` in the SDK makes a scene of 30 frames a second when it is given no `fps`, as the scene format does; it was 24 ([D541](docs/design/decisions/D541-the-sdk-has-the-frame-rate-of-the-format.md)).
