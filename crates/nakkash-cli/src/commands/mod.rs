@@ -5,6 +5,7 @@ pub mod at;
 pub mod batch;
 pub mod bench;
 pub mod brief;
+pub mod captions;
 pub mod check;
 pub mod codecs;
 pub mod compact;

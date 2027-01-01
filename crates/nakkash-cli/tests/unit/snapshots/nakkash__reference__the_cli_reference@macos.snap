@@ -1234,6 +1234,128 @@ expression: text
       "commands": []
     },
     {
+      "name": "captions",
+      "path": "nakkash captions",
+      "usage": "Usage: nakkash captions [OPTIONS] <SCENE> <FILE>",
+      "about": "Lay a caption file into a scene as one text layer whose words change with it: SRT, WebVTT, or JSON that times each word. Run again with a new file, the layer keeps its look and place",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "file",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The captions: `.srt`, `.vtt`, or JSON such as `[{\"text\":\"Hello\",\"start\":0.2,\"end\":0.6}]`, in seconds",
+          "long_help": null
+        },
+        {
+          "id": "id",
+          "long": "id",
+          "short": null,
+          "value_names": [
+            "ID"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "captions"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The text layer they become: a new one, or one there already",
+          "long_help": null
+        },
+        {
+          "id": "at",
+          "long": "at",
+          "short": null,
+          "value_names": [
+            "TIME"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0s"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "When in the scene the file's time 0 is, such as the `offset` of the voice's layer",
+          "long_help": null
+        },
+        {
+          "id": "words",
+          "long": "words",
+          "short": null,
+          "value_names": [
+            "N"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Show at most this many words at once; 1 is word by word. The file must time each word",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene file to write; the scene itself when not given",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
       "name": "brief",
       "path": "nakkash brief",
       "usage": "Usage: nakkash brief [OPTIONS] <SCENE>",

@@ -15,6 +15,7 @@
 mod admission;
 mod blocks;
 pub mod brief;
+pub mod captions;
 mod clips;
 mod diff;
 mod draft;
