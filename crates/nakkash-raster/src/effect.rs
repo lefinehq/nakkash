@@ -170,6 +170,25 @@ pub struct EffectSpec {
     pub reach: fn(&[ParamValue]) -> Reach,
 }
 
+/// How a spilling effect propagates pixels through intermediate passes inside
+/// its single working buffer ([D500]).
+///
+/// [D500]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D500-projected-buffers-bound-spilling-effects-step-by-step.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum SpillPasses {
+    /// Reads the input straight into the output without intermediate blur passes.
+    Single,
+    /// Translates the input by `offset` (layer units) and runs `passes`
+    /// separable box passes of half-width `step` (layer units) in place.
+    ShiftedBlur {
+        offset: Vec2,
+        step: f64,
+        passes: usize,
+    },
+    /// Cannot narrow intermediate passes safely; keep the full upstream reach.
+    Whole,
+}
+
 /// How far an effect's drawing reaches from what its layer drew, in px of
 /// the layer's own coordinates: the room a projected layer's buffer keeps
 /// around its content ([D58]). Each row errs on the large side, since too
@@ -291,6 +310,13 @@ impl Space {
     /// layer with neither, whose box is the grid the effect runs on.
     pub(crate) fn layer_box(&self) -> Option<Rect> {
         self.bounds.or(self.frame)
+    }
+
+    /// Grid-to-layer coordinate inversion measured from the layer's origin ([D395]).
+    ///
+    /// [D395]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D395-invert-layer-transforms-from-the-layer-origin.md
+    pub fn to_layer(&self) -> crate::ToLayer {
+        crate::ToLayer::of(self.transform)
     }
 
     /// The running total of parameter `param`, if it has one.
@@ -564,7 +590,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(0.0),
                 range: None,
                 choices: &[],
-                doc: "the direction `skew` shears across, in degrees clockwise",
+                doc: "the direction `skew` shears across, in degrees counter-clockwise",
             },
         ],
         doc: "moves, scales, turns, shears and fades the content inside the layer",
@@ -2350,7 +2376,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(20.0),
                 range: Some((0.0, 100.0)),
                 choices: &[],
-                doc: "twirl extent as a percentage of the layer's half-diagonal",
+                doc: "twirl extent as a percentage of the layer's longer side",
             },
             ParamSpec {
                 name: "center",
@@ -6258,6 +6284,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["shown", "hidden"],
                 doc: "whether the layer is drawn over its shadow",
             },
+            ParamSpec {
+                name: "snap",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "px"],
+                doc: "whether a shadow without softness moves by whole px of the layer, cut towards 0 on each axis",
+            },
         ],
         doc: "draws the layer's shape as a soft shadow behind it",
         reach: shadow_reach,
@@ -8132,6 +8165,117 @@ impl Effect {
         self.mix > 0.0 && matches!(self.spec.apply, Apply::WithOriginal(_))
     }
 
+    /// Whether this effect blends, thresholds, raises alpha, or amplifies its
+    /// input pixels steeply enough that 8-bit input rounding at `fast` quality
+    /// can exceed two levels ([D397], [D497], [D502]).
+    ///
+    /// [D397]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D397-steep-blending-effects-draw-their-input-in-floats-at-fast-quality.md
+    /// [D497]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D497-steep-colour-and-channel-effects-draw-their-input-in-floats.md
+    /// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+    pub fn steep(&self) -> bool {
+        if self.mix <= 0.0 {
+            return false;
+        }
+        let num = |i: usize| match self.values.get(i) {
+            Some(ParamValue::Number(v)) => *v,
+            _ => 0.0,
+        };
+        let ch = |i: usize| match self.values.get(i) {
+            Some(ParamValue::Choice(c)) => usize::from(*c),
+            _ => 0,
+        };
+        let op = |modes: &[&str], i: usize| {
+            modes
+                .get(ch(i))
+                .and_then(|name| composite::Operation::named(name).ok())
+        };
+        match self.spec.name {
+            "composite-original" => {
+                num(0) > 0.0
+                    && composite::COMPOSITE_MODES
+                        .get(ch(1))
+                        .is_some_and(|mode| composite::composite_original_steep(mode, ch(2) == 0))
+            }
+            "solid-composite" => {
+                num(0) > 0.0
+                    && num(2) > 0.0
+                    && op(composite::SOLID_COMPOSITE_MODES, 3)
+                        .is_some_and(|operation| operation.over_slope() > 1.0)
+            }
+            "four-color" => {
+                num(9) > 0.0
+                    && op(generate::GENERATOR_MODES, 10)
+                        .is_some_and(|operation| operation.under_slope() > 1.0)
+            }
+            "grid" => {
+                num(6) > 0.0
+                    && op(generate::GENERATOR_MODES, 9)
+                        .is_some_and(|operation| operation.under_slope() > 1.0)
+            }
+            "fractal-noise" => {
+                num(14) > 0.0
+                    && op(generate::NOISE_MODES, 19)
+                        .is_some_and(|operation| operation.under_slope() > 1.0)
+            }
+            "inner-shadow" => {
+                num(1) > 0.0
+                    && op(blur::INNER_SHADOW_MODES, 5)
+                        .is_some_and(|operation| operation.under_slope() > 1.0)
+            }
+            "glow" => {
+                let threshold = num(0);
+                let intensity = num(2);
+                let glow_only = ch(9) == 1;
+                intensity > 0.0
+                    && (threshold > 0.0
+                        || intensity > 1.0
+                        || (!glow_only
+                            && op(blur::GLOW_OPERATIONS, 10)
+                                .is_some_and(composite::Operation::steep_self)))
+            }
+            "brightness-contrast" => colour::brightness_contrast_steep(&self.values),
+            "levels" => colour::levels_steep(&self.values),
+            "exposure" => colour::exposure_steep(&self.values),
+            "curves" => colour::curves_steep(&self.values),
+            "posterize" => colour::posterize_steep(&self.values),
+            "color-threshold" => colour::color_threshold_steep(&self.values),
+            "hue-saturation" => colour::hue_saturation_steep(&self.values),
+            "tritone" => colour::tritone_steep(&self.values),
+            "toner" => colour::toner_steep(&self.values),
+            "black-white" => colour::black_white_steep(&self.values),
+            "invert" => colour::invert_steep(&self.values),
+            "broadcast-colors" => colour::broadcast_colors_steep(&self.values),
+            "remove-color-matting" => true,
+            "color-key" => key::color_key_steep(&self.values),
+            "extract" => extract::extract_steep(&self.values),
+            "color-cycle" => cycle::color_cycle_steep(&self.values),
+            "shift-channels" => channel::shift_channels_steep(&self.values),
+            "channel-combiner" => channel::channel_combiner_steep(&self.values),
+            "set-matte" => channel::set_matte_steep(&self.values),
+            "light-sweep" => light_sweep::light_sweep_steep(&self.values),
+            "spotlight" => stylize::spotlight_steep(&self.values),
+            "vignette" => stylize::vignette_steep(&self.values),
+            "emboss" => emboss::emboss_steep(&self.values),
+            "cartoon" => stylize::cartoon_steep(&self.values),
+            "blob" => true,
+            "find-edges" => blur::find_edges_steep(&self.values),
+            "matte-choker" => blur::matte_choker_steep(&self.values),
+            "roughen-edges" => roughen::roughen_edges_steep(&self.values),
+            "minimax" => blur::minimax_steep(&self.values),
+            "median" => blur::median_steep(&self.values),
+            "add-noise" => noise::add_noise_steep(&self.values),
+            "echo" => echo::echo_steep(&self.values),
+            "displacement-map" => distort::displacement_map_steep(&self.values),
+            "image-wipe" => blur::image_wipe_steep(&self.values),
+            "vector-blur" => vector::vector_blur_steep(&self.values),
+            "compound-blur" | "lens-blur" => {
+                let amount = num(0);
+                self.input.is_some() && amount.is_finite() && amount > 0.0
+            }
+            _ => false,
+        }
+    }
+
     /// How far what it draws reaches from what its layer drew, see
     /// [`Reach`]; a moving effect's is its move's.
     pub fn reach(&self) -> Reach {
@@ -8163,6 +8307,186 @@ impl Effect {
             _ => false,
         };
         (spills && by > 0.0).then_some(by)
+    }
+
+    /// How far this effect may read pixels outside its working grid as
+    /// transparent, in px of the layer's own coordinates: every spilling effect
+    /// ([`Effect::spills`]) plus local spatial distortions whose `reach()` is
+    /// `Reach::Within(by)` and that sample outside the grid as clear
+    /// (`displacement-map` without `wrap`, `turbulent-displace`, `wave-warp`,
+    /// `ripple`, `roughen-edges`). `None` for pointwise effects, edge-clamping
+    /// effects (`edges: repeat`, `sharpen`, `minimax`, `lens-blur`, etc.), and
+    /// whole-box / growing / moving effects ([D515]).
+    ///
+    /// [D515]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D515-adjusting-layer-widens-below-for-off-frame-reads.md
+    pub(crate) fn reads_past_edges(&self) -> Option<f32> {
+        if self.mix == 0.0 {
+            return None;
+        }
+        if let Some(by) = self.spills() {
+            return Some(by);
+        }
+        let Reach::Within(by) = self.reach() else {
+            return None;
+        };
+        let reads = match self.spec.name {
+            "displacement-map" => matches!(self.values[9], ParamValue::Choice(0)),
+            "turbulent-displace" | "wave-warp" | "ripple" | "roughen-edges" => true,
+            _ => false,
+        };
+        (reads && by > 0.0).then_some(by)
+    }
+
+    /// Whether this effect transforms each pixel independently of neighbouring
+    /// pixels and of the working grid's origin and dimensions, so running it on
+    /// a widened grid padded with off-frame pixels ([D515], [D516]) produces
+    /// the exact same pixels inside the composition frame as running it on the
+    /// frame grid alone.
+    ///
+    /// `has_layer_box` is true when the layer carries a fixed box
+    /// (`layer.bounds.or(layer.frame).is_some()`), allowing effects that fall
+    /// back to grid dimensions only when boxless (`venetian-blinds`,
+    /// `linear-wipe`, `vignette`, `spotlight`) to stay grid-invariant.
+    pub(crate) fn is_pointwise_grid_invariant(&self, has_layer_box: bool) -> bool {
+        if self.mix == 0.0 {
+            return true;
+        }
+        if !matches!(self.reach(), Reach::Within(by) if by <= 0.0) {
+            return false;
+        }
+        if self.reads_original()
+            || self.is_echo()
+            || self.is_time_displace()
+            || self.pins()
+            || self.movement().is_some()
+            || self.input.is_some()
+        {
+            return false;
+        }
+        match self.spec.name {
+            "fill"
+            | "tint"
+            | "tritone"
+            | "posterize"
+            | "add-noise"
+            | "hue-saturation"
+            | "color-cycle"
+            | "exposure"
+            | "grade"
+            | "brightness-contrast"
+            | "photo-filter"
+            | "levels"
+            | "invert"
+            | "extract"
+            | "color-key"
+            | "black-white"
+            | "curves"
+            | "remove-color-matting"
+            | "shift-channels"
+            | "channel-combiner"
+            | "ramp"
+            | "four-color"
+            | "grid"
+            | "fractal-noise"
+            | "block-dissolve"
+            | "iris-wipe"
+            | "radial-wipe" => true,
+            "venetian-blinds" | "linear-wipe" | "vignette" | "spotlight" => has_layer_box,
+            "light-sweep" => {
+                let edge_intensity = match self.values[4] {
+                    ParamValue::Number(v) => v,
+                    _ => 0.0,
+                };
+                let edge_thickness = match self.values[5] {
+                    ParamValue::Number(v) => v,
+                    _ => 0.0,
+                };
+                !(edge_intensity > 0.0 && edge_thickness > 0.0)
+            }
+            // Spatial effects whose `reach()` collapsed to `Within(0.0)` because
+            // their radius/amount is zero (true no-ops / pointwise at 0 reach).
+            "gaussian-blur" | "channel-blur" | "cross-blur" | "displacement-map"
+            | "turbulent-displace" | "ripple" | "minimax" | "roughen-edges" | "glow"
+            | "drop-shadow" | "matte-choker" => true,
+            // Excludes `cartoon` (`Edges::Repeat` pre-blur + Sobel), `grain`
+            // (grid-indexed noise), and any unverified effect.
+            _ => false,
+        }
+    }
+
+    /// How a spilling effect propagates pixels through intermediate passes
+    /// inside its single working buffer ([D500]).
+    ///
+    /// [D500]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D500-projected-buffers-bound-spilling-effects-step-by-step.md
+    pub(crate) fn spill_passes(&self) -> SpillPasses {
+        if self.mix == 0.0 {
+            return SpillPasses::Single;
+        }
+        let transparent = |i: usize| matches!(self.values[i], ParamValue::Choice(0));
+        let gauss = |sigma: f32, offset: Vec2| {
+            let sigma = sigma.max(0.0);
+            if !sigma.is_finite() || sigma <= 0.0 {
+                return SpillPasses::Single;
+            }
+            SpillPasses::ShiftedBlur {
+                offset,
+                step: f64::from(blur::gaussian_radius(sigma)) + 2.0,
+                passes: 3,
+            }
+        };
+        match self.spec.name {
+            "directional-blur" => SpillPasses::Single,
+            "box-blur" if transparent(3) => {
+                let radius = number_at(&self.values, 0).max(0.0);
+                let passes = number_at(&self.values, 1).round().max(1.0) as usize;
+                if !radius.is_finite() || radius <= 0.0 || passes <= 1 {
+                    SpillPasses::Single
+                } else {
+                    SpillPasses::ShiftedBlur {
+                        offset: Vec2::ZERO,
+                        step: f64::from(radius) + 2.0,
+                        passes,
+                    }
+                }
+            }
+            "gaussian-blur" if transparent(2) => gauss(
+                number_at(&self.values, 0) * blur::SIGMA_PER_BLURRINESS,
+                Vec2::ZERO,
+            ),
+            "channel-blur" if transparent(4) => {
+                let widest = (0..4)
+                    .map(|i| number_at(&self.values, i))
+                    .fold(0.0f32, f32::max);
+                gauss(widest * blur::SIGMA_PER_BLURRINESS, Vec2::ZERO)
+            }
+            "glow" => gauss(
+                number_at(&self.values, 1) * blur::SIGMA_PER_GLOW_RADIUS,
+                Vec2::ZERO,
+            ),
+            "drop-shadow" => {
+                let offset = blur::shadow_towards(
+                    number_at(&self.values, 2),
+                    number_at(&self.values, 3),
+                    self.values.get(6) == Some(&ParamValue::Choice(1))
+                        && number_at(&self.values, 4) <= 0.0,
+                );
+                gauss(
+                    number_at(&self.values, 4) * blur::SIGMA_PER_SOFTNESS,
+                    offset,
+                )
+            }
+            "matte-choker" => {
+                let iters = number_at(&self.values, 6).round().clamp(0.0, 5.0) as usize;
+                let s1 = number_at(&self.values, 0).max(0.0);
+                let s2 = number_at(&self.values, 3).max(0.0);
+                if iters == 0 || (s1 <= 0.0 && s2 <= 0.0) {
+                    SpillPasses::Single
+                } else {
+                    SpillPasses::Whole
+                }
+            }
+            _ => SpillPasses::Whole,
+        }
     }
 
     /// The layer's box once it has run: `bounds` grown as far as it draws

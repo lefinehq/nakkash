@@ -557,8 +557,9 @@ impl<'a> Lowering<'a> {
             true => stream(
                 &anchor,
                 clock,
-                space([into[0], into[1], 1.0], 0.0),
-                Some([into[0], into[1], 1.0]),
+                // Its depth is in shares of the height ([D507]).
+                space([into[0], into[1], into[1]], 0.0),
+                Some([into[0], into[1], into[1]]),
             ),
             false => stream(&anchor, clock, point(into), Some([into[0], into[1], 1.0])),
         };
@@ -824,6 +825,7 @@ fn footage(id: u32, name: String, size: [u32; 2], source: Source) -> Item {
             pixel_aspect: 1.0,
             frame_rate: 0.0,
             duration: 0.0,
+            alpha: crate::model::AlphaMode::Straight,
             source,
         }),
     }

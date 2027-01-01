@@ -365,6 +365,44 @@ fn a_point_with_depth_is_timed_along_its_length_in_space() {
 }
 
 #[test]
+fn a_spatial_3d_speed_span_ray_scales_without_overshooting() {
+    let mut a = key(0.0, Value::Vector3([0.0, 0.0, 0.0]), 3000.0, Some(0.5));
+    let mut b = key(1.0, Value::Vector3([300.0, 0.0, 400.0]), 0.0, Some(0.5));
+    a.spatial = Some(handles([0.0; 3], [0.0; 3]));
+    b.spatial = a.spatial.clone();
+    let stream = Stream::Animated(vec![a, b]);
+    let ease = nakkash_scene::Ease::from_curve(
+        nakkash_format::Curve::Speed {
+            out_speed: 3000.0,
+            // As long as its speed takes to cover the 500 px.
+            out_reach: 1.0 / 6.0,
+            in_speed: 0.0,
+            in_reach: 0.5,
+        },
+        500.0,
+        1.0,
+    );
+    let mut prev = 0.0;
+    for i in 0..=20 {
+        let p = f64::from(i) / 20.0;
+        let Value::Vector3([x, y, z]) = stream.value_at(p) else {
+            panic!("a vector");
+        };
+        let along = ease.sample(0.0, 500.0, p);
+        assert!(
+            along >= prev - 1e-9,
+            "went backwards at {p}: {along} < {prev}"
+        );
+        prev = along;
+        assert!((0.0..=300.0).contains(&x), "x={x} at {p}");
+        assert!(y.abs() < 1e-9, "y={y} at {p}");
+        assert!((0.0..=400.0).contains(&z), "z={z} at {p}");
+        assert!((x - along * 0.6).abs() < 1e-6, "x={x} vs {}", along * 0.6);
+        assert!((z - along * 0.8).abs() < 1e-6, "z={z} vs {}", along * 0.8);
+    }
+}
+
+#[test]
 fn numbers_round_trip_through_a_value_of_each_kind() {
     let colour = Value::Color(Color {
         r: 0.1,

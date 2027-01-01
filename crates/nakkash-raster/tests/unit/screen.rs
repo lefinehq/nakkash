@@ -340,3 +340,37 @@ fn spaces_are_named_as_the_scene_names_them() {
     let unknown = WidthSpace::named("world").unwrap_err();
     assert_eq!(unknown.kind, nakkash_format::Kind::UnknownName);
 }
+
+#[test]
+fn extreme_or_non_finite_scale_screen_wave_stroke_does_not_panic() {
+    let waved = StrokeStyle {
+        taper: Some(Taper {
+            wave: crate::taper::Wave {
+                amount: 1.0,
+                wavelength: 50.0,
+                units: crate::taper::WaveUnits::Px,
+                phase: 0.0,
+            },
+            ..Taper::default()
+        }),
+        ..style(2.0, WidthSpace::Screen)
+    };
+    let screen = Screen::frame(214, 158);
+    let window = Rect::new(0.0, 0.0, 214.0, 158.0);
+    let path = line((-1.0, 0.0), (1.0, 0.0));
+    let laid = lay(
+        &path,
+        &waved,
+        Affine::scale_non_uniform(6.25e46, 0.0),
+        &screen,
+        window,
+    );
+    match laid {
+        Some(Laid::Fill { outline, .. }) => assert!(outline.elements().len() < 100_000),
+        other => panic!("expected bounded Laid::Fill, got {other:?}"),
+    }
+    assert_eq!(
+        lay(&path, &waved, Affine::scale(f64::INFINITY), &screen, window),
+        None
+    );
+}

@@ -62,9 +62,9 @@ impl DistortParams {
     fn new(grid: &Grid, space: &Space, bounds: Rect) -> DistortParams {
         let count = grid.count();
         let (_, row) = pixel_groups(count);
-        let back = space.transform.inverse();
-        let [a, b, c, d, ..] = back.as_coeffs();
-        let shift = back * Point::new(0.5, 0.5);
+        let back = space.to_layer();
+        let [a, b, c, d] = back.linear();
+        let shift = back.point(Point::new(0.5, 0.5));
         let [ta, tb, tc, td, ..] = space.transform.as_coeffs();
         DistortParams {
             count,
@@ -157,19 +157,15 @@ const MOST_PART: f64 = (1u32 << 21) as f64;
 /// `None` when a part is not finite or too large, which leaves the kernels
 /// to work points out in 32-bit floats.
 fn centres(grid: &Grid, space: &Space) -> Option<Vec<f32>> {
-    let back = space.transform.inverse();
-    let [a, b, c, d, e, f] = back.as_coeffs();
+    let back = space.to_layer();
+    if !back.is_finite() {
+        return None;
+    }
     let (width, height) = (usize::from(grid.width), usize::from(grid.height));
     let mut table = Vec::with_capacity(4 * (width + height));
     let parts = (0..width)
-        .map(|x| {
-            let px = x as f64 + 0.5;
-            [a * px + e, b * px + f]
-        })
-        .chain((0..height).map(|y| {
-            let py = y as f64 + 0.5;
-            [c * py, d * py]
-        }));
+        .map(|x| back.column(x as f64 + 0.5))
+        .chain((0..height).map(|y| back.row(y as f64 + 0.5)));
     for part in parts {
         for v in part {
             if !v.is_finite() || v.abs() >= MOST_PART {
@@ -511,8 +507,8 @@ fn displacement_map(
         map.width() as f32,
         map.height() as f32,
     ];
-    let k = target.center() - map.center() + map.origin().to_vec2();
-    let j = map.center() - target.center();
+    let k = target.origin().to_vec2();
+    let j = map.origin() - target.origin();
     p.v[4] = [k.x as f32, k.y as f32, j.x as f32, j.y as f32];
     let [r, g, b] = LUMA;
     p.v[3] = [r, g, b, 0.0];

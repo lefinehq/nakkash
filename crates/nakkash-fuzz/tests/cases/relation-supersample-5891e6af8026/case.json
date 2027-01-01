@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "supersample"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation supersample",
+  "note": "found by the fuzz loop in case 653: a 245x69 rounded rect on 146x57 px under spherize 2580 drawn twice the size and averaged is a mean of 1.12 levels off and 2.52 % past 32; not a bug: spherize resamples the disc off the grid while magnifying its middle by pi/2, softening edges by ~1.57 px of the grid it runs on (holds the rule at 2x, 4x, 10x and 1920x1080), and the relation leaves it out now (transform::ON_THE_GRID, D392)",
+  "reduction": {
+    "tests": 25,
+    "cached": 14,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 2,
+    "rounds": 3,
+    "before": {
+      "nodes": 14,
+      "fields": 2,
+      "bytes": 364
+    },
+    "after": {
+      "nodes": 4,
+      "fields": 1,
+      "bytes": 158
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 1.432518934
+  }
+}

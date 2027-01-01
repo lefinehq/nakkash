@@ -56,16 +56,14 @@ pub(crate) fn spotlight(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let inner_cone = half_cone * (1.0 - 0.5 * softness);
     let outer_cone = half_cone * (1.0 + 0.5 * softness);
 
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let width = usize::from(pixels.width());
     for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
         let a = pixel[3];
         if a <= 0.0 {
             continue;
         }
-        let gx = (i % width) as f64 + 0.5;
-        let gy = (i / width) as f64 + 0.5;
-        let lp = back * Point::new(gx, gy);
+        let lp = back.pixel(i % width, i / width);
         let rx = lp.x as f32 - lx;
         let ry = lp.y as f32 - ly;
         let rz = -z_h;
@@ -206,16 +204,14 @@ pub(crate) fn vignette(pixels: &mut Pixels, values: &[ParamValue], space: &Space
         }
     };
 
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let width = usize::from(pixels.width());
     for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
         let a = pixel[3];
         if a <= 0.0 {
             continue;
         }
-        let gx = (i % width) as f64 + 0.5;
-        let gy = (i / width) as f64 + 0.5;
-        let lp = back * Point::new(gx, gy);
+        let lp = back.pixel(i % width, i / width);
         let drop = falloff.at([lp.x as f32, lp.y as f32]) * amount;
         let mut factor = (1.0 - drop).max(0.0);
         if pin_highlights > 0.0 && factor < 1.0 {
@@ -462,7 +458,7 @@ pub(crate) fn timecode(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     let bx1 = x0 + total_w + pad;
     let by1 = y0 + total_h + pad * 0.7;
 
-    let back = space.transform.inverse();
+    let back = space.to_layer();
     let width = usize::from(pixels.width());
     let height = usize::from(pixels.height());
 
@@ -501,7 +497,7 @@ pub(crate) fn timecode(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     let data = pixels.data_mut();
     for gy in gy0..gy1 {
         for gx in gx0..gx1 {
-            let lp = back * Point::new(gx as f64 + 0.5, gy as f64 + 0.5);
+            let lp = back.pixel(gx, gy);
             let lx = lp.x as f32;
             let ly = lp.y as f32;
             if lx < bx0 || lx > bx1 || ly < by0 || ly > by1 {
@@ -538,6 +534,41 @@ pub(crate) fn timecode(pixels: &mut Pixels, values: &[ParamValue], space: &Space
             }
         }
     }
+}
+
+/// Whether `spotlight` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D502]).
+///
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn spotlight_steep(values: &[ParamValue]) -> bool {
+    let cone_deg = number(values, 3).clamp(0.0, 360.0);
+    let light_rgb = rgb(values, 5);
+    let intensity = number(values, 6).max(0.0);
+    let render = choice(values, 7);
+    let max_rgb = light_rgb[0].max(light_rgb[1]).max(light_rgb[2]);
+    matches!(render, 0 | 2) && cone_deg.to_radians() > 1e-5 && intensity > 0.0 && max_rgb > 0.0
+}
+
+/// Whether `vignette` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D502]).
+///
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn vignette_steep(values: &[ParamValue]) -> bool {
+    let amount = number(values, 0);
+    let fov_deg = number(values, 1).clamp(0.0, 120.0);
+    let frame = choice(values, 7) == 1;
+    amount < -1e-6 && (frame || fov_deg > 1e-4)
+}
+
+/// Whether `cartoon` amplifies 8-bit input rounding past `fast` quality's
+/// two-level bound ([D502]).
+///
+/// [D502]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D502-steep-lighting-stylize-matte-and-map-effects-draw-their-input-in-floats.md
+pub(crate) fn cartoon_steep(values: &[ParamValue]) -> bool {
+    let edge_opacity = number(values, 7).clamp(0.0, 1.0);
+    let edge_enhancement = number(values, 8).clamp(-100.0, 100.0);
+    let render = choice(values, 11);
+    render != 2 || (edge_opacity > 0.0 && edge_enhancement > -100.0)
 }
 
 #[cfg(test)]

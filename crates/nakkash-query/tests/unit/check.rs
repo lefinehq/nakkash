@@ -1486,6 +1486,80 @@ fn a_camera_off_the_canvas_is_not_checked(#[case] layers: &str) {
     );
 }
 
+/// A light is not measured by the layout rules: it draws nothing, and its
+/// world transform holds its 3D orientation, so a 2D fix line computed for
+/// it fails to clear or moves it further off (`relation-fix-clears-light-19`,
+/// [D503]).
+#[rstest]
+#[case::point_light_with_orient_and_anchor(
+    r#"{"id":"l1","light":"point","at":"center 300","anchor":[62.01,89.18],"orient":[-120,-158,86]}"#
+)]
+#[case::directional_light_with_tilt_and_target(
+    r#"{"id":"l1","light":"directional","at":"center -100","rotate-x":-11,"target-z":0}"#
+)]
+#[case::spot_light_with_orient(
+    r#"{"id":"l1","light":"spot","position":[-50,300],"orient":[45,-120,30]}"#
+)]
+#[case::ambient_light_parented_to_rising_rect(
+    r#"{"id":"l0","rect":"133x41","out":"rise 19f"},{"id":"l1","light":"ambient","parent":"l0","at":"center 300","anchor":[9.06,31.66],"orient":[-71,62,167]}"#
+)]
+fn a_light_off_the_canvas_is_not_checked(#[case] layers: &str) {
+    let r = check_json(&format!(
+        r#"{{"nakkash":1,"size":"168x252","dur":"1s","layers":[{layers}]}}"#
+    ));
+    assert!(
+        r.violations
+            .iter()
+            .all(|v| v.address.to_string() != "l1"
+                || !matches!(v.code, Code::Offscreen | Code::Unsafe)),
+        "{:?}",
+        r.violations
+    );
+}
+
+#[test]
+fn a_filter_layer_off_the_canvas_is_not_checked() {
+    let r = check_json(
+        r#"{"nakkash":1,"size":"168x252","dur":"1s","layers":[{"id":"l1","position":[500,500],"fx":[{"tint":0.5}]}]}"#,
+    );
+    assert!(
+        r.violations
+            .iter()
+            .all(|v| !matches!(v.code, Code::Offscreen | Code::Unsafe)),
+        "{:?}",
+        r.violations
+    );
+}
+
+#[test]
+fn an_offscreen_light_does_not_hide_an_offscreen_rect_fix() {
+    let scene = r#"{"nakkash":1,"size":"200x200","dur":"1s","layers":[{"id":"l1","light":"point","at":"center 300","orient":[-120,-158,86]},{"id":"box","rect":"40x40","at":"210 100"}]}"#;
+    let r = check_json(scene);
+    assert!(
+        r.violations
+            .iter()
+            .all(|v| v.address.to_string() != "l1"
+                || !matches!(v.code, Code::Offscreen | Code::Unsafe)),
+        "{:?}",
+        r.violations
+    );
+    let rect = r
+        .violations
+        .iter()
+        .find(|v| v.address.to_string() == "box" && v.code == Code::Offscreen)
+        .expect("offscreen rect finding");
+    let fix = rect.fix.as_deref().expect("a fix hint for the rect");
+    let after = edited(scene, fix);
+    assert!(
+        after
+            .violations
+            .iter()
+            .all(|v| !matches!(v.code, Code::Offscreen | Code::Unsafe)),
+        "{:?}",
+        after.violations
+    );
+}
+
 // A layer whose mask keeps only what is on the canvas does not run off it
 // ([D132]); without the mask it does.
 #[rstest]

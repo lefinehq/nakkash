@@ -18,7 +18,9 @@
 
 use std::f32::consts::TAU;
 
-use vello_cpu::kurbo::{Affine, Point};
+use vello_cpu::kurbo::Point;
+
+use crate::ToLayer;
 
 use crate::blur::{self, Edges};
 use crate::colour::number;
@@ -47,7 +49,7 @@ const LUMA: [f32; 3] = [0.299, 0.587, 0.114];
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Grain {
     /// From pixels of the grid back to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The grain's standard deviation, in levels from 0 to 1, before it is
     /// softened.
     pub amount: f32,
@@ -149,7 +151,7 @@ pub(crate) fn grain_plan(values: &[ParamValue], space: &Space) -> Grain {
     )]
     let seed = number(values, 7).round() as u32;
     Grain {
-        back: space.transform.inverse(),
+        back: space.to_layer(),
         amount: number(values, 0),
         size,
         sigma: scale.map(|s| softness * s),
@@ -182,7 +184,7 @@ fn field(plan: &Grain, width: usize, height: usize) -> (Pixels, [usize; 2]) {
             (i % size[0]) as f64 - pad[0] as f64 + 0.5,
             (i / size[0]) as f64 - pad[1] as f64 + 0.5,
         );
-        *value = plan.normals(plan.cell(plan.back * at));
+        *value = plan.normals(plan.cell(plan.back.point(at)));
     });
     blur::gaussian(&mut field, plan.sigma, Edges::Transparent);
     (field, pad)

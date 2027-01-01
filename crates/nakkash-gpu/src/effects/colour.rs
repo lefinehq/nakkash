@@ -613,7 +613,7 @@ impl Gpu {
         let place = Affine::translate((-0.5 - origin[0], -0.5 - origin[1]))
             * matte.area.transform
             * lay
-            * test.back
+            * test.back.affine()
             * Affine::translate((0.5, 0.5));
         let finite = test.back.is_finite() && place.is_finite();
         if !finite && !matte.composite {

@@ -122,7 +122,8 @@ impl Lowering<'_> {
         let pivot = [
             x.scaled(width / unit[0], (width / 2.0 - origin[0]) / unit[0]),
             y.scaled(-width / unit[1], (height / 2.0 - origin[1]) / unit[1]),
-            z.scaled(-width, 0.0),
+            // In shares of the height, as the side down is ([D507]).
+            z.scaled(-width / unit[1], 0.0),
         ];
         let pivot = self.stream(&pivot.each_ref(), Kind::Straight, |v| {
             Kept::Vector3([v[0], v[1], v[2]])

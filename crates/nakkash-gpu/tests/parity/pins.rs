@@ -193,3 +193,174 @@ fn pinned_frames_draw_within_a_level_of_the_cpu() {
         assert!(worst <= 1, "{name}: frames differ by {worst} levels");
     }
 }
+
+#[test]
+fn adjusting_displacement_map_reading_off_frame_matches_cpu() {
+    if gpu().is_none() {
+        return;
+    }
+    let map = fill(
+        Rect::new(0.0, 0.0, 128.0, 96.0).to_path(0.1),
+        Color::rgba(0.0, 0.0, 0.0, 1.0),
+    );
+    let oversized = fill(
+        Rect::new(0.0, -32.0, 128.0, 128.0).to_path(0.1),
+        Color::rgba(0.15, 0.65, 0.9, 1.0),
+    );
+    let displace = Effect::new(
+        "displacement-map",
+        &[
+            ("horizontal", ParamValue::Number(0.0)),
+            ("vertical", ParamValue::Number(18.0)),
+            ("vertical-from", ParamValue::Choice(1)),
+            ("edges", ParamValue::Choice(0)),
+        ],
+    )
+    .unwrap()
+    .with_input(map);
+    let frame = Frame {
+        background: Some(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+        nodes: vec![
+            oversized,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 128.0, 96.0)),
+                effects: vec![displace],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let worst = largest(&frame, 128, 96);
+    eprintln!("adjusting displacement off-frame: largest {worst} levels");
+    assert!(worst <= 1, "frames differ by {worst} levels");
+}
+
+#[test]
+fn widened_adjusting_layer_with_isolated_repeat_blur_matches_cpu() {
+    if gpu().is_none() {
+        return;
+    }
+    let solid = fill(
+        Rect::new(0.0, 0.0, 128.0, 96.0).to_path(0.1),
+        Color::rgba(0.1, 0.1, 0.15, 1.0),
+    );
+    let off_frame = fill(
+        Rect::new(0.0, -32.0, 128.0, 0.0).to_path(0.1),
+        Color::rgba(0.9, 0.6, 0.1, 1.0),
+    );
+    let mask_region = || {
+        vec![fill(
+            Rect::new(0.0, 0.0, 128.0, 96.0).to_path(0.1),
+            Color::rgba(1.0, 1.0, 1.0, 1.0),
+        )]
+    };
+
+    // Case 1: GPU-accelerated `gaussian-blur` (`edges: repeat`) beneath a
+    // widening `glow` adjusting layer.
+    let repeat_gaussian = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(24.0)),
+            ("edges", ParamValue::Choice(1)),
+        ],
+    )
+    .unwrap();
+    let glow = Effect::new(
+        "glow",
+        &[
+            ("threshold", ParamValue::Number(0.0)),
+            ("radius", ParamValue::Number(28.0)),
+            ("intensity", ParamValue::Number(1.0)),
+        ],
+    )
+    .unwrap();
+    let gpu_case = Frame {
+        background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        nodes: vec![
+            solid.clone(),
+            off_frame.clone(),
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 128.0, 96.0)),
+                effects: vec![repeat_gaussian],
+                adjust: true,
+                ..Layer::new(mask_region())
+            }),
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 128.0, 96.0)),
+                effects: vec![glow],
+                adjust: true,
+                ..Layer::new(mask_region())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let worst_gpu = largest(&gpu_case, 128, 96);
+    eprintln!("isolated repeat gaussian-blur under glow: largest {worst_gpu} levels");
+    assert!(
+        worst_gpu <= 1,
+        "gpu-kernel case differs by {worst_gpu} levels"
+    );
+
+    // Case 2: CPU-fallback `radial-blur` (`edges: repeat`) + `composite-original`
+    // beneath a widening `displacement-map` adjusting layer.
+    let map = fill(
+        Rect::new(0.0, 0.0, 128.0, 96.0).to_path(0.1),
+        Color::rgba(0.0, 0.0, 0.0, 1.0),
+    );
+    let radial_repeat = Effect::new(
+        "radial-blur",
+        &[
+            ("amount", ParamValue::Number(36.0)),
+            ("center", ParamValue::Point([64.0, 48.0])),
+            ("stretch", ParamValue::Choice(1)),
+            ("edges", ParamValue::Choice(1)),
+        ],
+    )
+    .unwrap();
+    let composite_screen = Effect::new(
+        "composite-original",
+        &[
+            ("opacity", ParamValue::Number(1.0)),
+            ("mode", ParamValue::Choice(3)),
+        ],
+    )
+    .unwrap();
+    let displace = Effect::new(
+        "displacement-map",
+        &[
+            ("horizontal", ParamValue::Number(0.0)),
+            ("vertical", ParamValue::Number(18.0)),
+            ("vertical-from", ParamValue::Choice(1)),
+            ("edges", ParamValue::Choice(0)),
+        ],
+    )
+    .unwrap()
+    .with_input(map);
+    let fallback_case = Frame {
+        background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        nodes: vec![
+            solid,
+            off_frame,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 128.0, 96.0)),
+                effects: vec![radial_repeat, composite_screen],
+                adjust: true,
+                ..Layer::new(mask_region())
+            }),
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 128.0, 96.0)),
+                effects: vec![displace],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let worst_fallback = largest(&fallback_case, 128, 96);
+    eprintln!("isolated radial-blur under displacement: largest {worst_fallback} levels");
+    assert!(
+        worst_fallback <= 1,
+        "cpu-fallback case differs by {worst_fallback} levels"
+    );
+}

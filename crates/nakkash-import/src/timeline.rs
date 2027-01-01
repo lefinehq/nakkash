@@ -11,6 +11,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use kurbo::{CubicBez, ParamCurveArclen, Point};
 
 use crate::layered::groups;
+use crate::map::SHADOW_SNAP;
 use crate::model::{
     BlendMode, Child, Color, Control, Ease, EffectDefinition, Footage, Group, Interpolation,
     Keyframe, Layer, LayerKind, MaskSettings, Parameter, Path, Property, Source, Span, Stream,
@@ -268,6 +269,7 @@ impl Dip {
             pixel_aspect: 1.0,
             frame_rate: 0.0,
             duration: 0.0,
+            alpha: crate::model::AlphaMode::Straight,
             source: Source::Solid {
                 color: Color {
                     r: level,
@@ -319,6 +321,7 @@ pub(crate) fn shadow(color: Color, opacity: f64, angle: f64, distance: f64, blur
             parameter(3, Value::Number(angle)),
             parameter(4, Value::Number(distance)),
             parameter(5, Value::Number(blur)),
+            property(SHADOW_SNAP, Value::Number(0.0)),
         ],
     )
 }

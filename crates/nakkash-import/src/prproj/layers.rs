@@ -875,6 +875,7 @@ impl<'p> Lowering<'p> {
             pixel_aspect: media.pixel_aspect,
             frame_rate: media.frame_rate,
             duration: media.duration,
+            alpha: crate::model::AlphaMode::Straight,
             source: match &media.kind {
                 MediaKind::File { path } if path.is_empty() => Source::File { path: None },
                 MediaKind::File { path } => Source::File {

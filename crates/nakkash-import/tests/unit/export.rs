@@ -229,8 +229,16 @@ fn a_point_keeps_the_projects_depth_and_a_percent_scales_back() {
 fn a_depth_goes_back_as_the_third_number_and_an_orientation_whole() {
     let template = Value::Vector3([1.0, 2.0, 7.0]);
     assert_eq!(
-        project_value(&json!(-300), Convert::Depth, &template),
+        project_value(&json!(-300), Convert::Depth(1.0), &template),
         Ok(Value::Vector3([1.0, 2.0, -300.0]))
+    );
+    assert_eq!(
+        project_value(&json!(243), Convert::Depth(100.0), &template),
+        Ok(Value::Vector3([1.0, 2.0, 2.43]))
+    );
+    assert_eq!(
+        project_value(&json!(196), Convert::Depth(1080.0), &template),
+        Ok(Value::Vector3([1.0, 2.0, 196.0 / 1080.0]))
     );
     assert_eq!(
         project_value(&json!([0, 90, 45]), Convert::Angles, &template),

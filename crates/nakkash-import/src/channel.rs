@@ -748,6 +748,23 @@ fn together(moving: &[&[Knot]], from: usize, leaving: bool, rate: f64) -> Eased 
     (Interpolation::Bezier, vec![ease])
 }
 
+/// The ease of a point from the key at `i` to the next, as the share of the
+/// way it states ([`Keyframe::progress`]), when it leads the point past an
+/// end of its line: a speed along a line never does ([D436]), and the
+/// numbers of a point are splines here, which may.
+///
+/// [D436]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D436-an-imported-point-does-not-leave-its-path.md
+fn passing(moving: &[&[Knot]], i: usize) -> Vec<[f64; 4]> {
+    if i + 1 >= moving[0].len() || moving[0][i].leaves == Side::Hold {
+        return Vec::new();
+    }
+    let within = |share: f64| (-ALIKE..=1.0 + ALIKE).contains(&share);
+    match shared(moving, i) {
+        Some(ease) if !within(ease[1]) || !within(ease[3]) => vec![ease],
+        _ => Vec::new(),
+    }
+}
+
 /// The key at `i` of a value of `channels`, of which `moving` have keys, at
 /// the same frames.
 fn keyframe(
@@ -777,6 +794,10 @@ fn keyframe(
     };
     let (in_interpolation, in_ease) = side(i.checked_sub(1), false);
     let (out_interpolation, out_ease) = side(Some(i), true);
+    let progress = match kind {
+        Kind::Along => passing(moving, i),
+        _ => Vec::new(),
+    };
     Keyframe {
         time: clock.seconds(lead[i].frame),
         value,
@@ -788,7 +809,7 @@ fn keyframe(
         continuous: false,
         auto_bezier: false,
         roving: false,
-        progress: Vec::new(),
+        progress,
     }
 }
 

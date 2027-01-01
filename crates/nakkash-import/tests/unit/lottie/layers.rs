@@ -236,6 +236,15 @@ fn a_layer_turned_in_space_is_seen_without_perspective() {
 }
 
 #[test]
+fn the_depth_of_an_anchor_is_in_px() {
+    let scene = scene(json!([
+        {"ty": 1, "nm": "Turned", "ddd": 1, "sw": 40, "sh": 20, "sc": "#fff", "ip": 0, "op": 60,
+         "ks": {"ry": {"k": 60}, "a": {"k": [20, 10, 30]}}},
+    ]));
+    assert_eq!(layer(&scene, "turned")["anchor-z"], 30);
+}
+
+#[test]
 fn the_first_frame_is_the_one_the_animation_starts_on() {
     let mut file = of(
         json!([{"ty": 3, "nm": "A", "ip": 0, "op": 90, "ks": {"o": {"k": [

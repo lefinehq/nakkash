@@ -212,6 +212,7 @@ impl<'p> Lowering<'p> {
                 pixel_aspect: asset.pixel_aspect,
                 frame_rate: asset.frame_rate,
                 duration: asset.runs(),
+                alpha: crate::model::AlphaMode::Straight,
                 source: Source::File {
                     path: asset.path.clone().filter(|path| !path.is_empty()),
                 },
@@ -255,6 +256,7 @@ impl<'p> Lowering<'p> {
                 pixel_aspect: 1.0,
                 frame_rate: 0.0,
                 duration: 0.0,
+                alpha: crate::model::AlphaMode::Straight,
                 source: Source::Solid { color },
             }),
         )

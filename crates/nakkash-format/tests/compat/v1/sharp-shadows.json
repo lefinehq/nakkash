@@ -1,0 +1,4 @@
+{"nakkash":1,"size":"200x100","fps":24,"dur":"1s","bg":"#FFFFFF","layers":[
+{"id":"snapped","rect":"40x40","at":"50 50","fill":"#FF5A1F","fx":[{"drop-shadow":5,"color":"#101010","snap":"px","anim":{"distance":"5 -> 12.5 @0-1s"}}]},
+{"id":"exact","rect":"40x40","at":"150 50","fill":"#FF5A1F","fx":[{"drop-shadow":5,"color":"#101010","snap":"off","anim":{"distance":"5 -> 12.5 @0-1s"}}]}
+]}

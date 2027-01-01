@@ -21,7 +21,9 @@
 
 use nakkash_format::{Diagnostic, Result};
 
-use vello_cpu::kurbo::{Affine, Point, Rect};
+use vello_cpu::kurbo::Rect;
+
+use crate::ToLayer;
 
 use crate::blend::BlendMode;
 use crate::colour::{choice, number, rgb};
@@ -128,6 +130,37 @@ impl Operation {
             .ok_or_else(|| {
                 Diagnostic::unknown("operation", name, OPERATIONS.iter().map(|s| s.name))
             })
+    }
+
+    /// Maximum change in output per change in the `over` input.
+    pub(crate) fn over_slope(self) -> f32 {
+        match self {
+            Operation::Blend(mode) => mode.slope(),
+            Operation::Dissolve => f32::INFINITY,
+            Operation::Replace | Operation::PremultipliedOver | Operation::AlphaAdd => 1.0,
+        }
+    }
+
+    /// Maximum change in output per change in the `under` input.
+    pub(crate) fn under_slope(self) -> f32 {
+        match self {
+            Operation::Blend(mode) => mode.below_slope(),
+            Operation::Replace => 0.0,
+            Operation::Dissolve | Operation::PremultipliedOver | Operation::AlphaAdd => 1.0,
+        }
+    }
+
+    /// Whether combining two inputs derived from the same layer amplifies
+    /// 8-bit input rounding past a level (combined sensitivity > 1).
+    pub(crate) fn steep_self(self) -> bool {
+        match self {
+            Operation::Replace
+            | Operation::Blend(BlendMode::Normal | BlendMode::Darken | BlendMode::Lighten) => false,
+            Operation::Blend(_)
+            | Operation::Dissolve
+            | Operation::PremultipliedOver
+            | Operation::AlphaAdd => true,
+        }
     }
 
     /// The operation's name: that of its first row in [`OPERATIONS`].
@@ -260,7 +293,7 @@ pub struct SolidComposite {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BoxCover {
     /// From pixels of the grid to the layer's own coordinates.
-    pub back: Affine,
+    pub back: ToLayer,
     /// The box, in the layer's own coordinates.
     pub bounds: Rect,
     /// How far the layer's x and y move for one px of the grid.
@@ -270,8 +303,8 @@ pub struct BoxCover {
 impl BoxCover {
     /// The cover of the box of `space`, if it has one.
     pub(crate) fn of(space: &Space) -> Option<BoxCover> {
-        let back = space.transform.inverse();
-        let [a, b, c, d, ..] = back.as_coeffs();
+        let back = space.to_layer();
+        let [a, b, c, d] = back.linear();
         space.bounds.map(|bounds| BoxCover {
             back,
             bounds,
@@ -282,7 +315,7 @@ impl BoxCover {
     /// How much of the pixel `at` (column, row) the box covers, 0 to 1.
     pub fn at(&self, [x, y]: [u32; 2]) -> f32 {
         let (r, [gx, gy]) = (self.bounds, self.step);
-        let q = self.back * Point::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        let q = self.back.pixel(x as usize, y as usize);
         let side = |from: f64, to: f64, at: f64, g: f64| {
             let (near, far) = ((at - from) / g, (to - at) / g);
             (near.min(0.5) + far.min(0.5)).clamp(0.0, 1.0)
@@ -355,6 +388,19 @@ pub(crate) const COMPOSITE_MODES: &[&str] = &[
     "alpha-add",
     "premultiplied-over",
 ];
+
+/// Whether `composite-original` in `mode` (with `rgb_only`) amplifies
+/// 8-bit rounding of the layer's pixels past a level.
+pub(crate) fn composite_original_steep(mode: &str, rgb_only: bool) -> bool {
+    match mode {
+        "copy" | "darken" | "lighten" => false,
+        "in-front" | "behind" => !rgb_only,
+        "linear-burn" | "vivid-light" | "pin-light" | "hard-mix" => true,
+        other => Operation::named(other)
+            .map(Operation::steep_self)
+            .unwrap_or(false),
+    }
+}
 
 /// `composite`: blends the layer's pre-effect `original` back with `pixels`.
 pub(crate) fn composite_original(

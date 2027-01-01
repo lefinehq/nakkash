@@ -314,6 +314,8 @@ struct ParagraphRecord {
     auto_hyphenate: bool,
     #[serde(rename = "29")]
     every_line_composer: bool,
+    #[serde(rename = "35", default)]
+    composer: i64,
 }
 
 /// A character style; the spec's table of character keys.
@@ -562,6 +564,7 @@ impl ParagraphRecord {
             leading_type: self.leading_type.into(),
             auto_hyphenate: self.auto_hyphenate,
             every_line_composer: self.every_line_composer,
+            composer: self.composer.into(),
         }
     }
 }

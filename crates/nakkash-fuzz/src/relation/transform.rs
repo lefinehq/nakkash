@@ -224,12 +224,14 @@ pub fn translate(scene: &Value) -> Option<Other> {
 /// The effects `supersample` leaves out, each with why: what they draw
 /// depends on the grid of px they run on, not only on the area the
 /// layer covers, so twice the px averaged is not the layer at its size.
-/// Measured on the first campaign's cases (D103): `bevel` and
-/// `polar-coordinates` hold the rule once their features are several px
-/// wide; `find-edges` holds it at no size ([D308]).
+/// Measured on the first campaign's cases (D103): `bevel`,
+/// `polar-coordinates` and `spherize` ([D392]) hold the rule once their
+/// features are several px wide; `find-edges` holds it at no size
+/// ([D308]).
 ///
 /// [D308]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D308-supersample-leaves-out-find-edges.md
-pub const ON_THE_GRID: [(&str, &str); 3] = [
+/// [D392]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D392-supersample-leaves-out-spherize.md
+pub const ON_THE_GRID: [(&str, &str); 4] = [
     (
         "bevel",
         "lights each px by the slope of the layer's alpha, taken from its \
@@ -253,6 +255,15 @@ pub const ON_THE_GRID: [(&str, &str); 3] = [
          layer (a 25x150 letter: a mean of 4.79 and 5.2 % past; the letter \
          ten times larger: 0.69 and 0.71 %)",
     ),
+    (
+        "spherize",
+        "resamples the disc off the grid and magnifies its middle by pi/2, \
+         which softens each edge by ~1.57 px of the grid it runs on: twice \
+         the px soften it half as much, past the rule where edges are a large \
+         share of a small frame (245x69 rect on 146x57 px: a mean of 1.12 and \
+         2.52 % past; 4 times larger: 0.30 and 0.62 %; 10 times: 0.07 and \
+         0.01 %)",
+    ),
 ];
 
 /// The shortest repeat of a dash pattern `supersample` compares, in the
@@ -269,8 +280,9 @@ pub const LEAST_DASH_REPEAT: f64 = 2.0;
 const DASH_KEYS: [&str; 6] = ["dash", "gap", "dash-2", "gap-2", "dash-3", "gap-3"];
 
 /// Whether `value`, any part of a scene, holds an effect of
-/// [`ON_THE_GRID`] or a stroke whose dash pattern repeats in less than
-/// [`LEAST_DASH_REPEAT`] or is animated.
+/// [`ON_THE_GRID`], a non-linear `channel-combiner`
+/// (`nonlinear_channel_combiner`), or a stroke whose dash pattern repeats in
+/// less than [`LEAST_DASH_REPEAT`] or is animated.
 fn drawn_on_the_grid(value: &Value) -> bool {
     match value {
         Value::Object(map) => {
@@ -282,6 +294,7 @@ fn drawn_on_the_grid(value: &Value) -> bool {
                         ON_THE_GRID
                             .iter()
                             .any(|(kind, _)| item.get(*kind).is_some())
+                            || item.as_object().is_some_and(nonlinear_channel_combiner)
                     })
                 });
             effect
@@ -324,6 +337,56 @@ fn point_lit_extrude(item: &Map<String, Value>) -> bool {
     item.contains_key("extrude") && item.get("light-type").and_then(Value::as_str) == Some("point")
 }
 
+/// Whether `item`, an effect in an `fx` list, is a `channel-combiner` whose
+/// conversion is non-linear or discontinuous across anti-aliased edge
+/// mixtures ([D498]).
+///
+/// Anti-aliasing at 1× mixes adjacent fills and strokes inside one pixel
+/// before `channel-combiner` runs, whereas at 2× the colours stay on
+/// separate subpixels and are averaged afterward. Non-linear and
+/// discontinuous modes — colour-space conversions other than `rgb-to-yuv`,
+/// scalar sources other than `{red, green, blue, luminance}` (and
+/// non-inverted `alpha` into `alpha`/`alpha-only`), HLS or alpha
+/// destinations (including the default `to: "lightness"`), and
+/// `solid-alpha: "on"` — jump by 100–253 levels along colour or alpha
+/// boundaries and break `supersample` on small frames (repro `2d91595d531d`:
+/// a mean of 0.52 at 1×, dropping to 0.25 at 2×, 0.06 at 4× and 0.02 at
+/// 10×). Linear modes commute with 2 × 2 averaging and stay compared.
+///
+/// [D498]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D498-supersample-leaves-out-non-linear-channel-combiner.md
+fn nonlinear_channel_combiner(item: &Map<String, Value>) -> bool {
+    let Some(from) = item.get("channel-combiner").and_then(Value::as_str) else {
+        return false;
+    };
+    if item.get("solid-alpha").and_then(Value::as_str) == Some("on") {
+        return true;
+    }
+    if from == "rgb-to-yuv" {
+        return false;
+    }
+    let to = item
+        .get("to")
+        .and_then(Value::as_str)
+        .unwrap_or("lightness");
+    let inverted = item.get("inverted").and_then(Value::as_str) == Some("on");
+    if from == "alpha" && !inverted && matches!(to, "alpha" | "alpha-only") {
+        return false;
+    }
+    let linear_from = matches!(from, "red" | "green" | "blue" | "luminance");
+    let linear_to = matches!(
+        to,
+        "red"
+            | "green"
+            | "blue"
+            | "red-only"
+            | "green-only"
+            | "blue-only"
+            | "lightness-only"
+            | "saturation-only"
+    );
+    !(linear_from && linear_to)
+}
+
 /// Whether the root's camera draws a 3D layer: one of the root, or of a
 /// composition a collapsed instance draws, through any chain of them.
 ///
@@ -355,15 +418,17 @@ const MOST_NESTING: usize = 64;
 
 /// Every root layer moved into a composition shown at twice its size on a
 /// canvas twice the size; none when the scene draws something of
-/// [`ON_THE_GRID`], dashes finer than [`LEAST_DASH_REPEAT`] or an extrusion
-/// a point light shades (`point_lit_extrude`), and none when its camera
-/// draws a 3D layer (`drawn_in_depth`). The instance
-/// collapses its composition, so its outlines are drawn at twice their
-/// size: an uncollapsed one, magnified, is drawn as its own px and
-/// resampled ([D122]), which is not the same
+/// [`ON_THE_GRID`], a non-linear `channel-combiner`
+/// (`nonlinear_channel_combiner`, [D498]), dashes finer than
+/// [`LEAST_DASH_REPEAT`] or an extrusion a point light shades
+/// (`point_lit_extrude`), and none when its camera draws a 3D layer
+/// (`drawn_in_depth`). The instance collapses its composition, so its
+/// outlines are drawn at twice their size: an uncollapsed one, magnified,
+/// is drawn as its own px and resampled ([D122]), which is not the same
 /// drawing at a finer grid.
 ///
 /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
+/// [D498]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D498-supersample-leaves-out-non-linear-channel-combiner.md
 pub fn supersample(scene: &Value) -> Option<Other> {
     if drawn_on_the_grid(scene) || drawn_in_depth(scene) {
         return None;
@@ -529,12 +594,16 @@ pub const MOST_LIGHT_GAIN: f64 = 2.0;
 /// The scene itself, to be drawn `fast`, unless an effect of [`GAINS`] in it
 /// is set past its most at any of its keys, its lights shade a layer by more
 /// than [`MOST_LIGHT_GAIN`], or it holds an effect of [`CUTS`] that reads a
-/// level or a `grade` steep near black.
+/// level, a `grade` steep near black, or a `glass` past its rounding gain
+/// ([D394]).
+///
+/// [D394]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D394-quality-leaves-out-glass-past-its-rounding-gain.md
 pub fn fast(scene: &Value) -> Option<Other> {
     if past_most(scene) > 1.0
         || light_gain(scene) > MOST_LIGHT_GAIN
         || cut_by_a_level(scene)
         || steep_near_black(scene)
+        || steep_glass(scene)
     {
         return None;
     }
@@ -608,6 +677,89 @@ fn steep_near_black(value: &Value) -> bool {
         Value::Array(items) => items.iter().any(steep_near_black),
         _ => false,
     }
+}
+
+/// Whether `value`, any part of a scene, holds a `glass` effect inside an
+/// `fx` list whose bump slope, refraction or lighting amplifies half a level
+/// of 8-bit input rounding past two levels ([D394]).
+///
+/// [D394]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D394-quality-leaves-out-glass-past-its-rounding-gain.md
+fn steep_glass(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            let hit = map
+                .get(key::FX)
+                .and_then(Value::as_array)
+                .is_some_and(|fx| {
+                    fx.iter().any(|item| {
+                        item.as_object()
+                            .is_some_and(|obj| obj.contains_key("glass") && glass_past_rule(obj))
+                    })
+                });
+            hit || map.values().any(steep_glass)
+        }
+        Value::Array(items) => items.iter().any(steep_glass),
+        _ => false,
+    }
+}
+
+/// The rest value of `glass` parameter `name` from `nakkash_format::item::GLASS`,
+/// or `fallback` if absent.
+fn glass_rest(name: &str, fallback: f64) -> f64 {
+    nakkash_format::item::GLASS
+        .rows
+        .iter()
+        .find(|spec| spec.name == name)
+        .and_then(|spec| match spec.rest {
+            Rest::Value(nakkash_format::Value::Number(n)) => Some(n),
+            _ => None,
+        })
+        .unwrap_or(fallback)
+}
+
+/// Whether a single `glass` effect's worst-case written or animated settings
+/// amplify half a level of 8-bit input rounding past `quality`'s 2-level rule
+/// ([D394]).
+///
+/// [D394]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D394-quality-leaves-out-glass-past-its-rounding-gain.md
+fn glass_past_rule(item: &Map<String, Value>) -> bool {
+    let max_abs = |param: &str, fallback: f64| -> f64 {
+        values_of(item, "glass", param)
+            .map(f64::abs)
+            .reduce(f64::max)
+            .unwrap_or_else(|| glass_rest(param, fallback).abs())
+    };
+    let max_pos = |param: &str, fallback: f64| -> f64 {
+        values_of(item, "glass", param)
+            .map(|v| v.max(0.0))
+            .reduce(f64::max)
+            .unwrap_or_else(|| glass_rest(param, fallback).max(0.0))
+    };
+    let min_clamped = |param: &str, fallback: f64, lo: f64, hi: f64| -> f64 {
+        values_of(item, "glass", param)
+            .map(|v| v.clamp(lo, hi))
+            .reduce(f64::min)
+            .unwrap_or_else(|| glass_rest(param, fallback).clamp(lo, hi))
+    };
+
+    let height = max_abs("height", 20.0);
+    let softness = min_clamped("softness", 20.0, 0.0, 500.0);
+    let displacement = max_abs("displacement", 100.0);
+    let light_intensity = max_pos("light-intensity", 1.0);
+    let ambient = max_pos("ambient", 0.2);
+    let diffuse = max_pos("diffuse", 0.8);
+    let specular = max_pos("specular", 0.4);
+    let roughness = min_clamped("roughness", 0.05, 0.005, 1.0);
+
+    let direct_levels = 0.5 * (ambient + (diffuse + specular) * light_intensity);
+    let sigma = softness * 0.35 * 0.3;
+    let normal_step = height * 0.25 / (1.0 + 1.25 * sigma);
+    let shininess = (2.0 / (roughness * roughness)).clamp(2.0, 256.0);
+    let refract_levels = 0.5 * normal_step * displacement * 0.25;
+    let shade_slope_levels = normal_step
+        * (diffuse + specular * (shininess / std::f64::consts::E).sqrt())
+        * light_intensity;
+    direct_levels + refract_levels + shade_slope_levels > 2.0
 }
 
 /// The most gain the lights of `scene` give any lit layer's colour, at any

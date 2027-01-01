@@ -240,6 +240,11 @@ const fn number_row(
 /// gives: points move along the axis, turned `axis` degrees clockwise from
 /// across, in proportion to how far they stand from it, so with the axis at
 /// 0 a positive skew leans a top forward (to the right, as an italic does).
+/// Projects count the axis the other way, and an import writes its opposite
+/// ([D452], [D520]).
+///
+/// [D452]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D452-what-the-originals-own-frames-of-small-projects-settle.md
+/// [D520]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D520-the-skew-axis-of-a-group-and-of-letters-stays-clockwise.md
 /// The skew is held within -85 and 85 degrees, where the slant stays finite.
 pub fn slant(skew: f64, axis: f64) -> kurbo::Affine {
     if skew == 0.0 {
@@ -254,8 +259,8 @@ pub fn slant(skew: f64, axis: f64) -> kurbo::Affine {
 
 /// The shear the transform effect's `skew` of `skew` degrees across
 /// `skew-axis` `axis` gives: across the axis turned `axis` degrees
-/// clockwise, points move down the axis's normal in proportion to how far
-/// along it they stand, so with the axis at 0 a positive skew moves the
+/// counter-clockwise, points move down the axis's normal in proportion to how
+/// far along it they stand, so with the axis at 0 a positive skew moves the
 /// right side down. The skew is held within -85 and 85 degrees.
 pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
     if skew == 0.0 {
@@ -719,7 +724,7 @@ const TRANSFORM_EFFECT_ROWS: [PropertySpec; 7] = transform!(
         "skew-axis",
         0.0,
         None,
-        "the direction `skew` shears across, in degrees clockwise",
+        "the direction `skew` shears across, in degrees counter-clockwise",
     ),
 );
 

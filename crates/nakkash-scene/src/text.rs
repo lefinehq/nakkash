@@ -10,8 +10,8 @@ use nakkash_format::Result;
 use crate::animate::Parts;
 use nakkash_format::key::{ANIM, FONT, RUNS, TEXT};
 use nakkash_format::text::{
-    Align, BoxAround, Caps, CharacterStyle, Kerning, Leading, MissingGlyphs, Outlines, Script,
-    TextBox, TextContent, TextFit,
+    Align, BoxAround, Caps, CharacterStyle, Composer, Kerning, Leading, MissingGlyphs, Outlines,
+    Script, TextBox, TextContent, TextFit,
 };
 use nakkash_text::{
     Fit, FontAsk, FontQuery, FontSet, Line, Slant, StyledRun, StyledText, TextFrame, TextLayout,
@@ -321,6 +321,10 @@ fn styled(content: &TextContent, fonts: &FontSet) -> StyledText {
                 space_before: p.space_before,
                 space_after: p.space_after,
                 auto_leading: p.auto_leading,
+                composer: match p.composer {
+                    Composer::Latin => nakkash_text::Composer::Latin,
+                    Composer::MultiScript => nakkash_text::Composer::MultiScript,
+                },
             })
             .collect(),
         frame: match content.frame {

@@ -109,6 +109,8 @@ pub struct ParagraphStyle {
     pub auto_hyphenate: bool,
     /// Whether lines are composed together (else one at a time).
     pub every_line_composer: bool,
+    /// Which text layout composer shaped the paragraph (`/35` in `LIST:btdk`).
+    pub composer: Composer,
 }
 
 /// The style of a run of characters.
@@ -220,6 +222,16 @@ coded! {
         Roman = 0,
         /// From the top of one line to the top of the next.
         Japanese = 1,
+    }
+}
+
+coded! {
+    /// Which text layout composer shaped the paragraph (`/35` in `LIST:btdk`).
+    pub enum Composer: i64 {
+        /// The standard Latin composer.
+        Latin = 0,
+        /// The multi-script composer.
+        MultiScript = 1,
     }
 }
 

@@ -159,7 +159,7 @@ fn keys_carry_over_where_the_ease_can_be_stated(
     let (x, y) = (eased(-10.0, 50.0, x), eased(8.0, 4.0, y));
     let made = stream(&[&x, &y], kind, CLOCK, &mut Budget(1000), pair);
     assert_eq!(keys_of(&made).len() == 2, carried);
-    if kind == Kind::Numbers || !carried {
+    if matches!(kind, Kind::Numbers | Kind::Along) || !carried {
         assert!(farthest(&[&x, &y], kind) < 1e-3);
     }
 }
@@ -172,6 +172,21 @@ fn a_point_goes_along_its_line_at_the_speed_of_both_sides() {
     // 50 px in 0.8 s, -0.4 of the way over a fifth of the time.
     assert!((ease.speed + 0.4 / 0.2 * 50.0 / 0.8).abs() < 1e-9);
     assert!((ease.influence - 0.2).abs() < 1e-9);
+}
+
+#[test]
+fn a_point_states_the_way_where_it_passes_an_end_of_its_line() {
+    let across = |ease: [f64; 4]| {
+        let (x, y) = (eased(0.0, 30.0, ease), eased(0.0, 40.0, ease));
+        let made = stream(&[&x, &y], Kind::Along, CLOCK, &mut Budget(0), pair);
+        keys_of(&made)[0].progress.clone()
+    };
+    let passes = across(UNEVEN);
+    assert_eq!(passes.len(), 1);
+    for (got, stated) in passes[0].iter().zip(UNEVEN) {
+        assert!((got - stated).abs() < 1e-9, "{passes:?}");
+    }
+    assert_eq!(across(LEVEL_OUT), Vec::<[f64; 4]>::new());
 }
 
 #[test]

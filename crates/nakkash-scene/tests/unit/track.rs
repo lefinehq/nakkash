@@ -229,6 +229,31 @@ fn an_overshooting_spatial_ease_carries_on_past_the_end() {
 }
 
 #[test]
+fn a_speed_may_carry_a_point_past_both_ends_of_its_path() {
+    // A tenth of a second at 1000 px a second is 100 px back, and as much
+    // past the end.
+    let back = Curve::Speed {
+        out_speed: -1000.0,
+        out_reach: 0.1,
+        in_speed: -1000.0,
+        in_reach: 0.1,
+    };
+    let t = Track::new(
+        ValueType::Point,
+        vec![
+            key(0.0, p(0.0, 0.0), back),
+            KeySpec::linear(10.0, p(100.0, 0.0)),
+        ],
+        10.0,
+        true,
+    );
+    let at = |frame: f64| t.sample(frame).as_point().unwrap()[0];
+    assert!(at(1.0) < -5.0, "{}", at(1.0));
+    assert!((at(5.0) - 50.0).abs() < 1e-6, "{}", at(5.0));
+    assert!(at(9.0) > 105.0, "{}", at(9.0));
+}
+
+#[test]
 fn keys_are_sorted_stably() {
     let t = numbers(vec![
         KeySpec::linear(5.0, n(1.0)),

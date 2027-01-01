@@ -59,6 +59,7 @@ expression: text
     "crop",
     "continuous",
     "fit",
+    "alpha",
     "frame-rate",
     "cutout",
     "tracks",
@@ -3318,7 +3319,7 @@ expression: text
           "range": null,
           "broadcast": false,
           "spatial": false,
-          "doc": "the direction `skew` shears across, in degrees clockwise"
+          "doc": "the direction `skew` shears across, in degrees counter-clockwise"
         }
       ],
       "settings": [],
@@ -6940,7 +6941,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "twirl extent as a percentage of the layer's half-diagonal"
+          "doc": "twirl extent as a percentage of the layer's longer side"
         },
         {
           "name": "center",
@@ -13147,6 +13148,15 @@ expression: text
           ],
           "default": "shown",
           "doc": "whether the layer is drawn over its shadow, or only the shadow"
+        },
+        {
+          "name": "snap",
+          "choices": [
+            "off",
+            "px"
+          ],
+          "default": "off",
+          "doc": "whether a shadow without softness moves by whole px of the layer, cut towards 0 on each axis"
         }
       ],
       "input": null,
@@ -18174,6 +18184,12 @@ expression: text
       "name": "auto-leading",
       "form": "a number, at least 0",
       "doc": "automatic leading as a multiple of the size; 1.2 by default",
+      "on_layer": false
+    },
+    {
+      "name": "composer",
+      "form": "`latin` or `multi-script`",
+      "doc": "which text layout composer aligns unwrapped point lines: `latin` (the default) aligns on the advance less the last character's tracking; `multi-script` less twice that tracking",
       "on_layer": false
     },
     {

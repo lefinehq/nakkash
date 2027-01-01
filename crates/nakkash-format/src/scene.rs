@@ -10,7 +10,9 @@ use crate::item::Item;
 use crate::parse::scene_from_value;
 use crate::preset::{PresetSpec, lookup, names};
 use crate::property::Prop;
-use crate::shorthand::{Along, Behaviour, Bone, Ik, Matte, Position, RectShape, Shutter};
+use crate::shorthand::{
+    Along, Behaviour, Bone, Ik, Matte, MediaAlpha, Position, RectShape, Shutter,
+};
 use crate::slots::Slot;
 use crate::text::TextContent;
 use crate::units::{Color, Size, Time, TimeSpan};
@@ -541,6 +543,8 @@ pub struct ImageContent {
     pub crop: Option<kurbo::Rect>,
     /// How the picture, or its `crop`, fills the box.
     pub fit: MediaFit,
+    /// How the raster picture's alpha channel is interpreted (D513).
+    pub alpha: MediaAlpha,
     /// Vector footage is drawn through the layer's transform at the
     /// output's resolution every frame, rather than once into a picture of
     /// the box's size that is then transformed. A raster picture is drawn
@@ -561,6 +565,8 @@ pub struct VideoContent {
     pub frame: kurbo::Rect,
     /// How each frame fills the box.
     pub fit: MediaFit,
+    /// How each frame's alpha channel is interpreted (D513).
+    pub alpha: MediaAlpha,
     /// The frames a second a picture sequence plays at; a clip plays at its
     /// own ([D426]).
     ///

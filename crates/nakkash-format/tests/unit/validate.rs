@@ -6,7 +6,7 @@ use crate::anim::KeyValue;
 use crate::parse_document;
 use crate::shorthand::{Coord, Position};
 use crate::units::{Color, Size, Time};
-use crate::{Content, Document, ImageContent, MediaFit, VideoContent};
+use crate::{Content, Document, ImageContent, MediaAlpha, MediaFit, VideoContent};
 use crate::{Diagnostic, Kind};
 
 fn doc(json: &str) -> Document {
@@ -192,6 +192,7 @@ fn an_image_layer_names_its_file_and_fills_its_box() {
             frame: kurbo::Rect::new(0.0, 0.0, 192.0, 108.0),
             crop: None,
             fit: MediaFit::Fill,
+            alpha: MediaAlpha::Straight,
             continuous: false,
         }
     );
@@ -336,6 +337,7 @@ fn an_image_or_video_layer_may_have_no_file_yet() {
             frame: kurbo::Rect::new(0.0, 0.0, 40.0, 20.0),
             crop: None,
             fit: MediaFit::Contain,
+            alpha: MediaAlpha::Straight,
             continuous: false,
         })
     );
@@ -345,6 +347,7 @@ fn an_image_or_video_layer_may_have_no_file_yet() {
             path: None,
             frame: kurbo::Rect::new(-8.0, -4.0, 8.0, 4.0),
             fit: MediaFit::Fill,
+            alpha: MediaAlpha::Straight,
             frame_rate: 30.0,
             cutout: None,
             tracks: Vec::new(),
@@ -361,6 +364,66 @@ fn an_image_or_video_layer_may_have_no_file_yet() {
         )),
         at(Kind::Conflict, "a.video")
     );
+}
+
+#[test]
+fn an_image_or_video_layer_interprets_its_alpha_channel() {
+    let d = doc(&scene(
+        r##"{"id":"a","image":"a.png","box":[4,4],"alpha":"straight"},{"id":"b","video":"b.mov","box":[4,4],"alpha":"premultiplied"},{"id":"c","image":"c.png","box":[4,4],"alpha":"premultiplied #F80"},{"id":"d","video":"d.mov","box":[4,4],"alpha":"premultiplied #112233"},{"id":"e","image":null,"box":[4,4],"alpha":"ignore"},{"id":"f","video":null,"box":[4,4]}"##,
+    ));
+    let alpha = |i: usize| match &d.scene().root.layers[i].content {
+        Content::Image(image) => image.alpha,
+        Content::Video(video) => video.alpha,
+        other => panic!("not an image or a video: {other:?}"),
+    };
+    assert_eq!(
+        [alpha(0), alpha(1), alpha(2), alpha(3), alpha(4), alpha(5)],
+        [
+            MediaAlpha::Straight,
+            MediaAlpha::Premultiplied([0, 0, 0]),
+            MediaAlpha::Premultiplied([0xFF, 0x88, 0x00]),
+            MediaAlpha::Premultiplied([0x11, 0x22, 0x33]),
+            MediaAlpha::Ignore,
+            MediaAlpha::Straight,
+        ]
+    );
+}
+
+#[test]
+fn alpha_rejects_bad_modes_matte_colours_and_other_layers() {
+    let unknown = err(&scene(
+        r#"{"id":"a","image":"a.png","box":[4,4],"alpha":"associated"}"#,
+    ));
+    assert_eq!(
+        (unknown.kind, unknown.path_text().as_deref()),
+        (Kind::UnknownName, Some("a.alpha"))
+    );
+    for value in [
+        r#""straight #000000""#,
+        r#""ignore #FFFFFF""#,
+        r##""premultiplied #11223344""##,
+        r##""premultiplied #12""##,
+        r#""premultiplied white""#,
+    ] {
+        let e = err(&scene(&format!(
+            r#"{{"id":"a","video":"a.mov","box":[4,4],"alpha":{value}}}"#
+        )));
+        assert_eq!(
+            (e.kind, e.path_text().as_deref()),
+            (Kind::Syntax, Some("a.alpha")),
+            "{value}: {e}"
+        );
+    }
+    for layer in [
+        r#"{"id":"a","rect":"4x4","alpha":"ignore"}"#,
+        r#"{"id":"a","pivot":true,"alpha":"premultiplied"}"#,
+    ] {
+        assert_eq!(
+            fails(&scene(layer)),
+            at(Kind::Conflict, "a.alpha"),
+            "{layer}"
+        );
+    }
 }
 
 #[test]
@@ -977,6 +1040,7 @@ fn only_on_value(key: &str) -> &'static str {
         "overrides" => r#"{"t":{"opacity":0.5}}"#,
         "crop" => "[0,0,10,10]",
         "fit" => r#""shrink""#,
+        "alpha" => r#""premultiplied""#,
         "box" => "[100,50]",
         "cutout" => r#"{"prompts":[{"frame":0,"box":[0,0,10,10]}]}"#,
         "tracks" => r#"[{"id":"a","corners":[[0,0],[1,0],[1,1],[0,1]]}]"#,

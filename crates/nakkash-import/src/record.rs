@@ -736,6 +736,14 @@ pub(crate) struct Sspc {
     /// The media's own frame rate.
     #[br(seek_before = at(0x3A), map = fixed)]
     pub native_rate: f64,
+    /// Colour depth in bits per pixel: 24 for RGB, 32 for RGBA, 0 for audio or placeholders.
+    #[br(seek_before = at(0x3E))]
+    pub depth: u16,
+    /// Matte colour `[r, g, b]` when premultiplied (preceded by alpha flags at `0x45`).
+    #[br(seek_before = at(0x46))]
+    pub premul_color: [u8; 3],
+    /// Alpha interpretation mode: 0 straight, 1 premultiplied, 3 ignore (or no alpha).
+    pub alpha_mode: u8,
     /// Pixel aspect ratio.
     #[br(seek_before = at(0x88))]
     pub pixel_aspect: Ratio<u32>,

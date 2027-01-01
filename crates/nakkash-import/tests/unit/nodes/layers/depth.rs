@@ -52,13 +52,17 @@ fn a_plane_turns_about_its_pivot_before_an_eye() {
     let at = |layer: usize, name: &str| {
         crate::nodes::layers::tests::value(&stack.layers[layer], name, 0.0)
     };
-    // Three quarters across its picture, and a tenth of 200 px behind it.
+    // Three quarters across its picture, and a tenth of its 200 px of width
+    // behind it, in shares of its 100 px of height.
     assert_eq!(
         at(0, "ADBE Anchor Point"),
-        Some(Kept::Vector3([0.75, 0.5, 20.0]))
+        Some(Kept::Vector3([0.75, 0.5, 0.2]))
     );
     assert_eq!(at(0, "ADBE Rotate X"), Some(Kept::Number(30.0)));
     assert_eq!(at(0, "ADBE Rotate Z"), Some(Kept::Number(-10.0)));
     assert_eq!(at(1, "ADBE Camera Zoom"), Some(Kept::Number(400.0)));
     assert_eq!(at(1, "ADBE Position_2"), Some(Kept::Number(-600.0)));
+    // In the scene it is px again.
+    let depths = crate::nodes::layers::tests::anchor_depths(&made);
+    assert_eq!(depths, [20.0]);
 }

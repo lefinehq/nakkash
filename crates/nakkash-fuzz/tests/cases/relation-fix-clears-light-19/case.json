@@ -1,0 +1,35 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "fix-clears"
+    }
+  },
+  "frames": [],
+  "signature": "relation fix-clears",
+  "note": "found by `nakkash fuzz calibrate --relation fix-clears --seeds 200` (seed 19; also seeds 117, 167, 181): a light placed off the canvas with 3D orientation was reported by `offscreen` with a 2D fix line that failed to clear it because its world transform holds its 3D turn; fixed (D436): `nakkash-query` `rules::draws` exhaustively excludes `Light` and `Filter` alongside `Audio`, `Pivot`, `Bone`, and `Camera`",
+  "reduction": {
+    "tests": 64,
+    "cached": 43,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 43,
+    "rounds": 4,
+    "before": {
+      "nodes": 106,
+      "fields": 62,
+      "bytes": 3210
+    },
+    "after": {
+      "nodes": 1,
+      "fields": 3,
+      "bytes": 120
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 0.185225417
+  }
+}

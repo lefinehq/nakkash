@@ -316,7 +316,8 @@ fn project_value(
         | Convert::Times(_)
         | Convert::Less(_)
         | Convert::OfWidth(_)
-        | Convert::Depth => (ValueType::Number, false),
+        | Convert::OfDiagonal(_)
+        | Convert::Depth(_) => (ValueType::Number, false),
         Convert::Angles => (ValueType::Orientation, false),
         Convert::Point
         | Convert::FromRest
@@ -347,14 +348,14 @@ fn project_value(
         .components()
         .iter()
         .enumerate()
-        .map(|(i, n)| (n + convert.offset(i)) / convert.factor(i))
+        .map(|(i, n)| convert.project(*n, i))
         .collect();
     if numbers.iter().any(|n| !n.is_finite()) {
         return Err("a value that is not a finite number".into());
     }
     Ok(match (template, convert) {
         // A depth is the third number of the vector it was read from.
-        (Value::Vector3([x, y, _]), Convert::Depth) => Value::Vector3([*x, *y, numbers[0]]),
+        (Value::Vector3([x, y, _]), Convert::Depth(_)) => Value::Vector3([*x, *y, numbers[0]]),
         // The project draws its colours opaque, so the scene's alpha, which
         // the import writes as 1, goes nowhere: the stored alpha is kept.
         (Value::Color(stored), _) => match *numbers.as_slice() {

@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "supersample"
+    }
+  },
+  "frames": [
+    5
+  ],
+  "signature": "relation supersample",
+  "note": "found by the fuzz loop in case 567: a white glyph with a magenta stroke on 306x64 px under channel-combiner hue (default to lightness) drawn twice the size and averaged is a mean of 0.5157 levels off and 0.50 % past 32 (largest 121); not a bug: 1x anti-aliasing mixes white and magenta off the grey axis before the effect runs, whereas 2x separates them into subpixels and averages afterward (mean drops as 1/k: 0.2522 at 2x, 0.0586 at 4x, 0.0238 at 10x, 0.0578 at 1920x1080), and the relation leaves out non-linear channel-combiner modes now (D431)",
+  "reduction": {
+    "tests": 78,
+    "cached": 49,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 2,
+    "rounds": 3,
+    "before": {
+      "nodes": 88,
+      "fields": 71,
+      "bytes": 2950
+    },
+    "after": {
+      "nodes": 3,
+      "fields": 2,
+      "bytes": 156
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 22.716443116
+  }
+}

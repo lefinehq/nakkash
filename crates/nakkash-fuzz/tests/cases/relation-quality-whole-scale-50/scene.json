@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"9f",
+"layers":[
+{"id":"l0","text":"1","animate":[{"animator":[{"wiggly":"word","seed":1}],"blur":[-0.2,-0.26]}],"anim":{"scale":[[0,[31,1]],[8,[0,-0.55]]]},"stretch":2}
+]}

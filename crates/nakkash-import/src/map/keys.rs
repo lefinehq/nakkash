@@ -24,19 +24,27 @@ pub(crate) enum Convert {
     Level,
     /// A number in an effect's own units, times the scene's units per one.
     Times(f64),
-    /// A number, less this: a size the original draws that much smaller
-    /// than it says.
+    /// A number, less this, but never less than half of what it says: a
+    /// line the original draws that much thinner, and fades rather than
+    /// loses when it is thin.
     Less(f64),
     /// A number in an effect's own units, times this share of the width of
     /// the layer's effect space, in px: a size the original measures
     /// against the layer's width. The walk makes it [`Convert::Times`]
     /// with the width; until then it converts as a number.
     OfWidth(f64),
+    /// A number in an effect's own units, times this share of the diagonal
+    /// (`hypot(width, height)`) of the layer's effect space, in px: a size
+    /// the original measures against the layer's diagonal. The walk makes it
+    /// [`Convert::Times`] with the diagonal; until then it converts as a
+    /// number.
+    OfDiagonal(f64),
     /// A 2D or 3D vector, to a point; a 3D vector's depth is dropped.
     Point,
-    /// The third number of a 3D vector, as it is: the depth of a point that
-    /// [`Convert::Point`] writes, or a scale's factor along depth.
-    Depth,
+    /// The third number of a 3D vector, times this scale: `1.0` for a point
+    /// in px or a scale's factor along depth, or the source's height for an
+    /// anchor point stored in fractions of its source.
+    Depth(f64),
     /// Three angles in degrees, as they are: an orientation, which turns
     /// by one ease over the angle between its keys.
     Angles,
@@ -86,6 +94,7 @@ impl Convert {
             Convert::LightAngle => -1.0,
             Convert::Level => 1.0 / 255.0,
             Convert::Times(k) => k,
+            Convert::Depth(scale) => scale,
             Convert::Sized { size, .. } => size[dim.min(1)],
             _ => 1.0,
         }
@@ -93,12 +102,28 @@ impl Convert {
 
     /// What the scene takes away from the project's value times
     /// [`Convert::factor`] for the component `dim`; speeds ignore it.
-    pub(crate) fn offset(self, dim: usize) -> f64 {
+    fn offset(self, dim: usize) -> f64 {
         match self {
             Convert::Sized { origin, .. } => origin[dim.min(1)],
             Convert::LightAngle => -270.0,
-            Convert::Less(n) => n,
             _ => 0.0,
+        }
+    }
+
+    /// The project's number `n` as the scene's, for the component `dim`.
+    fn scene(self, n: f64, dim: usize) -> f64 {
+        match self {
+            Convert::Less(k) => (n - k).max(n / 2.0),
+            _ => n * self.factor(dim) - self.offset(dim),
+        }
+    }
+
+    /// The scene's number `n` as the project's, for the component `dim`:
+    /// what [`Convert::scene`] makes `n` of.
+    pub(crate) fn project(self, n: f64, dim: usize) -> f64 {
+        match self {
+            Convert::Less(k) => (n + k).min(n * 2.0),
+            _ => (n + self.offset(dim)) / self.factor(dim),
         }
     }
 
@@ -115,11 +140,18 @@ impl Convert {
         }
     }
 
+    /// How the third component of a 3D value of this kind becomes a scene
+    /// depth number: scaled by `self.factor(2)` (`size[1]` for a value in
+    /// fractions of a source, `1.0` for a point or scale).
+    pub(crate) fn depth(self) -> Convert {
+        Convert::Depth(self.factor(2))
+    }
+
     /// The first dimension of the project's value this converts, whose
     /// eases its curves take: the depth is the third.
     fn first_dim(self) -> usize {
         match self {
-            Convert::Depth => 2,
+            Convert::Depth(_) => 2,
             _ => 0,
         }
     }
@@ -138,7 +170,7 @@ impl Convert {
 
     /// The scene value of `value`, or `None` when it is not of this kind.
     pub(crate) fn value(self, value: &Value) -> Option<Json> {
-        let scene = |n: f64, dim| n * self.factor(dim) - self.offset(dim);
+        let scene = |n: f64, dim| self.scene(n, dim);
         match (self, value) {
             (
                 Convert::Number
@@ -158,7 +190,9 @@ impl Convert {
                 | Convert::Sized { .. },
                 Value::Vector2([x, y]) | Value::Vector3([x, y, _]),
             ) => Some(json!([num(scene(*x, 0)), num(scene(*y, 1))])),
-            (Convert::Depth, Value::Vector3([_, _, z]) | Value::Number(z)) => Some(num(*z)),
+            (Convert::Depth(scale), Value::Vector3([_, _, z]) | Value::Number(z)) => {
+                Some(num(*z * scale))
+            }
             (Convert::Angles, Value::Vector3(angles)) => Some(json!(angles.map(num))),
             (Convert::Color, Value::Color(color)) => Some(color_json(&Color { a: 1.0, ..*color })),
             (Convert::Shade, Value::Color(color)) => Some(color_json(color)),
@@ -476,7 +510,7 @@ pub(super) fn track(
 }
 
 /// A stream of 3D vectors as a point and its depth: the point through
-/// `convert`, the depth through [`Convert::Depth`], or `None` for the depth
+/// `convert`, the depth through `convert.depth()`, or `None` for the depth
 /// where the stream holds no third number. `spatial` streams move along a
 /// path in space ([`spatial_split`]); the others key each part as it is,
 /// the depth with its own ease.
@@ -491,7 +525,7 @@ pub(super) fn split(
         (Stream::Animated(keys), true) => spatial_split(stream, keys, convert, clock, frame_rate),
         _ => Some((
             written(stream, convert, spatial, clock)?,
-            written(stream, Convert::Depth, false, clock),
+            written(stream, convert.depth(), false, clock),
         )),
     }
 }
@@ -515,6 +549,8 @@ fn spatial_split(
     }
     let stretch = clock.stretch.abs();
     let factor = f64::midpoint(convert.factor(0), convert.factor(1)) * stretch;
+    let depth_convert = convert.depth();
+    let depth_factor = depth_convert.factor(0);
     let key = |time: f64, value: Json, curve: Option<Json>, path: Option<Json>| {
         let mut object = serde_json::Map::new();
         object.insert("t".into(), Json::String(clock.time(time)));
@@ -531,7 +567,7 @@ fn spatial_split(
     let (mut points, mut depths) = (Vec::new(), Vec::new());
     let mut bends = false;
     for (i, at) in keys.iter().enumerate() {
-        let (point, depth) = (convert.value(&at.value)?, Convert::Depth.value(&at.value)?);
+        let (point, depth) = (convert.value(&at.value)?, depth_convert.value(&at.value)?);
         let Some(next) = keys.get(i + 1) else {
             points.push(key(at.time, point, None, None));
             depths.push(key(at.time, depth, None, None));
@@ -551,17 +587,17 @@ fn spatial_split(
             }
             Depth::Straight => {
                 let [from, to] = [at, next].map(|k| k.value.numbers().unwrap_or_default());
-                let moved = |dims: std::ops::Range<usize>| {
-                    dims.map(|d| (to[d] - from[d]).powi(2)).sum::<f64>().sqrt()
-                };
-                let (flat, space) = (moved(0..2), moved(0..3));
+                let delta = |d: usize| (to[d] - from[d]) * convert.factor(d);
+                let flat = delta(0).hypot(delta(1));
+                let depth_delta = delta(2);
+                let space = flat.hypot(depth_delta);
                 // The share of the speed along the line each part takes.
                 let share = |part: f64| if space > 0.0 { part / space } else { 0.0 };
                 let ease = crate::eval::curve_along(at, next);
                 let point_curve = curves(std::iter::once(scaled(ease, factor * share(flat))));
                 let depth_curve = curves(std::iter::once(scaled(
                     ease,
-                    stretch * share(to[2] - from[2]),
+                    depth_factor * stretch * share(depth_delta),
                 )));
                 points.push(key(at.time, point, Some(point_curve), None));
                 depths.push(key(at.time, depth, Some(depth_curve), None));
@@ -573,7 +609,7 @@ fn spatial_split(
                 for time in frames_between(at.time, next.time, frame_rate) {
                     let value = stream.value_at(time);
                     points.push(key(time, convert.value(&value)?, linear(), None));
-                    depths.push(key(time, Convert::Depth.value(&value)?, linear(), None));
+                    depths.push(key(time, depth_convert.value(&value)?, linear(), None));
                 }
             }
         }

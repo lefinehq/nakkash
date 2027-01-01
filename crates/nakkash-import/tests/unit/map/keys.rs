@@ -450,6 +450,50 @@ fn a_straight_move_in_space_shares_its_speed_between_point_and_depth() {
 }
 
 #[test]
+fn an_overshooting_straight_move_in_space_ray_scales_both_point_and_depth() {
+    // 500 px in space (300 across, 400 in depth) over 1 s, leaving at 3000 px/s
+    // with 0.5 reach (rise 1500 > 500): reach scales by 500/1500 = 1/3.
+    let mut a = spatial_key(0.0, [0.0, 0.0, 0.0], [0.0; 3], [0.0; 3]);
+    let mut b = spatial_key(1.0, [300.0, 0.0, 400.0], [0.0; 3], [0.0; 3]);
+    for k in [&mut a, &mut b] {
+        k.in_interpolation = Interpolation::Bezier;
+        k.out_interpolation = Interpolation::Bezier;
+    }
+    a.out_ease = vec![Ease {
+        speed: 3000.0,
+        influence: 0.5,
+    }];
+    b.in_ease = vec![Ease {
+        speed: 0.0,
+        influence: 0.5,
+    }];
+    let stream = Stream::Animated(vec![a, b]);
+    let (point, depth) = parts(&stream, true, 10.0);
+    assert_eq!(point[0]["curve"], "speed(1800,0.166667,0,0.5)");
+    assert_eq!(depth[0]["curve"], "speed(2400,0.166667,0,0.5)");
+
+    // Verify both split curves stay synchronized with `Stream::value_at`.
+    let point_ease =
+        nakkash_scene::Ease::from_curve("speed(1800,0.166667,0,0.5)".parse().unwrap(), 300.0, 1.0);
+    let depth_ease =
+        nakkash_scene::Ease::from_curve("speed(2400,0.166667,0,0.5)".parse().unwrap(), 400.0, 1.0);
+    for i in 0..=10 {
+        let t = f64::from(i) / 10.0;
+        let Value::Vector3([x, _, z]) = stream.value_at(t) else {
+            panic!("a vector");
+        };
+        assert!(
+            (point_ease.sample(0.0, 300.0, t) - x).abs() < 1e-2,
+            "x at {t}"
+        );
+        assert!(
+            (depth_ease.sample(0.0, 400.0, t) - z).abs() < 1e-2,
+            "z at {t}"
+        );
+    }
+}
+
+#[test]
 fn a_path_that_bends_in_depth_is_keyed_at_every_frame() {
     let keys = vec![
         spatial_key(0.0, [0.0, 0.0, 0.0], [55.0, 0.0, 0.0], [0.0; 3]),

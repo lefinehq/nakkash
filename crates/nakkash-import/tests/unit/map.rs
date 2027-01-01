@@ -1006,6 +1006,8 @@ mod effects {
         assert_eq!(fx[0]["drop-shadow"], 12, "{fx}");
         assert_eq!(fx[0]["opacity"], 0.2, "{fx}");
         assert_eq!(fx[0]["layer"], "hidden", "{fx}");
+        // As the original moves it, which the project does not say.
+        assert_eq!(fx[0]["snap"], "px", "{fx}");
         assert_eq!(
             fx[1],
             json!({"gaussian-blur":20,"dimensions":"vertical","edges":"repeat"})
@@ -1024,6 +1026,21 @@ mod effects {
         );
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
         assert_eq!(what, ["a `operation` the scene does not have"]);
+    }
+
+    #[test]
+    fn a_shadow_that_is_not_the_originals_moves_as_far_as_it_says() {
+        let import = imported(vec![group(
+            "ADBE Drop Shadow",
+            vec![
+                Child::Property(number("ADBE Drop Shadow-0004", 12.0)),
+                Child::Property(number(crate::map::SHADOW_SNAP, 0.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["drop-shadow"], 12, "{fx}");
+        assert_ne!(fx[0]["snap"], "px", "{fx}");
     }
 
     #[test]
@@ -1464,8 +1481,9 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
-    /// A grid's lines are 1 px thinner than its border says, about the
-    /// middle of the px its points name; its cells keep their size.
+    /// A grid's lines are 1 px thinner than its border says, and half as
+    /// wide below 2 px, about the middle of the px its points name; its
+    /// cells keep their size.
     #[test]
     fn a_grid_takes_its_lines_as_they_are_drawn() {
         let point = |x: f64, y: f64| Control::Point {
@@ -1492,6 +1510,14 @@ mod effects {
                     ],
                 ),
                 group("ADBE Grid", vec![]),
+                group(
+                    "ADBE Grid",
+                    vec![Child::Property(number("ADBE Grid-0006", 1.0))],
+                ),
+                group(
+                    "ADBE Grid",
+                    vec![Child::Property(number("ADBE Grid-0006", 0.0))],
+                ),
             ],
             vec![("ADBE Grid", definition)],
         )
@@ -1499,6 +1525,9 @@ mod effects {
         let fx = &import.json["layers"][0]["fx"];
         assert_eq!(fx[0]["grid"], 1, "{fx}");
         assert_eq!(fx[1]["grid"], 4, "the definition's own border: {fx}");
+        // A line 1 px wide is half seen, not lost.
+        assert_eq!(fx[2]["grid"], 0.5, "{fx}");
+        assert_eq!(fx[3]["grid"], 0, "{fx}");
         let number = |i: usize, key: &str, dim: usize| {
             let n = fx[i][key][dim].as_f64();
             n.unwrap_or_else(|| panic!("{key} {dim} of {fx}"))
@@ -1802,8 +1831,8 @@ mod effects {
     }
 
     /// CC Lens takes its centre as a point of the layer, its Size as a
-    /// radius in px (Size 100 spans the width of the layer's effect space)
-    /// and its convergence in percent as a share; a convergence the
+    /// radius in px (Size 100 spans the diagonal of the layer's effect
+    /// space) and its convergence in percent as a share; a convergence the
     /// project leaves out takes its definition's 100, a share of 1.
     #[test]
     fn a_lens_takes_its_centre_size_and_convergence() {
@@ -1842,9 +1871,9 @@ mod effects {
         )
         .expect("imports");
         let fx = &import.json["layers"][0]["fx"];
-        // Size 500 spans five widths of the layer's effect space, here its
-        // 200 px wide composition: a radius of 500 px.
-        assert_eq!(fx[0]["lens"], 500.0, "{fx}");
+        // Size 500 spans five diagonals of the layer's effect space, here its
+        // 200 by 100 px composition: a radius of 2.5 * hypot(200, 100) px.
+        assert_eq!(fx[0]["lens"], 559.016994, "{fx}");
         assert!(
             fx[0]["convergence"].is_null() || fx[0]["convergence"] == 1.0,
             "{fx}"
@@ -3785,6 +3814,7 @@ mod effects {
                 pixel_aspect: 1.0,
                 frame_rate: 0.0,
                 duration: 0.0,
+                alpha: crate::model::AlphaMode::Straight,
                 source: crate::model::Source::Solid {
                     color: crate::model::Color {
                         r: 1.0,
@@ -3824,6 +3854,7 @@ mod effects {
                 pixel_aspect: 1.0,
                 frame_rate: 0.0,
                 duration: 0.0,
+                alpha: crate::model::AlphaMode::Straight,
                 source: crate::model::Source::Solid {
                     color: crate::model::Color {
                         r: 1.0,

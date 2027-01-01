@@ -523,10 +523,11 @@ impl<'p> Build<'p> {
                     let id = self.property(up, p, name, index, at);
                     let transform = group.match_name == "ADBE Transform Group";
                     // A layer's anchor point is stored in fractions of its
-                    // source, where it has one.
+                    // source, where it has one: x by width, y and depth by
+                    // height.
                     let anchor = transform && p.match_name == "ADBE Anchor Point";
                     if let Some([width, height]) = at.source.filter(|_| anchor) {
-                        self.host.entries[id as usize].unit = [width, height, 1.0];
+                        self.host.entries[id as usize].unit = [width, height, height];
                     }
                     if transform && planar(at.layer, &p.match_name) {
                         self.host.entries[id as usize].components = Some(2);

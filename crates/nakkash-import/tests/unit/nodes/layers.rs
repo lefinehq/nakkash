@@ -30,6 +30,26 @@ pub(super) fn composition_of(frames: u32, tools: &str) -> Composition {
     read(file.as_bytes()).expect("reads")
 }
 
+/// The `anchor-z` of every layer of the scene `lowered` imports as, in px.
+pub(super) fn anchor_depths(lowered: &Lowered) -> Vec<f64> {
+    fn within(value: &serde_json::Value, found: &mut Vec<f64>) {
+        match value {
+            serde_json::Value::Object(fields) => {
+                found.extend(fields.get("anchor-z").and_then(serde_json::Value::as_f64));
+                fields.values().for_each(|value| within(value, found));
+            }
+            serde_json::Value::Array(values) => {
+                values.iter().for_each(|value| within(value, found));
+            }
+            _ => {}
+        }
+    }
+    let import = crate::map::import(&lowered.project, &crate::map::Options::default());
+    let mut found = Vec::new();
+    within(&import.expect("it imports").json, &mut found);
+    found
+}
+
 /// The compositions `lowered` holds, by name.
 pub(super) fn stacks(lowered: &Lowered) -> Vec<(&str, &Stack)> {
     lowered

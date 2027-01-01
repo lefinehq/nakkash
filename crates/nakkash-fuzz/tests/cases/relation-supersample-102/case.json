@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "supersample"
@@ -33,5 +33,5 @@
     ],
     "seconds": 263.778960084
   },
-  "note": "found by calibration (seed 102): a text with dense zero-size particles drawn twice the size and averaged differs past the rule's mean and share; particles may be sized in px of the canvas rather than of the layer"
+  "note": "found by calibration (seed 102): fixed in D432 by removing grid-pixel particle size floors/cutoffs and integrating small splats (radius < 4 px) over each pixel square clipped to the particle support box with 4x4 midpoint quadrature and sub-cell edge anti-aliasing. On frame 7, supersample drops from largest 163, mean 6.4891, past 6.80% to largest 9, mean 0.2501, past 0.00%."
 }

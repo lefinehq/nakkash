@@ -425,7 +425,7 @@ fn grids_match_by_size_draw_and_operation() {
     let pixels = holed(pattern(171, 113, 62));
     for size in 0..3u8 {
         for draw in 0..2u8 {
-            for border in [0.0f32, 3.3, 40.0] {
+            for border in [0.0f32, 0.4, 1.0, 3.3, 40.0] {
                 let effect = generator(
                     "grid",
                     &[
@@ -449,6 +449,19 @@ fn grids_match_by_size_draw_and_operation() {
             }
         }
     }
+    let stripes = generator(
+        "grid",
+        &[
+            ("anchor", ParamValue::Point([-4.125, 1.5])),
+            ("corner", ParamValue::Point([1960.5, 3.5])),
+            ("border", ParamValue::Number(1.0)),
+            ("opacity", ParamValue::Number(1.0)),
+            ("size", ParamValue::Choice(0)),
+            ("draw", ParamValue::Choice(0)),
+            ("mode", ParamValue::Choice(0)),
+        ],
+    );
+    matches_everywhere("grid", "stripes-1px", &stripes, &pixels);
     for mode in 0..GENERATOR_MODES {
         let effect = generator(
             "grid",
@@ -491,6 +504,27 @@ fn venetian_blinds_match_with_hard_and_soft_edges() {
                 );
             }
         }
+    }
+    for (completion, direction, width, feather) in [
+        (0.9f32, 360.0f32, 10.0f32, 0.0f32),
+        (0.53, -36.0, 7.0, 0.0),
+        (0.53, 45.0, 7.0, 0.25),
+    ] {
+        let effect = generator(
+            "venetian-blinds",
+            &[
+                ("completion", ParamValue::Number(completion)),
+                ("direction", ParamValue::Number(direction)),
+                ("width", ParamValue::Number(width)),
+                ("feather", ParamValue::Number(feather)),
+            ],
+        );
+        matches_everywhere(
+            "venetian-blinds",
+            &format!("{completion} {direction}° width {width} feather {feather}"),
+            &effect,
+            &pixels,
+        );
     }
 }
 

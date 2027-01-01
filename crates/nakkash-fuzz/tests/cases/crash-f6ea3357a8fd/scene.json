@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"12f",
+"layers":[
+{"id":"l0","shapes":[{"star":1},{"gradient-stroke":[{"stop":"#FFFFFF"}],"wave-amount":1,"width-space":"screen"},{"repeater":1,"offset":32,"scale":[-29,0]}]}
+]}

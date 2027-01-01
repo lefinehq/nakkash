@@ -249,6 +249,73 @@ fn pictures_are_equal_by_their_pixels_and_debug_by_their_size() {
     assert_eq!(format!("{a:?}"), "Picture(2x1)");
 }
 
+#[test]
+fn media_alpha_interprets_straight_premultiplied_and_ignored_pixels() {
+    use crate::{Color, Frame, ImageDraw, Node, RenderOptions, render_with};
+    use vello_cpu::kurbo::Rect;
+
+    // 1) Black-matted premultiplied avoids double premultiplication, preserves
+    //    low alpha, and clamps RGB above alpha.
+    let img = Image::new(
+        3,
+        1,
+        vec![
+            100, 50, 25, 128, // premultiplied over black
+            10, 10, 10, 10, // low alpha
+            200, 50, 10, 80, // RGB > A clamps to A
+        ],
+    )
+    .unwrap();
+    let straight = Picture::from_image_with_alpha(&img, MediaAlpha::Straight).unwrap();
+    let premul =
+        Picture::from_image_with_alpha(&img, MediaAlpha::Premultiplied([0, 0, 0])).unwrap();
+    let ignored = Picture::from_image_with_alpha(&img, MediaAlpha::Ignore).unwrap();
+
+    assert_eq!(premultiplied(&premul, 0, 0), [100, 50, 25, 128]);
+    assert_eq!(premultiplied(&premul, 1, 0), [10, 10, 10, 10]);
+    assert_eq!(premultiplied(&premul, 2, 0), [80, 50, 10, 80]);
+    assert_ne!(straight.content_id(), premul.content_id());
+    assert_ne!(premul.content_id(), ignored.content_id());
+    assert_ne!(straight.content_id(), ignored.content_id());
+
+    // Render straight vs premultiplied over opaque blue background [0, 0, 200].
+    let render_over_blue = |picture: Picture, w: u32| {
+        let frame = Frame {
+            background: Some(Color::rgba(0.0, 0.0, 200.0 / 255.0, 1.0)),
+            nodes: vec![Node::Image(ImageDraw {
+                picture,
+                rect: Rect::new(0.0, 0.0, f64::from(w), 1.0),
+            })],
+            ..Frame::default()
+        };
+        render_with(&frame, w, 1, RenderOptions::GOLDEN).unwrap()
+    };
+    let s_out = render_over_blue(straight, 3);
+    let p_out = render_over_blue(premul, 3);
+    // For pixel 0 ([100, 50, 25, 128]), premul keeps R=100 while straight doubles down to ~50.
+    assert!(
+        p_out.pixel(0, 0).unwrap()[0].abs_diff(100) <= 1,
+        "{p_out:?}"
+    );
+    assert!(s_out.pixel(0, 0).unwrap()[0].abs_diff(50) <= 1, "{s_out:?}");
+    // Low-alpha pixel keeps R=10 rather than being crushed near 0.
+    assert!(p_out.pixel(1, 0).unwrap()[0].abs_diff(10) <= 1, "{p_out:?}");
+    assert!(s_out.pixel(1, 0).unwrap()[0] <= 1, "{s_out:?}");
+
+    // 2) White-matted premultiplied un-mattes cleanly, and a=0 clears to zero.
+    let white_img = Image::new(2, 1, vec![255, 127, 127, 128, 255, 255, 255, 0]).unwrap();
+    let white_premul =
+        Picture::from_image_with_alpha(&white_img, MediaAlpha::Premultiplied([255, 255, 255]))
+            .unwrap();
+    assert_eq!(premultiplied(&white_premul, 0, 0), [128, 0, 0, 128]);
+    assert_eq!(premultiplied(&white_premul, 1, 0), [0, 0, 0, 0]);
+
+    // 3) Ignore treats every pixel as opaque.
+    let transparent = Image::new(1, 1, vec![200, 100, 50, 0]).unwrap();
+    let opaque = Picture::from_image_with_alpha(&transparent, MediaAlpha::Ignore).unwrap();
+    assert_eq!(premultiplied(&opaque, 0, 0), [200, 100, 50, 255]);
+}
+
 proptest! {
     #[test]
     fn decoding_never_panics(

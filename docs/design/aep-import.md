@@ -58,7 +58,7 @@ A text document's body is not a chunk list but a PDF-style object syntax: dictio
 | Part of a `TextDocument` | Keys |
 |---|---|
 | The text, paragraphs separated by `\n` | `/1/1/i/0/0` |
-| Paragraph runs: justification, indents, spacing, leading type, hyphenation, composer | `/1/1/i/0/5` |
+| Paragraph runs: justification, indents, spacing, leading type, hyphenation, every-line composer, composer engine (`/35`) | `/1/1/i/0/5` |
 | Character runs: font (PostScript name), size, faux styles, leading, scales, tracking, baseline shift, kerning, caps, super- and subscript, ligatures, tsume, no-break, fill and stroke colours, stroke width and join | `/1/1/i/0/6`, fonts at `/0/1/0` |
 | Point or box text, with the box | `/0/8/0`, `/1/1/i/1/0` |
 | The layout the project stored: each line's origin and baseline, each segment's characters, origin, width, advances and glyph ids | `/1/1/i/1/2` |

@@ -1,0 +1,8 @@
+{"nakkash":1,"dur":"1f",
+"comps":{
+"c0":{"size":"36x200","dur":"17f","bg":"#FFFFFF",
+"layers":[
+]}},
+"layers":[
+{"id":"l2","comp":"c0","anim":{"scale":[[2,[-0.22,2]]]}}
+]}

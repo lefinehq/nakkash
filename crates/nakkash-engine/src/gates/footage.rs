@@ -93,7 +93,7 @@ pub(super) fn sample(
             }
             ContentState::Image(image) => {
                 let Some(path) = &image.path else { continue };
-                match session.still_size(path).at(IMAGE)? {
+                match session.still_size(path, image.alpha).at(IMAGE)? {
                     None => What::Vector,
                     Some(size) => {
                         let whole = Rect::from_origin_size((0.0, 0.0), size);

@@ -188,3 +188,33 @@ fn a_text_layer_pins_a_box_the_size_of_its_composition() {
     );
     assert_eq!(pins[0].from, Rect::new(-200.0, -150.0, 200.0, 150.0));
 }
+
+#[test]
+fn continuous_image_collapses_only_when_flat_and_carrying_effects() {
+    let check = |extra: &str| {
+        let json = format!(
+            r#"{{"nakkash":1,"size":"400x300","dur":"1s","layers":[
+                {{"id":"ui","image":"art.pdf","box":[20,10],"anchor":[0,0],
+                  "position":[50,40],"scale":[3,2]{extra}}}]}}"#
+        );
+        let g = graph(&json);
+        let state = crate::evaluate(&g, 0.0);
+        let collapsed = collapses(&g.root.nodes[0], &state.nodes[0]);
+        (collapsed, state.nodes[0].pins.clone())
+    };
+    let (collapsed, pins) = check(r#","continuous":true,"fx":[{"corner-pin":[0,0]}]"#);
+    assert!(collapsed);
+    assert_eq!(pins[0].from, Rect::new(50.0, 40.0, 110.0, 60.0));
+
+    let (collapsed, pins) = check(r#","fx":[{"corner-pin":[0,0]}]"#);
+    assert!(!collapsed);
+    assert_eq!(pins[0].from, Rect::new(0.0, 0.0, 20.0, 10.0));
+
+    let (collapsed, pins) = check(r#","continuous":true,"3d":true,"fx":[{"corner-pin":[0,0]}]"#);
+    assert!(!collapsed);
+    assert_eq!(pins[0].from, Rect::new(0.0, 0.0, 20.0, 10.0));
+
+    let (collapsed, pins) = check(r#","continuous":true"#);
+    assert!(!collapsed);
+    assert!(pins.is_empty());
+}

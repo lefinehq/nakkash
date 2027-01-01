@@ -9,7 +9,9 @@
 
 use std::borrow::Cow;
 
-use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
+use vello_cpu::kurbo::{Affine, Point, Rect};
+
+use crate::ToLayer;
 
 use crate::colour::{BoxTest, LUMA, choice};
 use crate::distort::Lay;
@@ -148,14 +150,14 @@ impl LayerBox {
     pub fn rect(&self, width: u16, height: u16) -> Rect {
         self.bounds.unwrap_or_else(|| {
             let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-            (self.transform.inverse() * frame.to_path(0.1)).bounding_box()
+            ToLayer::of(self.transform).bounding_box(frame)
         })
     }
 
     /// Which pixels of a grid of `width` by `height` lie in the box.
     pub fn test(&self, width: u16, height: u16) -> BoxTest {
         BoxTest {
-            back: self.transform.inverse(),
+            back: ToLayer::of(self.transform),
             bounds: self.rect(width, height),
         }
     }
@@ -208,6 +210,14 @@ pub(crate) fn set_matte_plan(values: &[ParamValue], space: &Space) -> SetMatte {
         area: LayerBox::of(space),
         matte_bounds: space.input.as_ref().and_then(|input| input.bounds),
     }
+}
+
+/// Whether `set-matte` replaces alpha (raising faint edge pixels) or reads
+/// hue or saturation.
+pub(crate) fn set_matte_steep(values: &[ParamValue]) -> bool {
+    let level = MATTE_LEVELS[choice(values, 0)];
+    let composite = choice(values, 3) == 0;
+    !composite || matches!(level, Level::Hue | Level::Saturation)
 }
 
 /// `set-matte`, see [`SetMatte`]. With `premultiply` on, the matte's
@@ -333,6 +343,16 @@ pub(crate) fn shift_channels_plan(values: &[ParamValue], space: &Space) -> Shift
     }
 }
 
+/// Whether `shift-channels` replaces alpha with another level (possibly
+/// raising faint alpha) or reads hue or saturation.
+pub(crate) fn shift_channels_steep(values: &[ParamValue]) -> bool {
+    let levels: [Level; 4] = std::array::from_fn(|i| SHIFT_LEVELS[i][choice(values, i)]);
+    !matches!(levels[0], Level::Alpha | Level::Off)
+        || levels
+            .iter()
+            .any(|l| matches!(l, Level::Hue | Level::Saturation))
+}
+
 /// `shift-channels`, see [`ShiftChannels`].
 pub(crate) fn shift_channels(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let plan = shift_channels_plan(values, space);
@@ -379,6 +399,17 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
         hue_to_rgb(h),
         hue_to_rgb(h - 1.0 / 3.0),
     ]
+}
+
+/// Whether `channel-combiner` amplifies 8-bit input rounding via colour-space
+/// conversions, hue/saturation readings, or alpha replacement.
+pub(crate) fn channel_combiner_steep(values: &[ParamValue]) -> bool {
+    let from = choice(values, 0);
+    let to = choice(values, 1);
+    let solid_alpha = choice(values, 3) == 1;
+    solid_alpha
+        || matches!(from, 0 | 1 | 3 | 9 | 12 | 13)
+        || (from >= 5 && matches!(to, 0 | 4 | 5 | 6 | 10 | 11))
 }
 
 /// `channel-combiner`: converts colour spaces or copies a scalar channel/level

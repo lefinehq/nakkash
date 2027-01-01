@@ -240,3 +240,21 @@ fn a_shape_may_bleed_and_a_pivot_draws_nothing_to_bleed() {
         Some(75.0)
     );
 }
+
+#[rstest]
+#[case::pivot(nakkash_scene::ContentState::Pivot)]
+#[case::bone(nakkash_scene::ContentState::Bone)]
+#[case::camera(nakkash_scene::ContentState::Camera)]
+#[case::light(nakkash_scene::ContentState::Light)]
+#[case::audio(nakkash_scene::ContentState::Audio)]
+#[case::filter(nakkash_scene::ContentState::Filter)]
+fn non_drawing_content_is_not_measured(#[case] content: nakkash_scene::ContentState) {
+    let off = NodeState {
+        content,
+        ..node(-500.0, 250.0, 0.0, 0.0, 1.0)
+    };
+    let visit = root(&off);
+    assert!(!draws(&visit));
+    assert_eq!(offscreen(&visit, &graph()), None);
+    assert_eq!(outside_safe_area(&visit, &graph()), None);
+}

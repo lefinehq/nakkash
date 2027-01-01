@@ -160,3 +160,120 @@ fn a_composition_s_layer_is_found_where_the_scene_writes_it() {
     );
     assert_eq!(rects, [Some(Rect::new(0.0, 0.0, 30.0, 20.0)), None, None]);
 }
+
+#[test]
+fn faux_bold_inflates_a_text_s_rectangle_proportionally_to_size() {
+    for size in [54.0_f64, 90.0_f64] {
+        let plain = text(&format!(r#""text":"H","font":"Inter Variable {size}""#));
+        let bold = text(&format!(
+            r#""text":"H","font":"Inter Variable {size}","style":{{"faux-bold":true}}"#
+        ));
+        let margin = size * FAUX_BOLD_MARGIN;
+        assert!(
+            (bold.x0 - (plain.x0 - margin)).abs() < 1e-9,
+            "{bold:?} {plain:?}"
+        );
+        assert!(
+            (bold.x1 - (plain.x1 + margin)).abs() < 1e-9,
+            "{bold:?} {plain:?}"
+        );
+        assert!(
+            (bold.y0 - (plain.y0 - margin)).abs() < 1e-9,
+            "{bold:?} {plain:?}"
+        );
+        assert!(
+            (bold.y1 - (plain.y1 + margin)).abs() < 1e-9,
+            "{bold:?} {plain:?}"
+        );
+    }
+    let m54 = text(r#""text":"H","font":"Inter Variable 54","style":{"faux-bold":true}"#).width()
+        - text(r#""text":"H","font":"Inter Variable 54""#).width();
+    let m90 = text(r#""text":"H","font":"Inter Variable 90","style":{"faux-bold":true}"#).width()
+        - text(r#""text":"H","font":"Inter Variable 90""#).width();
+    assert!(
+        (m90 / m54 - 90.0 / 54.0).abs() < 1e-9,
+        "m54={m54} m90={m90}"
+    );
+
+    // Non-uniform horizontal/vertical scale multiplies each axis margin.
+    let plain_scaled = text(
+        r#""text":"H","font":"Inter Variable 50","style":{"horizontal-scale":1.5,"vertical-scale":0.5}"#,
+    );
+    let bold_scaled = text(
+        r#""text":"H","font":"Inter Variable 50","style":{"horizontal-scale":1.5,"vertical-scale":0.5,"faux-bold":true}"#,
+    );
+    let rx = 50.0 * 1.5 * FAUX_BOLD_MARGIN;
+    let ry = 50.0 * 0.5 * FAUX_BOLD_MARGIN;
+    assert!(
+        (bold_scaled.x0 - (plain_scaled.x0 - rx)).abs() < 1e-9,
+        "{bold_scaled:?} {plain_scaled:?}"
+    );
+    assert!(
+        (bold_scaled.x1 - (plain_scaled.x1 + rx)).abs() < 1e-9,
+        "{bold_scaled:?} {plain_scaled:?}"
+    );
+    assert!(
+        (bold_scaled.y0 - (plain_scaled.y0 - ry)).abs() < 1e-9,
+        "{bold_scaled:?} {plain_scaled:?}"
+    );
+    assert!(
+        (bold_scaled.y1 - (plain_scaled.y1 + ry)).abs() < 1e-9,
+        "{bold_scaled:?} {plain_scaled:?}"
+    );
+}
+
+#[test]
+fn faux_bold_leaves_empty_spaces_and_box_extents_unchanged() {
+    assert_eq!(text(r#""text":"","style":{"faux-bold":true}"#), Rect::ZERO);
+    assert_eq!(
+        text(r#""text":"   ","style":{"faux-bold":true}"#),
+        Rect::ZERO
+    );
+    assert_eq!(
+        text(r#""text":"H   ","style":{"faux-bold":true}"#),
+        text(r#""text":"H","style":{"faux-bold":true}"#)
+    );
+    let boxed = r#"{"id":"t","text":"H","box":[-50,-20,400,300],"style":{"faux-bold":true}}"#;
+    assert_eq!(
+        rect_of(boxed, "t", true),
+        Rect::new(-50.0, -20.0, 350.0, 280.0)
+    );
+}
+
+#[test]
+fn faux_bold_inflates_only_faux_bold_runs_and_combines_with_animator_tracking() {
+    let size = 54.0_f64;
+    let margin = size * FAUX_BOLD_MARGIN;
+    let plain_one = text(r#""text":"H","font":"Inter Variable 54""#);
+    let mixed =
+        text(r#""text":"HH","font":"Inter Variable 54","runs":[{"range":[1,2],"faux-bold":true}]"#);
+    assert!(
+        (mixed.x0 - plain_one.x0).abs() < 1e-9,
+        "{mixed:?} {plain_one:?}"
+    );
+    assert!(
+        (mixed.y0 - (plain_one.y0 - margin)).abs() < 1e-9,
+        "{mixed:?} {plain_one:?}"
+    );
+    assert!(
+        (mixed.y1 - (plain_one.y1 + margin)).abs() < 1e-9,
+        "{mixed:?} {plain_one:?}"
+    );
+
+    let bold_still = text(r#""text":"Hey","font":"Inter Variable 54","style":{"faux-bold":true}"#);
+    let bold_tracked = text(
+        r#""text":"Hey","font":"Inter Variable 54","style":{"faux-bold":true},"animate":[{"animator":[{"range":"char"}],"tracking":4,"tracking-units":"px","track":"around"}]"#,
+    );
+    assert!(
+        (bold_tracked.width() - bold_still.width() - 8.0).abs() < 1e-6,
+        "{bold_tracked:?} {bold_still:?}"
+    );
+    assert!(
+        (bold_tracked.x0 - bold_still.x0).abs() < 1e-6,
+        "{bold_tracked:?} {bold_still:?}"
+    );
+    assert_eq!(
+        (bold_tracked.y0, bold_tracked.y1),
+        (bold_still.y0, bold_still.y1)
+    );
+}

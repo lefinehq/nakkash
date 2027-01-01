@@ -282,6 +282,36 @@ fn a_slant_leans_a_top_forward_and_a_shear_moves_a_right_side_down() {
         slant(45.0, 90.0) * kurbo::Point::new(10.0, 0.0),
         (10.0, 10.0),
     );
+    // At other angles the two differ: a slant turns its axis clockwise, a
+    // shear counter-clockwise.
+    close(
+        slant(45.0, -45.0) * kurbo::Point::new(10.0, -10.0),
+        (10.0, -10.0),
+    );
+    close(
+        slant(45.0, -45.0) * kurbo::Point::new(10.0, 10.0),
+        (0.0, 20.0),
+    );
+    close(
+        slant(45.0, -45.0) * kurbo::Point::new(-10.0, -10.0),
+        (0.0, -20.0),
+    );
+    close(
+        slant(45.0, 45.0) * kurbo::Point::new(10.0, 10.0),
+        (10.0, 10.0),
+    );
+    close(
+        slant(45.0, 45.0) * kurbo::Point::new(10.0, -10.0),
+        (20.0, 0.0),
+    );
+    close(
+        shear(45.0, 45.0) * kurbo::Point::new(10.0, -10.0),
+        (20.0, 0.0),
+    );
+    close(
+        shear(45.0, 45.0) * kurbo::Point::new(10.0, 10.0),
+        (10.0, 10.0),
+    );
     close(
         shear(45.0, 0.0) * kurbo::Point::new(10.0, 0.0),
         (10.0, 10.0),

@@ -668,6 +668,57 @@ fn transform_effects_apply_in_order_each_moving_what_the_last_moved() {
     );
 }
 
+#[test]
+fn twirl_after_transform_uses_layer_own_bounds() {
+    let top = Node::Path(PathDraw {
+        path: Rect::new(0.0, 0.0, 200.0, 70.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let bottom = Node::Path(PathDraw {
+        path: Rect::new(0.0, 70.0, 200.0, 140.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let bounds = Rect::new(50.0, 40.0, 150.0, 100.0);
+    let scale = transform([100.0, 70.0], [100.0, 70.0], [2.0, 2.0], 1.0);
+    let twist = Effect::new(
+        "twirl",
+        &[
+            ("angle", ParamValue::Number(90.0)),
+            ("radius", ParamValue::Number(30.0)),
+            ("center", ParamValue::Point([100.0, 70.0])),
+        ],
+    )
+    .unwrap();
+    let without_twirl = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![scale.clone()],
+            bounds: Some(bounds),
+            clip: Some(Clip::Rect(bounds)),
+            ..Layer::new(vec![top.clone(), bottom.clone()])
+        })],
+        ..Frame::default()
+    };
+    let with_twirl = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![scale, twist],
+            bounds: Some(bounds),
+            clip: Some(Clip::Rect(bounds)),
+            ..Layer::new(vec![top, bottom])
+        })],
+        ..Frame::default()
+    };
+    let base = render_with(&without_twirl, 200, 140, RenderOptions::GOLDEN).unwrap();
+    let twisted = render_with(&with_twirl, 200, 140, RenderOptions::GOLDEN).unwrap();
+    // Layer's own bounds are 100x60 so radius 30% gives max_r = 30 px.
+    // Grown bounds after 2x scale would be 200x120 (max_r = 60 px).
+    // Pixel (135, 70) lies at dx = 35.5 (outside 30 px, inside 60 px).
+    assert_eq!(twisted.pixel(135, 70), base.pixel(135, 70));
+    // Pixel (120, 70) lies at dx = 20.5 (inside 30 px) and must be twisted.
+    assert_ne!(twisted.pixel(120, 70), base.pixel(120, 70));
+}
+
 /// A filter layer applying `effects` at `opacity`.
 fn filter(effects: Vec<Effect>, opacity: f32) -> Node {
     Node::Layer(Layer {
@@ -1242,6 +1293,8 @@ fn distinct_colours(frame: &Frame, width: u32, quality: Quality) -> usize {
 /// plane holding it. Each grade reads the ramp's float pixels, so each
 /// keeps as many colours as the grade on the layer itself; read at 8 bits,
 /// a dim ramp has a few dozen levels, which the grade spreads into bands.
+/// Because `exposure: 4.0` is steep, `fast` keeps floats too ([D497]), so
+/// the 8-bit baseline quantizes the dim ramp explicitly before grading.
 #[rstest]
 #[case::through_a_filter_layer("filter")]
 #[case::through_a_composition("composition")]
@@ -1281,13 +1334,35 @@ fn precise_grades_keep_the_floats_effects_made(#[case] path: &str) {
             ..layer
         })]),
     };
+    let dim_only = frame(vec![ramp(vec![dim_ramp(WIDTH as f32)])]);
+    let quantized = render_with(
+        &dim_only,
+        WIDTH,
+        4,
+        RenderOptions {
+            quality: Quality::Precise,
+            simd: Simd::Portable,
+            dither: false,
+        },
+    )
+    .unwrap();
+    let quantized_picture = crate::Picture::from_image(&quantized).unwrap();
+    let banded = frame(vec![Node::Layer(Layer {
+        effects: vec![four_stops()],
+        bounds: Some(strip),
+        ..Layer::new(vec![Node::Image(crate::ImageDraw {
+            picture: quantized_picture,
+            rect: strip,
+        })])
+    })]);
     let wanted = distinct_colours(&on_the_layer, WIDTH, Quality::Precise);
     let precise = distinct_colours(&graded, WIDTH, Quality::Precise);
-    let eight_bit = distinct_colours(&graded, WIDTH, Quality::Fast);
+    let fast = distinct_colours(&graded, WIDTH, Quality::Fast);
+    let eight_bit = distinct_colours(&banded, WIDTH, Quality::Precise);
     // A step or two of rounding apart, and far more than at 8 bits.
     assert!(
-        precise + 2 >= wanted && precise > eight_bit * 2,
-        "{path}: {precise} colours, {wanted} on the layer, {eight_bit} at 8 bits"
+        precise + 2 >= wanted && fast + 2 >= wanted && precise > eight_bit * 2,
+        "{path}: {precise} colours, {fast} fast, {wanted} on the layer, {eight_bit} at 8 bits"
     );
 }
 
@@ -2060,4 +2135,682 @@ fn repeat_tile_grows_tight_ink_bounds_for_unbounded_layers() {
     };
     let empty_rendered = render_with(&empty, 16, 16, RenderOptions::GOLDEN).unwrap();
     assert_eq!(empty_rendered.pixel(8, 8).unwrap(), [0, 0, 0, 0]);
+}
+
+/// Nested translucent layers at `fast` quality previously quantized each
+/// layer's `opacity` to 8 bits and rounded separate opacity and composite
+/// passes, drifting downward by up to 4 levels at depth 5 (D396). Keeping
+/// `opacity` in `f32` and fusing opacity, mask, and compositing into one
+/// float pass rounded once keeps depth 3 within 1 level and depth 5 within
+/// 2 levels of `Quality::Precise`.
+#[test]
+fn fast_nested_translucent_layers_do_not_drift_from_precise() {
+    let draw = |depth: usize, quality: Quality| {
+        let mut inner = vec![Node::Path(PathDraw {
+            path: Rect::new(0.0, 0.0, 16.0, 16.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        })];
+        for _ in 0..depth {
+            inner = vec![Node::Layer(Layer {
+                opacity: 0.99,
+                ..Layer::new(inner)
+            })];
+        }
+        let frame = Frame {
+            background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+            nodes: inner,
+            ..Frame::default()
+        };
+        render_with(
+            &frame,
+            16,
+            16,
+            RenderOptions {
+                quality,
+                simd: Simd::Portable,
+                dither: false,
+            },
+        )
+        .unwrap()
+    };
+    for (depth, limit) in [(3, 1), (5, 2)] {
+        let fast = draw(depth, Quality::Fast).pixel(8, 8).unwrap();
+        let precise = draw(depth, Quality::Precise).pixel(8, 8).unwrap();
+        let diff = (0..4)
+            .map(|c| fast[c].abs_diff(precise[c]))
+            .max()
+            .unwrap_or(0);
+        assert!(
+            diff <= limit,
+            "depth {depth}: fast {fast:?}, precise {precise:?}, diff {diff} > {limit}"
+        );
+    }
+}
+
+/// A stroked and filled shape inside a translucent (`opacity: 0.995`) layer
+/// over white stays within 2 levels of `Quality::Precise` when `U8Kernel`
+/// keeps layer `opacity` in `f32` and fuses compositing (D396).
+#[test]
+fn fast_translucent_stroked_layer_over_white_stays_within_two_levels() {
+    let shape = kurbo::Circle::new((32.0, 32.0), 22.0).to_path(0.1);
+    let nodes = vec![Node::Layer(Layer {
+        opacity: 0.995,
+        ..Layer::new(vec![
+            Node::Path(PathDraw {
+                path: shape.clone(),
+                paint: Paint::Solid(Color::rgba(0.53, 0.53, 0.53, 0.53)),
+                style: DrawStyle::Stroke(StrokeStyle::new(1.5)),
+            }),
+            Node::Path(PathDraw {
+                path: shape,
+                paint: Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            }),
+        ])
+    })];
+    let frame = Frame {
+        background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        nodes,
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        render_with(
+            &frame,
+            64,
+            64,
+            RenderOptions {
+                quality,
+                simd: Simd::Portable,
+                dither: false,
+            },
+        )
+        .unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for y in 0..64 {
+        for x in 0..64 {
+            let (f, p) = (fast.pixel(x, y).unwrap(), precise.pixel(x, y).unwrap());
+            let diff = (0..4).map(|c| f[c].abs_diff(p[c])).max().unwrap_or(0);
+            assert!(diff <= 2, "({x},{y}): fast {f:?}, precise {p:?}");
+        }
+    }
+}
+
+/// A translucent layer with a matte smaller than the frame stays within
+/// 1 level of `Quality::Precise` inside the matte and matches the backdrop
+/// exactly outside it (verifying out-of-bounds mask sampling returns `0`,
+/// D396).
+#[test]
+fn fast_masked_translucent_layer_matches_precise_including_outside_mask() {
+    let source = Node::Path(PathDraw {
+        path: Rect::new(4.0, 4.0, 12.0, 12.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame = Frame {
+        background: Some(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        nodes: vec![Node::Layer(Layer {
+            opacity: 0.99,
+            matte: Some(Matte {
+                source: Box::new(source),
+                mode: MatteMode::Alpha,
+            }),
+            ..Layer::new(vec![cover(16.0, Color::rgba(0.2, 0.4, 0.7, 0.8))])
+        })],
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        render_with(
+            &frame,
+            16,
+            16,
+            RenderOptions {
+                quality,
+                simd: Simd::Portable,
+                dither: false,
+            },
+        )
+        .unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for y in 0..16 {
+        for x in 0..16 {
+            let (f, p) = (fast.pixel(x, y).unwrap(), precise.pixel(x, y).unwrap());
+            let inside = (4..12).contains(&x) && (4..12).contains(&y);
+            if inside {
+                assert!(near(f, p), "inside ({x},{y}): fast {f:?}, precise {p:?}");
+            } else {
+                assert_eq!(f, p, "outside ({x},{y}): fast {f:?}, precise {p:?}");
+                assert_eq!(f, [255, 255, 255, 255]);
+            }
+        }
+    }
+}
+
+/// Helper: builds a `displacement-map` effect shifting vertically by `vertical`
+/// px using the red channel of `map` (black map pulls pixels from `y - vertical`).
+fn vertical_displace_effect(vertical: f32, map: Node, edges: u8) -> Effect {
+    Effect::new(
+        "displacement-map",
+        &[
+            ("horizontal", ParamValue::Number(0.0)),
+            ("vertical", ParamValue::Number(vertical)),
+            ("vertical-from", ParamValue::Choice(1)), // red
+            ("edges", ParamValue::Choice(edges)),     // 0 = clear, 1 = wrap
+        ],
+    )
+    .unwrap()
+    .with_input(map)
+}
+
+#[test]
+fn adjusting_displacement_map_reads_off_frame_content_below() {
+    let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let oversized = Node::Path(PathDraw {
+        path: Rect::new(0.0, -40.0, 64.0, 64.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.2, 0.7, 0.9, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame = Frame {
+        nodes: vec![
+            oversized,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                effects: vec![vertical_displace_effect(20.0, map, 0)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // Row 0 pulls from y = -20, which lies inside the oversized layer above y = 0.
+    assert!(
+        near(img.pixel(32, 0).unwrap(), [51, 179, 230, 255]),
+        "{:?}",
+        img.pixel(32, 0)
+    );
+    assert!(
+        near(img.pixel(32, 10).unwrap(), [51, 179, 230, 255]),
+        "{:?}",
+        img.pixel(32, 10)
+    );
+}
+
+#[test]
+fn stacked_bounded_adjusting_layer_leaves_off_frame_pixels_unadjusted() {
+    // Reproduces m839 travel1: oversized content below, a canvas-bounded
+    // pointwise adjusting layer (`cc`), and a displacement-map adjusting layer.
+    let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let oversized = Node::Path(PathDraw {
+        path: Rect::new(0.0, -40.0, 64.0, 104.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let bounded_cc = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![
+            Effect::new(
+                "fill",
+                &[("color", ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)))],
+            )
+            .unwrap(),
+        ],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let displace = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![vertical_displace_effect(20.0, map, 0)],
+        adjust: true,
+        ..Layer::new(Vec::new())
+    });
+    let frame = Frame {
+        nodes: vec![oversized, bounded_cc, displace],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // y = 0..19 pull from y = -20..-1 (raw green, outside cc's canvas region).
+    assert!(
+        near(img.pixel(32, 5).unwrap(), [0, 255, 0, 255]),
+        "row 5: {:?}",
+        img.pixel(32, 5)
+    );
+    // y >= 20 pull from y >= 0 (cc-adjusted red).
+    assert!(
+        near(img.pixel(32, 25).unwrap(), [255, 0, 0, 255]),
+        "row 25: {:?}",
+        img.pixel(32, 25)
+    );
+}
+
+#[test]
+fn adjusting_transparent_blur_reads_off_frame_content_below() {
+    let oversized = Node::Path(PathDraw {
+        path: Rect::new(-32.0, -32.0, 96.0, 96.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.8, 0.3, 0.2, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let blur = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(20.0)),
+            ("edges", ParamValue::Choice(0)), // transparent
+        ],
+    )
+    .unwrap();
+    let frame = Frame {
+        nodes: vec![oversized, filter(vec![blur], 1.0)],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // With off-frame content drawn into the widened buffer, the top edge stays opaque.
+    assert!(
+        near(img.pixel(32, 0).unwrap(), [204, 77, 51, 255]),
+        "{:?}",
+        img.pixel(32, 0)
+    );
+}
+
+#[test]
+fn adjusting_repeat_blur_and_wrapping_displacement_stay_on_canvas() {
+    // Below layer is red inside the canvas and bright green above y = 0.
+    // Neither repeat-edge gaussian-blur nor wrapping displacement-map should
+    // widen past the canvas edge to pull in the green pixels.
+    let below = Node::Layer(Layer::new(vec![
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, -40.0, 64.0, 0.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, 0.0, 64.0, 64.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+    ]));
+    let repeat_blur = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(20.0)),
+            ("edges", ParamValue::Choice(1)), // repeat
+        ],
+    )
+    .unwrap();
+    let blur_frame = Frame {
+        nodes: vec![below.clone(), filter(vec![repeat_blur], 1.0)],
+        ..Frame::default()
+    };
+    let blur_img = render_with(&blur_frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    assert!(
+        near(blur_img.pixel(32, 0).unwrap(), [255, 0, 0, 255]),
+        "repeat blur pulled off-frame green: {:?}",
+        blur_img.pixel(32, 0)
+    );
+
+    let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let wrap_frame = Frame {
+        nodes: vec![
+            below,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                effects: vec![vertical_displace_effect(20.0, map, 1)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let wrap_img = render_with(&wrap_frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    assert!(
+        near(wrap_img.pixel(32, 0).unwrap(), [255, 0, 0, 255]),
+        "wrap displace pulled off-frame green: {:?}",
+        wrap_img.pixel(32, 0)
+    );
+}
+
+#[test]
+fn scaled_adjusting_displacement_map_aligns_map_and_reads_off_frame() {
+    // Black map on the left half, mid-grey (no shift) on the right half.
+    let map = Node::Layer(Layer::new(vec![
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, 0.0, 32.0, 64.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+        Node::Path(PathDraw {
+            path: Rect::new(32.0, 0.0, 64.0, 64.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.5, 0.5, 0.5, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+    ]));
+    // Green above y = 0, blue inside y = 0..64.
+    let below = Node::Layer(Layer::new(vec![
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, -40.0, 64.0, 0.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, 0.0, 64.0, 64.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 0.0, 1.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+    ]));
+    let tx =
+        Affine::translate((32.0, 32.0)) * Affine::scale(1.074) * Affine::translate((-32.0, -32.0));
+    let frame = Frame {
+        nodes: vec![
+            below,
+            Node::Layer(Layer {
+                transform: tx,
+                bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                effects: vec![vertical_displace_effect(10.0, map, 0)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // Left half sees black map -> pulls green from above y = 0.
+    assert!(
+        near(img.pixel(16, 2).unwrap(), [0, 255, 0, 255]),
+        "left: {:?}",
+        img.pixel(16, 2)
+    );
+    // Right half sees mid-grey map -> stays blue.
+    assert!(
+        near(img.pixel(48, 2).unwrap(), [0, 0, 255, 255]),
+        "right: {:?}",
+        img.pixel(48, 2)
+    );
+}
+
+#[test]
+fn adjusting_filter_with_in_bounds_below_does_not_widen_or_overflow() {
+    let map = cover(32.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    // Wholly inside the canvas: no widening needed, top row remains transparent.
+    let inside = Node::Path(PathDraw {
+        path: Rect::new(4.0, 4.0, 28.0, 28.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame_inside = Frame {
+        nodes: vec![
+            inside,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                effects: vec![vertical_displace_effect(10.0, map.clone(), 0)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let img_inside = render_with(&frame_inside, 32, 32, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(img_inside.pixel(16, 0).unwrap(), [0, 0, 0, 0]);
+    assert!(near(img_inside.pixel(16, 16).unwrap(), [255, 0, 0, 255]));
+
+    // Reach exceeding `projected::MAX_SIDE` falls back cleanly without panicking.
+    let oversized = Node::Path(PathDraw {
+        path: Rect::new(-20_000.0, -20_000.0, 20_000.0, 20_000.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.0, 0.0, 1.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame_huge = Frame {
+        nodes: vec![
+            oversized,
+            Node::Layer(Layer {
+                bounds: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                effects: vec![vertical_displace_effect(20_000.0, map, 0)],
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let img_huge = render_with(&frame_huge, 32, 32, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(img_huge.pixel(16, 16).unwrap(), [0, 0, 0, 0]);
+}
+
+#[test]
+fn widened_adjusting_layer_isolates_earlier_repeat_radial_blur_on_frame_window() {
+    // Reproduces m774: opaque black solid filling 64x64, bright bar extending
+    // past the bottom edge (y = 64..96), an earlier bounded adjusting layer
+    // with `radial-blur` (`edges: repeat`) + `composite-original` (`screen`),
+    // and an outer bounded adjusting `glow` over a white frame background.
+    let black_solid = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let off_frame_bar = Node::Path(PathDraw {
+        path: Rect::new(0.0, 64.0, 64.0, 96.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let radial_repeat = Effect::new(
+        "radial-blur",
+        &[
+            ("amount", ParamValue::Number(40.0)),
+            ("center", ParamValue::Point([32.0, 32.0])),
+            ("type", ParamValue::Choice(0)),    // zoom
+            ("stretch", ParamValue::Choice(1)), // across
+            ("fade", ParamValue::Choice(0)),    // none
+            ("edges", ParamValue::Choice(1)),   // repeat
+        ],
+    )
+    .unwrap();
+    let composite_screen = Effect::new(
+        "composite-original",
+        &[
+            ("opacity", ParamValue::Number(1.0)),
+            ("mode", ParamValue::Choice(3)), // screen
+        ],
+    )
+    .unwrap();
+    let earlier_adjust = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![radial_repeat, composite_screen],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let outer_glow = Effect::new(
+        "glow",
+        &[
+            ("threshold", ParamValue::Number(0.0)),
+            ("radius", ParamValue::Number(32.0)),
+            ("intensity", ParamValue::Number(1.0)),
+        ],
+    )
+    .unwrap();
+    let outer_adjust = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![outer_glow],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let frame = Frame {
+        background: Some(Color::WHITE),
+        nodes: vec![black_solid, off_frame_bar, earlier_adjust, outer_adjust],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // Top-left corner stays opaque black: repeat-edge radial blur clamped to
+    // the 64x64 frame window rather than pulling transparent margin inward.
+    let corner = img.pixel(2, 2).unwrap();
+    assert!(
+        near(corner, [0, 0, 0, 255]),
+        "corner bled background: {corner:?}"
+    );
+    // Bottom edge still receives glow from the off-frame bright bar at y = 64..96.
+    let bottom = img.pixel(32, 63).unwrap();
+    assert!(
+        bottom[0] > 40 && bottom[1] > 40 && bottom[2] > 40 && bottom[3] == 255,
+        "bottom edge missed off-frame glow: {bottom:?}"
+    );
+}
+
+#[test]
+fn widened_adjusting_layer_isolates_earlier_repeat_gaussian_blur() {
+    // Green bar above y = 0, opaque red filling 64x64, bounded repeat-edge
+    // gaussian-blur adjusting layer, then a displacement-map adjusting layer
+    // reading 16 px upward.
+    let green_above = Node::Path(PathDraw {
+        path: Rect::new(0.0, -32.0, 64.0, 0.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let red_fill = cover(64.0, Color::rgba(1.0, 0.0, 0.0, 1.0));
+    let repeat_blur = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(24.0)),
+            ("edges", ParamValue::Choice(1)), // repeat
+        ],
+    )
+    .unwrap();
+    let bounded_blur = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![repeat_blur],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let displace = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![vertical_displace_effect(16.0, map, 0)],
+        adjust: true,
+        ..Layer::new(Vec::new())
+    });
+    let frame = Frame {
+        nodes: vec![green_above, red_fill, bounded_blur, displace],
+        ..Frame::default()
+    };
+    let img = render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+    // Top rows pull raw un-blurred green from above y = 0.
+    let top = img.pixel(32, 4).unwrap();
+    assert!(near(top, [0, 255, 0, 255]), "top row: {top:?}");
+    // Lower rows pull pure opaque red from inside the frame window (no
+    // transparent margin or off-frame green mixed in by repeat gaussian blur).
+    let inner = img.pixel(32, 24).unwrap();
+    assert!(near(inner, [255, 0, 0, 255]), "inner row: {inner:?}");
+}
+
+#[test]
+fn adjusting_cartoon_and_grain_stay_isolated_on_frame_window() {
+    let below = Node::Layer(Layer::new(vec![
+        Node::Path(PathDraw {
+            path: Rect::new(0.0, -32.0, 64.0, 0.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(0.0, 1.0, 0.0, 1.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }),
+        cover(64.0, Color::rgba(0.8, 0.2, 0.2, 1.0)),
+    ]));
+    let cartoon = Effect::new("cartoon", &[]).unwrap();
+    let grain = Effect::new("grain", &[("amount", ParamValue::Number(0.12))]).unwrap();
+
+    for (name, fx) in [("cartoon", cartoon), ("grain", grain)] {
+        let map = cover(64.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+        let alone_frame = Frame {
+            nodes: vec![
+                below.clone(),
+                Node::Layer(Layer {
+                    bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                    effects: vec![fx.clone()],
+                    adjust: true,
+                    ..Layer::new(vec![cover(64.0, Color::WHITE)])
+                }),
+            ],
+            ..Frame::default()
+        };
+        let stacked_frame = Frame {
+            nodes: vec![
+                below.clone(),
+                Node::Layer(Layer {
+                    bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                    effects: vec![fx],
+                    adjust: true,
+                    ..Layer::new(vec![cover(64.0, Color::WHITE)])
+                }),
+                Node::Layer(Layer {
+                    bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                    effects: vec![vertical_displace_effect(16.0, map, 0)],
+                    adjust: true,
+                    ..Layer::new(Vec::new())
+                }),
+            ],
+            ..Frame::default()
+        };
+        let alone = render_with(&alone_frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+        let stacked = render_with(&stacked_frame, 64, 64, RenderOptions::GOLDEN).unwrap();
+        // Top rows come from un-adjusted off-frame green.
+        assert!(
+            near(stacked.pixel(32, 4).unwrap(), [0, 255, 0, 255]),
+            "{name} top row: {:?}",
+            stacked.pixel(32, 4)
+        );
+        // Pixels shifted down by 16 px match the unwidened frame-window render.
+        for y in 20..60 {
+            assert_eq!(
+                stacked.pixel(32, y).unwrap(),
+                alone.pixel(32, y - 16).unwrap(),
+                "{name} mismatch at y={y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn bounded_adjusting_layer_anywhere_reach_stays_within_region_extent() {
+    // Same stack as a bounded `radial-blur` (`Reach::Anywhere`) under `glow`:
+    // `nodes_extent` stays bounded to 64x64 rather than becoming `Everywhere`,
+    // so output matches `[solid, glow]` bit-for-bit (whereas an unbounded
+    // `Everywhere` extent would let `glow` widen by its full reach and brighten
+    // the corners further).
+    let solid = cover(64.0, Color::rgba(0.2, 0.4, 0.8, 1.0));
+    let radial_repeat = Effect::new(
+        "radial-blur",
+        &[
+            ("amount", ParamValue::Number(35.0)),
+            ("center", ParamValue::Point([32.0, 32.0])),
+            ("edges", ParamValue::Choice(1)),
+        ],
+    )
+    .unwrap();
+    let bounded_radial = Node::Layer(Layer {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        effects: vec![radial_repeat],
+        adjust: true,
+        ..Layer::new(vec![cover(64.0, Color::WHITE)])
+    });
+    let glow = Effect::new(
+        "glow",
+        &[
+            ("threshold", ParamValue::Number(0.0)),
+            ("radius", ParamValue::Number(32.0)),
+            ("intensity", ParamValue::Number(0.8)),
+        ],
+    )
+    .unwrap();
+    let outer_glow = || {
+        Node::Layer(Layer {
+            bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+            effects: vec![glow.clone()],
+            adjust: true,
+            ..Layer::new(vec![cover(64.0, Color::WHITE)])
+        })
+    };
+    let stacked = Frame {
+        background: Some(Color::WHITE),
+        nodes: vec![solid.clone(), bounded_radial, outer_glow()],
+        ..Frame::default()
+    };
+    let without_radial = Frame {
+        background: Some(Color::WHITE),
+        nodes: vec![solid, outer_glow()],
+        ..Frame::default()
+    };
+    let a = render_with(&stacked, 64, 64, RenderOptions::GOLDEN).unwrap();
+    let b = render_with(&without_radial, 64, 64, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(a.pixels(), b.pixels());
+    assert_eq!(a.pixel(2, 2).unwrap()[3], 255);
 }
