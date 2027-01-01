@@ -207,7 +207,7 @@ fn a_page_is_a_power_of_two_of_at_least_4_kib() {
     assert!(page >= 4096 && page.is_power_of_two(), "{page}");
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn the_machine_says_what_it_holds_and_what_was_used() {
     let memory = memory().expect("the system says how much memory it has");
@@ -215,16 +215,19 @@ fn the_machine_says_what_it_holds_and_what_was_used() {
     assert!(default_threads() >= 1);
     // Only that it reads; any level is possible on a busy machine.
     let _ = pressure();
-    // Linux says what a new process could have; macOS keeps no figure.
+    // Linux and Windows say what a new process could have; macOS keeps no
+    // figure.
     let free = available();
-    assert_eq!(free.is_some(), cfg!(target_os = "linux"), "{free:?}");
+    assert_eq!(free.is_some(), !cfg!(target_os = "macos"), "{free:?}");
     assert!(free.is_none_or(|free| free <= memory), "{free:?}");
     // Touch some memory so the peak is above nothing.
     let held = vec![1u8; 8 << 20];
     let usage = usage();
     assert!(usage.peak_resident >= held.len() as u64, "{usage:?}");
-    assert!(usage.written.is_some(), "{usage:?}");
-    assert!(swap().is_some());
+    // Windows counts what goes to storage with what goes to a pipe, and
+    // memory promised with what it has written out.
+    assert_eq!(usage.written.is_some(), !cfg!(windows), "{usage:?}");
+    assert_eq!(swap().is_some(), !cfg!(windows));
     let resident = resident().expect("the system says what is resident");
     assert!(
         resident >= held.len() as u64 && resident <= usage.peak_resident.max(resident),
@@ -232,6 +235,7 @@ fn the_machine_says_what_it_holds_and_what_was_used() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_child_is_read_by_its_id_and_counted_once_waited_for() {
     let before = children_usage();
@@ -255,6 +259,17 @@ fn a_child_is_read_by_its_id_and_counted_once_waited_for() {
     );
 }
 
+/// This process, asked for by its id as a child is, holds memory; an id no
+/// process has holds none.
+#[cfg(windows)]
+#[test]
+fn a_process_is_read_by_its_id() {
+    let resident = resident_of(std::process::id()).expect("the system says what we hold");
+    assert!(resident > 0);
+    // Ids are multiples of four.
+    assert_eq!(resident_of(u32::MAX), None);
+}
+
 #[test]
 fn an_environment_cap_limits_the_default_threads() {
     // A job runner caps its child's threads in the environment: the
@@ -275,7 +290,7 @@ fn an_environment_cap_limits_the_default_threads() {
 fn free_space_is_known_for_an_existing_folder_only() {
     let here = std::env::temp_dir();
     let free = free_space(&here);
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     assert!(free.is_some_and(|bytes| bytes > 0), "{free:?}");
     let _ = free;
     assert_eq!(free_space(&here.join("nakkash-no-such-folder/below")), None);
@@ -330,7 +345,13 @@ fn this_machine_names_its_system() {
     let prefix = Some("macOS ");
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     let prefix = Some("glibc ");
-    #[cfg(not(any(target_os = "macos", all(target_os = "linux", target_env = "gnu"))))]
+    #[cfg(windows)]
+    let prefix = Some("Windows build ");
+    #[cfg(not(any(
+        target_os = "macos",
+        all(target_os = "linux", target_env = "gnu"),
+        windows
+    )))]
     let prefix: Option<&str> = None;
     match prefix {
         Some(prefix) => {
@@ -380,4 +401,44 @@ fn a_thread_limit_is_what_every_part_works_on_until_taken_away() {
     assert_eq!(thread_limit(), None);
     assert_eq!(threads(), default_threads());
     set_thread_limit(before);
+}
+
+/// A resolved path names the file, in a form that takes `/`.
+#[test]
+fn a_real_path_joins_with_slashes() {
+    let dir = std::env::temp_dir().join(format!("nakkash-real-path-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("in")).unwrap();
+    std::fs::write(dir.join("in").join("a.txt"), "a").unwrap();
+    let real = real_path(&dir.join("in").join("..")).unwrap();
+    let named = format!("{}/in/a.txt", real.display());
+    let read = std::fs::read(&named);
+    let missing = real_path(&dir.join("none"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(read.unwrap(), b"a", "{named}");
+    assert!(missing.is_err());
+}
+
+/// A path the system reads another way without its mark keeps it.
+#[cfg(windows)]
+#[test]
+fn a_marked_path_is_plain_only_where_it_names_the_same_file() {
+    let plain = |path: &str| windows::plain(path.into()).display().to_string();
+    assert_eq!(plain(r"\\?\C:\films\a.mov"), r"C:\films\a.mov");
+    assert_eq!(plain(r"\\?\C:\"), r"C:\");
+    assert_eq!(plain(r"\\?\UNC\nas\films\a.mov"), r"\\nas\films\a.mov");
+    for kept in [r"\\?\C:\films\a.", r"\\?\C:\films\a ", r"C:\films"] {
+        assert_eq!(plain(kept), kept);
+    }
+}
+
+#[test]
+fn a_library_without_an_extension_is_not_given_one() {
+    let named = |path: &str| library_path(path.as_ref()).display().to_string();
+    let stored = if cfg!(windows) {
+        "codecs/2076cb."
+    } else {
+        "codecs/2076cb"
+    };
+    assert_eq!(named("codecs/2076cb"), stored);
+    assert_eq!(named("codecs/openh264.dll"), "codecs/openh264.dll");
 }

@@ -18,7 +18,7 @@ The scene is data, not code: it says what should happen, and nakkash works out e
 
 ## Which platforms does it run on?
 
-Prebuilt binaries ship for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`); Windows binaries are planned ([Rendering](../design/rendering.md#install-and-distribution)). On macOS, H.264, HEVC and ProRes use the system's encoder; on Linux, H.264 uses the pinned library downloaded by `nakkash codecs fetch` ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)); AV1 and PNG frames work on both ([Install](install.md#what-each-platform-encodes)).
+Prebuilt binaries ship for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`); from `v1.4.0` also for Windows x86_64 (`x86_64-pc-windows-msvc`) ([Rendering](../design/rendering.md#install-and-distribution)). On macOS, H.264, HEVC and ProRes use the system's encoder; on Linux and Windows, H.264 uses the pinned library downloaded by `nakkash codecs fetch` ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)); AV1 and PNG frames work on all three ([Install](install.md#what-each-platform-encodes)).
 
 ## Do I need a GPU?
 

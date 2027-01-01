@@ -71,7 +71,7 @@ Everything [shipped](features.md#shipped):
 
 ### Platforms and languages
 
-- **Operating systems:** macOS and Linux; Windows is planned.
+- **Operating systems:** macOS, Linux and Windows.
 - **Scripts:** text in any script, including right-to-left scripts, CJK and emoji.
 
 ## Later (planned, not in v1)

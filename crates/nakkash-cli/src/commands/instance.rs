@@ -227,7 +227,7 @@ pub fn as_instance(template: &Path, all: bool, out: Option<&Path>) -> Result<Exi
 /// system finds it.
 fn pathdiff(template: &Path, folder: &Path) -> String {
     let absolute = |p: &Path| {
-        fs::canonicalize(p)
+        nakkash_machine::real_path(p)
             .unwrap_or_else(|_| std::path::absolute(p).unwrap_or_else(|_| p.to_owned()))
     };
     let (t, f) = (absolute(template), absolute(folder));

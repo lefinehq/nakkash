@@ -14,6 +14,21 @@ exclude = ["tests/**"]
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# The system's calls for memory, a job's limit, a process's use, a volume's
+# free space and the system's version (D48).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_JobObjects",
+  "Win32_System_Memory",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+] }
+
 [dependencies]
 # The one diagnostic a phase split refuses with.
 nakkash-format = { version = "1.3.0", path = "../nakkash-format" }

@@ -882,8 +882,29 @@ fn offer_h264_library() {
     }
 }
 
+/// The stack the command runs on, in bytes: what macOS and Linux give a
+/// program. Windows gives 1 MiB, which a deep scene runs past.
+const STACK: usize = 8 << 20;
+
 /// Parses command-line arguments and runs the `nakkash` CLI.
 pub fn run() -> ExitCode {
+    if !cfg!(windows) {
+        return run_here();
+    }
+    match std::thread::Builder::new()
+        .name("main".to_owned())
+        .stack_size(STACK)
+        .spawn(run_here)
+    {
+        Ok(command) => command
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+        Err(_) => run_here(),
+    }
+}
+
+/// Parses the arguments and runs the command on this thread.
+fn run_here() -> ExitCode {
     let cli = Cli::parse();
     let stats = cli.stats.then(stats::Start::now);
     if let Some(threads) = cli.threads {

@@ -78,7 +78,7 @@ Run the project only when its own instructions make that simple, with its test o
 
 In `launch/`:
 
-- **`launch.mp4`,** rendered with `--quality precise` and watched after rendering. With sound on Linux it is `launch.mov`: MP4 with sound needs macOS.
+- **`launch.mp4`,** rendered with `--quality precise` and watched after rendering. With sound on Linux or Windows it is `launch.mov`: MP4 with sound needs macOS.
 - **`poster.png`:** the strongest still frame, with its text settled: `nakkash render launch/scene.json --frame 540 --out launch/poster.png`.
 - **`caption.txt`:** one to three sentences ready to post, in the tone of the film. No "excited to share".
 - **`scene.json`** and the files it uses, so that anything can be changed.

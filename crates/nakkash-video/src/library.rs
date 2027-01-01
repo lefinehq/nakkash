@@ -74,7 +74,8 @@ impl Avc {
     /// The decoder, made afresh with the parameter sets after a reset.
     fn decoder(&mut self) -> Result<&mut Library> {
         if self.decoder.is_none() {
-            let api = OpenH264API::from_blob_path(&self.library).map_err(|e| {
+            let path = nakkash_machine::library_path(&self.library);
+            let api = OpenH264API::from_blob_path(&*path).map_err(|e| {
                 Diagnostic::new(
                     Kind::Invalid,
                     format!(

@@ -10,7 +10,7 @@ fn scratch(name: &str) -> PathBuf {
     ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("create a scratch folder");
-    fs::canonicalize(dir).expect("resolve the scratch folder")
+    nakkash_machine::real_path(&dir).expect("resolve the scratch folder")
 }
 
 /// Writes an empty file at `root/relative`, with its folders.

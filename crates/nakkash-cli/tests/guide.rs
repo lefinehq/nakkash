@@ -114,7 +114,9 @@ fn check_page(name: &str, page: &Page<'_>) {
             .args(*args)
             .output()
             .expect("run nakkash");
-        let printed = String::from_utf8_lossy(&out.stdout).into_owned();
+        // A page shows paths with `/`.
+        let slashed = |text: &str| text.replace(std::path::MAIN_SEPARATOR, "/");
+        let printed = slashed(&String::from_utf8_lossy(&out.stdout));
         assert_eq!(
             out.status.code(),
             Some(*code),
@@ -127,7 +129,8 @@ fn check_page(name: &str, page: &Page<'_>) {
         assert!(!outputs.is_empty(), "{}: `{shown}` is not shown", page.path);
         for output in outputs {
             assert_eq!(
-                output, printed,
+                slashed(&output),
+                printed,
                 "{}: `{shown}` shows other output than nakkash prints",
                 page.path
             );

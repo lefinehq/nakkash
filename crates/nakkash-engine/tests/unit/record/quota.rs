@@ -96,7 +96,8 @@ fn every_quota_error_message() {
         quota.check().unwrap_err().to_string(),
     ]
     .join("\n")
-    .replace(&dir.display().to_string(), "<scratch>");
+    .replace(&dir.display().to_string(), "<scratch>")
+    .replace('\\', "/");
     // The free space differs by machine and by the minute.
     let text = without_free(&text);
     insta::assert_snapshot!(text);

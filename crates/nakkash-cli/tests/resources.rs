@@ -161,8 +161,10 @@ fn a_render_to_digest_writes_nothing_to_storage() {
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert_eq!(run.status.code(), Some(0), "{stderr}");
     assert_eq!(String::from_utf8_lossy(&run.stdout).lines().count(), 3);
+    // Windows does not count them apart.
+    let written = if cfg!(windows) { "unknown" } else { "0 B" };
     assert!(
-        stderr.contains("stats: storage: written 0 B"),
+        stderr.contains(&format!("stats: storage: written {written}")),
         "bytes were written:\n{stderr}"
     );
     // A render compares no frames, so it counts none.

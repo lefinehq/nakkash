@@ -45,7 +45,7 @@ node sound.ts film.json cues.json -o final.mp4              # make, lay, check, 
 node sound.ts film.json cues.json --write film-sound.json   # only the scene with its sounds
 ```
 
-`sound.ts` is in this skill's folder. The picture stays as it was. MP4 with sound needs macOS. On Linux, run `nakkash codecs fetch` once and write `-o final.mov`. In a `film.ts`, `laySounds(film, cues)` adds the layers before `runCli(film)`.
+`sound.ts` is in this skill's folder. The picture stays as it was. MP4 with sound needs macOS. On Linux and Windows, run `nakkash codecs fetch` once and write `-o final.mov`. In a `film.ts`, `laySounds(film, cues)` adds the layers before `runCli(film)`.
 
 - **`at` is where the hit lands**, not where the file starts: a whoosh begins before its cut and peaks on it. `"from": "start"` begins there instead. On a cut, land the hit three or four frames after the picture changes at 60 fps, and a whoosh on the fastest frame of the move.
 - **`want`** is the sound in words, **`sound`** a design by name, **`file`** a recording of the user's. Read what is printed for each: the design that was chosen, and any word that was not understood. If it is the wrong thing, name the design. These suit films: `tick/key`, `thump/door`, `title/bag`, `logo/bag`, `whoosh/fast`, `whoosh/sweep`, `drop/sack`, `car_door/slam`, `rise/breath`.

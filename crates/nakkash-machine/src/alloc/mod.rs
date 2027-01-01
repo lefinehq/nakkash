@@ -66,7 +66,7 @@ pub struct GivesBack;
 
 /// The smallest memory page of the systems it maps on: a mapping is
 /// aligned to at least this.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 const PAGE_LEAST: usize = 4096;
 
 /// Who serves a layout.
@@ -80,7 +80,7 @@ enum Route {
 
 /// Who serves `layout`: a size class when it is big, and aligned to no
 /// more than a page, which a mapping always is; else the system allocator.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn route(layout: Layout) -> Route {
     match layout.size() >= BIG && layout.align() <= PAGE_LEAST {
         true => Route::Class(class_of(layout.size())),
@@ -88,7 +88,7 @@ fn route(layout: Layout) -> Route {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn route(_: Layout) -> Route {
     Route::System
 }
@@ -308,7 +308,10 @@ fn map(size: usize) -> *mut u8 {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+use crate::windows::map;
+
+#[cfg(not(any(unix, windows)))]
 fn map(_: usize) -> *mut u8 {
     std::ptr::null_mut()
 }
@@ -325,12 +328,22 @@ unsafe fn unmap(ptr: *mut u8, size: usize) {
     let _ = unsafe { libc::munmap(ptr.cast(), size) };
 }
 
+/// Gives the mapping at `ptr` back to the system, which knows its size.
+///
+/// # Safety
+/// As the unix version.
+#[cfg(windows)]
+unsafe fn unmap(ptr: *mut u8, _: usize) {
+    // SAFETY: the caller's mapping.
+    unsafe { crate::windows::unmap(ptr) };
+}
+
 /// Nothing, where nothing is ever mapped.
 ///
 /// # Safety
 /// As the unix version: `ptr` and `size` are a mapping [`map`] made, not
 /// used again.
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 unsafe fn unmap(_: *mut u8, _: usize) {}
 
 /// The mapping of `old` bytes at `ptr` grown or shrunk to `new`, moved if
@@ -425,6 +438,9 @@ fn reentered() -> ! {
             REENTERED.len(),
         )
     };
+    // The standard error keeps no buffer, so this does not allocate either.
+    #[cfg(not(unix))]
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), REENTERED);
     std::process::abort()
 }
 

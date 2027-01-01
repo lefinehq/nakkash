@@ -3,8 +3,12 @@ use rstest::rstest;
 use serde_json::{Value, json};
 
 use super::{Oracle, crate_file, hide_numbers, panic_signature, stopped};
-use crate::exec::{Child, Limit, Limits, Run, Runner};
-use crate::predicate::{Candidate, Compare, Predicate, Signature, Spec, Verdict, Witness};
+#[cfg(unix)]
+use crate::exec::{Child, Limits};
+use crate::exec::{Limit, Run, Runner};
+#[cfg(unix)]
+use crate::predicate::Compare;
+use crate::predicate::{Candidate, Predicate, Signature, Spec, Verdict, Witness};
 use crate::probe::{Observed, ObservedSchema, Panic};
 use crate::support::scratch;
 #[cfg(unix)]

@@ -282,7 +282,10 @@ fn signal(status: ExitStatus) -> Option<i32> {
     #[cfg(unix)]
     return std::os::unix::process::ExitStatusExt::signal(&status);
     #[cfg(not(unix))]
-    return None;
+    {
+        let _ = status;
+        None
+    }
 }
 
 /// The last 2 KiB of what a process wrote, as text.

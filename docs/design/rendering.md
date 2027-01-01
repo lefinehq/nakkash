@@ -91,8 +91,8 @@ In a fast renderer, encoding is usually the slowest step.
 | HEVC | macOS | VideoToolbox | `.mp4`, `.mov` | |
 | ProRes 4444 with alpha | macOS | VideoToolbox | `.mov` | |
 | AV1 | everywhere | `rav1e`, compiled in | `.mp4` | without H.264 |
-| H.264 | Linux on CPU | Cisco OpenH264, fetched by `nakkash codecs fetch` ([D184](decisions/D184-h-264-on-linux-from-a-fetched-library.md)) | `.mp4`, `.mov` | once fetched |
-| H.264 | Windows; Linux with a GPU | Media Foundation; NVENC or VA-API | | *planned* |
+| H.264 | Linux and Windows, on the CPU | Cisco OpenH264, fetched by `nakkash codecs fetch` ([D184](decisions/D184-h-264-on-linux-from-a-fetched-library.md)) | `.mp4`, `.mov` | once fetched |
+| H.264 | Windows; Linux with a GPU | the system's encoder; the GPU's | | *planned* |
 | VP9, AV1 in WebM | everywhere | | `.webm` | *planned* |
 
 **How it is built** ([D46](decisions/D046-video-is-encoded-in-a-crate-of-its-own-behind-one-codec.md), [plan](../plans/2026-11-16-encode.md)):
@@ -179,7 +179,7 @@ nakkash has neither.
 
 ## Install and distribution
 
-- **One binary per platform:** `aarch64-apple-darwin` (macOS Apple Silicon) and `x86_64-unknown-linux-gnu` (Linux x86_64) release archives ship with every release since `v1.0.0` via `.github/workflows/release.yml` and `cargo xtask release`, each with `.sha256` sidecars and `SHA256SUMS.txt`. macOS Intel, Linux arm64 and Windows (x64) binaries are planned.
+- **One binary per platform:** `aarch64-apple-darwin` (macOS Apple Silicon) and `x86_64-unknown-linux-gnu` (Linux x86_64) release archives ship with every release since `v1.0.0` via `.github/workflows/release.yml` and `cargo xtask release`, each with `.sha256` sidecars and `SHA256SUMS.txt`. From `v1.4.0` there is one for Windows x86_64 too, `x86_64-pc-windows-msvc`, a `.zip` ([D543](decisions/D543-windows-is-a-platform-of-its-own-release-and-tests.md)). macOS Intel, Linux arm64 and Windows on ARM are planned.
 - *Planned:* **npm**, so that `npx <package> render scene.json` works without installing a browser or a compiler.
 - **Crates:** `cargo install --locked nakkash` builds the command from crates.io, where the workspace's crates are published ([D304](decisions/D304-the-crates-publish-with-a-temporary-vello-cpu-fork.md)).
 - *Planned:* **bindings**, Node bindings with TypeScript types.

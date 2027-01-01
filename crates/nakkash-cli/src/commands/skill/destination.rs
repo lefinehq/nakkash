@@ -49,19 +49,24 @@ impl Convention {
     pub fn folder(self, home: Option<&Path>) -> Result<PathBuf> {
         let in_home = |convention: &str, project: &str| {
             home.filter(|home| !home.as_os_str().is_empty())
-                .map(|home| home.join(convention))
+                .map(|home| home.join(parts(convention)))
                 .ok_or_else(|| {
                     Diagnostic::new(Kind::Missing, "there is no home folder to install into")
                         .expected(format!("`--dir <folder>` or `--to {project}`"))
                 })
         };
         match self {
-            Convention::Project => Ok(PathBuf::from(CONVENTION)),
+            Convention::Project => Ok(parts(CONVENTION)),
             Convention::Home => in_home(CONVENTION, "project"),
-            Convention::ClaudeProject => Ok(PathBuf::from(CLAUDE_CONVENTION)),
+            Convention::ClaudeProject => Ok(parts(CLAUDE_CONVENTION)),
             Convention::ClaudeHome => in_home(CLAUDE_CONVENTION, "claude-project"),
         }
     }
+}
+
+/// The folder a convention writes with `/`, as the system writes it.
+fn parts(convention: &str) -> PathBuf {
+    convention.split('/').collect()
 }
 
 /// The skills folder asked for: by path or by convention, exactly one.

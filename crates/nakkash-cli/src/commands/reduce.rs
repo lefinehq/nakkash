@@ -139,9 +139,7 @@ pub struct Args<'a> {
 pub fn run(scene: &Path, predicate: &PredicateArg, args: &Args<'_>) -> Result<ExitCode> {
     let session = Session::open(scene)?;
     let written = session.document().raw().clone();
-    let path = scene
-        .canonicalize()
-        .map_err(|e| Diagnostic::io("open", scene, &e))?;
+    let path = nakkash_machine::real_path(scene).map_err(|e| Diagnostic::io("open", scene, &e))?;
     let runner = runner(args)?;
     match predicate {
         PredicateArg::Localise { reference, rect } => {

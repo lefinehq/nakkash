@@ -64,6 +64,7 @@ fn version_validation(#[case] input: &str, #[case] ok: bool) {
 #[case("x86_64-apple-darwin", true)]
 #[case("x86_64-unknown-linux-gnu", true)]
 #[case("aarch64-unknown-linux-gnu", true)]
+#[case("x86_64-pc-windows-msvc", true)]
 #[case("wasm32-unknown-unknown", false)]
 fn target_lookup(#[case] triple: &str, #[case] ok: bool) {
     assert_eq!(target_spec(triple).is_ok(), ok, "{triple}");
@@ -71,9 +72,14 @@ fn target_lookup(#[case] triple: &str, #[case] ok: bool) {
 
 #[test]
 fn archive_naming_matches_expected_convention() {
+    let name = |triple| archive_name("1.0.0", target_spec(triple).expect("a target"));
     assert_eq!(
-        archive_name("1.0.0", "aarch64-apple-darwin"),
+        name("aarch64-apple-darwin"),
         "nakkash-v1.0.0-aarch64-apple-darwin.tar.gz"
+    );
+    assert_eq!(
+        name("x86_64-pc-windows-msvc"),
+        "nakkash-v1.0.0-x86_64-pc-windows-msvc.zip"
     );
     assert_eq!(
         sidecar_name("nakkash-v1.0.0-x86_64-unknown-linux-gnu.tar.gz"),
@@ -109,9 +115,11 @@ fn checksum_parsing(#[case] text: &str, #[case] expected: Option<Vec<(String, St
     assert_eq!(parse_checksum_lines(text).ok(), expected);
 }
 
-#[test]
-fn package_checksum_verify_and_detect_tampering() {
-    let base = temp_dir("roundtrip");
+#[rstest]
+#[case("x86_64-unknown-linux-gnu", "tar.gz")]
+#[case("x86_64-pc-windows-msvc", "zip")]
+fn package_checksum_verify_and_detect_tampering(#[case] target: &str, #[case] ending: &str) {
+    let base = temp_dir(&format!("roundtrip-{ending}"));
     let root = base.join("repo");
     let out = base.join("dist");
     let bin = base.join("nakkash");
@@ -121,11 +129,10 @@ fn package_checksum_verify_and_detect_tampering() {
         fs::write(root.join(doc), format!("{doc}\n")).expect("write doc");
     }
 
-    let packaged =
-        package_archive(&root, "1.0.0", "x86_64-unknown-linux-gnu", &bin, &out).expect("package");
+    let packaged = package_archive(&root, "1.0.0", target, &bin, &out).expect("package");
     assert_eq!(
         packaged.archive,
-        "nakkash-v1.0.0-x86_64-unknown-linux-gnu.tar.gz"
+        format!("nakkash-v1.0.0-{target}.{ending}")
     );
     assert!(packaged.bytes > 0);
 

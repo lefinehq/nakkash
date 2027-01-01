@@ -41,7 +41,8 @@ pub(crate) fn save(embedded: &[Embedded], scene: Option<&Path>) -> Result<Saved>
             .join(content(embedded)),
     };
     fs::create_dir_all(&folder).map_err(|e| Diagnostic::io("create", &folder, &e))?;
-    let folder = fs::canonicalize(&folder).map_err(|e| Diagnostic::io("read", &folder, &e))?;
+    let folder =
+        nakkash_machine::real_path(&folder).map_err(|e| Diagnostic::io("read", &folder, &e))?;
     for file in embedded {
         // Whatever the name says, the file goes into the folder.
         let Some(name) = Path::new(&file.name).file_name() else {

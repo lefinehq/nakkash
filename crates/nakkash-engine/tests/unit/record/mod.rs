@@ -287,6 +287,7 @@ fn every_error_message() {
         .map(|(what, error)| format!("{what}: {error}"))
         .collect::<Vec<_>>()
         .join("\n")
-        .replace(&dir.display().to_string(), "<dir>");
+        .replace(&dir.display().to_string(), "<dir>")
+        .replace('\\', "/");
     insta::assert_snapshot!(text);
 }

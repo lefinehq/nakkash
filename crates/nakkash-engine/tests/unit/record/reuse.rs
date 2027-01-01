@@ -241,7 +241,8 @@ fn a_reuse_list_reads_its_folders_from_its_own_folder() {
     fs::write(&path, reuse_json(&Platform::current(), "/records/m001")).unwrap();
     let reuse = Reuse::read(&path).unwrap();
     let sources = &reuse.samples["m001"].sources;
-    assert_eq!(sources[0].dir, PathBuf::from("/records/m001"));
+    let root = dir.ancestors().last().unwrap();
+    assert_eq!(sources[0].dir, root.join("records/m001"));
 }
 
 /// A list made for another platform, or one that does not know its
@@ -685,7 +686,8 @@ fn every_reuse_error_message() {
         )
         // A record's hash covers its platform, which differs by machine.
         .replace(&read_pinned(&again).unwrap().1.to_string(), "<hash now>")
-        .replace(&pinned.sources[0].pin.to_string(), "<hash judged>");
+        .replace(&pinned.sources[0].pin.to_string(), "<hash judged>")
+        .replace(std::path::MAIN_SEPARATOR, "/");
     insta::assert_snapshot!(text);
 }
 

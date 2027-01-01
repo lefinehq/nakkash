@@ -85,7 +85,8 @@ fn a_manifest_reads_paths_from_its_own_folder() {
     let sample = &manifest.samples[0];
     assert_eq!(sample.project, dir.join("p/a.aep"));
     assert_eq!(sample.fonts, [dir.join("fonts")]);
-    assert_eq!(sample.reference, PathBuf::from("/frames"));
+    let root = dir.ancestors().last().unwrap();
+    assert_eq!(sample.reference, root.join("frames"));
     assert_eq!(sample.floor, Some(dir.join("refs/s1/floor.json")));
     assert_eq!((sample.start, sample.settled), (0.0, None));
     assert_eq!(sample.bg, None, "the project's background by default");
@@ -1124,19 +1125,19 @@ fn the_entry_does_not_depend_on_how_the_manifest_is_named() {
             "reference": "refs/s1", "fps": 25, "floor": "floor.json"}],
     });
     fs::write(&path, manifest.to_string()).unwrap();
-    // The manifest's path from the current folder, without changing it:
-    // up to the root, then down to the manifest.
+    let mut spellings = vec![path.clone(), dir.join(".").join("m.json")];
+    // The manifest's path from the current folder, without changing it: up
+    // to the root, then down to the manifest. There is none to another
+    // drive.
     let here = std::env::current_dir().unwrap();
-    let ups = here.components().count() - 1;
-    let relative = std::iter::repeat_n("..", ups)
-        .collect::<PathBuf>()
-        .join(path.strip_prefix("/").unwrap());
-    let spellings = [
-        relative.clone(),
-        Path::new(".").join(&relative),
-        path.clone(),
-        dir.join(".").join("m.json"),
-    ];
+    let root = here.ancestors().last().unwrap();
+    if let Ok(down) = path.strip_prefix(root) {
+        let relative = std::iter::repeat_n("..", here.ancestors().count() - 1)
+            .collect::<PathBuf>()
+            .join(down);
+        spellings.push(Path::new(".").join(&relative));
+        spellings.push(relative);
+    }
     let entries: Vec<Hex128> = spellings
         .iter()
         .map(|spelling| {

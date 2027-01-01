@@ -123,7 +123,9 @@ fn frames_refuses_files_its_record_does_not_name() {
     let out = nakkash(&["frames", arg(&folder), "--frames", "0"]);
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(stdout(&out), "");
-    let err = stderr(&out).replace(&records.display().to_string(), "<records>");
+    let err = stderr(&out)
+        .replace(&records.display().to_string(), "<records>")
+        .replace(std::path::MAIN_SEPARATOR, "/");
     let err = redacted(
         &redacted(&err, "hashes to ", "<found>"),
         "not to the ",
@@ -234,7 +236,8 @@ fn the_cost_is_reported() {
     let draws = FrameDraws::read(&kept).unwrap();
     assert_eq!((draws.cost.threads, draws.cost.mem_mib), (2, 300));
     assert!(draws.cost.max_rss_mib > 0, "{:?}", draws.cost);
-    assert!(draws.cost.user_s > 0.0, "{:?}", draws.cost);
+    // Windows counts a process's time in steps of 1/64 s.
+    assert!(draws.cost.user_s > 0.0 || cfg!(windows), "{:?}", draws.cost);
     let record = read_sample(&folder).unwrap();
     assert_eq!(draws.sample, "hidden");
     assert_eq!((draws.scene, draws.replay), (record.scene, record.replay));
@@ -325,7 +328,9 @@ fn frames_keeps_frames_apart_from_samples(#[case] name: &str) {
     ]);
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(stdout(&out), "");
-    let err = stderr(&out).replace(&records.display().to_string(), "<records>");
+    let err = stderr(&out)
+        .replace(&records.display().to_string(), "<records>")
+        .replace(std::path::MAIN_SEPARATOR, "/");
     insta::assert_snapshot!(format!("frames_keeps_frames_apart_from_{name}"), err);
     assert_eq!(std::fs::read(folder.join(RECORD)).unwrap(), before);
     assert!(folder.join("f0000.ours.lz4").exists());
@@ -439,7 +444,9 @@ fn hashes_equal_the_record_and_keep_no_frame_files() {
             assert!(frame.ms.draw > 0.0, "{id}");
         }
         assert_eq!((written.cost.threads, written.cost.mem_mib > 0), (2, true));
-        assert!(written.cost.max_rss_mib > 0 && written.cost.user_s > 0.0);
+        assert!(written.cost.max_rss_mib > 0);
+        // Windows counts a process's time in steps of 1/64 s.
+        assert!(written.cost.user_s > 0.0 || cfg!(windows));
         let kept = dir.join(format!("kept-{id}"));
         let recording = nakkash(&[
             "--threads",
@@ -541,7 +548,9 @@ fn a_hashes_file_inside_the_sample_is_refused(#[case] name: &str) {
     ]);
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(stdout(&out), "");
-    let err = stderr(&out).replace(&records.display().to_string(), "<records>");
+    let err = stderr(&out)
+        .replace(&records.display().to_string(), "<records>")
+        .replace(std::path::MAIN_SEPARATOR, "/");
     insta::assert_snapshot!(
         format!("a_hashes_file_inside_the_sample_is_refused_{name}"),
         err

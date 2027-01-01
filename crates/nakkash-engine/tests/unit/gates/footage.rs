@@ -16,7 +16,7 @@ fn lines_with(layers: &str, more: &str) -> Vec<String> {
     let json = format!(
         r##"{{"nakkash":1,"size":"200x200","fps":10,"dur":"2s","bg":"#000000"{more},"layers":[{layers}]}}"##
     )
-    .replace("CLIP", CLIP);
+    .replace("CLIP", &CLIP.replace('\\', "/"));
     let session: Session = json.parse().expect("a scene");
     let report = session.gates().expect("the gates");
     report.violations.iter().map(ToString::to_string).collect()

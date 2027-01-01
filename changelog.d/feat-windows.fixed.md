@@ -1,0 +1,2 @@
+- On Windows a render plans with the memory the machine has; it took 1 GiB everywhere ([D542](docs/design/decisions/D542-windows-reads-its-own-machine.md)).
+- On Windows a scene written to another drive than its files names them whole, `D:/clips/a.mov`; it wrote a path that led nowhere ([D542](docs/design/decisions/D542-windows-reads-its-own-machine.md)).

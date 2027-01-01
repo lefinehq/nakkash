@@ -70,8 +70,8 @@ fn turn() -> std::sync::MutexGuard<'static, ()> {
 
 /// The bytes the allocator maps for a block, as a ledger counts them: a
 /// small block is the system allocator's, at its own size; a big one is
-/// its class's, where blocks are mapped (unix).
-#[cfg(unix)]
+/// its class's, where blocks are mapped.
+#[cfg(any(unix, windows))]
 #[rstest]
 #[case::nothing(0, 0)]
 #[case::a_byte(1, 1)]
@@ -88,7 +88,7 @@ fn a_block_is_counted_at_the_bytes_mapped_for_it(#[case] size: usize, #[case] by
 }
 
 proptest::proptest! {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[test]
     fn a_big_block_is_counted_at_its_class_s_bytes(size in BIG..=isize::MAX as usize) {
         let bytes = class_bytes_of(size);

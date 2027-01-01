@@ -12,7 +12,9 @@
 //! process groups, signalling fails and nothing is caught.
 
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
+#[cfg(unix)]
+use std::sync::atomic::Ordering;
 
 /// The signals that ask a process to stop: `SIGINT`, `SIGTERM`, `SIGHUP`.
 #[cfg(unix)]
