@@ -104,13 +104,12 @@ fn words(text: &str) -> Vec<Cue> {
 #[case::word_by_word("One two", Grouping::Words(1), &["0-0.5 One", "0.5-0.9 two"])]
 #[case::two_at_a_time("One two three", Grouping::Words(2), &["0-1 One two", "1-1.4 three"])]
 #[case::without_spaces("你好 世界", Grouping::Lines, &["0-0.9 你好世界"])]
-#[case::wide_characters("你好你好你好 世界世界世界", Grouping::Lines, &["0-0.5 你好你好你好", "0.5-0.9 世界世界世界"])]
 fn words_are_cut_into_cues(
     #[case] text: &str,
     #[case] grouping: Grouping,
     #[case] expected: &[&str],
 ) {
-    let cues = grouped::cues(&words(text), grouping, 11.0);
+    let cues = grouped::cues(&words(text), grouping, 20);
     assert_eq!(cues.iter().map(shown).collect::<Vec<_>>(), expected);
 }
 
@@ -120,18 +119,6 @@ fn scene(layers: &str) -> Document {
         r#"{{"nakkash":1,"size":"1080p","fps":30,"dur":"5s","layers":[{layers}]}}"#
     ))
     .expect("a scene")
-}
-
-/// Lays `captions` into `doc` as the layer `id`, with the built-in fonts.
-fn lay(doc: &Document, captions: Captions, id: &str, at: &str, grouping: Grouping) -> Result<Laid> {
-    let laying = Laying {
-        id,
-        at,
-        grouping,
-        font: None,
-        fonts: &FontSet::builtin(),
-    };
-    super::lay(doc, captions, &laying)
 }
 
 const TWO: &str =
@@ -210,7 +197,7 @@ fn a_layer_that_is_there_keeps_its_look() {
 fn what_cannot_be_laid_is_refused() {
     let box_ = scene(r#"{"id":"captions","rect":"10x10"}"#);
     let lay = |doc: &Document, grouping| {
-        super::tests::lay(
+        super::lay(
             doc,
             read(TWO).expect("captions"),
             "captions",
@@ -228,94 +215,4 @@ fn what_cannot_be_laid_is_refused() {
         lay(&scene(""), Grouping::Words(1)),
         "the file times its lines and not each word, so it cannot be cut into fewer"
     );
-}
-
-/// The built-in fonts and, after them, one with Arabic letters.
-fn with_arabic() -> FontSet {
-    let mut fonts = FontSet::builtin();
-    let file = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../nakkash-text/tests/fixtures/FixtureArabic-Regular.ttf"
-    );
-    fonts.add_file(file.as_ref()).expect("a font");
-    fonts
-}
-
-/// The captions `words`, one second long, laid with `fonts` in the family
-/// `font`: the font of their layer, or why they are not laid.
-fn set_in(
-    doc: &Document,
-    words: &str,
-    font: Option<&str>,
-    fonts: &FontSet,
-) -> std::result::Result<String, String> {
-    let captions = Captions::Cues(vec![Cue {
-        start: 0.0,
-        end: 1.0,
-        text: words.to_owned(),
-    }]);
-    let laying = Laying {
-        id: "captions",
-        at: "0s",
-        grouping: Grouping::Lines,
-        font,
-        fonts,
-    };
-    let laid = super::lay(doc, captions, &laying).map_err(|e| e.message)?;
-    let layers = laid.scene["layers"].as_array().expect("layers");
-    let font = &layers.last().expect("the captions")["font"];
-    Ok(font.as_str().expect("a font").to_owned())
-}
-
-#[test]
-fn captions_are_set_in_a_font_that_has_their_characters() {
-    let doc = scene("");
-    let fonts = with_arabic();
-    let set = |words, font| set_in(&doc, words, font, &fonts);
-    assert_eq!(set("Merhaba", None), Ok("Inter Variable 49 700".into()));
-    assert_eq!(set("مرحبا", None), Ok("FixtureArabic 49 400".into()));
-    assert_eq!(
-        set("Hello", Some("fixture arabic")),
-        Ok("FixtureArabic 49 400".into())
-    );
-}
-
-#[test]
-fn characters_no_font_has_are_named() {
-    let (doc, builtin) = (scene(""), FontSet::builtin());
-    assert_eq!(
-        set_in(&doc, "ok 你好", None, &builtin),
-        Err("no font of the scene has a glyph for `你好`".into())
-    );
-    assert_eq!(
-        set_in(&doc, "ok 你好", Some("Inter Variable"), &builtin),
-        Err("the font of the layer `captions` has no glyph for `你好`".into())
-    );
-    assert_eq!(
-        set_in(&doc, "ok", Some("Papyrus"), &builtin),
-        Err("unknown font `Papyrus`".into())
-    );
-    // A layer that is there keeps its font, so the words must suit it.
-    let there = scene(r#"{"id":"captions","text":"Old","font":"Inter Variable 40"}"#);
-    assert_eq!(
-        set_in(&there, "مرحبا", None, &with_arabic()),
-        Err("the font of the layer `captions` has no glyph for `مرحبا`".into())
-    );
-}
-
-#[test]
-fn a_cue_of_three_lines_stands_higher() {
-    let down = |text: &str| {
-        let captions = Captions::Cues(vec![Cue {
-            start: 0.0,
-            end: 1.0,
-            text: text.to_owned(),
-        }]);
-        let laid = lay(&scene(""), captions, "captions", "0s", Grouping::Lines).expect("lays");
-        laid.scene["layers"][0]["position"][1].as_f64().expect("y")
-    };
-    assert_eq!(down("One"), 929.0);
-    assert_eq!(down("One\nTwo"), 929.0);
-    // The third line's feet stand on the safe area's edge, 1026 px down.
-    assert_eq!(down("One\nTwo\nThree"), 889.0);
 }

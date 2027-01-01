@@ -194,10 +194,6 @@ impl Build<'_> {
                         .filter_map(|id| layers.iter().position(|l| &l.id == id))
                         .collect(),
                     by: duck.by,
-                    above: duck.above,
-                    attack: duck.attack.to_frames(fps),
-                    hold: duck.hold.to_frames(fps),
-                    release: duck.release.to_frames(fps),
                     dips: Vec::new(),
                 })
             })

@@ -32,12 +32,12 @@ External assets — live footage, 3D renders, or numbered picture sequences ([D4
 | Rule | What it measures | Reference |
 |---|---|---|
 | `contrast` | how strongly a text stands out from what is behind it | 4.5:1, 3:1 at 24 px and up (of a 1080 px short side) |
-| `text_hold` | how long a line can be read once it has landed | its characters at 20 a second (Chinese 9, Japanese 4, Korean 12, Thai 17), and at least 0.5 s |
+| `text_hold` | how long a line can be read once it has landed | its characters at 20 a second, and at least 0.5 s |
 | `small_text` | the largest text on screen, for more than 1 s | 32 px (of a 1080 px short side) |
 | `overlap` | two read texts whose glyphs run into each other | no overlap; beats in a matched push are not compared |
 | `offscreen` | how far a layer that draws reaches past the canvas | none, but for up to 0.5 s in motion; under a pivot that pushes in, measured at the pivot's starting scale |
 | `unsafe` | how far text or a logo reaches past the title-safe area | 5% in from each side: on 1080x1920, x 54 to 1026 and y 96 to 1824 |
-| `judder` | px a layer moves in one frame without `"mblur":true`, for 1/8 s or more | 11 (of a 1080 px short side) |
+| `judder` | px a layer moves in one frame without `"mblur":true`, for 1/8 s or more | 11 on a 1080-px-tall canvas |
 | `jump` | how many times longer one step in the middle of a move is than those around it | 6 |
 | `unseen` | a layer see-through or off the canvas throughout | shown at some frame |
 | `easing` | a move's peak speed over its mean | 1.4; 1 is constant speed |
@@ -73,8 +73,8 @@ A move is one key on the layer. Presets are in [Scene format](../design/scene-fo
 | A round body (planet, pearl, ball) that turns and that the camera flies round | `{"id":"planet","sphere":120,"color":"#3A3EA6","at":"960 560","z":300,"rim":0.7,"bands":3}` beside `light` layers: an exact sphere, shaded per px from its own normal; a ring through it is a 3D shape layer that passes in front and behind it px by px. Never fake a sphere with a disc and drawn crescents |
 | A slab, stepped tier, badge or frame with depth | `{"id":"tier","rect":"900x120 r24","fill":"#5D63E0","3d":true,"rotate-x":-90,"extrude":60,"bevel":8,"side":"#2B2F7A"}` beside `light` layers: the outline pushed back into a solid, walls and bevel lit per px; stack tiers as separate solids. Never build a slab from boxes of separate planes |
 | A satellite on its orbit, a car on its road, an arrow along a line | `"along":"orbit/ring"` (the id of a layer and of its outline item or mask) and `"anim":{"along-progress":{"keys":[[0,0],["12s",1]],"repeat":"cycle"}}`; `"auto-orient":"path"` turns it the way it rides, and `x`/`y` keys move it off the outline |
-| Music that comes down while a voice speaks | `"duck":"voice"` on the music's layer, or `"duck":"line-1 line-2 12dB"`; under a drum, `"duck":"kick 6dB attack 0s hold 0s release 0.15s"` |
-| Captions under a voice | `nakkash captions scene.json talk.srt --at 1s` (or WebVTT, or JSON that times each word; `--words 1` shows them one by one, `--font` sets them in another of the scene's fonts), then style the one layer it adds |
+| Music that comes down while a voice speaks | `"duck":"voice"` on the music's layer, or `"duck":"line-1 line-2 12dB"` |
+| Captions under a voice | `nakkash captions scene.json talk.srt --at 1s` (or WebVTT, or JSON that times each word; `--words 1` shows them one by one), then style the one layer it adds |
 | The same effect stack or entrance on several layers | write it once in `styles` and give each layer `"inherits":"<name>"`; a key the layer writes itself wins ([Scene format](../design/scene-format.md#styles-eases-and-defaults)). `nakkash compact` does it for a finished scene and proves it draws the same |
 | Authoring parametric multi-beat scenes in TypeScript | `bun add @nakkash/sdk` (or `npm install @nakkash/sdk`) for typed `createScene`, `timeline().beat(...)`, `Scaler` and `runCli`; `bun run film.ts --verify` checks and renders a native contact sheet in one command, and `--cuts` draws the frames around every cut ([D365](../design/decisions/D365-typescript-sdk-for-parametric-scene-authoring.md), [D368](../design/decisions/D368-sdk-single-command-verify-and-native-contact-sheets.md)) |
 | A card, button or list whose parts fit their words | in TypeScript, `row`, `column` and `stack` with `arrange` from `@nakkash/sdk`: it measures the words as nakkash draws them and returns where each part stands; `fitText` finds one size for several lines ([D494](../design/decisions/D494-the-sdk-measures-words-and-arranges-boxes.md)) |

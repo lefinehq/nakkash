@@ -3,7 +3,6 @@
 
 use super::{Captions, Cue};
 use nakkash_format::{Diagnostic, Kind, Result};
-use nakkash_text::{rough_width, spaced};
 use serde_json::Value;
 
 /// A pause this long, in seconds, ends a cue; over a shorter one the words
@@ -99,18 +98,27 @@ fn cues_of(list: &[Value]) -> Result<Vec<Cue>> {
     Ok(cues)
 }
 
-/// `before` and `after` on one line, with a space between them unless their
-/// script is written without.
-fn joined(before: &str, after: &str) -> String {
-    match spaced(before, after) {
-        true => format!("{before} {after}"),
-        false => format!("{before}{after}"),
-    }
+/// Whether a space stands between `before` and `after`: not beside a letter
+/// of a script that is written without them (Han, kana, Thai, Lao, Khmer
+/// and Myanmar).
+fn spaced(before: &str, after: &str) -> bool {
+    let without = |c: char| {
+        matches!(c,
+            '\u{0e00}'..='\u{0eff}'
+            | '\u{1000}'..='\u{109f}'
+            | '\u{1780}'..='\u{17ff}'
+            | '\u{3000}'..='\u{30ff}'
+            | '\u{3400}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{ff00}'..='\u{ffef}'
+            | '\u{20000}'..='\u{3ffff}')
+    };
+    !(before.chars().next_back().is_some_and(without) || after.chars().next().is_some_and(without))
 }
 
-/// `words` put together into cues about `wide` ems wide at most, as
+/// `words` put together into cues of at most `letters` letters, as
 /// `grouping` says.
-pub(super) fn cues(words: &[Cue], grouping: Grouping, wide: f64) -> Vec<Cue> {
+pub(super) fn cues(words: &[Cue], grouping: Grouping, letters: usize) -> Vec<Cue> {
     let most = match grouping {
         Grouping::Lines => usize::MAX,
         Grouping::Words(most) => most.max(1),
@@ -122,11 +130,14 @@ pub(super) fn cues(words: &[Cue], grouping: Grouping, wide: f64) -> Vec<Cue> {
             count < most
                 && word.start - cue.end <= PAUSE
                 && !cue.text.ends_with(STOPS)
-                && rough_width(&joined(&cue.text, &word.text)) <= wide + 1e-9
+                && cue.text.chars().count() + 1 + word.text.chars().count() <= letters
         });
         match cues.last_mut().filter(|_| joins) {
             Some(cue) => {
-                cue.text = joined(&cue.text, &word.text);
+                if spaced(&cue.text, &word.text) {
+                    cue.text.push(' ');
+                }
+                cue.text.push_str(&word.text);
                 cue.end = cue.end.max(word.end);
                 count += 1;
             }

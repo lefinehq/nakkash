@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use nakkash_engine::captions::{Grouping, Laying, lay, read};
+use nakkash_engine::captions::{Grouping, lay, read};
 use nakkash_engine::{Diagnostic, Result, Session};
 
 /// Where the captions go and how they are cut.
@@ -18,8 +18,6 @@ pub struct Options<'a> {
     pub at: &'a str,
     /// At most this many words at once.
     pub words: Option<usize>,
-    /// The family a new layer is set in.
-    pub font: Option<&'a str>,
     /// The scene file to write, in place of the scene itself.
     pub out: Option<&'a Path>,
 }
@@ -38,13 +36,9 @@ pub fn run(path: &Path, file: &Path, options: &Options<'_>) -> Result<ExitCode> 
     let laid = lay(
         session.document(),
         read(&text)?,
-        &Laying {
-            id: options.id,
-            at: options.at,
-            grouping,
-            font: options.font,
-            fonts: session.fonts()?,
-        },
+        options.id,
+        options.at,
+        grouping,
     )?;
     let changed = Session::open_text(path, laid.scene.to_string())?;
     let out = match options.out {

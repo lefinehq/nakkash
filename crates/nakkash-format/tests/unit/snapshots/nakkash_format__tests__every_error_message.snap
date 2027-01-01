@@ -52,7 +52,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","duck":"b"}` → a.duck: `duck` only applies to `audio` or `comp` layers, which play sound; expected `duck` on an audio layer, or on a `comp` layer for its whole sound
 `{"id":"a","audio":"x.mp3","duck":"b"}` → a.duck: unknown layer id `b`; expected one of a
 `{"id":"a","audio":"x.mp3","duck":"a"}` → a.duck: `a` cannot duck under itself; expected another `audio` layer, or a `comp` layer for its whole sound
-`{"id":"a","audio":"x.mp3","duck":"b 12"}` → a.duck: cannot read the level `12`; expected "<layer id> [<layer id> …] [<level>dB] [above <level>dB] [attack <time>] [hold <time>] [release <time>]", e.g. "voice", "line-1 line-2 12dB" or "kick hold 0s release 0.15s"
+`{"id":"a","audio":"x.mp3","duck":"b 12"}` → a.duck: cannot read duck `b 12`; expected "<layer id> [<layer id> …] [<level>dB]", e.g. "voice" or "line-1 line-2 12dB"
 `{"id":"a","audio":"x.mp3","duck":"b 90dB"}` → a.duck: a sound cannot duck by `90dB`; expected more than 0dB, at most 60dB
 `{"id":"a","rect":"1x1","remap":0.5}` → a.remap: `remap` only applies to `comp` and video layers, which play content in time; expected `remap` on a `comp` or video layer
 `{"id":"a","audio":"x.mp3","anim":{"remap":"0 -> 1 @0-5f"}}` → a.remap: `remap` only applies to `comp` and video layers, which play content in time; expected `remap` on a `comp` or video layer

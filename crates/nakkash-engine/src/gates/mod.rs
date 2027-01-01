@@ -22,7 +22,6 @@ mod footage;
 mod sound;
 mod watch;
 
-use std::collections::BTreeMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use nakkash_format::Result;
@@ -99,7 +98,6 @@ fn pass(session: &Session) -> Result<Found> {
     let files = Mutex::new(Vec::new());
     let pictures = Mutex::new(vec![0_u128; if flashes { frames.len() } else { 0 }]);
     let texts = Mutex::new(vec![None; frames.len()]);
-    let stays: Mutex<BTreeMap<usize, Vec<u32>>> = Mutex::default();
     session.on_threads(frames, |frame| {
         let state = session.frame(f64::from(frame)).map_err(|d| (frame, d))?;
         // Every list of this frame shares the moments its motion blur
@@ -123,17 +121,11 @@ fn pass(session: &Session) -> Result<Found> {
         texts.lock().unwrap_or_else(PoisonError::into_inner)[frame as usize] =
             watch::largest(graph, &state);
         if contrast.samples(frame) {
-            let seen = contrast.sample(session, frame, &state, &lists, whole.as_ref(), None);
+            let seen = contrast.sample(session, frame, &state, &lists, whole.as_ref());
             samples
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push((frame, seen));
-        }
-        {
-            let mut stays = stays.lock().unwrap_or_else(PoisonError::into_inner);
-            for index in contrast.readable(&state) {
-                stays.entry(index).or_default().push(frame);
-            }
         }
         let seen = footage::sample(session, graph, frame, &state);
         files
@@ -143,8 +135,6 @@ fn pass(session: &Session) -> Result<Found> {
         Ok(())
     })?;
     let flash = flash.map(Flash::report).unwrap_or_default();
-    let stays = stays.into_inner().unwrap_or_else(PoisonError::into_inner);
-    between(session, &contrast, stays, &samples)?;
     let samples = samples.into_inner().unwrap_or_else(PoisonError::into_inner);
     let contrast = contrast.report(session, samples)?;
     let files = files.into_inner().unwrap_or_else(PoisonError::into_inner);
@@ -159,34 +149,6 @@ fn pass(session: &Session) -> Result<Found> {
         contrast,
         footage,
         watch,
-    })
-}
-
-/// Measures the texts that come and go between two samples of `contrast`,
-/// into `samples`: `stays` are the frames each text is readable at.
-fn between(
-    session: &Session,
-    contrast: &Contrast<'_>,
-    stays: BTreeMap<usize, Vec<u32>>,
-    samples: &Mutex<Vec<Sampled>>,
-) -> Result<()> {
-    let graph = session.graph()?;
-    let between: Vec<(u32, Vec<usize>)> = contrast.between(stays).into_iter().collect();
-    if between.is_empty() {
-        return Ok(());
-    }
-    session.on_threads(0..between.len() as u32, |at| {
-        let (frame, texts) = &between[at as usize];
-        let state = session.frame(f64::from(*frame)).map_err(|d| (*frame, d))?;
-        let moments = Moments::new(graph);
-        let lists =
-            |graph: &SceneGraph, state: &FrameState| session.list_in(graph, state, &moments);
-        let seen = contrast.sample(session, *frame, &state, &lists, None, Some(texts));
-        samples
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((*frame, seen));
-        Ok(())
     })
 }
 
