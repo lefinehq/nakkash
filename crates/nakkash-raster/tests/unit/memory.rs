@@ -22,6 +22,22 @@ fn frame_live() -> u64 {
     FRAME.with(|frame| frame.get().0)
 }
 
+/// What is beside the big blocks is never read as more than it is: a block
+/// mapped or given back while the system was asked counts as mapped.
+#[rstest]
+#[case::nothing_moved(300, 260, 260, 40)]
+#[case::one_was_given_back(300, 260, 228, 40)]
+#[case::one_was_mapped(268, 228, 260, 8)]
+#[case::pages_not_touched_yet(200, 260, 260, 0)]
+fn what_is_beside_the_blocks(
+    #[case] resident: u64,
+    #[case] before: u64,
+    #[case] after: u64,
+    #[case] apart: u64,
+) {
+    assert_eq!(apart_of(resident, before, after), apart);
+}
+
 /// The store may keep the room the grids being worked leave, and nothing
 /// while the process holds more than the budget resident.
 #[rstest]

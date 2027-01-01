@@ -61,6 +61,7 @@ struct Turn {
 impl Drop for Turn {
     fn drop(&mut self) {
         ROOM.store(0, Relaxed);
+        CEILING.store(u64::MAX, Relaxed);
         blocks::settle();
         blocks::set_poison(None);
         blocks::set_stale_ticks(blocks::STALE_TICKS);
@@ -74,12 +75,17 @@ fn turn(room: u64) -> Turn {
         _turn: TURN.lock().unwrap_or_else(PoisonError::into_inner),
     };
     blocks::set_keep(room_fn());
+    blocks::set_ceiling(|| CEILING.load(Relaxed));
     blocks::set_poison(None);
     blocks::set_stale_ticks(blocks::STALE_TICKS);
     blocks::settle();
     ROOM.store(room, Relaxed);
     turn
 }
+
+/// The most big blocks may hold at once, as [`blocks::set_ceiling`]'s
+/// function says it; no bound but in the tests that set one.
+static CEILING: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// The keep function, as a pointer.
 fn room_fn() -> fn() -> u64 {
@@ -898,4 +904,64 @@ fn the_first_keep_function_set_stays() {
         0,
         "the first function's 8 MiB, not the second's"
     );
+}
+
+#[test]
+fn a_fresh_block_takes_the_place_of_kept_ones_under_the_ceiling() {
+    let _turn = turn(u64::MAX);
+    let before = blocks::mapped();
+    let kept: Vec<_> = (0..4).map(|_| alloc(bytes(4 * BIG))).collect();
+    for block in kept {
+        dealloc(block, bytes(4 * BIG));
+    }
+    let big = BIG as u64;
+    assert_eq!(blocks::kept(), 16 * big);
+    assert_eq!(blocks::mapped(), before + 16 * big, "kept blocks count");
+    CEILING.store(before + 17 * big, Relaxed);
+    // One of another class: two kept blocks must go for it, and no more.
+    let gave_way = blocks::gave_way();
+    let block = alloc(bytes(8 * BIG));
+    assert_eq!(blocks::kept(), 8 * big);
+    assert_eq!(blocks::gave_way(), gave_way + 8 * big);
+    assert_eq!(blocks::mapped(), before + 16 * big);
+    dealloc(block, bytes(8 * BIG));
+}
+
+#[test]
+fn blocks_in_use_are_never_refused_and_none_is_kept_past_the_ceiling() {
+    let _turn = turn(u64::MAX);
+    let before = blocks::mapped();
+    let big = BIG as u64;
+    CEILING.store(before + 10 * big, Relaxed);
+    let used: Vec<_> = (0..3).map(|_| alloc(bytes(4 * BIG))).collect();
+    assert_eq!(blocks::mapped(), before + 12 * big);
+    // The first freed leaves eight in use: kept, it would make twelve.
+    for (freed, block) in used.into_iter().enumerate() {
+        dealloc(block, bytes(4 * BIG));
+        assert_eq!(blocks::kept(), 4 * big * freed as u64);
+        assert!(blocks::mapped() <= before + 10 * big);
+    }
+}
+
+#[test]
+fn what_is_mapped_is_counted_through_every_way_a_block_goes() {
+    let _turn = turn(6 * BIG as u64);
+    let before = blocks::mapped();
+    std::thread::scope(|scope| {
+        for thread in 0..4_usize {
+            scope.spawn(move || {
+                for round in 0..50 {
+                    let size = BIG * (1 + (round * 7 + thread) % 5);
+                    let to = BIG * (1 + (round * 3 + thread) % 7);
+                    let block = alloc(bytes(size));
+                    let block = realloc(block, bytes(size), to);
+                    dealloc(block, bytes(to));
+                    dealloc(alloc_zeroed(bytes(size)), bytes(size));
+                }
+            });
+        }
+    });
+    assert_eq!(blocks::mapped(), before + blocks::kept());
+    blocks::settle();
+    assert_eq!(blocks::mapped(), before);
 }

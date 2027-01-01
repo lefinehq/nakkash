@@ -82,8 +82,11 @@ pub fn turn() -> Turn {
                 true => nakkash_machine::held::shared(bytes),
                 false => nakkash_machine::held::unshared(bytes),
             },
+            mapped: blocks::mapped,
+            gave_way: blocks::gave_way,
         });
         blocks::set_keep(keep);
+        blocks::set_ceiling(memory::block_ceiling);
     });
     draw_in(Way::On);
     turn

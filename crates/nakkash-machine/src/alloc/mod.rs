@@ -262,7 +262,7 @@ unsafe fn remapped(ptr: *mut u8, from: usize, to: usize, kept: usize) -> *mut u8
     // SAFETY: the caller's mapping of `from`'s bytes.
     let moved = unsafe { remap(ptr, class_bytes(from), bytes) };
     if !moved.is_null() {
-        store::count_moved();
+        store::count_moved(from, to);
         held::gave(class_bytes(from));
         held::took(bytes);
         if let Some(byte) = store::poison() {
