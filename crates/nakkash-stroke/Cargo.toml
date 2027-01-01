@@ -1,0 +1,20 @@
+[package]
+name = "nakkash-stroke"
+description = "The outline of a stroke and the dashes of a pattern, for every crate that draws one: kurbo's, with a dash that covers a whole closed outline left whole."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+exclude = ["tests/**"]
+[dependencies]
+kurbo.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true
