@@ -22,11 +22,13 @@ fn repo_skill(skill: &str) -> String {
     fs::read_to_string(path).expect("the skill in the repository")
 }
 
-/// Runs `nakkash` in `dir` with `HOME` set to `home`.
+/// Runs `nakkash` in `dir` with `home` as the home folder, which Windows
+/// names by `USERPROFILE`.
 fn nakkash_in(dir: &Path, home: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_nakkash"))
         .env_remove("NAKKASH_LOG")
         .env("HOME", home)
+        .env("USERPROFILE", home)
         .current_dir(dir)
         .args(args)
         .output()
@@ -206,7 +208,7 @@ fn the_project_convention_is_agents_skills_in_the_current_folder() {
         &["skill", "install", "nakkash", "--to", "project"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let file = Path::new(".agents/skills").join("nakkash").join("SKILL.md");
+    let file = installed(&Path::new(".agents").join("skills"), "nakkash");
     assert_eq!(stdout(&out), format!("created {}\n", file.display()));
     assert_eq!(
         fs::read_to_string(project.join(&file)).expect("installed"),
@@ -225,7 +227,7 @@ fn the_home_convention_is_agents_skills_in_the_home_folder() {
         &["skill", "install", "nakkash", "--to", "home"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let file = installed(&home.join(".agents/skills"), "nakkash");
+    let file = installed(&home.join(".agents").join("skills"), "nakkash");
     assert_eq!(stdout(&out), format!("created {}\n", file.display()));
     assert!(file.is_file());
 }
@@ -241,7 +243,7 @@ fn the_claude_home_convention_is_claude_skills_in_the_home_folder() {
         &["skill", "install", "nakkash", "--to", "claude-home"],
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let file = installed(&home.join(".claude/skills"), "nakkash");
+    let file = installed(&home.join(".claude").join("skills"), "nakkash");
     assert_eq!(stdout(&out), format!("created {}\n", file.display()));
     assert!(file.is_file());
 }

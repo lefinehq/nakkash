@@ -85,13 +85,23 @@ fn a_rect_layer_is_its_box_filled_under_its_transform() {
     );
 }
 
+/// `path` as a scene names it, with `/`.
+fn named(path: &std::path::Path) -> String {
+    path.display()
+        .to_string()
+        .replace(std::path::MAIN_SEPARATOR, "/")
+}
+
 /// The golden scenes' picture, 48x32, by its absolute path.
-const TILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/images/tiles.png");
+fn tiles() -> String {
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/images/tiles.png").replace('\\', "/")
+}
 
 #[test]
 fn an_image_layer_is_its_picture_over_its_box_under_its_transform() {
+    let tiles = tiles();
     let session = session(&scene(&format!(
-        r#"{{"id":"photo","image":"{TILES}","box":[-4,-2,96,64],"at":"100 50","rotate":30,"opacity":0.5}}"#
+        r#"{{"id":"photo","image":"{tiles}","box":[-4,-2,96,64],"at":"100 50","rotate":30,"opacity":0.5}}"#
     )));
     let state = session.frame(0.0).unwrap();
     let frame = session.display_list(0.0).unwrap();
@@ -185,7 +195,7 @@ fn contain_and_cover_keep_a_wide_pictures_proportions_in_a_square_box() {
     let layer = |fit: &str| {
         white(&format!(
             r#"{{"id":"p","image":"{}","box":[40,40],"at":"40 40"{fit}}}"#,
-            path.display()
+            named(&path)
         ))
     };
     // Points: above the middle, the left and right inside the box, the
@@ -222,7 +232,7 @@ fn a_crop_is_fitted_by_its_own_proportions() {
     // 20x20 in its middle.
     let scene = white(&format!(
         r#"{{"id":"p","image":"{}","box":[40,20],"crop":[0,0,4,4],"fit":"contain","at":"40 40"}}"#,
-        path.display()
+        named(&path)
     ));
     assert_eq!(
         colours(&scene, &[(25, 40), (33, 40), (47, 40), (55, 40)]),
@@ -236,7 +246,7 @@ fn a_picture_shaped_as_its_box_draws_the_same_whatever_its_fit() {
     let drawn = |fit: &str| {
         let scene = white(&format!(
             r#"{{"id":"p","image":"{}","box":[-3,-1,62,31],"at":"40 40","rotate":7{fit}}}"#,
-            path.display()
+            named(&path)
         ));
         let s = session(&scene);
         (
@@ -255,9 +265,10 @@ fn a_picture_shaped_as_its_box_draws_the_same_whatever_its_fit() {
 
 #[test]
 fn a_video_is_fitted_by_its_frames_proportions() {
+    let clips = clips();
     // The clip is 32x16; drawn in a 32x32 box filling the canvas.
     let layer = |fit: &str| {
-        format!(r#"{{"id":"v","video":"{CLIPS}/rgb.mov","box":[32,32],"at":"16 16"{fit}}}"#)
+        format!(r#"{{"id":"v","video":"{clips}/rgb.mov","box":[32,32],"at":"16 16"{fit}}}"#)
     };
     let scene = |fit: &str| {
         format!(
@@ -301,7 +312,7 @@ fn a_video_is_fitted_by_its_frames_proportions() {
     let own = |fit: &str| {
         list(
             &format!(
-                r#"{{"nakkash":1,"size":"32x16","fps":10,"dur":"1s","layers":[{{"id":"v","video":"{CLIPS}/rgb.mov","box":[32,16]{fit}}}]}}"#
+                r#"{{"nakkash":1,"size":"32x16","fps":10,"dur":"1s","layers":[{{"id":"v","video":"{clips}/rgb.mov","box":[32,16]{fit}}}]}}"#
             ),
             0.0,
         )
@@ -319,7 +330,7 @@ fn vector_footage_is_fitted_by_its_pages_proportions() {
         let scene = |fit: &str| {
             white(&format!(
                 r#"{{"id":"p","image":"{}","box":[30,30],"at":"40 40"{fit}{continuous}}}"#,
-                path.display()
+                named(&path)
             ))
         };
         // Points: the left of the box's top row, its left in the middle,
@@ -920,21 +931,26 @@ fn moving_by_the_identity_adds_no_layer() {
     );
 }
 
-const CLIPS: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../nakkash-video/tests/fixtures"
-);
+/// The folder of the video crate's test clips, as a scene names it.
+fn clips() -> String {
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../nakkash-video/tests/fixtures"
+    )
+    .replace('\\', "/")
+}
 
 /// The mean difference between `scene` drawn at `frame` and frame `i` of
 /// the 32x16 test clip `rgb.mov`, per channel.
 fn off_clip_frame(layer: &str, frame: f64, i: usize) -> f64 {
+    let clips = clips();
     let scene = format!(
         r##"{{"nakkash":1,"size":"32x16","fps":10,"dur":"3s","bg":"#000000","layers":[{layer}]}}"##
     );
     let drawn = session(&scene)
         .render_with(frame, nakkash_raster::RenderOptions::GOLDEN)
         .unwrap();
-    let all = std::fs::read(format!("{CLIPS}/rgb.rgba")).unwrap();
+    let all = std::fs::read(format!("{clips}/rgb.rgba")).unwrap();
     let want = &all[i * 2048..(i + 1) * 2048];
     drawn
         .pixels()
@@ -947,7 +963,8 @@ fn off_clip_frame(layer: &str, frame: f64, i: usize) -> f64 {
 
 #[test]
 fn a_video_layer_shows_the_clip_frame_of_its_own_time() {
-    let plain = format!(r#"{{"id":"v","video":"{CLIPS}/rgb.mov","box":[32,16],"at":"16 8"}}"#);
+    let clips = clips();
+    let plain = format!(r#"{{"id":"v","video":"{clips}/rgb.mov","box":[32,16],"at":"16 8"}}"#);
     for f in [0, 3, 9] {
         assert!(off_clip_frame(&plain, f as f64, f) < 0.5, "frame {f}");
         assert!(
@@ -969,8 +986,9 @@ fn a_video_layer_shows_the_clip_frame_of_its_own_time() {
 #[cfg(target_os = "macos")]
 #[test]
 fn an_h264_layer_shows_the_frame_of_its_own_time() {
+    let clips = clips();
     let layer =
-        format!(r#"{{"id":"v","video":"{CLIPS}/h264-count.mp4","box":[64,32],"at":"32 16"}}"#);
+        format!(r#"{{"id":"v","video":"{clips}/h264-count.mp4","box":[64,32],"at":"32 16"}}"#);
     let scene = format!(
         r##"{{"nakkash":1,"size":"64x32","fps":23.976023976023978,"dur":"20f","bg":"#000000","layers":[{layer}]}}"##
     );
@@ -990,8 +1008,9 @@ fn an_h264_layer_shows_the_frame_of_its_own_time() {
 
 #[test]
 fn a_video_layer_draws_nothing_outside_its_clip() {
+    let clips = clips();
     let layer = format!(
-        r#"{{"id":"v","video":"{CLIPS}/rgb.mov","box":[32,16],"at":"16 8","offset":"0.5s"}}"#
+        r#"{{"id":"v","video":"{clips}/rgb.mov","box":[32,16],"at":"16 8","offset":"0.5s"}}"#
     );
     let scene = format!(r#"{{"nakkash":1,"size":"32x16","fps":10,"dur":"3s","layers":[{layer}]}}"#);
     let s = session(&scene);
@@ -1004,7 +1023,8 @@ fn a_video_layer_draws_nothing_outside_its_clip() {
 /// The B-frame test clip with its codec renamed to MPEG-4 Part 2, which
 /// nakkash has no decoder for, in a scratch file.
 fn undecodable_clip() -> std::path::PathBuf {
-    let mut bytes = std::fs::read(format!("{CLIPS}/bframes.mp4")).unwrap();
+    let clips = clips();
+    let mut bytes = std::fs::read(format!("{clips}/bframes.mp4")).unwrap();
     let stsd = bytes.windows(4).position(|w| w == b"stsd").unwrap();
     let at = stsd + bytes[stsd..].windows(4).position(|w| w == b"avc1").unwrap();
     bytes[at..at + 4].copy_from_slice(b"mp4v");
@@ -1018,7 +1038,7 @@ fn a_clip_without_a_decoder_is_an_error_at_its_layers_video() {
     let clip = undecodable_clip();
     let e = session(&scene(&format!(
         r#"{{"id":"v","video":"{}","box":[32,16]}}"#,
-        clip.display()
+        named(&clip)
     )))
     .display_list(0.0)
     .unwrap_err();
@@ -2413,7 +2433,7 @@ fn a_continuous_image_layer_runs_its_effects_after_its_transform() {
         format!(
             r##"{{"nakkash":1,"size":"120x80","fps":10,"dur":"1s","bg":"#FFFFFF","layers":[
                 {{"id":"art","image":"{}","box":[20,10],"position":[40,40],"scale":[3,2]{extra}}}]}}"##,
-            path.display()
+            named(&path)
         )
     };
     let continuous_fx = r##","continuous":true,"mask":[{"mask":"M2,1 L18,1 L18,9 L2,9 Z"}],"fx":[{"gaussian-blur":4}]"##;
@@ -2470,7 +2490,7 @@ fn a_continuous_image_layer_runs_its_effects_after_its_transform() {
         white(&format!(
             r##"{{"id":"s","image":"{}","box":[10,10],"position":[30,40],"scale":[4,4]{cont},
               "fx":[{{"drop-shadow":10,"color":"#FF0000","opacity":1,"direction":90,"softness":0}}]}}"##,
-            sq_path.display()
+            named(&sq_path)
         ))
     };
     let [inside, past] = colours(&shadow_scene(true), &[(55, 40), (65, 40)])
@@ -2488,7 +2508,7 @@ fn a_continuous_image_layer_runs_its_effects_after_its_transform() {
         r##"{{"id":"m","image":"{}","box":[20,10],"position":[40,40],"scale":[2,2],
           "continuous":true,"mask":[{{"mask":"M0,0 L10,0 L10,10 L0,10 Z"}}],
           "fx":[{{"fill":"#FF0000"}}]}}"##,
-        path.display()
+        named(&path)
     ));
     let [kept, cut] = colours(&masked, &[(30, 40), (50, 40)]).try_into().unwrap();
     assert_eq!(kept, RED);
@@ -2516,7 +2536,7 @@ fn a_continuous_image_layer_runs_its_effects_after_its_transform() {
     };
     let img_target = format!(
         r#""id":"art","image":"{}","box":[20,10],"continuous":true"#,
-        path.display()
+        named(&path)
     );
     let comp_target = r#""id":"art","comp":"c","collapse":true"#;
     assert_eq!(read_input(&img_target), read_input(comp_target));

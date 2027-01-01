@@ -199,4 +199,4 @@ These are designed but not in the binary yet ([Scope](../design/scope.md#ways-to
 
 - an MCP server;
 - `nakkash prompt`, `still`, `assert` and `explain`;
-- Windows binaries and additional platform distributions: macOS Apple Silicon and Linux x86_64 binaries ship in `v1.3.0` ([Rendering](../design/rendering.md#install-and-distribution)).
+- binaries for macOS Intel, Linux arm64 and Windows on ARM ([Rendering](../design/rendering.md#install-and-distribution)).

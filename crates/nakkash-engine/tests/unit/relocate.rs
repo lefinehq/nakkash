@@ -58,3 +58,18 @@ fn a_reference_to_a_slot_names_no_file_and_slots_and_styles_name_theirs() {
             "layers":[{"id":"s","image":"$screen"},{"id":"l","image":"$logo"}]})
     );
 }
+
+/// No path leads from one drive to another, so a file on another one is
+/// named whole.
+#[cfg(windows)]
+#[test]
+fn a_file_on_another_drive_is_named_whole() {
+    let on = |path: &str, base: &str| relative(Path::new(path), Path::new(base)).unwrap();
+    assert_eq!(on(r"C:\films\a.mov", r"D:\out"), "C:/films/a.mov");
+    assert_eq!(on(r"\\nas\films\b\a.mov", r"D:\out"), "//nas/films/b/a.mov");
+    assert_eq!(on(r"c:\films\a.mov", r"C:\out"), "../films/a.mov");
+    assert_eq!(on(r"\\?\C:\films\a.mov", r"C:\films"), "a.mov");
+    let mut raw = json!({"layers":[{"id":"p","image":"img/a.png"}]});
+    files(&mut raw, Path::new(r"C:\work"), Path::new(r"D:\out"));
+    assert_eq!(raw["layers"][0]["image"], "C:/work/img/a.png");
+}

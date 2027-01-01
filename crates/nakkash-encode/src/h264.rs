@@ -99,6 +99,15 @@ pub const H264_LIBRARIES: &[PinnedLibrary] = &[
         sha256: "052e98bfcf7a9167d22f3bbb3f5988ef79065591f36af8b52924b22b13624551",
         size: 1_207_136,
     },
+    PinnedLibrary {
+        platform: "windows-x86_64",
+        version: "2.6.0",
+        url: "https://ciscobinary.openh264.org/openh264-2.6.0-win64.dll.bz2",
+        archive_sha256: "dab5f2a872777f9a58b69bfa9fbcf20d9f82f2d6ec91383fd70bff49bd34ac9f",
+        archive_size: 452_053,
+        sha256: "2076cb5675ec6c1a4c70e7a2a322552f547b6eeed649d6dfcd9e02a543b24691",
+        size: 978_520,
+    },
 ];
 
 /// This machine's platform as [`PinnedLibrary::platform`] names it.
@@ -244,13 +253,14 @@ impl LoadedH264 {
             )
             .expected("an even width and height for H.264, or `--codec av1`"));
         }
-        let api = OpenH264API::from_blob_path(library).map_err(|e| {
-            Diagnostic::new(
-                Kind::Invalid,
-                format!("the H.264 library {} does not load: {e}", library.display()),
-            )
-            .expected(format!("a library fetched by `{FETCH_COMMAND}`"))
-        })?;
+        let api =
+            OpenH264API::from_blob_path(&*nakkash_machine::library_path(library)).map_err(|e| {
+                Diagnostic::new(
+                    Kind::Invalid,
+                    format!("the H.264 library {} does not load: {e}", library.display()),
+                )
+                .expected(format!("a library fetched by `{FETCH_COMMAND}`"))
+            })?;
         let (qp, complexity) = settings(quality);
         // Without a bitrate, the quality mode with a rate no frame reaches
         // and one quantizer allowed: every frame at `qp`. The mode without

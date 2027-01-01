@@ -27,7 +27,7 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  # Linux only, in the merge queue and on push to the default branch / main.
+  # In the merge queue and on push to the default branch / main.
   check:
     name: check (ubuntu-latest)
     if: github.event_name != 'pull_request'
@@ -59,6 +59,46 @@ jobs:
         run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
+
+  # The same on Windows (D543), in parts that run side by side, as its
+  # machines are slower. Left out: `nakkash-eval`, our own measuring tool,
+  # which needs process groups, and `nakkash`, whose program has the name of
+  # the one `nakkash-cli` builds, which Windows does not let both write.
+  windows:
+    name: check (windows-latest, ${{ matrix.part }})
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        part: [1, 2, 3]
+    env:
+      # Without the symbols a link takes a fraction of its time there.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+          save-if: ${{ matrix.part == 1 && github.event_name == 'push' }}
+      - uses: taiki-e/install-action@cargo-nextest
+      - run: cargo nextest run --locked --workspace --exclude nakkash --exclude nakkash-eval --partition "hash:${{ matrix.part }}/3" -E "$FILTER"
+        shell: bash
+        env:
+          FILTER: not (package(nakkash-cli) & binary(examples))
+
+  windows-lint:
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-lint
+      - run: cargo clippy --locked --workspace --exclude nakkash-eval --all-targets -- -D warnings
 
   # Line coverage must stay at or above 85%. nakkash-gpu is left out of the
   # report: its code runs only on a GPU, which this runner lacks, and its

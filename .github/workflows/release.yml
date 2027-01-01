@@ -1,9 +1,10 @@
 name: Release
 
 # Builds, smoke-tests, packages, checksums, and verifies release archives for
-# macOS Apple Silicon (aarch64-apple-darwin) and Linux x86_64
-# (x86_64-unknown-linux-gnu). Pushed `v*` tags publish a GitHub Release;
-# manual dispatches produce verified downloadable artifacts only.
+# macOS Apple Silicon (aarch64-apple-darwin), Linux x86_64
+# (x86_64-unknown-linux-gnu) and Windows x86_64 (x86_64-pc-windows-msvc).
+# Pushed `v*` tags publish a GitHub Release; manual dispatches produce
+# verified downloadable artifacts only.
 on:
   push:
     tags: ["v*"]
@@ -29,9 +30,17 @@ jobs:
         include:
           - os: macos-15
             target: aarch64-apple-darwin
+            bin: nakkash
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            bin: nakkash
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            bin: nakkash.exe
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
@@ -51,18 +60,20 @@ jobs:
             VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      # By its package: the workspace has two that build a `nakkash`, and
+      # Windows does not let both be written at once.
       - name: Build release binary
-        run: cargo build --release --locked --target ${{ matrix.target }} --bin nakkash
+        run: cargo build --release --locked --target ${{ matrix.target }} -p nakkash
       - name: Smoke test binary
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          BIN="target/${{ matrix.target }}/release/nakkash"
+          BIN="target/${{ matrix.target }}/release/${{ matrix.bin }}"
           ACTUAL="$("$BIN" --version)"
           echo "$ACTUAL"
           test "$ACTUAL" = "nakkash $VERSION"
           "$BIN" check examples/launch.json
-          "$BIN" render examples/launch.json --frame 30 --out /tmp/smoke
+          "$BIN" render examples/launch.json --frame 30 --out "$RUNNER_TEMP/smoke"
       - name: Package and verify archive
         env:
           VERSION: ${{ steps.meta.outputs.version }}
@@ -70,7 +81,7 @@ jobs:
           cargo xtask release package \
             --version "$VERSION" \
             --target "${{ matrix.target }}" \
-            --bin "target/${{ matrix.target }}/release/nakkash" \
+            --bin "target/${{ matrix.target }}/release/${{ matrix.bin }}" \
             --out dist
           cargo xtask release verify --dir dist
       - uses: actions/upload-artifact@v4

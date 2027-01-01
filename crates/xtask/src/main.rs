@@ -18,7 +18,7 @@
 //!   fragments into `CHANGELOG.md`, the release step.
 //! - `release targets`: lists supported release target triples.
 //! - `release package --version VERSION --target TRIPLE --bin PATH --out DIR`:
-//!   builds a release `.tar.gz` archive and its `.sha256` sidecar.
+//!   builds a release archive, `.tar.gz` or `.zip`, and its `.sha256` sidecar.
 //! - `release checksums --dir DIR`: refreshes `.sha256` sidecars and writes
 //!   `SHA256SUMS.txt` for all archives in `DIR`.
 //! - `release verify --dir DIR`: verifies checksums and archive layout.

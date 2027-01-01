@@ -1,3 +1,7 @@
 # `cargo xtask …` runs the repository's chores (crates/xtask).
 [alias]
 xtask = "run --quiet --locked --package xtask --"
+
+# The C runtime inside the binary: a clean Windows has none to load.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

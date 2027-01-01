@@ -7,7 +7,7 @@ fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("nakkash-embedded-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("a folder");
-    fs::canonicalize(&dir).expect("a folder")
+    nakkash_machine::real_path(&dir).expect("a folder")
 }
 
 /// A file called `name`.

@@ -1,0 +1,1 @@
+- Windows x86_64 has a release archive, `nakkash-v<version>-x86_64-pc-windows-msvc.zip`, which needs nothing else installed, and `nakkash codecs fetch` brings H.264 there ([D543](docs/design/decisions/D543-windows-is-a-platform-of-its-own-release-and-tests.md)).

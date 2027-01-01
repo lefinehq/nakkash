@@ -1,16 +1,103 @@
 //! Release packaging and verification for `nakkash` archives: builds
-//! deterministic `.tar.gz` bundles containing the binary and repository docs,
+//! `.tar.gz` bundles (`.zip` for Windows) containing the binary and repository docs,
 //! writes per-archive `.sha256` sidecars and a combined `SHA256SUMS.txt`, and
 //! verifies checksums and archive layout.
 //!
-//! Uses pure-Rust FIPS 180-4 SHA-256 and the system `tar` tool so `xtask`
-//! remains standard-library only.
+//! Uses pure-Rust FIPS 180-4 SHA-256 and the system's `tar`, `zip` and `unzip`
+//! tools so `xtask` remains standard-library only.
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// How a target's files are packed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Packing {
+    /// A gzipped tar, which keeps the binary executable.
+    TarGz,
+    /// A zip, which Windows opens without a tool of its own.
+    Zip,
+}
+
+impl Packing {
+    /// Every packing.
+    const ALL: [Packing; 2] = [Packing::TarGz, Packing::Zip];
+
+    /// What an archive's name ends in.
+    fn extension(self) -> &'static str {
+        match self {
+            Packing::TarGz => ".tar.gz",
+            Packing::Zip => ".zip",
+        }
+    }
+
+    /// The packing of the archive `name`, and its name without the ending.
+    fn of(name: &str) -> Option<(Packing, &str)> {
+        Packing::ALL
+            .into_iter()
+            .find_map(|p| Some((p, name.strip_suffix(p.extension())?)))
+    }
+
+    /// Packs the folder `stem` of `stage` into `archive`.
+    fn pack(self, stage: &Path, stem: &str, archive: &Path) -> Result<(), String> {
+        let archive = std::path::absolute(archive).map_err(|e| format!("{e}"))?;
+        let mut command = match self {
+            Packing::TarGz => {
+                let mut tar = Command::new("tar");
+                tar.env("COPYFILE_DISABLE", "1").arg("-czf");
+                tar
+            }
+            Packing::Zip if cfg!(windows) => {
+                let mut tar = Command::new(system_tar());
+                tar.args(["-a", "-cf"]);
+                tar
+            }
+            Packing::Zip => {
+                let mut zip = Command::new("zip");
+                zip.arg("-qrX");
+                zip
+            }
+        };
+        run(command.arg(&archive).arg(stem).current_dir(stage)).map(drop)
+    }
+
+    /// The paths inside `archive`, one a line.
+    fn list(self, archive: &Path) -> Result<String, String> {
+        match self {
+            Packing::TarGz => run(Command::new("tar").arg("-tzf").arg(archive)),
+            Packing::Zip if cfg!(windows) => {
+                run(Command::new(system_tar()).arg("-tf").arg(archive))
+            }
+            Packing::Zip => run(Command::new("unzip").arg("-Z1").arg(archive)),
+        }
+    }
+}
+
+/// Windows's own `tar`, which reads and writes zips; another one first on the
+/// `PATH`, as Git brings, does not.
+fn system_tar() -> PathBuf {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    Path::new(&root).join("System32").join("tar.exe")
+}
+
+/// What `command` writes to its standard output.
+///
+/// # Errors
+/// When it cannot start or fails, with what it says.
+fn run(command: &mut Command) -> Result<String, String> {
+    let tool = command.get_program().to_string_lossy().into_owned();
+    let output = command.output().map_err(|e| format!("{tool}: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "{tool} exited with {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
 
 /// A supported release target triple and its bundle metadata.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +108,8 @@ pub struct TargetSpec {
     pub label: &'static str,
     /// Binary filename placed inside the archive.
     pub bin_name: &'static str,
+    /// How its files are packed.
+    pub packing: Packing,
 }
 
 /// Supported release targets, in table order.
@@ -29,21 +118,31 @@ pub const TARGETS: &[TargetSpec] = &[
         triple: "aarch64-apple-darwin",
         label: "macOS Apple Silicon",
         bin_name: "nakkash",
+        packing: Packing::TarGz,
     },
     TargetSpec {
         triple: "x86_64-apple-darwin",
         label: "macOS Intel",
         bin_name: "nakkash",
+        packing: Packing::TarGz,
     },
     TargetSpec {
         triple: "x86_64-unknown-linux-gnu",
         label: "Linux x86_64",
         bin_name: "nakkash",
+        packing: Packing::TarGz,
     },
     TargetSpec {
         triple: "aarch64-unknown-linux-gnu",
         label: "Linux arm64",
         bin_name: "nakkash",
+        packing: Packing::TarGz,
+    },
+    TargetSpec {
+        triple: "x86_64-pc-windows-msvc",
+        label: "Windows x86_64",
+        bin_name: "nakkash.exe",
+        packing: Packing::Zip,
     },
 ];
 
@@ -123,9 +222,10 @@ pub fn bundle_stem(version: &str, target: &str) -> String {
     format!("nakkash-v{version}-{target}")
 }
 
-/// Returns the archive filename (`nakkash-v<version>-<target>.tar.gz`).
-pub fn archive_name(version: &str, target: &str) -> String {
-    format!("{}.tar.gz", bundle_stem(version, target))
+/// Returns the archive filename: [`bundle_stem`] and what its packing ends in.
+pub fn archive_name(version: &str, target: &TargetSpec) -> String {
+    let stem = bundle_stem(version, target.triple);
+    format!("{stem}{}", target.packing.extension())
 }
 
 /// Returns the per-archive checksum sidecar filename (`<archive>.sha256`).
@@ -200,7 +300,7 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
 }
 
 /// Packages `bin_path` and [`BUNDLE_DOCS`] from `root` into
-/// `out_dir/nakkash-v<version>-<target>.tar.gz` plus its `.sha256` sidecar.
+/// the archive [`archive_name`] names in `out_dir`, plus its `.sha256` sidecar.
 pub fn package_archive(
     root: &Path,
     version: &str,
@@ -228,7 +328,7 @@ pub fn package_archive(
     fs::create_dir_all(out_dir).map_err(|e| format!("{}: {e}", out_dir.display()))?;
 
     let stem = bundle_stem(version, target);
-    let archive = archive_name(version, target);
+    let archive = archive_name(version, spec);
     let archive_path = out_dir.join(&archive);
     let stage = out_dir.join(format!(".stage-{stem}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&stage);
@@ -256,18 +356,7 @@ pub fn package_archive(
             fs::copy(&src, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
         }
 
-        let status = Command::new("tar")
-            .env("COPYFILE_DISABLE", "1")
-            .arg("-czf")
-            .arg(&archive_path)
-            .arg("-C")
-            .arg(&stage)
-            .arg(&stem)
-            .status()
-            .map_err(|e| format!("tar: {e}"))?;
-        if !status.success() {
-            return Err(format!("tar exited with {status} while creating {archive}"));
-        }
+        spec.packing.pack(&stage, &stem, &archive_path)?;
 
         let sha256 = sha256_file(&archive_path)?;
         let bytes = fs::metadata(&archive_path)
@@ -288,7 +377,7 @@ pub fn package_archive(
     result
 }
 
-/// Lists sorted `*.tar.gz` filenames directly inside `dir`.
+/// Lists the sorted names of the archives directly inside `dir`.
 fn list_archives(dir: &Path) -> Result<Vec<String>, String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut names = Vec::new();
@@ -296,20 +385,20 @@ fn list_archives(dir: &Path) -> Result<Vec<String>, String> {
         let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
         if entry.path().is_file() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.ends_with(".tar.gz") {
+            if Packing::of(&name).is_some() {
                 names.push(name);
             }
         }
     }
     names.sort();
     if names.is_empty() {
-        return Err(format!("no .tar.gz archives found in {}", dir.display()));
+        return Err(format!("no archives found in {}", dir.display()));
     }
     Ok(names)
 }
 
 /// Refreshes per-archive `.sha256` sidecars and writes the combined
-/// [`CHECKSUMS_FILE`] for all `*.tar.gz` archives in `dir`.
+/// [`CHECKSUMS_FILE`] for all archives in `dir`.
 pub fn write_checksums(dir: &Path) -> Result<Vec<(String, String)>, String> {
     let archives = list_archives(dir)?;
     let mut rows = Vec::with_capacity(archives.len());
@@ -327,7 +416,7 @@ pub fn write_checksums(dir: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(rows)
 }
 
-/// Verifies every `*.tar.gz` archive in `dir`: its `.sha256` sidecar, its
+/// Verifies every archive in `dir`: its `.sha256` sidecar, its
 /// internal layout (binary, [`BUNDLE_DOCS`], no `._*` AppleDouble entries), and
 /// [`CHECKSUMS_FILE`] when present. Returns the number of verified archives.
 pub fn verify_dir(dir: &Path) -> Result<usize, String> {
@@ -355,19 +444,9 @@ pub fn verify_dir(dir: &Path) -> Result<usize, String> {
             ));
         }
 
-        let output = Command::new("tar")
-            .arg("-tzf")
-            .arg(&archive_path)
-            .output()
-            .map_err(|e| format!("tar: {e}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "{}: tar -tzf failed: {}",
-                archive_path.display(),
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        let listing = String::from_utf8_lossy(&output.stdout);
+        let (packing, stem) =
+            Packing::of(name).ok_or_else(|| format!("{name}: not an archive of a release"))?;
+        let listing = packing.list(&archive_path)?;
         let mut seen = BTreeSet::new();
         for entry in listing.lines() {
             let trimmed = entry.trim_start_matches("./").trim_end_matches('/');
@@ -387,7 +466,6 @@ pub fn verify_dir(dir: &Path) -> Result<usize, String> {
             seen.insert(trimmed.to_owned());
         }
 
-        let stem = name.strip_suffix(".tar.gz").unwrap_or(name);
         let bin_name = TARGETS
             .iter()
             .find(|t| stem.ends_with(t.triple))

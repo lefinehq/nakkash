@@ -55,7 +55,8 @@ fn clip(keys: &str) -> String {
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../nakkash-video/tests/fixtures/rgb.mov"
-    );
+    )
+    .replace('\\', "/");
     format!(r#"{{"id":"clip","video":"{file}","at":"center center",{keys}}}"#)
 }
 

@@ -1,10 +1,14 @@
+#[cfg(unix)]
 use std::ffi::OsString;
 
 use pretty_assertions::assert_eq;
 
-use super::{Child, Limit, Limits, Run};
+use super::{Child, Run};
+#[cfg(unix)]
+use super::{Limit, Limits};
 use crate::probe::{Request, RequestSchema};
 
+#[cfg(unix)]
 fn sh(limits: Limits) -> Child {
     Child {
         limits,
@@ -12,6 +16,7 @@ fn sh(limits: Limits) -> Child {
     }
 }
 
+#[cfg(unix)]
 fn args(script: &str) -> Vec<OsString> {
     vec!["-c".into(), script.into()]
 }

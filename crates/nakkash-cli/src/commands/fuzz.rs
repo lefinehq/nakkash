@@ -262,8 +262,7 @@ impl Run {
 /// `dir`, made if missing, as an absolute path.
 fn made(dir: &Path) -> Result<PathBuf> {
     fs::create_dir_all(dir).map_err(|e| Diagnostic::io("create", dir, &e))?;
-    dir.canonicalize()
-        .map_err(|e| Diagnostic::io("open", dir, &e))
+    nakkash_machine::real_path(dir).map_err(|e| Diagnostic::io("open", dir, &e))
 }
 
 /// This binary's path, which probes run children of.

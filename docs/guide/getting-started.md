@@ -33,7 +33,7 @@ cargo run -q -p nakkash-cli -- render examples/launch.json --out launch.mp4
 120 frames written to launch.mp4 (H.264, web, 1920x1080, 30 fps, 4 s)
 ```
 
-`OK 20` says the check found nothing: twenty checks, each a rule on a layer, ran and passed. The video line shows H.264 on macOS and on Linux after `nakkash codecs fetch`; otherwise Linux writes AV1 ([Install](install.md#what-each-platform-encodes)).
+`OK 20` says the check found nothing: twenty checks, each a rule on a layer, ran and passed. The video line shows H.264 on macOS, and on Linux and Windows after `nakkash codecs fetch`, which write AV1 without it ([Install](install.md#what-each-platform-encodes)).
 
 Open `examples/launch.json`, change a word or a colour, and render again.
 

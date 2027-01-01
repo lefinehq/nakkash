@@ -124,6 +124,10 @@ file = ".cargo/config.toml"
 [[global]]
 file = ".gitignore"
 
+# The bytes a checkout gives every file, fixtures and sources among them.
+[[global]]
+file = ".gitattributes"
+
 [[global]]
 kind = "build_script"
 

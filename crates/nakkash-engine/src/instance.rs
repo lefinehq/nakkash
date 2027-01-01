@@ -136,7 +136,7 @@ fn read_template(path: &Path) -> Result<Document> {
 /// `file`, written relative to `from`, as written relative to `to`; an
 /// absolute file is kept.
 fn moved_file(file: &str, from: &Path, to: &Path) -> String {
-    match Path::new(file).is_relative() {
+    match crate::relocate::follows_its_folder(file) {
         true => {
             crate::relocate::relative_to(&from.join(file), to).unwrap_or_else(|| file.to_owned())
         }

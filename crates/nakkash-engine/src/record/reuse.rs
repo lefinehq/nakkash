@@ -749,7 +749,7 @@ fn resolved(path: &Path) -> Option<PathBuf> {
             Component::CurDir => {}
             part => real.push(part),
         }
-        if let Ok(canonical) = fs::canonicalize(&real) {
+        if let Ok(canonical) = nakkash_machine::real_path(&real) {
             real = canonical;
         }
     }

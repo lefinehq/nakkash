@@ -47,6 +47,8 @@ mod loader;
 mod macos;
 #[cfg(unix)]
 mod unix;
+#[cfg(windows)]
+mod windows;
 
 mod alloc;
 pub mod coverage;
@@ -97,18 +99,22 @@ pub fn memory() -> Option<u64> {
     return linux::memory();
     #[cfg(target_os = "macos")]
     return macos::memory();
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    return windows::memory();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     return None;
 }
 
 /// The memory the system could give a new process now without swapping,
 /// in bytes: on Linux, `MemAvailable`, and below a container's limit the
-/// room left under it. `None` where the system keeps no such figure, as
+/// room left under it; on Windows, the physical memory free. `None` where the system keeps no such figure, as
 /// macOS does not; [`pressure`] stands for it there.
 pub fn available() -> Option<u64> {
     #[cfg(target_os = "linux")]
     return linux::available();
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    return windows::available();
+    #[cfg(not(any(target_os = "linux", windows)))]
     return None;
 }
 
@@ -217,13 +223,15 @@ fn capped(usable: usize, cap: Option<&str>) -> usize {
 /// How hard the machine is pressed for memory now. On macOS, the kernel's
 /// own level. On Linux, the hardest of three readings: the container's use
 /// against its limit, its pressure stall information (or the machine's),
-/// and the memory available against the total.
+/// and the memory available against the total. On Windows, the last alone.
 pub fn pressure() -> Pressure {
     #[cfg(target_os = "linux")]
     return linux::pressure();
     #[cfg(target_os = "macos")]
     return macos::pressure();
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    return windows::pressure();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     return Pressure::Normal;
 }
 
@@ -258,7 +266,9 @@ pub fn usage() -> Usage {
         }
         usage
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    return windows::usage();
+    #[cfg(not(any(unix, windows)))]
     Usage::default()
 }
 
@@ -279,8 +289,13 @@ pub fn resident_of(pid: u32) -> Option<u64> {
     return linux::resident_of(pid);
     #[cfg(target_os = "macos")]
     return macos::resident_of(pid);
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    return None;
+    #[cfg(windows)]
+    return windows::resident_of(pid);
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        let _ = pid;
+        None
+    }
 }
 
 /// The memory this process holds resident now, in bytes, when the system
@@ -290,7 +305,9 @@ pub fn resident() -> Option<u64> {
     return linux::resident();
     #[cfg(target_os = "macos")]
     return macos::resident();
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    return windows::resident();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     return None;
 }
 
@@ -352,7 +369,9 @@ impl Swap {
 pub fn page_size() -> u64 {
     #[cfg(unix)]
     return unix::page_size();
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    return windows::page_size();
+    #[cfg(not(any(unix, windows)))]
     return 4096;
 }
 
@@ -382,6 +401,11 @@ pub fn swap() -> Option<Swap> {
 ///   names the library the process calls by its bytes and by the version of
 ///   `sin` it calls.
 ///
+/// - on Windows its build and the number of the update it has (`Windows
+///   build 20348, update 2849`). The maths functions are part of the program
+///   there, which is linked with the C library, so the build of nakkash
+///   stands for them.
+///
 /// `None` when the system does not say, or on any other system or C
 /// library: a caller must never take an unknown system for a known one.
 pub fn system() -> Option<String> {
@@ -389,8 +413,37 @@ pub fn system() -> Option<String> {
     return linux::system();
     #[cfg(target_os = "macos")]
     return macos::system();
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    return windows::system();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     return None;
+}
+
+/// `path` resolved: absolute, with no link and no `..` in it, in the form a
+/// scene or another program can name it by. Windows marks the paths it
+/// resolves with `\\?\`, which takes no `/`; the mark is left off where the
+/// path names the same file without it.
+///
+/// # Errors
+/// As [`std::fs::canonicalize`]: when `path` does not exist or cannot be
+/// read.
+pub fn real_path(path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    let real = std::fs::canonicalize(path)?;
+    #[cfg(windows)]
+    let real = windows::plain(real);
+    Ok(real)
+}
+
+/// `path`, a shared library's, as the system is to be given it. Windows adds
+/// `.dll` to a name without an extension, and a dot at its end says it has
+/// none; a store names its files by their content alone.
+pub fn library_path(path: &std::path::Path) -> std::borrow::Cow<'_, std::path::Path> {
+    if cfg!(windows) && path.extension().is_none() {
+        let mut name = path.as_os_str().to_owned();
+        name.push(".");
+        return std::path::PathBuf::from(name).into();
+    }
+    path.into()
 }
 
 /// The bytes free to this process on the file system holding `path`, which
@@ -400,8 +453,13 @@ pub fn system() -> Option<String> {
 pub fn free_space(path: &std::path::Path) -> Option<u64> {
     #[cfg(unix)]
     return unix::free_space(path);
-    #[cfg(not(unix))]
-    return None;
+    #[cfg(windows)]
+    return windows::free_space(path);
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        None
+    }
 }
 
 #[cfg(test)]

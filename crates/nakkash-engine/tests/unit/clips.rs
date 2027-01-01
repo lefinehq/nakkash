@@ -42,8 +42,9 @@ mod baked {
             "" => String::new(),
             cutout => format!(r#","cutout":{cutout}"#),
         };
+        let clip = CLIP.replace('\\', "/");
         format!(
-            r##"{{"nakkash":1,"size":"32x16","fps":10,"dur":"1s","bg":"#000000","layers":[{{"id":"v","video":"{CLIP}","box":[32,16],"at":"16 8"{cutout}}}]}}"##
+            r##"{{"nakkash":1,"size":"32x16","fps":10,"dur":"1s","bg":"#000000","layers":[{{"id":"v","video":"{clip}","box":[32,16],"at":"16 8"{cutout}}}]}}"##
         )
     }
 

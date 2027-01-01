@@ -108,7 +108,7 @@ Then open `launch.json`, change a word or a colour, and render again.
 
 **Status:** `v1.3.0` — prebuilt binaries for macOS Apple Silicon (`aarch64-apple-darwin`) and Linux x86_64 (`x86_64-unknown-linux-gnu`) on [GitHub Releases](https://github.com/lefinehq/nakkash/releases), [crates.io](https://crates.io/crates/nakkash) (`cargo install --locked nakkash`), zero-install Colab notebook, or build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions/D073-the-project-is-named-nakkash.md)).
 
-Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), install from [crates.io](https://crates.io/crates/nakkash), download a `v1.3.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases) (`nakkash-v1.3.0-<target>.tar.gz` verified with `SHA256SUMS.txt`; run `nakkash codecs fetch` on Linux to enable H.264).
+Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), install from [crates.io](https://crates.io/crates/nakkash), download a `v1.3.0` binary from [GitHub Releases](https://github.com/lefinehq/nakkash/releases) (`nakkash-v1.3.0-<target>.tar.gz` verified with `SHA256SUMS.txt`; run `nakkash codecs fetch` on Linux and Windows to enable H.264).
 
 Or run directly from a checkout without installing:
 
@@ -122,7 +122,7 @@ See [Install](docs/guide/install.md) for prebuilt archive verification and platf
 
 ## Documentation
 
-- [Install](docs/guide/install.md): prebuilt binaries for macOS Apple Silicon and Linux x86_64, checksum verification, and source builds.
+- [Install](docs/guide/install.md): prebuilt binaries for macOS Apple Silicon, Linux x86_64 and Windows x86_64, checksum verification, and source builds.
 - [Getting started](docs/guide/getting-started.md): why nakkash, use cases, every command.
 - [Scene format](docs/design/scene-format.md): every key a scene can hold.
 - [For agents](docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes, films and templates), then the loop an agent follows.
@@ -139,4 +139,4 @@ Rust developers, motion designers and people who work in desktop compositing too
 
 The `nakkash` source code is dual-licensed under Apache-2.0 or MIT, at your option. See [LICENSE-APACHE](LICENSE-APACHE) and [LICENSE-MIT](LICENSE-MIT).
 
-Prebuilt binaries statically link third-party libraries (including Apache-2.0, BSD, ISC, Unicode-3.0, CDLA-Permissive-2.0, and the Alliance for Open Media Patent License 1.0 for `rav1e`), embed the SIL OFL 1.1 `InterVariable` font, and on Linux may optionally download Cisco's OpenH264 binary at runtime via `nakkash codecs fetch`. See [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) for full third-party notices.
+Prebuilt binaries statically link third-party libraries (including Apache-2.0, BSD, ISC, Unicode-3.0, CDLA-Permissive-2.0, and the Alliance for Open Media Patent License 1.0 for `rav1e`), embed the SIL OFL 1.1 `InterVariable` font, and on Linux and Windows may optionally download Cisco's OpenH264 binary at runtime via `nakkash codecs fetch`. See [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) for full third-party notices.

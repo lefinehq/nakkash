@@ -98,7 +98,7 @@ fn a_plan_stops_at_a_file_it_cannot_read() {
     let read = |path: &Path| -> Result<Option<Vec<u8>>> {
         Err(Diagnostic::new(
             Kind::Io,
-            format!("cannot read `{}`", path.display()),
+            format!("cannot read `{}`", path.display()).replace('\\', "/"),
         ))
     };
     let error = plan(Path::new("skills"), &[&ONE], read).expect_err("unreadable");

@@ -50,11 +50,11 @@ Change the weight in `font` to one listed, or name a listed face by its PostScri
 
 ## The codec I asked for is not there
 
-`--codec` accepts only the codecs the build has on its platform: `h264`, `hevc` and `prores` on macOS; `h264` on Linux once `nakkash codecs fetch` has downloaded the pinned OpenH264 library ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md), check with `nakkash codecs list`); and `av1` on both. Without `--codec`, a render picks H.264 when available and AV1 otherwise. ProRes keeps alpha and is written in a `.mov` file ([Install](install.md#what-each-platform-encodes)).
+`--codec` accepts only the codecs the build has on its platform: `h264`, `hevc` and `prores` on macOS; `h264` on Linux and Windows once `nakkash codecs fetch` has downloaded the pinned OpenH264 library ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md), check with `nakkash codecs list`); and `av1` everywhere. Without `--codec`, a render picks H.264 when available and AV1 otherwise. ProRes keeps alpha and is written in a `.mov` file ([Install](install.md#what-each-platform-encodes)).
 
 ## Sound is refused in an MP4 file
 
-MP4 takes AAC sound from the system's encoder, which nakkash uses on macOS today. Where there is none, a scene with sound is refused in MP4. On Linux, run `nakkash codecs fetch` once, then write a `.mov` file; or write the sound alone as `.wav` ([Rendering](../design/rendering.md)).
+MP4 takes AAC sound from the system's encoder, which nakkash uses on macOS today. Where there is none, a scene with sound is refused in MP4. On Linux and Windows, run `nakkash codecs fetch` once, then write a `.mov` file; or write the sound alone as `.wav` ([Rendering](../design/rendering.md)).
 
 ## A render takes too much memory, or the machine is busy
 

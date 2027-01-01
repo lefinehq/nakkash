@@ -11,6 +11,8 @@ publish.workspace = true
 exclude = ["tests/**"]
 [dependencies]
 nakkash-format = { version = "1.3.0", path = "../nakkash-format" }
+# The H.264 library's path as the system takes it (D542).
+nakkash-machine = { version = "1.3.0", path = "../nakkash-machine" }
 # Photo JPEG frames; the same decoder pictures use.
 zune-jpeg = "0.5"
 # H.264 off macOS on Cisco's library, loaded at run time from the path the

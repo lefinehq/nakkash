@@ -18,9 +18,9 @@ fn layout(size: usize, align: usize) -> Layout {
 #[case::big_aligned_past_a_page(layout(BIG, 8192), Route::System)]
 #[case::a_1080p_float_grid(layout(1920 * 1080 * 16, 16), Route::Class(80))]
 fn a_layout_takes_the_system_s_route_or_a_class(#[case] layout: Layout, #[case] to: Route) {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     assert_eq!(route(layout), to);
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     assert_eq!(route(layout), Route::System, "{to:?}");
 }
 

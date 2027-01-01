@@ -198,7 +198,7 @@ fn sound(file: &Path) -> Option<Sound> {
 fn locate(stored: &str, root: &Path, index: &Index) -> Option<PathBuf> {
     let as_stored = Path::new(stored);
     if as_stored.is_absolute() && as_stored.is_file() {
-        return fs::canonicalize(as_stored).ok();
+        return nakkash_machine::real_path(as_stored).ok();
     }
     let parts: Vec<String> = stored
         .split(['/', '\\'])
@@ -235,7 +235,7 @@ fn locate_sequence(
     let before = file_name(sequence.before);
     let folder = Path::new(sequence.before.strip_suffix(before)?);
     if folder.is_absolute()
-        && let Ok(folder) = fs::canonicalize(folder)
+        && let Ok(folder) = nakkash_machine::real_path(folder)
         && let Some(path) = whole(sequence, before, &names_in(&folder), |name| {
             folder.join(name)
         })
@@ -410,7 +410,7 @@ fn folder_of(path: &Path) -> PathBuf {
         .parent()
         .filter(|folder| !folder.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf())
+    nakkash_machine::real_path(folder).unwrap_or_else(|_| folder.to_path_buf())
 }
 
 /// `file` as `scene` names it, relative to its folder, or absolute without
@@ -420,10 +420,13 @@ pub(crate) fn named(file: &Path, scene: Option<&Path>) -> Option<String> {
 }
 
 /// `file` as an image layer names it: relative to `base`, with `/` between
-/// its parts, or absolute without a base; `None` for a path that is not
-/// UTF-8, which a scene cannot hold.
+/// its parts, or absolute without a base and from another drive; `None` for
+/// a path that is not UTF-8, which a scene cannot hold.
 fn written(file: &Path, base: Option<&Path>) -> Option<String> {
-    let Some(relative) = base.and_then(|base| pathdiff::diff_paths(file, base)) else {
+    let relative = base
+        .filter(|base| crate::relocate::on_one_volume(file, base))
+        .and_then(|base| pathdiff::diff_paths(file, base));
+    let Some(relative) = relative else {
         return file.to_str().map(str::to_owned);
     };
     let parts: Option<Vec<&str>> = relative

@@ -841,11 +841,11 @@ fn a_video_of_a_scene_with_sound_holds_the_mix() {
 
 /// With an empty cache there is no H.264 library: both containers lead to
 /// the command that fetches it, and neither names the other as the way out.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 #[rstest]
 #[case::mp4("tick.mp4", "sound in an MP4 file")]
 #[case::mov("tick.mov", "AV1 in a `.mov` file")]
-fn a_scene_with_sound_on_linux_asks_for_the_h264_library(
+fn a_scene_with_sound_off_macos_asks_for_the_h264_library(
     #[case] name: &str,
     #[case] refused: &str,
 ) {

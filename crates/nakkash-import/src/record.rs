@@ -775,7 +775,7 @@ pub(crate) struct SolidOpti {
     #[br(seek_before = at(0x0A))]
     pub argb: [f32; 4],
     /// The solid's name, NUL-padded.
-    #[br(parse_with = until_eof, map = |bytes: Vec<u8>| text(&bytes))]
+    #[br(parse_with = until_eof::<Vec<u8>, u8, _, _>, map = |bytes: Vec<u8>| text(&bytes))]
     pub name: String,
 }
 
@@ -788,7 +788,7 @@ impl Record for SolidOpti {
 #[derive(BinRead, Debug)]
 pub(crate) struct PlaceholderOpti {
     /// The placeholder's name, NUL-padded.
-    #[br(seek_before = at(0x0A), parse_with = until_eof, map = |bytes: Vec<u8>| text(&bytes))]
+    #[br(seek_before = at(0x0A), parse_with = until_eof::<Vec<u8>, u8, _, _>, map = |bytes: Vec<u8>| text(&bytes))]
     pub name: String,
 }
 

@@ -2,7 +2,7 @@
 
 **An open-source, AI-native engine for programmable motion graphics and video.**
 
-Describe a video as a small scene file. nakkash checks it, edits it and renders it, with no browser and no runtime to install (on Linux, `nakkash codecs fetch` once adds fast H.264).
+Describe a video as a small scene file. nakkash checks it, edits it and renders it, with no browser and no runtime to install (on Linux and Windows, `nakkash codecs fetch` once adds fast H.264).
 
 ![A scene file, the render command, and the video nakkash made from it](https://raw.githubusercontent.com/lefinehq/nakkash/main/docs/media/demo.gif)
 
@@ -47,11 +47,11 @@ cargo install --locked nakkash
 nakkash --version
 ```
 
-On Linux, run `nakkash codecs fetch` once afterwards to enable fast H.264 encoding. See [Install](https://github.com/lefinehq/nakkash/blob/main/docs/guide/install.md) for prebuilt archive verification and platform codec support.
+On Linux and Windows, run `nakkash codecs fetch` once afterwards to enable fast H.264 encoding. See [Install](https://github.com/lefinehq/nakkash/blob/main/docs/guide/install.md) for prebuilt archive verification and platform codec support.
 
 ## Documentation
 
-- [Install](https://github.com/lefinehq/nakkash/blob/main/docs/guide/install.md): `cargo install`, prebuilt binaries for macOS Apple Silicon and Linux x86_64, checksum verification, and source builds.
+- [Install](https://github.com/lefinehq/nakkash/blob/main/docs/guide/install.md): `cargo install`, prebuilt binaries for macOS Apple Silicon, Linux x86_64 and Windows x86_64, checksum verification, and source builds.
 - [Getting started](https://github.com/lefinehq/nakkash/blob/main/docs/guide/getting-started.md): why nakkash, use cases, every command.
 - [Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md): every key a scene can hold.
 - [For agents](https://github.com/lefinehq/nakkash/blob/main/docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes and templates), then the loop an agent follows.
