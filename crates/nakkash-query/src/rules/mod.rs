@@ -19,10 +19,12 @@ pub(crate) mod bounds;
 pub(crate) mod crowd;
 mod easing;
 mod judder;
+mod jump;
 pub(crate) mod overlap;
 pub(crate) mod push;
 pub(crate) mod push_in;
 pub(crate) mod text_hold;
+pub(crate) mod unseen;
 
 use crate::report::{Code, Measure, Severity};
 use kurbo::{Affine, Point, Rect};
@@ -151,6 +153,15 @@ pub(crate) enum Measured {
 pub(crate) enum Reads {
     /// Each frame against the one before it, both shown.
     Step(fn(&Sample, &Sample, &SceneGraph) -> Measured),
+    /// Each step against the one before it and the one after, over four
+    /// consecutive frames it shows in. The finding is on the frame the
+    /// middle step ends on.
+    Trio {
+        /// How long the step between two frames is.
+        length: fn(&Sample, &Sample) -> f64,
+        /// What three steps in a row come to.
+        judge: fn([f64; 3], &SceneGraph) -> Measured,
+    },
     /// Stretches of consecutive frames in which `holds`. The longest is
     /// judged, by its length in frames and its first sample, once the frames
     /// run out: a layer that holds long enough once has held, however brief
@@ -221,7 +232,12 @@ pub(crate) struct Craft {
 }
 
 /// Every craft rule, in report order, after [`RULES`].
-pub(crate) const CRAFT: &[Craft] = &[judder::JUDDER, easing::EASING, text_hold::TEXT_HOLD];
+pub(crate) const CRAFT: &[Craft] = &[
+    judder::JUDDER,
+    jump::JUMP,
+    easing::EASING,
+    text_hold::TEXT_HOLD,
+];
 
 /// The most a layer may move in one frame, in px of the canvas, before the
 /// eye sees it jump: 11 px on a 1080-px-tall canvas, scaled by its height.

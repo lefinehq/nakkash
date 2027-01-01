@@ -36,16 +36,14 @@ pub(super) fn reference(session: &Session) -> Result<Found> {
     let mut pictures = Vec::new();
     let flash = match frames.len() >= 2 {
         true => {
-            let means = frames
-                .clone()
-                .map(|frame| {
-                    let list = session.display_list(f64::from(frame))?;
-                    let whole = shrunk(session, list)?;
-                    pictures.push(watch::picture(&whole));
-                    Ok(flash::cells(&whole))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            flash::report(&means, graph.root.fps)
+            let flash = Flash::new(small_size(session, SHRINK)?, graph.root.fps);
+            for frame in frames.clone() {
+                let list = session.display_list(f64::from(frame))?;
+                let whole = shrunk(session, list)?;
+                pictures.push(watch::picture(&whole));
+                flash.take(frame, &whole);
+            }
+            flash.report()
         }
         false => Report {
             violations: Vec::new(),
@@ -66,7 +64,7 @@ pub(super) fn reference(session: &Session) -> Result<Found> {
         let state = session.frame(f64::from(frame))?;
         found.push((frame, gate.sample(session, frame, &state, &afresh, None)));
     }
-    let contrast = gate.report(found)?;
+    let contrast = gate.report(session, found)?;
     // None of the scenes held to the reference draws a file.
     let footage = Report::default();
     Ok(Found {

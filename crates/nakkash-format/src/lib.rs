@@ -27,6 +27,7 @@ pub mod path;
 pub mod preset;
 pub mod property;
 pub mod repeat;
+pub mod repeated;
 mod rewrite;
 pub mod roles;
 mod scene;
@@ -81,6 +82,7 @@ pub fn is_color(value: &serde_json::Value) -> bool {
 pub fn color(value: &serde_json::Value) -> Option<[f64; 4]> {
     text::color(value).ok()
 }
+pub use repeated::{Repeated, repeated_keys};
 pub use rewrite::write_over;
 pub use spring::Spring;
 pub use validate::{CONTENT_KEYS, ONLY_ON, OnlyOn, PART_PROPS};

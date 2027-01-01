@@ -81,16 +81,33 @@ fn collect(
 impl Route {
     /// The id of the audio node it ends at.
     pub fn id<'g>(&self, graph: &'g SceneGraph) -> &'g str {
-        let mut nodes = &graph.root.nodes;
-        let mut id = "";
-        for &i in &self.steps {
-            let node = &nodes[i];
-            id = &node.id;
+        &self.node(graph).0.id
+    }
+
+    /// The ids of the nodes on the way, from the scene's own to the audio
+    /// node.
+    pub fn ids<'g>(&self, graph: &'g SceneGraph) -> Vec<&'g str> {
+        self.way(graph).map(|(node, _)| node.id.as_str()).collect()
+    }
+
+    /// The audio node it ends at, and the frame rate of the composition the
+    /// node is in.
+    pub fn node<'g>(&self, graph: &'g SceneGraph) -> (&'g Node, f64) {
+        self.way(graph).last().expect("a route ends at its node")
+    }
+
+    /// Each node on the way, with the frame rate of the composition it is
+    /// in.
+    fn way<'g>(&self, graph: &'g SceneGraph) -> impl Iterator<Item = (&'g Node, f64)> {
+        let mut comp = &graph.root;
+        self.steps.iter().map(move |&i| {
+            let node = &comp.nodes[i];
+            let fps = comp.fps;
             if let NodeContent::Comp(index) = &node.content {
-                nodes = &graph.comps[*index].nodes;
+                comp = &graph.comps[*index];
             }
-        }
-        id
+            (node, fps)
+        })
     }
 
     /// The file it plays, as the scene writes it.

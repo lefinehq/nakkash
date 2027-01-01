@@ -189,7 +189,7 @@ fn largest_stretch(m: DMat2) -> f64 {
 }
 
 /// The frames one layer broke one rule at, in order, each with how badly.
-type Broken = BTreeMap<u32, f64>;
+pub(super) type Broken = BTreeMap<u32, f64>;
 
 /// One layer's measures over the frames.
 #[derive(Default)]
@@ -326,10 +326,10 @@ fn gathered(found: Vec<Violation>) -> Vec<Violation> {
 }
 
 /// The first and the last frame of a run, and the worst value in it.
-type Run = (u32, u32, f64);
+pub(super) type Run = (u32, u32, f64);
 
 /// The runs of consecutive frames in `broken`.
-fn runs(broken: &Broken) -> impl Iterator<Item = Run> {
+pub(super) fn runs(broken: &Broken) -> impl Iterator<Item = Run> {
     let mut runs: Vec<Run> = Vec::new();
     for (&frame, &value) in broken {
         match runs.last_mut() {

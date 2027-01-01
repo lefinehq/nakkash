@@ -1,6 +1,7 @@
 //! The pixel gates of the craft lint ([D59]), `contrast` and `flash`, and
-//! the gates that need the files a scene draws, `no_frame` and `upscale`
-//! ([`footage`]).
+//! the gates that need the files a scene draws or plays, `no_frame` and
+//! `upscale` ([`footage`]), `sound_cut`, `overload` and `no_sound`
+//! ([`sound`]).
 //! The first two measure what is drawn, so they draw the scene, at a quarter of its
 //! size; `nakkash-query` reads the scene and draws nothing.
 //!
@@ -18,6 +19,7 @@
 mod contrast;
 mod flash;
 mod footage;
+mod sound;
 mod watch;
 
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -32,13 +34,13 @@ use crate::held::Held;
 use crate::render::Moments;
 use crate::session::Session;
 use contrast::{Contrast, Sampled};
-use flash::CELLS;
+use flash::Flash;
 
 /// How much smaller than the canvas the gates draw it, on each side.
 const SHRINK: f64 = 0.25;
 
 /// The gates over the whole scene: `flash`, `contrast`, then `no_frame`
-/// and `upscale` layer by layer.
+/// and `upscale` layer by layer, `still` and `small_text`, and the sound's.
 ///
 /// # Errors
 /// The failure to draw a frame whole, of the lowest frame that fails; else
@@ -54,6 +56,7 @@ pub(crate) fn gates(session: &Session) -> Result<Report> {
     flash.join(contrast);
     flash.join(footage);
     flash.join(watch);
+    flash.join(sound::report(session, session.graph()?)?);
     // What the scene says a layer does on purpose is not reported ([D132]).
     //
     // [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
@@ -87,7 +90,10 @@ fn pass(session: &Session) -> Result<Found> {
     let flashes = frames.len() >= 2;
     let contrast = Contrast::new(graph);
     let held = held(session)?;
-    let means = Mutex::new(vec![[0.0; CELLS]; frames.len()]);
+    let flash = match flashes {
+        true => Some(Flash::new(small_size(session, SHRINK)?, fps)),
+        false => None,
+    };
     let samples: Mutex<Vec<Sampled>> = Mutex::new(Vec::new());
     let files = Mutex::new(Vec::new());
     let pictures = Mutex::new(vec![0_u128; if flashes { frames.len() } else { 0 }]);
@@ -107,9 +113,8 @@ fn pass(session: &Session) -> Result<Found> {
             ),
             false => None,
         };
-        if let Some(whole) = &whole {
-            means.lock().unwrap_or_else(PoisonError::into_inner)[frame as usize] =
-                flash::cells(whole);
+        if let Some((flash, whole)) = flash.as_ref().zip(whole.as_ref()) {
+            flash.take(frame, whole);
             pictures.lock().unwrap_or_else(PoisonError::into_inner)[frame as usize] =
                 watch::picture(whole);
         }
@@ -129,18 +134,9 @@ fn pass(session: &Session) -> Result<Found> {
             .push((frame, seen));
         Ok(())
     })?;
-    let flash = match flashes {
-        true => {
-            let means = means.into_inner().unwrap_or_else(PoisonError::into_inner);
-            flash::report(&means, fps)
-        }
-        false => Report {
-            violations: Vec::new(),
-            passed: 0,
-        },
-    };
+    let flash = flash.map(Flash::report).unwrap_or_default();
     let samples = samples.into_inner().unwrap_or_else(PoisonError::into_inner);
-    let contrast = contrast.report(samples)?;
+    let contrast = contrast.report(session, samples)?;
     let files = files.into_inner().unwrap_or_else(PoisonError::into_inner);
     let footage = footage::report(session.scene(), graph, files)?;
     let pictures = pictures

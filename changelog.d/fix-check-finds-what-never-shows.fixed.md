@@ -1,0 +1,1 @@
+- The `flash` check measures how much of the frame flashes. Bars that flash against each other are found, a small block no longer counts as a quarter of the frame, and flashing in and out of a saturated red counts, as WCAG 2.2 asks ([D530](docs/design/decisions/D530-flashing-is-measured-by-its-area-and-red-counts.md)).

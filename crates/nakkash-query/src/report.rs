@@ -41,6 +41,11 @@ pub enum Code {
     Unsafe,
     /// A layer moves farther in one frame than the eye follows smoothly.
     Judder,
+    /// One step of a move is many times longer than those around it
+    /// ([D535]).
+    ///
+    /// [D535]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D535-a-hitch-in-a-move-is-measured.md
+    Jump,
     /// A text layer is readable for less time than it takes to read.
     TextHold,
     /// A move runs at one speed from start to end instead of easing.
@@ -59,11 +64,27 @@ pub enum Code {
     ///
     /// [D428]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D428-a-video-layer-with-nothing-to-draw-is-reported.md
     NoFrame,
+    /// A layer that draws and that no frame shows ([D531]).
+    ///
+    /// [D531]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D531-a-layer-no-frame-shows-is-reported.md
+    Unseen,
     /// A picture or a clip is drawn far above its own size, so it is soft
     /// ([D429]).
     ///
     /// [D429]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D429-a-picture-drawn-far-above-its-own-size-is-reported.md
     Upscale,
+    /// A sound is still going where what plays it ends ([D534]).
+    ///
+    /// [D534]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D534-check-hears-the-sound.md
+    SoundCut,
+    /// The mix goes so far above full scale that it is distorted ([D534]).
+    ///
+    /// [D534]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D534-check-hears-the-sound.md
+    Overload,
+    /// An audio layer's file does not read, so it plays nothing ([D534]).
+    ///
+    /// [D534]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D534-check-hears-the-sound.md
+    NoSound,
     /// The picture does not change at all for too long ([D432]).
     ///
     /// [D432]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D432-a-picture-that-stands-still-and-text-too-small-are.md
@@ -81,11 +102,21 @@ pub enum Code {
 
 impl Code {
     /// Whether what this rule finds is broken in any scene, whatever its
-    /// maker meant: a layer that draws nothing where it is shown, or
-    /// flashing that is not safe to watch. Every other rule measures a
-    /// choice, such as where a layer stands or how fast it moves.
+    /// maker meant: a layer that draws or plays nothing where it should or
+    /// that no frame shows, a sound cut short or distorted, or flashing that
+    /// is not safe to watch. Every other rule measures a choice, such as
+    /// where a layer stands or how fast it moves.
     pub fn broken(self) -> bool {
-        matches!(self, Code::Pin | Code::NoFrame | Code::Flash)
+        matches!(
+            self,
+            Code::Pin
+                | Code::NoFrame
+                | Code::Unseen
+                | Code::Flash
+                | Code::SoundCut
+                | Code::Overload
+                | Code::NoSound
+        )
     }
 }
 
@@ -106,6 +137,10 @@ pub enum Measure {
     /// Why a corner pin's corners make no quad, at the run's first frame:
     /// `crossed: top-right–bottom-right meets bottom-left–top-left`.
     Pin(nakkash_scene::pin::Fault),
+    /// Why no frame shows a layer: `opacity 0 at every frame`.
+    Unseen(Unseen),
+    /// Why an audio layer plays nothing: `its file cannot be read`.
+    NoSound(NoSound),
     /// A value below the least a rule allows: `0.4s <1.3`.
     Below {
         /// The worst value measured.
@@ -115,6 +150,57 @@ pub enum Measure {
         /// What both are counted in.
         unit: Unit,
     },
+}
+
+/// Why no frame shows a layer, its times in frames of its composition.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Unseen {
+    /// Its span starts once its composition has ended.
+    After {
+        /// The frame its span starts at.
+        starts: f64,
+        /// The frame its composition ends at.
+        end: f64,
+    },
+    /// Its span ends before its composition starts.
+    Before {
+        /// The frame its span ends at.
+        ends: f64,
+    },
+    /// Its opacity is 0 whenever it would show.
+    Clear,
+    /// It lies wholly off the canvas whenever it would show.
+    Off,
+    /// The picture is the same without it, whenever it would show.
+    Covered,
+}
+
+impl fmt::Display for Unseen {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Unseen::After { starts, end } => write!(
+                f,
+                "starts at {}f, the end is at {}f",
+                fmt_num(starts),
+                fmt_num(end)
+            ),
+            Unseen::Before { ends } => write!(f, "ends at {}f, before the start", fmt_num(ends)),
+            Unseen::Clear => f.write_str("opacity 0 at every frame"),
+            Unseen::Off => f.write_str("off the canvas at every frame"),
+            Unseen::Covered => f.write_str("the picture is the same without it"),
+        }
+    }
+}
+
+/// Why an audio layer plays nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
+pub enum NoSound {
+    /// Its file is not there or cannot be opened.
+    #[strum(serialize = "its file cannot be read")]
+    Missing,
+    /// Its file is in no format there is a decoder for, or is damaged.
+    #[strum(serialize = "its file is in no format nakkash decodes")]
+    Unread,
 }
 
 /// The unit of a [`Measure`], printed right after its value.
@@ -141,6 +227,9 @@ pub enum Unit {
     /// Times a second.
     #[strum(serialize = "/s")]
     PerSecond,
+    /// A level, in dB of full scale.
+    #[strum(serialize = "dB")]
+    Decibels,
 }
 
 impl fmt::Display for Measure {
@@ -154,6 +243,8 @@ impl fmt::Display for Measure {
                 write!(f, "{}{unit} <{}", fmt_num(value), fmt_num(limit))
             }
             Measure::Pin(fault) => write!(f, "{fault}"),
+            Measure::Unseen(why) => write!(f, "{why}"),
+            Measure::NoSound(why) => write!(f, "{why}"),
         }
     }
 }
@@ -185,6 +276,18 @@ pub struct Violation {
     ///
     /// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
     pub copies: Vec<Address>,
+}
+
+impl Violation {
+    /// Whether what it found is broken in any scene ([`Code::broken`]). A
+    /// layer see-through or off the canvas throughout is not: a maker sets
+    /// it so, as for a layer of controls or a spare one parked aside. Nor is
+    /// what the rule itself only measured.
+    pub fn broken(&self) -> bool {
+        self.code.broken()
+            && self.severity != Severity::Measured
+            && !matches!(self.measure, Measure::Unseen(Unseen::Clear | Unseen::Off))
+    }
 }
 
 impl fmt::Display for Violation {
@@ -233,6 +336,9 @@ impl Measure {
             (Measure::Below { value: now, .. }, Measure::Below { value: then, .. }) => now >= then,
             // A pin that made no quad then is as bad as one that makes none now.
             (Measure::Pin(_), Measure::Pin(_)) => true,
+            // Nor is a layer less unseen for one reason than for another.
+            (Measure::Unseen(_), Measure::Unseen(_)) => true,
+            (Measure::NoSound(_), Measure::NoSound(_)) => true,
             _ => false,
         }
     }
@@ -250,6 +356,10 @@ struct Worst {
     below: Option<f64>,
     /// A corner pin that made no quad, if one did.
     pin: Option<nakkash_scene::pin::Fault>,
+    /// Why no frame showed the layer, if none did.
+    unseen: Option<Unseen>,
+    /// Why the layer played nothing, if it did not.
+    no_sound: Option<NoSound>,
 }
 
 impl Worst {
@@ -270,6 +380,8 @@ impl Worst {
             Measure::Above { value, .. } => keep(&mut self.above, value, |a, b| a > b),
             Measure::Below { value, .. } => keep(&mut self.below, value, |a, b| a < b),
             Measure::Pin(fault) => self.pin = self.pin.or(Some(fault)),
+            Measure::Unseen(why) => self.unseen = self.unseen.or(Some(why)),
+            Measure::NoSound(why) => self.no_sound = self.no_sound.or(Some(why)),
         }
     }
 
@@ -287,6 +399,8 @@ impl Worst {
                     .map(|value| Measure::Below { value, limit, unit })
             }
             Measure::Pin(_) => self.pin.map(Measure::Pin),
+            Measure::Unseen(_) => self.unseen.map(Measure::Unseen),
+            Measure::NoSound(_) => self.no_sound.map(Measure::NoSound),
         };
         base.is_some_and(|base| measure.no_worse_than(base))
     }
@@ -341,14 +455,14 @@ impl Report {
     }
 
     /// This report as a scene checked for itself is told: what is broken
-    /// ([`Code::broken`]) keeps its severity, and every other finding is
+    /// ([`Violation::broken`]) keeps its severity, and every other finding is
     /// [`Severity::Measured`]. A scene compared with the master or the
     /// template it was made from keeps the severities, since what it is
     /// compared with says what was meant.
     #[must_use]
     pub fn told(mut self) -> Report {
         for v in &mut self.violations {
-            if !v.code.broken() {
+            if !v.broken() {
                 v.severity = Severity::Measured;
             }
         }

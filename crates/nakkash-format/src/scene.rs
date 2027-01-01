@@ -313,6 +313,8 @@ pub enum CheckRule {
     Unsafe,
     /// The layer moves farther in one frame than the eye follows smoothly.
     Judder,
+    /// One step of a move is many times longer than those around it.
+    Jump,
     /// The text is read for less time than it takes to read.
     TextHold,
     /// A move runs at one speed from start to end.
@@ -327,6 +329,12 @@ pub enum CheckRule {
     Upscale,
     /// The text is all there is to read and too small for a phone.
     SmallText,
+    /// No frame shows the layer.
+    Unseen,
+    /// The sound is still going where what plays it ends.
+    SoundCut,
+    /// The sound's file does not read.
+    NoSound,
 }
 
 /// The one word a rule in a layer's `check` is set to ([D132]).

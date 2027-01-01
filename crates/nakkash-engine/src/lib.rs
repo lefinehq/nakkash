@@ -99,14 +99,14 @@ pub use nakkash_format::shorthand::Font;
 pub use nakkash_format::slots::{SEEN, is_reference, resolved};
 pub use nakkash_format::{
     Address, Content, Diagnostic, Document, Kind, Listed, Lock, Result, RoleTarget, Scene,
-    write_document, write_over,
+    repeated_keys, write_document, write_over,
 };
 pub use nakkash_format::{SlotType, canon, color, colors, compact, oklch, styles};
 pub use nakkash_import::format::Opened;
 pub use nakkash_import::map::{Import, Mapping, Options as ImportOptions, StoredText};
 pub use nakkash_import::{Project, Report as ImportReport};
 pub use nakkash_query::{
-    Code, Measure as CheckMeasure, Report, Severity, Unit as CheckUnit, Violation,
+    Code, Measure as CheckMeasure, NoSound, Report, Severity, Unit as CheckUnit, Unseen, Violation,
 };
 pub use nakkash_raster::{
     Accelerator, Frame, Image, Quality, RenderOptions, Simd, Tally, decode_image,

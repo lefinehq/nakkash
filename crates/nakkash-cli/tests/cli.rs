@@ -111,7 +111,7 @@ fn help_describes_the_tool_and_lists_its_commands() {
 #[test]
 fn check_clean_example_exits_zero() {
     let out = nakkash(&["check", LAUNCH]);
-    assert_eq!(stdout(&out), "OK 13\n");
+    assert_eq!(stdout(&out), "OK 15\n");
     assert_eq!(out.status.code(), Some(0));
 }
 
@@ -520,7 +520,7 @@ fn json_logs_carry_the_step_counts() {
     let text = stderr(&out);
     assert!(
         text.lines()
-            .any(|l| l.contains(r#""name":"check""#) && l.contains(r#""passed":10"#)),
+            .any(|l| l.contains(r#""name":"check""#) && l.contains(r#""passed":12"#)),
         "{text}"
     );
 }
@@ -528,7 +528,7 @@ fn json_logs_carry_the_step_counts() {
 #[test]
 fn timings_print_one_line_on_stderr() {
     let out = nakkash(&["--timings", "check", LAUNCH]);
-    assert_eq!(stdout(&out), "OK 13\n");
+    assert_eq!(stdout(&out), "OK 15\n");
     let text = stderr(&out);
     let line = text
         .lines()
@@ -741,6 +741,32 @@ fn render_to_an_mp4_file_writes_a_video() {
         ["scene.json", "small.mp4"],
         "nothing but the video is left"
     );
+}
+
+/// Only what the file loses is said: a clear background something covers
+/// whole loses nothing, and PNG files keep what is clear.
+#[test]
+fn a_video_that_cannot_hold_what_is_clear_says_so() {
+    let dir = scratch("render-clear");
+    let scene = dir.join("scene.json");
+    let scene = scene.to_str().expect("utf-8 path");
+    let render = |bg: &str, size: &str, out: &str| {
+        let card =
+            format!(r##"{{"id":"card","rect":"{size}","fill":"#FFF","at":"center center"}}"##);
+        let json = format!(
+            r##"{{"nakkash":1,"size":"160x90","fps":30,"dur":"2f",{bg}"layers":[{card}]}}"##
+        );
+        fs::write(scene, json).expect("write the scene");
+        let out = dir.join(out);
+        let run = nakkash(&["render", scene, "--out", out.to_str().expect("utf-8 path")]);
+        assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+        stderr(&run).contains("holds no transparency")
+    };
+    let clear = r##""bg":"#00000000","##;
+    assert!(render(clear, "80x40", "clear.mp4"));
+    assert!(!render(clear, "160x90", "covered.mp4"));
+    assert!(!render(clear, "80x40", "frames"));
+    assert!(!render("", "80x40", "black.mp4"));
 }
 
 #[test]
@@ -1657,6 +1683,29 @@ fn check_json_and_fix_on_standalone_scene() {
     assert_eq!(after["ok"], true);
     assert_eq!(after["measured"], serde_json::json!({}));
     assert!(!after["applied_fixes"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn check_tells_a_key_written_twice() {
+    let scene = scratch("check-repeated").join("scene.json");
+    fs::write(
+        &scene,
+        r##"{"nakkash":1,"size":"160x90","dur":"1s","layers":[
+          {"id":"card","rect":"80x40","fill":"#FFF","fill":"#0F0","at":"center center"}]}"##,
+    )
+    .expect("write the scene");
+    let scene = scene.to_str().expect("utf-8 path");
+    let told = "layers[card].fill is written 2 times, and only the last one counts";
+    let out = nakkash(&["check", scene]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(
+        stdout(&out).starts_with(&format!("W {told}\n")),
+        "{}",
+        stdout(&out)
+    );
+    let out = nakkash(&["check", scene, "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    assert_eq!(report["repeated_keys"], serde_json::json!([told]));
 }
 
 #[test]
