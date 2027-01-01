@@ -11,7 +11,7 @@ use crate::parse::scene_from_value;
 use crate::preset::{PresetSpec, lookup, names};
 use crate::property::Prop;
 use crate::shorthand::{
-    Along, Behaviour, Bone, Ik, Matte, MediaAlpha, Position, RectShape, Shutter,
+    Along, Behaviour, Bone, Duck, Ik, Matte, MediaAlpha, Position, RectShape, Shutter,
 };
 use crate::slots::Slot;
 use crate::text::TextContent;
@@ -215,6 +215,10 @@ pub struct Layer {
     pub hidden: bool,
     /// The layer of its own list whose drawing decides where it shows.
     pub matte: Option<Matte>,
+    /// The sounds its own comes down under while they are heard ([D536]).
+    ///
+    /// [D536]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D536-a-sound-ducks-under-others.md
+    pub duck: Option<Duck>,
     /// How it blends with what is below it in its composition, one of
     /// [`BLEND_MODES`].
     pub blend: &'static str,

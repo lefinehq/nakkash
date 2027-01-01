@@ -425,13 +425,21 @@ impl Session {
     fn compile(&self) -> Result<SceneGraph> {
         let mut typesetter = Typesetter::new(self.fonts()?.clone());
         let scene = self.doc.scene();
-        let first = stage("compile", || compile(scene, &mut typesetter))?;
+        let mut first = stage("compile", || compile(scene, &mut typesetter))?;
+        // Sounds duck under others where the first compile's routes play.
+        let base = self.base();
+        let dips = match crate::duck::any(&first) {
+            true => stage("duck", || {
+                crate::duck::dips(&first, |route| self.sounds.get(&base.join(route.path())))
+            })?,
+            false => Vec::new(),
+        };
+        crate::duck::apply(&mut first, &dips);
         // Tracks that follow a sound need the first compile's routes.
         let hearings = nakkash_scene::hearings(scene);
         if hearings.is_empty() {
             return Ok(first);
         }
-        let base = self.base();
         let sound = |route: &nakkash_scene::Route| {
             self.sounds.get(&base.join(route.path())).map_err(|e| {
                 e.at(nakkash_format::key::AUDIO)
@@ -439,9 +447,11 @@ impl Session {
             })
         };
         let levels = stage("listen", || crate::level::levels(&first, &hearings, sound))?;
-        stage("compile", || {
+        let mut graph = stage("compile", || {
             nakkash_scene::compile_with(scene, &mut typesetter, &levels)
-        })
+        })?;
+        crate::duck::apply(&mut graph, &dips);
+        Ok(graph)
     }
 
     /// Every node's values at `frame`, possibly fractional (step `evaluate`).

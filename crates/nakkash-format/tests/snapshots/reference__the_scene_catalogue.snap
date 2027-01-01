@@ -80,6 +80,7 @@ expression: text
     "collapse",
     "hidden",
     "matte",
+    "duck",
     "blend",
     "mblur",
     "3d",

@@ -18,6 +18,7 @@ pub mod brief;
 mod clips;
 mod diff;
 mod draft;
+mod duck;
 mod embedded;
 mod export;
 mod fidelity;

@@ -26,7 +26,7 @@ pub struct Playing {
     /// How far into the file, in seconds: the audio node's own time.
     pub seconds: f64,
     /// The product of the `volume` of the audio node and of every `comp`
-    /// node above it.
+    /// node above it, each as far down as it ducks.
     pub gain: f64,
     /// How many seconds of the file play in one second of the scene.
     pub speed: f64,
@@ -147,7 +147,8 @@ impl Route {
                 .sample(local, ValueType::Number)
                 .as_number()
                 .unwrap_or(1.0)
-                .clamp(lowest, highest);
+                .clamp(lowest, highest)
+                * node.duck.as_ref().map_or(1.0, |duck| duck.gain(frame));
             speed /= node.timing.stretch;
             match &node.content {
                 NodeContent::Comp(index) => {

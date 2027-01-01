@@ -151,6 +151,8 @@ pub mod key {
     pub const HIDDEN: &str = "hidden";
     /// Layer key: the layer whose drawing decides where this one shows.
     pub const MATTE: &str = "matte";
+    /// Layer key: the sounds a layer's own comes down under.
+    pub const DUCK: &str = "duck";
     /// Layer key: how a layer blends with what is below it.
     pub const BLEND: &str = "blend";
     /// Layer key: the layer is blurred along its motion.
@@ -236,7 +238,7 @@ pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 55] = [
+pub const LAYER_KEYS: [&str; 56] = [
     key::ID,
     key::INHERITS,
     key::TEXT,
@@ -284,6 +286,7 @@ pub const LAYER_KEYS: [&str; 55] = [
     key::COLLAPSE,
     key::HIDDEN,
     key::MATTE,
+    key::DUCK,
     key::BLEND,
     key::MBLUR,
     key::THREE_D,

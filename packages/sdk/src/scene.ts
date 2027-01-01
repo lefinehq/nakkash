@@ -143,6 +143,8 @@ export interface CompLayerOptions extends BaseLayerOptions {
   comp: string;
   overrides?: Record<string, unknown>;
   volume?: number;
+  /** The sounds its own comes down under while they are heard: `"voice"` or `"line-1 line-2 12dB"`. */
+  duck?: string;
 }
 
 /** Options for `comp.image(...)`. */
@@ -172,6 +174,8 @@ export interface AudioLayerOptions {
   id: string;
   audio: string;
   volume?: number;
+  /** The sounds it comes down under while they are heard: `"voice"` or `"line-1 line-2 12dB"`. */
+  duck?: string;
   span?: SpanValue;
   offset?: TimeValue;
   anim?: AnimMap;
@@ -500,6 +504,7 @@ export class CompBuilder {
       comp: opts.comp,
       overrides: opts.overrides,
       volume: opts.volume,
+      duck: opts.duck,
     };
     return this.layer(doc);
   }
@@ -537,6 +542,7 @@ export class CompBuilder {
       id: opts.id,
       audio: opts.audio,
       volume: opts.volume,
+      duck: opts.duck,
       span: opts.span,
       offset: opts.offset,
       anim: opts.anim,

@@ -21,7 +21,7 @@ use nakkash_text::Typesetter;
 use tracing::{debug_span, field};
 
 use crate::graph::{
-    CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
+    CompGraph, Duck, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
 };
 use crate::level::{Ear, Levels};
 use crate::ride::Ride;
@@ -183,6 +183,21 @@ impl Build<'_> {
                 Some((index, matte.mode))
             })
             .collect();
+        // Validation has checked that each sound a layer ducks under is a
+        // layer of this list.
+        let ducks: Vec<Option<Duck>> = layers
+            .iter()
+            .map(|layer| {
+                let duck = layer.duck.as_ref()?;
+                Some(Duck {
+                    under: (duck.under.iter())
+                        .filter_map(|id| layers.iter().position(|l| &l.id == id))
+                        .collect(),
+                    by: duck.by,
+                    dips: Vec::new(),
+                })
+            })
+            .collect();
         // Validation has checked that each camera a layer is seen through
         // or hidden from is a camera of this list.
         let seen: Vec<Seen> = layers
@@ -278,6 +293,7 @@ impl Build<'_> {
                     along: rides[i].clone(),
                     mblur: mblur[i],
                     matte: mattes[i],
+                    duck: ducks[i].clone(),
                     seen: seen[i].clone(),
                     inputs: inputs[i].clone(),
                     outlines: outlines[i].clone(),
@@ -644,6 +660,7 @@ fn node(
         collapse: layer.collapse,
         continuous: matches!(&layer.content, Content::Comp(comp) if comp.continuous),
         matte: None,
+        duck: None,
         blend: layer.blend,
         mblur: layer.mblur,
         three_d: layer.three_d,
