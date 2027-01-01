@@ -14,6 +14,7 @@ import {
   words,
   wrapText,
 } from "../src/index.ts";
+import { pieces } from "../src/pieces.ts";
 
 const bin = process.env.NAKKASH_BIN ?? "nakkash";
 const hasNakkash = spawnSync(bin, ["--version"], { encoding: "utf8" }).status === 0;
@@ -154,4 +155,13 @@ describe.if(hasNakkash)("measured by nakkash", () => {
       measureText([{ text: "Hi", fontFamily: "No Such Face Anywhere" }], opts),
     ).toThrow(/cannot measure .*No Such Face Anywhere/);
   });
+});
+
+test("a script without spaces breaks between its words", () => {
+  const parts = pieces("你好，世界。「好」 ok สวัสดีชาวโลก");
+  expect(parts.join("")).toBe("你好，世界。「好」 ok สวัสดีชาวโลก");
+  expect(parts).toContain("你好，");
+  expect(parts).toContain("「好」 ");
+  expect(parts).toContain("สวัสดี");
+  expect(pieces("well-known  fact")).toEqual(["well-known ", "fact"]);
 });

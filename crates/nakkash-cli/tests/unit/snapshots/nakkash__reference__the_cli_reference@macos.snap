@@ -1335,6 +1335,24 @@ expression: text
           "long_help": null
         },
         {
+          "id": "font",
+          "long": "font",
+          "short": null,
+          "value_names": [
+            "FAMILY"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The font family a new layer is set in, one of the scene's. When not given, Inter, or the first font of the scene that has every character of the captions when Inter does not",
+          "long_help": null
+        },
+        {
           "id": "out",
           "long": "out",
           "short": "o",

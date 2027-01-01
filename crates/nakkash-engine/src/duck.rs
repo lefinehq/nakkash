@@ -13,23 +13,12 @@ use std::sync::Arc;
 
 use nakkash_audio::{MIX_RATE, Sound};
 use nakkash_format::Result;
-use nakkash_scene::{CompGraph, Dip, Route, SceneGraph};
+use nakkash_scene::{CompGraph, Dip, Duck, Route, SceneGraph};
 
 use crate::mix::{Canvas, mix_in};
 
-/// The least level that is heard: -40 dBFS, below speech and above the
-/// noise of a room.
-const HEARD: f64 = 0.01;
 /// The window a level is measured over, in seconds.
 const WINDOW: f64 = 0.02;
-/// The longest pause that is bridged, in seconds: a breath between two
-/// sentences does not bring the music up.
-const PAUSE: f64 = 1.0;
-/// How long it takes to come down, ending as the sound begins.
-const DOWN: f64 = 0.2;
-/// How long it takes to come back, from where the sound ends. With
-/// [`DOWN`] it fits in any pause that is not bridged.
-const BACK: f64 = 0.6;
 
 /// The dips of each node that ducks: its list, its index there, the dips.
 pub(crate) type Dips = Vec<(usize, usize, Vec<Dip>)>;
@@ -69,7 +58,7 @@ pub(crate) fn dips(
                 fps: list.fps,
             };
             let mixed = mix_in(graph, canvas, &routes, 0.0..list.duration_frames, &sound)?;
-            dips.push((at, index, heard(&mixed, list.fps)));
+            dips.push((at, index, heard(&mixed, duck, list.fps)));
         }
     }
     Ok(dips)
@@ -88,9 +77,11 @@ pub(crate) fn apply(graph: &mut SceneGraph, dips: &Dips) {
     }
 }
 
-/// A dip around each stretch `mixed` is heard in, pauses bridged, in
-/// frames of a clock at `fps`.
-fn heard(mixed: &Sound, fps: f64) -> Vec<Dip> {
+/// A dip of `duck` around each stretch `mixed` is heard in, pauses bridged,
+/// in frames of a clock at `fps`.
+fn heard(mixed: &Sound, duck: &Duck, fps: f64) -> Vec<Dip> {
+    let above = 10.0_f64.powf(duck.above / 20.0);
+    let hold = duck.hold / fps;
     let window = (WINDOW * f64::from(MIX_RATE)) as usize;
     let level = |at: usize| {
         let loudest = mixed.channels().iter().map(|channel| {
@@ -101,22 +92,22 @@ fn heard(mixed: &Sound, fps: f64) -> Vec<Dip> {
     };
     let mut stretches: Vec<(f64, f64)> = Vec::new();
     for at in (0..mixed.frames()).step_by(window) {
-        if level(at) < HEARD {
+        if level(at) < above {
             continue;
         }
         let from = at as f64 / f64::from(MIX_RATE);
         match stretches.last_mut() {
-            Some((_, to)) if from - *to <= PAUSE => *to = from + WINDOW,
+            Some((_, to)) if from - *to <= hold + WINDOW / 2.0 => *to = from + WINDOW,
             _ => stretches.push((from, from + WINDOW)),
         }
     }
     stretches
         .into_iter()
         .map(|(from, to)| Dip {
-            falls: (from - DOWN) * fps,
+            falls: from * fps - duck.attack,
             down: from * fps,
             rises: to * fps,
-            back: (to + BACK) * fps,
+            back: to * fps + duck.release,
         })
         .collect()
 }

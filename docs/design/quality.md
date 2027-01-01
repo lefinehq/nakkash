@@ -67,7 +67,7 @@ Every rule is computed from the scene, at every frame. Each rule is marked with 
 |---|---|---|
 | No constant-speed motion on UI elements | peak speed ÷ average speed ≥ 1.4 (constant speed = 1.0) | Experiment: eased motion is easier to follow (Dragicevic et al. 2011) |
 | Not too many independent movers at once | ≤ 4 at moderate speed, fewer when fast | Experiment: people track about 4 objects |
-| Text stays long enough to read | ≥ the reading time at 20 characters per second, minimum 0.5 s | Standard: streaming subtitle guidelines (which keep 5/6 s; kinetic type holds a word about 0.6 s) |
+| Text stays long enough to read | ≥ the reading time at 20 characters per second (9 in Chinese, 4 in Japanese, 12 in Korean, 17 in Thai), minimum 0.5 s | Standard: streaming subtitle guidelines (which keep 5/6 s; kinetic type holds a word about 0.6 s) |
 | No flashing hazards | ≤ 3 flashes per second | Standard: WCAG 2.3.1 |
 | Readable contrast | 4.5:1, or 3:1 for large text | Standard: WCAG |
 | Text inside the safe area | inside the central 90% of the frame | Standard: broadcast title-safe |

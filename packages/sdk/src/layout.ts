@@ -6,6 +6,7 @@
  * Everything here is in design-space px, before a scene's `scale`.
  */
 
+import { pieces } from "./pieces.ts";
 import { roundNum } from "./time.ts";
 import type { Point2D, SceneDoc, TextStyle } from "./types.ts";
 import { type BinaryOptions, locate } from "./runner.ts";
@@ -163,11 +164,11 @@ export function wrapText<T extends TextSpec>(
 ): T {
   const lines: string[] = [];
   for (const given of spec.text.split("\n")) {
-    const words = given.split(/ +/).filter(Boolean);
+    const words = pieces(given);
     let from = 0;
     while (from < words.length) {
       // Every length this line could have, measured in one run.
-      const tries = words.slice(from).map((_, n) => words.slice(from, from + n + 1).join(" "));
+      const tries = words.slice(from).map((_, n) => words.slice(from, from + n + 1).join("").trimEnd());
       const sizes = measureText(
         tries.map((text) => ({ ...spec, text })),
         opts,

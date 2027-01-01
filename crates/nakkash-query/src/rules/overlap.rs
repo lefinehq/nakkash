@@ -14,8 +14,8 @@ use super::{Finding, px};
 use kurbo::{Affine, Rect};
 use nakkash_scene::{ContentState, SceneGraph, Visit, space};
 
-/// Ink that overlaps by this many px or less (on a 1080-px-tall canvas), on
-/// either axis, only touches.
+/// Ink that overlaps by this many px or less (on a canvas whose short side is
+/// 1080 px), on either axis, only touches.
 const TOUCHING: f64 = 1.0;
 
 /// A glyph at least this opaque is read, as a layer is.

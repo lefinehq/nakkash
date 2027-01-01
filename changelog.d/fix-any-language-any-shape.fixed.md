@@ -1,0 +1,4 @@
+- How long a text needs to be read follows its script: 9 characters a second in Chinese, 4 in Japanese, 12 in Korean and 17 in Thai, in `text_hold` and in a brief ([D538](docs/design/decisions/D538-words-are-timed-and-broken-by-their-script.md)).
+- Thai, Lao, Khmer and Burmese wrap between words, and variants and `wrapText` break Chinese, Japanese and Thai, which have no spaces ([D538](docs/design/decisions/D538-words-are-timed-and-broken-by-their-script.md)).
+- Turkish and Azerbaijani capitals keep their dot in characters an animator changes, in exported drafts and in the looks of `vary` ([D538](docs/design/decisions/D538-words-are-timed-and-broken-by-their-script.md)).
+- `check` measures an unreadable text that comes and goes within half a second ([D540](docs/design/decisions/D540-a-text-is-measured-however-short-it-stays.md)).

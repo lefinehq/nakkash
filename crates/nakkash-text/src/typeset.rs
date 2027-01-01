@@ -26,7 +26,7 @@ use parley::fontique::{
 use parley::{
     Alignment, AlignmentOptions, BreakReason, FontContext, FontFamily, FontFeatures, FontVariation,
     FontVariations, IndentOptions, Language, Layout, LayoutContext, LineHeight,
-    PositionedLayoutItem, StyleProperty,
+    PositionedLayoutItem, StyleProperty, WordBreak,
 };
 
 use crate::caps::{self, Cased};
@@ -673,6 +673,7 @@ impl<'a> Styler<'a> {
             // faux bold adds its own.
             StyleProperty::LetterSpacing((tracking(style) / 1000.0 * style.size * across) as f32),
             StyleProperty::LineHeight(leading),
+            StyleProperty::WordBreak(word_break(style.lang.as_deref())),
             // Validated as a tag when the scene is read.
             StyleProperty::Locale(style.lang.as_deref().and_then(|l| Language::parse(l).ok())),
             // Optical kerning leaves the font's pairs out and spaces each
@@ -682,6 +683,19 @@ impl<'a> Styler<'a> {
                 Kerning::None | Kerning::Optical => FontFeatures::Source(Cow::Borrowed(NO_KERNING)),
             }),
         ]
+    }
+}
+
+/// Where a line of the language `lang` ends: Korean, which has spaces, only
+/// at them, where the default lets its words be cut between any two
+/// syllables ([D538]).
+///
+/// [D538]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D538-words-are-timed-and-broken-by-their-script.md
+fn word_break(lang: Option<&str>) -> WordBreak {
+    let primary = lang.and_then(|lang| lang.split(['-', '_']).next());
+    match primary.is_some_and(|primary| primary.eq_ignore_ascii_case("ko")) {
+        true => WordBreak::KeepAll,
+        false => WordBreak::Normal,
     }
 }
 

@@ -20,7 +20,7 @@ mod places;
 mod rng;
 mod sheet;
 mod timing;
-mod typeface;
+pub(crate) mod typeface;
 mod wrap;
 
 use std::collections::BTreeMap;

@@ -77,7 +77,11 @@ rayon = "1.12"
 rstest = { version = "0.28", default-features = false }
 pretty_assertions = "1"
 # Text layout and shaping (D33). No system fonts: fonts come from given files.
-parley = { version = "0.13", default-features = false, features = ["std"] }
+# `complex-scripts` has the dictionaries that tell the words of Thai, Lao,
+# Khmer and Burmese apart, which are written without spaces (D538).
+parley = { version = "0.13", default-features = false, features = ["complex-scripts", "std"] }
+# Where a line may end: the breaker parley wraps with.
+icu_segmenter = { version = "2.3", default-features = false, features = ["compiled_data"] }
 # Parley's style vocabulary: the tags of font variations.
 parlance = { version = "0.1", default-features = false, features = ["std"] }
 # Font tables: names, metrics and glyph ids.

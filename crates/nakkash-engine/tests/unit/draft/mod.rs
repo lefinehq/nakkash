@@ -388,6 +388,19 @@ fn a_text_stays_text_line_by_line_with_its_colours() {
 }
 
 #[test]
+fn a_text_in_capitals_is_written_in_those_of_its_language() {
+    let stage = Stage::new("capitals");
+    let layer = r##"{"id":"title","text":"iki ılık","font":"Inter Variable 40 400",
+        "fill":"#FFFFFF","style":{"caps":"all","lang":"tr"},"at":"center center"}"##;
+    let draft = stage
+        .write(&stage.session(layer, ""), &DraftOptions::default())
+        .unwrap();
+    let material = draft.material(&draft.segments("text")[0]["material_id"]);
+    let content: Json = serde_json::from_str(material["content"].as_str().unwrap()).unwrap();
+    assert_eq!(content["text"], "İKİ ILIK");
+}
+
+#[test]
 fn the_opacity_of_a_text_is_its_materials_or_keys_of_its_own() {
     let stage = Stage::new("faded-text");
     let layers = r##"

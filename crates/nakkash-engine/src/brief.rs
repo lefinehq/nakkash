@@ -20,9 +20,6 @@ use serde_json::{Value as Json, json};
 use crate::instance::{Level, Problem, SECTION_ROLES};
 use crate::{Result, Session};
 
-/// Characters read in a second, as the check's `text_hold` reads them.
-const READ_PER_SECOND: f64 = 20.0;
-
 /// A template's brief.
 #[derive(Debug, Clone, Serialize)]
 pub struct Brief {
@@ -717,10 +714,12 @@ pub fn brief(session: &Session, file: &str, instance: Option<Pinned<'_>>) -> Res
                     .fold(None, |acc: Option<f64>, d| {
                         Some(acc.map_or(d, |a| a.max(d)))
                     });
+                let now = l.slot.value.as_str().unwrap_or_default();
+                let speed = nakkash_text::reading_speed(now);
                 texts.push(TextRow {
                     id: key,
                     role: l.slot.role.as_ref().map(ToString::to_string),
-                    now: l.slot.value.as_str().unwrap_or_default().to_owned(),
+                    now: now.to_owned(),
                     sections: in_sections,
                     size: m.map_or(0.0, |m| m.size),
                     chars_per_line: m.and_then(|m| per_line(m.size)),
@@ -730,7 +729,7 @@ pub fn brief(session: &Session, file: &str, instance: Option<Pinned<'_>>) -> Res
                     chars_at_floor: c.min_size.and_then(per_line),
                     overflow: c.overflow.map(|o| o.to_string()),
                     shown: shown_for,
-                    readable: shown_for.map(|s| (s * READ_PER_SECOND).floor() as usize),
+                    readable: shown_for.map(|s| (s * speed).floor() as usize),
                     also: Vec::new(),
                 });
             }

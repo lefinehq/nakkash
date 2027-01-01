@@ -55,9 +55,13 @@ fn words(text: &TextNode) -> Vec<(char, usize)> {
         let shown = whole[line.range.clone()].trim_end();
         for (byte, letter) in shown.char_indices() {
             let run = run_at(line.range.start + byte);
-            match content.runs[run].style.caps {
+            let style = &content.runs[run].style;
+            match style.caps {
                 Caps::Normal => words.push((letter, run)),
-                _ => words.extend(letter.to_uppercase().map(|c| (c, run))),
+                _ => {
+                    let capitals = nakkash_text::upper(letter, style.lang.as_deref());
+                    words.extend(capitals.map(|c| (c, run)));
+                }
             }
         }
     }

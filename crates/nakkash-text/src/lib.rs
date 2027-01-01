@@ -33,6 +33,7 @@ mod font;
 mod kern;
 mod layout;
 mod optical;
+mod script;
 mod set;
 mod style;
 mod typeset;
@@ -42,9 +43,13 @@ mod typeset;
 mod test_support;
 
 pub use ask::FontAsk;
+pub use caps::{lower, upper};
 pub use class::{Class, Metrics};
 pub use font::{Face, Slant, name_key};
 pub use layout::{CFF_OUTLINE_SCALE, Glyph, GlyphRun, Glyphs, Line, TextLayout};
+pub use script::{
+    glance_width, is_korean, pieces, reading_speed, reading_time, rough_width, spaced,
+};
 pub use set::{FontQuery, FontSet};
 pub use style::{
     AUTO_LEADING, Caps, CharacterStyle, Composer, FAUX_BOLD_TRACKING, Fit, Justification, Kerning,

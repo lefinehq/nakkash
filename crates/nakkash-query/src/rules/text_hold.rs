@@ -1,14 +1,13 @@
 //! `text_hold`: a text layer stays readable for less time than reading it
-//! takes, at 20 characters a second and never under 0.5 s, after streaming
-//! subtitle guidelines, with a shorter floor for kinetic type.
+//! takes, at the speed its script is read at (20 characters a second in
+//! Latin letters, [`nakkash_text::reading_time`]) and never under 0.5 s,
+//! after streaming subtitle guidelines, with a shorter floor for kinetic
+//! type.
 
 use super::{Craft, Finding, Reads, Sample, judder_limit};
 use crate::report::{Code, Measure, Severity, Unit};
 use nakkash_format::{Address, Layer};
 use nakkash_scene::{CompGraph, Node, SceneGraph};
-
-/// Characters read in a second.
-const CHARS_PER_SECOND: f64 = 20.0;
 
 /// The shortest time any text should stay readable, in seconds: a short
 /// word read at a glance. Subtitles keep 5/6 s; kinetic type holds a word
@@ -45,13 +44,12 @@ pub(crate) fn holds(now: &Sample, before: Option<&Sample>, graph: &SceneGraph) -
 /// The part of [`holds`] its own frame decides: a shown text, nearly
 /// opaque. Whether it holds then depends on the frame before.
 pub(crate) fn may_hold(now: &Sample) -> bool {
-    now.chars.is_some() && now.shown && now.opacity >= READABLE_OPACITY
+    now.reading.is_some() && now.shown && now.opacity >= READABLE_OPACITY
 }
 
-/// Too short for its characters.
+/// Too short for its words.
 fn judge(frames: u32, first: &Sample, graph: &SceneGraph) -> Option<Finding> {
-    let chars = first.chars?;
-    let limit = (chars as f64 / CHARS_PER_SECOND).max(SHORTEST);
+    let limit = first.reading?.max(SHORTEST);
     let value = f64::from(frames) / graph.root.fps;
     (value < limit - super::EPSILON).then_some(Finding { value, limit })
 }

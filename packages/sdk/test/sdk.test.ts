@@ -296,3 +296,7 @@ describe("runner parsers and example", () => {
     expect(Object.keys(hd.comps ?? {})).toEqual(["intro", "outro"]);
   });
 });
+
+test("a scene that says no frame rate has the format's", () => {
+  expect(createScene({ dur: f(1) }).toJSON().fps).toBe(30);
+});

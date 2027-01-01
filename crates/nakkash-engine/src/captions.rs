@@ -8,7 +8,11 @@ mod timed;
 
 use nakkash_format::units::Time;
 use nakkash_format::{Diagnostic, Document, Kind, Result, key};
+use nakkash_text::{FontSet, Slant, Typesetter, glance_width, is_korean, rough_width};
 use serde_json::{Map, Value, json};
+
+use crate::geometry::missing_glyphs;
+use crate::vary::typeface::nearest;
 
 pub use grouped::Grouping;
 
@@ -25,12 +29,19 @@ const DOWN_TALL: f64 = 0.7;
 const WIDE: f64 = 0.8;
 /// A line's height, in sizes, as the font sets it by itself.
 const LINE: f64 = 1.25;
-/// A letter's width, in sizes, in a line of average words.
-const LETTER: f64 = 0.55;
 /// The most lines a cue made of single words takes.
 const LINES: f64 = 2.0;
-/// The most letters of a line that is read at a glance.
-const LINE_LETTERS: f64 = 42.0;
+/// The most lines any cue takes: one with more is set smaller.
+const MOST_LINES: f64 = 3.0;
+/// How far up from the foot of the canvas the last line ends at least, as a
+/// share of the height: the title-safe area `check` measures.
+const FOOT: f64 = 0.05;
+/// How far below its baseline a line goes, in sizes.
+const BELOW: f64 = 0.3;
+/// The family captions are set in when it has their characters.
+const FAMILY: &str = "Inter Variable";
+/// The weight captions are set in, or the nearest the family has.
+const WEIGHT: u16 = 700;
 
 /// Words shown together, from one time to another, in seconds.
 #[derive(Debug, Clone, PartialEq)]
@@ -88,22 +99,34 @@ pub struct Laid {
     pub kept: bool,
 }
 
-/// Lays `captions` into the scene `doc` as the text layer `id`, its time 0
-/// at the scene's time `at`, grouped by `grouping` when they are single
-/// words. A text layer of that id keeps its look and place, and gets these
-/// words in place of its own; without one, a layer is added on top, centred
-/// low on the canvas.
+/// How [`lay`] lays captions.
+#[derive(Debug, Clone, Copy)]
+pub struct Laying<'a> {
+    /// The text layer they become.
+    pub id: &'a str,
+    /// When in the scene the captions' time 0 is.
+    pub at: &'a str,
+    /// How single words are put together.
+    pub grouping: Grouping,
+    /// The family a new layer is set in; one that has the characters when
+    /// not said ([`family`]).
+    pub font: Option<&'a str>,
+    /// The fonts the scene loads.
+    pub fonts: &'a FontSet,
+}
+
+/// Lays `captions` into the scene `doc` as `laying` says. A text layer of
+/// its id keeps its look and place, and gets these words in place of its
+/// own; without one, a layer is added on top, centred low on the canvas.
 ///
 /// # Errors
-/// When `at` is no time, the layer `id` is there and is no text layer, `grouping` asks for
-/// words the file does not time, or the scene would not read.
-pub fn lay(
-    doc: &Document,
-    captions: Captions,
-    id: &str,
-    at: &str,
-    grouping: Grouping,
-) -> Result<Laid> {
+/// When its time is no time, the layer is there and is no text layer, its
+/// grouping asks for words the file does not time, no font has the words'
+/// characters, or the scene would not read.
+pub fn lay(doc: &Document, captions: Captions, laying: &Laying<'_>) -> Result<Laid> {
+    let Laying {
+        id, at, grouping, ..
+    } = *laying;
     let at = at.parse::<Time>()?.to_frames(doc.scene().root.fps) / doc.scene().root.fps;
     let canvas = doc.scene().root.size;
     let (width, height) = (f64::from(canvas.width), f64::from(canvas.height));
@@ -113,10 +136,11 @@ pub fn lay(
         false => (height * SIZE, height * DOWN),
     };
     let size = size.round().max(1.0);
-    let wide = (width * WIDE).min(LINE_LETTERS * size * LETTER);
-    let letters = wide / (size * LETTER);
+    let (Captions::Cues(read) | Captions::Words(read)) = &captions;
+    let words = read.iter().fold(String::new(), |all, cue| all + &cue.text);
+    let wide = (width * WIDE).min(glance_width(&words) * size);
     let cues = match captions {
-        Captions::Words(words) => grouped::cues(&words, grouping, (letters * LINES) as usize),
+        Captions::Words(words) => grouped::cues(&words, grouping, wide * LINES / size),
         Captions::Cues(cues) if grouping == Grouping::Lines => cues,
         Captions::Cues(_) => {
             return Err(Diagnostic::new(
@@ -126,6 +150,21 @@ pub fn lay(
             .expected("JSON that gives each word its `start` and `end`"));
         }
     };
+    // A cue of many lines starts higher, so that its last stays on screen.
+    let lines = |cue: &Cue| -> f64 {
+        let lines = cue.text.split('\n');
+        lines
+            .map(|line| (rough_width(line) * size / wide).ceil().max(1.0))
+            .sum()
+    };
+    let lines = cues.iter().map(lines).fold(1.0, f64::max).min(MOST_LINES);
+    let below = ((lines - 1.0) * LINE + BELOW) * size;
+    let down = down.min(height * (1.0 - FOOT) - below);
+    let mut style = json!({"align": "center"});
+    if is_korean(&words) {
+        // Korean breaks at its spaces when it is said to be Korean.
+        style["lang"] = json!("ko");
+    }
     let keys = keys(&cues);
     let first = cues
         .first()
@@ -146,15 +185,15 @@ pub fn lay(
         None => layers.push(json!({
             (key::ID): id,
             (key::TEXT): first,
-            (key::FONT): format!("Inter Variable {size} 700"),
+            (key::FONT): font(laying, &words, size)?,
             (key::FILL): "#FFFFFF",
-            (key::STYLE): {"align": "center"},
+            (key::STYLE): style,
             "position": [(width / 2.0).round(), down.round()],
             "anchor": [0, 0],
             (key::FIT): format!(
                 "wrap {}x{}",
                 wide.round(),
-                (size * LINE * 3.0).round()
+                (size * LINE * MOST_LINES).round()
             ),
             (key::FINISH): [{
                 "shadow": 0,
@@ -166,7 +205,20 @@ pub fn lay(
             (key::ANIM): {(key::TEXT): keys}
         })),
     }
-    Document::from_value(scene.clone())?;
+    let laid = Document::from_value(scene.clone())?;
+    let missing = missing_glyphs(
+        laid.scene(),
+        &id.parse()?,
+        &mut Typesetter::new(laying.fonts.clone()),
+    )?;
+    if !missing.is_empty() {
+        let missing = named(&words, |c| missing.contains(&c));
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            format!("the font of the layer `{id}` has no glyph for `{missing}`"),
+        )
+        .expected(FONT_EXPECTED));
+    }
     Ok(Laid {
         scene,
         cues: cues.len(),
@@ -174,6 +226,71 @@ pub fn lay(
         to: at + cues.iter().map(|cue| cue.end).fold(0.0, f64::max),
         kept,
     })
+}
+
+/// What a caption's font must be.
+const FONT_EXPECTED: &str = "a font with every character of the captions: add its file to the \
+                             scene's `fonts`, and name its family with `--font` or in the layer";
+
+/// The most characters without a glyph that are named.
+const NAMED: usize = 8;
+
+/// The first [`NAMED`] characters of `words` that `missing` picks, each once,
+/// in the order they are read.
+fn named(words: &str, missing: impl Fn(char) -> bool) -> String {
+    let mut named = Vec::new();
+    for c in words.chars().filter(|&c| missing(c)) {
+        if named.len() < NAMED && !named.contains(&c) {
+            named.push(c);
+        }
+    }
+    named.into_iter().collect()
+}
+
+/// The font a new layer of the words `words` is set in at `size`, as a scene
+/// writes it: of the family `laying` names, else the first that has all
+/// their characters, [`FAMILY`] and then the scene's own in the order they
+/// are loaded.
+fn font(laying: &Laying<'_>, words: &str, size: f64) -> Result<String> {
+    let faces = || {
+        let upright = |face: &&nakkash_text::Face| face.slant == Slant::Normal;
+        laying.fonts.faces().iter().filter(upright)
+    };
+    let family = match laying.font {
+        Some(name) => faces()
+            .find(|face| nakkash_text::name_key(&face.family) == nakkash_text::name_key(name))
+            .ok_or_else(|| {
+                let mut names: Vec<&str> = faces().map(|face| face.family.as_str()).collect();
+                names.dedup();
+                Diagnostic::unknown("font", name, names)
+            })?,
+        None => faces()
+            .filter(|face| face.family == FAMILY)
+            .chain(faces())
+            .find(|face| face.covers(words))
+            .ok_or_else(|| {
+                let missing = named(words, |c| {
+                    !faces().any(|face| face.covers(c.encode_utf8(&mut [0; 4])))
+                });
+                Diagnostic::new(
+                    Kind::Invalid,
+                    match missing.is_empty() {
+                        true => "no font of the scene has all the captions' characters".to_owned(),
+                        false => format!("no font of the scene has a glyph for `{missing}`"),
+                    },
+                )
+                .expected(FONT_EXPECTED)
+            })?,
+    };
+    let weights: Vec<u16> = faces()
+        .filter(|face| face.family == family.family)
+        .map(|face| face.weight.round() as u16)
+        .collect();
+    Ok(format!(
+        "{} {size} {}",
+        family.family,
+        nearest(&weights, WEIGHT)
+    ))
 }
 
 /// Gives the text layer `layer` the words `keys` in place of its own, and

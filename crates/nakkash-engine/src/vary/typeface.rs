@@ -390,21 +390,19 @@ pub(crate) fn nearest(weights: &[u16], want: u16) -> u16 {
 
 /// `text` about twice as long, from its own words.
 pub(crate) fn long_copy(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if words.is_empty() {
-        return text.to_owned();
-    }
+    let words = nakkash_text::pieces(text.trim());
     let target = text.chars().count() * 2;
     let mut out = String::new();
-    let mut i = 0;
-    while out.chars().count() < target {
-        if !out.is_empty() {
+    let mut next = words.iter().cycle();
+    while out.trim_end().chars().count() < target
+        && let Some(word) = next.next()
+    {
+        if !(out.is_empty() || out.ends_with(' ')) && nakkash_text::spaced(&out, word) {
             out.push(' ');
         }
-        out.push_str(words[i % words.len()]);
-        i += 1;
+        out.push_str(word);
     }
-    out
+    out.trim_end().to_owned()
 }
 
 /// What the master's text covers, by place: its box in its own
@@ -704,29 +702,32 @@ fn written(font: &Font, scale: f64, weighted: bool) -> String {
     }
 }
 
-/// `text` broken at spaces into `k` lines of about one length.
+/// `text` broken into `k` lines of about one length, where a line of its
+/// script may end.
 fn balanced(text: &str, k: usize) -> String {
-    let words: Vec<&str> = text.split(' ').filter(|w| !w.is_empty()).collect();
+    let words = nakkash_text::pieces(text);
     if k <= 1 || words.len() < 2 {
         return text.to_owned();
     }
-    let total: usize = words.iter().map(|w| w.chars().count() + 1).sum();
+    // A space at the end of the last line counts as any other, so lines are
+    // weighed alike.
+    let length = |word: &str| {
+        word.trim_end().chars().count() + usize::from(nakkash_text::spaced(word.trim_end(), ""))
+    };
+    let total: usize = words.iter().map(|word| length(word)).sum();
     let per = total as f64 / k as f64;
     let mut out = String::new();
     let mut run = 0usize;
     let mut breaks = 1;
-    for (i, w) in words.iter().enumerate() {
-        let len = w.chars().count() + 1;
-        if i > 0 {
-            let here = run as f64 >= per * breaks as f64 - len as f64 / 2.0;
-            if here && breaks < k {
-                out.push('\n');
-                breaks += 1;
-            } else {
-                out.push(' ');
-            }
+    for (i, word) in words.iter().enumerate() {
+        let len = length(word);
+        let here = run as f64 >= per * breaks as f64 - len as f64 / 2.0;
+        if i > 0 && here && breaks < k {
+            out.truncate(out.trim_end().len());
+            out.push('\n');
+            breaks += 1;
         }
-        out.push_str(w);
+        out.push_str(word);
         run += len;
     }
     out

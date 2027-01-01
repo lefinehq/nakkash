@@ -1172,3 +1172,15 @@ fn the_colours_of_a_gradient_move() {
     // In the order they lie in at each frame.
     assert_eq!(stops(10.0), [(0.25, half), (0.5, red)]);
 }
+
+#[test]
+fn a_changed_character_is_capitalised_in_its_language() {
+    let to_i = r#"{"animator":[{"range":"char"}],"char-value":105}"#;
+    for (style, capital) in [
+        (r#""caps":"all""#, 'I'),
+        (r#""caps":"all","lang":"tr""#, 'İ'),
+    ] {
+        let (node, glyphs) = changed("a", style, to_i);
+        assert_eq!(shown_ids(&node, &glyphs), [glyph_of(&node, capital)]);
+    }
+}

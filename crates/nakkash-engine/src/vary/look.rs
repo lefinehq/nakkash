@@ -1136,13 +1136,22 @@ fn set_text(layer: &mut Map<String, Json>, step: &LookStep) -> bool {
             layer.insert("fill".into(), json!(step.palette.text)) != Some(json!(step.palette.text));
     }
     changed |= over_colour(layer, &step.palette.text);
+    let lang = layer
+        .get("style")
+        .and_then(|style| style.get("lang"))
+        .and_then(Json::as_str)
+        .map(str::to_owned);
+    let lang = lang.as_deref();
     if !slot(layer.get("text"))
         && let Some(Json::String(text)) = layer.get_mut("text")
     {
         let new = match step.title.case {
             Case::AsIs => text.clone(),
-            Case::Upper => text.to_uppercase(),
-            Case::Lower => text.to_lowercase(),
+            Case::Upper => text
+                .chars()
+                .flat_map(|c| nakkash_text::upper(c, lang))
+                .collect(),
+            Case::Lower => nakkash_text::lower(text, lang),
         };
         changed |= *text != new;
         *text = new;
