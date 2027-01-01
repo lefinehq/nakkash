@@ -341,6 +341,11 @@ enum Command {
         /// must time each word.
         #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
         words: Option<u16>,
+        /// The font family a new layer is set in, one of the scene's. When
+        /// not given, Inter, or the first font of the scene that has every
+        /// character of the captions when Inter does not.
+        #[arg(long, value_name = "FAMILY")]
+        font: Option<String>,
         /// The scene file to write; the scene itself when not given.
         #[arg(short, long, value_name = "FILE")]
         out: Option<PathBuf>,
@@ -967,6 +972,7 @@ pub fn run() -> ExitCode {
             id,
             at,
             words,
+            font,
             out,
         } => commands::captions::run(
             &scene,
@@ -975,6 +981,7 @@ pub fn run() -> ExitCode {
                 id: &id,
                 at: &at,
                 words: words.map(usize::from),
+                font: font.as_deref(),
                 out: out.as_deref(),
             },
         ),
