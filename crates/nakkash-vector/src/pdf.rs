@@ -338,10 +338,9 @@ impl Reader {
             }
             hayro_interpret::Paint::Pattern(pattern) => {
                 // A pattern paints the area the stroke covers.
-                let outline = kurbo::stroke(
-                    path.iter(),
+                let outline = nakkash_stroke::stroke(
+                    path,
                     &kurbo_stroke(&style),
-                    &kurbo::StrokeOpts::default(),
                     STROKE_TOLERANCE / largest_scale(transform).max(1e-9),
                 );
                 self.patterned(&(transform * outline), FillRule::NonZero, pattern, true);

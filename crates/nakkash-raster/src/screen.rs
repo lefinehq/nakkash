@@ -215,12 +215,7 @@ fn projected(
     let tolerance = taper::tolerance(transform) / crate::projected::MAX_SCALE;
     let seen = seen(path, to_frame, tolerance, window(screen.size));
     let stroked = match &style.taper {
-        None => kurbo::stroke(
-            seen.iter(),
-            &style.to_vello(),
-            &kurbo::StrokeOpts::default(),
-            DEVICE_TOLERANCE,
-        ),
+        None => nakkash_stroke::stroke(&seen, &style.to_vello(), DEVICE_TOLERANCE),
         Some(shape) => taper::outline(&seen, style, shape, DEVICE_TOLERANCE),
     };
     let mut outline = BezPath::new();

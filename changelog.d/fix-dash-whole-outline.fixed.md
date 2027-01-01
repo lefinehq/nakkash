@@ -1,0 +1,1 @@
+- A dash longer than the closed outline it runs along draws the outline whole, where a curved one was cut straight across its last curve and given a spike ([D528](docs/design/decisions/D528-a-dash-round-a-whole-outline-leaves-it-whole.md)).

@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use kurbo::{Affine, Arc as KArc, BezPath, PathEl, Point, Rect, Shape, Stroke, StrokeOpts, Vec2};
+use kurbo::{Affine, Arc as KArc, BezPath, PathEl, Point, Rect, Shape, Stroke, Vec2};
 
 use crate::colour::{self, Space};
 use crate::graphics::{Cap, Join};
@@ -267,7 +267,7 @@ pub(crate) fn strokepath(i: &mut Interp) -> R {
         return Ok(());
     };
     let user = inv * i.g.path.painted();
-    let outline = kurbo::stroke(&user, &stroke_style(i), &StrokeOpts::default(), TOLERANCE);
+    let outline = nakkash_stroke::stroke(&user, &stroke_style(i), TOLERANCE);
     i.tick(u64::try_from(outline.elements().len()).unwrap_or(0))?;
     i.g.path.clear();
     i.g.path.bez = m * outline;

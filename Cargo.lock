@@ -2232,6 +2232,7 @@ dependencies = [
  "flate2",
  "indexmap",
  "kurbo",
+ "nakkash-stroke",
  "nakkash-vello-cpu",
  "pretty_assertions",
  "proptest",
@@ -2281,6 +2282,7 @@ dependencies = [
  "nakkash-format",
  "nakkash-hash",
  "nakkash-machine",
+ "nakkash-stroke",
  "nakkash-vello-cpu",
  "peniko",
  "png",
@@ -2308,6 +2310,15 @@ dependencies = [
  "proptest",
  "rstest",
  "tracing",
+]
+
+[[package]]
+name = "nakkash-stroke"
+version = "1.3.0"
+dependencies = [
+ "kurbo",
+ "proptest",
+ "rstest",
 ]
 
 [[package]]
@@ -2351,6 +2362,7 @@ dependencies = [
  "nakkash-format",
  "nakkash-postscript",
  "nakkash-raster",
+ "nakkash-stroke",
  "rstest",
 ]
 
