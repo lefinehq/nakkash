@@ -29,7 +29,7 @@ fn at(x: f64, own: bool) -> Sample {
         } else {
             Affine::IDENTITY
         },
-        chars: None,
+        reading: None,
         blurred: false,
     }
 }

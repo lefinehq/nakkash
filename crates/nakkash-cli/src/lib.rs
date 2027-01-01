@@ -321,6 +321,35 @@ enum Command {
         #[arg(required = true)]
         lines: Vec<String>,
     },
+    /// Lay a caption file into a scene as one text layer whose words change
+    /// with it: SRT, WebVTT, or JSON that times each word. Run again with a
+    /// new file, the layer keeps its look and place.
+    Captions {
+        /// Path to the scene file.
+        scene: PathBuf,
+        /// The captions: `.srt`, `.vtt`, or JSON such as
+        /// `[{"text":"Hello","start":0.2,"end":0.6}]`, in seconds.
+        file: PathBuf,
+        /// The text layer they become: a new one, or one there already.
+        #[arg(long, default_value = "captions")]
+        id: String,
+        /// When in the scene the file's time 0 is, such as the `offset` of
+        /// the voice's layer.
+        #[arg(long, value_name = "TIME", default_value = "0s")]
+        at: String,
+        /// Show at most this many words at once; 1 is word by word. The file
+        /// must time each word.
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+        words: Option<u16>,
+        /// The font family a new layer is set in, one of the scene's. When
+        /// not given, Inter, or the first font of the scene that has every
+        /// character of the captions when Inter does not.
+        #[arg(long, value_name = "FAMILY")]
+        font: Option<String>,
+        /// The scene file to write; the scene itself when not given.
+        #[arg(short, long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
     /// Print everything an agent may set in a template, measured in its own
     /// fonts: rules and locks, sections with their story roles and times,
     /// texts with what fits, colours by what they paint, files, choices.
@@ -811,6 +840,7 @@ impl Command {
             | Command::Flatten { scene, .. }
             | Command::Roles { scene, .. }
             | Command::Edit { scene, .. }
+            | Command::Captions { scene, .. }
             | Command::Render { scene, .. }
             | Command::Diff { scene, .. }
             | Command::Export { scene, .. }
@@ -957,6 +987,25 @@ fn run_here() -> ExitCode {
             },
         ),
         Command::Roles { scene, json } => commands::roles::run(&scene, json),
+        Command::Captions {
+            scene,
+            file,
+            id,
+            at,
+            words,
+            font,
+            out,
+        } => commands::captions::run(
+            &scene,
+            &file,
+            &commands::captions::Options {
+                id: &id,
+                at: &at,
+                words: words.map(usize::from),
+                font: font.as_deref(),
+                out: out.as_deref(),
+            },
+        ),
         Command::Compact { scene, out, json } => commands::compact::run(&scene, &out, json),
         Command::Split { scene, out } => commands::compact::split(&scene, &out),
         Command::Flatten { scene, out } => commands::compact::flatten(&scene, &out),

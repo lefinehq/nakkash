@@ -14,8 +14,8 @@ const LEAST_PEAK: f64 = 1.4;
 /// A move shorter than this many steps is too brief to judge.
 const SHORTEST: u32 = 6;
 
-/// A move slower than this many px a frame on average (on a 1080-px-tall
-/// canvas) is a drift, which runs at one speed on purpose.
+/// A move slower than this many px a frame on average (on a canvas whose
+/// short side is 1080 px) is a drift, which runs at one speed on purpose.
 const DRIFT: f64 = 2.0;
 
 /// A move should ease rather than run at one speed.

@@ -96,3 +96,16 @@ fn capitals_follow_the_language(#[case] lang: Option<&str>, #[case] set: &str) {
     style.lang = lang.map(str::to_owned);
     assert_eq!(apply(&StyledText::plain("ücretsiz ılık", style)).text, set);
 }
+
+#[rstest]
+#[case::no_language(None, "istanbul irmak")]
+#[case::turkish(Some("tr"), "istanbul ırmak")]
+#[case::azerbaijani(Some("az-Latn"), "istanbul ırmak")]
+fn small_letters_follow_the_language(#[case] lang: Option<&str>, #[case] small: &str) {
+    assert_eq!(lower("iSTANBUL IRMAK", lang), small);
+}
+
+#[test]
+fn a_sigma_ends_a_word_in_its_own_form() {
+    assert_eq!(lower("ΟΔΟΣ", None), "οδος");
+}

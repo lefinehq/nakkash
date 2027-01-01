@@ -1,1 +1,1 @@
-- A sound comes down by itself while a voice is heard: `"duck":"voice"` on the music, or `"duck":"line-1 line-2 12dB"` ([D536](docs/design/decisions/D536-a-sound-ducks-under-others.md)).
+- A sound comes down by itself while a voice is heard: `"duck":"voice"` on the music, or `"duck":"line-1 line-2 12dB"`, with the timing of a drum when it says so ([D536](docs/design/decisions/D536-a-sound-ducks-under-others.md)).

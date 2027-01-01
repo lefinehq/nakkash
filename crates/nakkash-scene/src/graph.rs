@@ -399,7 +399,15 @@ pub struct Duck {
     pub under: Vec<usize>,
     /// How far, in dB.
     pub by: f64,
-    /// When, in order, none running into the next. A compile leaves it
+    /// The level above which they are heard, in dBFS.
+    pub above: f64,
+    /// How long it takes to come down, in frames of its list's clock.
+    pub attack: f64,
+    /// The longest pause of theirs it stays down over, in the same frames.
+    pub hold: f64,
+    /// How long it takes to come back, in the same frames.
+    pub release: f64,
+    /// When, in order; one may begin before the last is back. A compile leaves it
     /// empty, since this crate reads no sound: the engine fills it in.
     pub dips: Vec<Dip>,
 }
@@ -419,19 +427,22 @@ pub struct Dip {
 
 impl Duck {
     /// What its sound is multiplied by at the list's `frame`: it comes down
-    /// and back evenly in dB.
+    /// and back evenly in dB, as far down as the lowest of the dips there.
     pub fn gain(&self, frame: f64) -> f64 {
         let next = self.dips.partition_point(|dip| dip.back <= frame);
-        let Some(dip) = self.dips.get(next).filter(|dip| dip.falls < frame) else {
-            return 1.0;
-        };
-        let share = if frame < dip.down {
-            (frame - dip.falls) / (dip.down - dip.falls)
-        } else if frame <= dip.rises {
-            1.0
-        } else {
-            (dip.back - frame) / (dip.back - dip.rises)
-        };
+        let share = self.dips[next..]
+            .iter()
+            .take_while(|dip| dip.falls < frame)
+            .map(|dip| {
+                if frame < dip.down {
+                    (frame - dip.falls) / (dip.down - dip.falls)
+                } else if frame <= dip.rises {
+                    1.0
+                } else {
+                    (dip.back - frame) / (dip.back - dip.rises)
+                }
+            })
+            .fold(0.0, f64::max);
         10.0_f64.powf(-self.by * share / 20.0)
     }
 }

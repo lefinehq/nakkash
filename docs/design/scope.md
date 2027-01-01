@@ -76,13 +76,12 @@ Everything [shipped](features.md#shipped):
 
 ## Later (planned, not in v1)
 
-Shipped since this list was first written (2026-11-13), and moved to the lists above: creating videos from scratch ([D72](decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)), reading `.aep` files without the tool ([D30](decisions/D030-read-aep-projects-directly.md)), writing variants back to the tool's format ([D45](decisions/D045-export-patches-the-project-it-came-from.md)), Lottie import ([D441](decisions/D441-a-lottie-file-imports-as-its-player-draws-it.md)), video layers ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md)), lights and materials ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)–[D161](decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md)), particles, retiming and distortion, and GPU acceleration ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)).
+Shipped since this list was first written (2026-11-13), and moved to the lists above: creating videos from scratch ([D72](decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)), reading `.aep` files without the tool ([D30](decisions/D030-read-aep-projects-directly.md)), writing variants back to the tool's format ([D45](decisions/D045-export-patches-the-project-it-came-from.md)), Lottie import ([D441](decisions/D441-a-lottie-file-imports-as-its-player-draws-it.md)), video layers ([D47](decisions/D047-video-layers-play-their-clip-in-their-own-time.md)), lights and materials ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)–[D161](decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md)), particles, retiming and distortion, caption files ([D537](decisions/D537-a-caption-file-becomes-a-text-layer.md)), and GPU acceleration ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)).
 
 | Item | Why it waits |
 |---|---|
 | True 3D models (glTF) | 2.5D planes, lights, spheres and extruded solids cover most motion graphics |
 | LUTs, HDR | Extended tier; compositing is already 32-bit float (`--quality precise`), and frames are packed to 8 bits a channel |
-| Caption import (SRT, VTT) | Captions can already be built from text layers |
 | GIF output | Low priority, and a separate encoder |
 | Live preview (a player that reloads as the scene changes) | Agents don't need it, but people will |
 | Browser preview or player (WebAssembly) | The core is kept ready for it (see [D15](decisions/D015-webassembly-ready-core.md)) |

@@ -8,8 +8,8 @@ use nakkash_scene::SceneGraph;
 /// The most layers that may move on their own at once.
 pub(crate) const MOST: f64 = 4.0;
 
-/// Below this many px a frame (on a 1080-px-tall canvas), a layer drifts
-/// rather than draws the eye.
+/// Below this many px a frame (on a canvas whose short side is 1080 px), a
+/// layer drifts rather than draws the eye.
 const NOTICED: f64 = 2.0;
 
 /// Whether the layer catches the eye over the step: it moves on its own,

@@ -69,8 +69,12 @@ const LARGE_PX: f64 = 24.0;
 const MOST_OF: f64 = 0.9;
 /// A text layer is readable from this opacity up, as for `text_hold`.
 const READABLE: f64 = 0.9;
-/// Samples a second.
+/// Samples a second. A text that comes and goes between two of them is
+/// measured once more, in the middle of its stay ([`Contrast::between`]).
 const SAMPLES_A_SECOND: f64 = 2.0;
+/// The shortest stay a text is measured in, in seconds: a flicker of a frame
+/// or two is over before anything is read.
+const SHORTEST: f64 = 0.1;
 /// The least stroke an outline frames letters with, in px of a canvas
 /// whose short side is 1080 px: half of it rings each letter outside its
 /// edge, and a ring under a px and a half is lost to the eye at a glance.
@@ -146,6 +150,33 @@ impl<'a> Contrast<'a> {
         frame.is_multiple_of(self.stride)
     }
 
+    /// The places of the texts readable in `state`, a frame of the scene.
+    pub(super) fn readable(&self, state: &FrameState) -> Vec<usize> {
+        walk(self.graph, state)
+            .filter(|visit| readable(visit).is_some())
+            .map(|visit| visit.index)
+            .collect()
+    }
+
+    /// The frames to measure besides the samples, each with the texts to
+    /// measure there: the middle of every stay between two samples of a
+    /// text in `stays`, the frames each text is readable at, by its place.
+    pub(super) fn between(&self, stays: BTreeMap<usize, Vec<u32>>) -> BTreeMap<u32, Vec<usize>> {
+        let shortest = SHORTEST * self.graph.root.fps;
+        let mut between: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        for (index, mut frames) in stays {
+            frames.sort_unstable();
+            for stay in frames.chunk_by(|a, b| b - a == 1) {
+                let missed = !stay.iter().any(|&frame| self.samples(frame));
+                if missed && stay.len() as f64 >= shortest {
+                    let middle = stay[stay.len() / 2];
+                    between.entry(middle).or_default().push(index);
+                }
+            }
+        }
+        between
+    }
+
     /// Every readable text of `state`, the sample at `frame`, measured: one
     /// measure for each text, in paint order, the copies of one text
     /// measured together ([`copies`]). Each display list is made by
@@ -153,7 +184,8 @@ impl<'a> Contrast<'a> {
     /// without failing: then drawing it with texts left out cannot fail
     /// either, and a text whose glyphs show less than a px is passed over
     /// without drawing what is behind it, which it would not be measured
-    /// against. Without it, the frame is drawn for each text.
+    /// against. Without it, the frame is drawn for each text. With `only`,
+    /// the texts at those places alone are measured.
     ///
     /// # Errors
     /// The first failure to draw, in paint order.
@@ -164,10 +196,15 @@ impl<'a> Contrast<'a> {
         state: &FrameState,
         lists: &Lists<'_>,
         whole: Option<&Image>,
+        only: Option<&[usize]>,
     ) -> Result<Vec<Seen>> {
         let texts = texts(self.graph, frame, state);
+        let wanted = |index: usize| only.is_none_or(|only| only.contains(&index));
         let mut seen = Vec::new();
         for group in copies(&texts) {
+            if !group.iter().any(|&i| wanted(texts[i].index)) {
+                continue;
+            }
             let members: Vec<&Text> = group.iter().map(|&i| &texts[i]).collect();
             let under = self.under(holding(&members));
             let graphs = Graphs {
@@ -175,7 +212,8 @@ impl<'a> Contrast<'a> {
                 bare: &self.bare,
                 under: under.as_deref().unwrap_or(self.graph),
             };
-            seen.extend(measure(session, graphs, state, &members, lists, whole)?);
+            let found = measure(session, graphs, state, &members, lists, whole)?;
+            seen.extend(found.into_iter().filter(|seen| wanted(seen.index)));
         }
         Ok(seen)
     }

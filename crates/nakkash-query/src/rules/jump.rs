@@ -13,8 +13,8 @@ use nakkash_scene::{CompGraph, Node, SceneGraph};
 /// The most a step may be longer than both its neighbours, in times.
 const MOST: f64 = 6.0;
 
-/// The least both neighbours move, in px of a 1080-px-tall canvas: a layer
-/// at rest on one side arrives, leaves or is held, and does not hitch.
+/// The least both neighbours move, in px of a canvas whose short side is
+/// 1080 px: a layer at rest on one side arrives, leaves or is held, and does not hitch.
 const MOVING: f64 = 0.1;
 
 /// A step should not be many times longer than the two around it.

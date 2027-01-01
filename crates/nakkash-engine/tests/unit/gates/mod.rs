@@ -60,9 +60,21 @@ pub(super) fn reference(session: &Session) -> Result<Found> {
         session.list_in(graph, state, &Moments::new(graph))
     };
     let mut found = Vec::new();
-    for frame in frames.filter(|&frame| gate.samples(frame)) {
+    let mut stays: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+    for frame in frames {
         let state = session.frame(f64::from(frame))?;
-        found.push((frame, gate.sample(session, frame, &state, &afresh, None)));
+        if gate.samples(frame) {
+            let seen = gate.sample(session, frame, &state, &afresh, None, None);
+            found.push((frame, seen));
+        }
+        for index in gate.readable(&state) {
+            stays.entry(index).or_default().push(frame);
+        }
+    }
+    for (frame, texts) in gate.between(stays) {
+        let state = session.frame(f64::from(frame))?;
+        let seen = gate.sample(session, frame, &state, &afresh, None, Some(&texts));
+        found.push((frame, seen));
     }
     let contrast = gate.report(session, found)?;
     // None of the scenes held to the reference draws a file.

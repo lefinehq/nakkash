@@ -688,10 +688,10 @@ fn across(v: Vec2, amounts: Vec2) -> Vec2 {
 fn swap(node: &TextNode, effects: &mut [Effect]) {
     let mut at = 0;
     for (r, run) in node.layout.runs.iter().enumerate() {
-        let caps = node.style_of(r).caps;
-        let capital = |c: char| match caps {
+        let style = node.style_of(r);
+        let capital = |c: char| match style.caps {
             Caps::All | Caps::AllSmall => {
-                let mut upper = c.to_uppercase();
+                let mut upper = nakkash_text::upper(c, style.lang.as_deref());
                 match (upper.next(), upper.next()) {
                     (Some(one), None) => one,
                     _ => c,

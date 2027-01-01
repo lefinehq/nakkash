@@ -35,6 +35,9 @@ import type {
   TimeValue,
 } from "./types.ts";
 
+/** Frames per second when a scene says none, as the scene format has it. */
+const DEFAULT_FPS = 30;
+
 /** Common placement, timing, and compositing options shared by builder methods. */
 export interface BaseLayerOptions {
   id: string;
@@ -313,7 +316,7 @@ export interface SceneOptions {
   height?: number;
   /** Resolution multiplier: `1` for 1080p, `2` for 4K (default `1`). */
   scale?: number;
-  /** Frames per second (default `24`). */
+  /** Frames per second (default `30`, as a scene file that says none). */
   fps?: number;
   /** Total duration; when omitted, derived from the furthest beat end. */
   dur?: TimeValue;
@@ -829,7 +832,7 @@ export class SceneBuilder extends CompBuilder {
     const width = opts.width ?? 1920;
     const height = opts.height ?? 1080;
     const scale = opts.scale ?? 1;
-    const fps = opts.fps ?? 24;
+    const fps = opts.fps ?? DEFAULT_FPS;
     super({
       name: "root",
       scaler: new Scaler(scale, width, height),

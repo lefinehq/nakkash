@@ -17,6 +17,7 @@ nakkash-format = { version = "1.3.0", path = "../nakkash-format" }
 # The threads the process works on (`--threads`).
 nakkash-machine = { version = "1.3.0", path = "../nakkash-machine" }
 nakkash-scene = { version = "1.3.0", path = "../nakkash-scene" }
+nakkash-text = { version = "1.3.0", path = "../nakkash-text" }
 tracing.workspace = true
 
 [dev-dependencies]
@@ -24,7 +25,6 @@ rstest.workspace = true
 proptest.workspace = true
 pretty_assertions.workspace = true
 insta.workspace = true
-nakkash-text = { path = "../nakkash-text" }
 # Applies fix hints as edit lines, as an agent does.
 nakkash-edit = { path = "../nakkash-edit" }
 

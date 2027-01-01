@@ -1,0 +1,1 @@
+- `nakkash captions scene.json talk.srt` lays SRT, WebVTT or word-timed JSON into a scene as one text layer, in a font that has their characters, and keeps its look when it is run again ([D537](docs/design/decisions/D537-a-caption-file-becomes-a-text-layer.md)).

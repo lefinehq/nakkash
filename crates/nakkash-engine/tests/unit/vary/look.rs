@@ -509,3 +509,16 @@ fn a_texts_overlay_takes_the_looks_text_colour_and_its_shadow_stays() {
     assert_eq!(finish[1]["overlay"], json!("$accent"));
     assert_eq!(finish[2], json!({"shadow":5,"color":"#B4B8C8"}));
 }
+
+#[test]
+fn a_look_cases_words_in_their_language() {
+    let cased = |look_name: &str, text: &str| {
+        let mut raw = template();
+        raw["comps"]["word"]["layers"][0]["text"] = json!(text);
+        raw["comps"]["word"]["layers"][0]["style"] = json!({"lang": "tr"});
+        apply(&mut raw, &Held::default(), &look(look_name));
+        raw["comps"]["word"]["layers"][0]["text"].clone()
+    };
+    assert_eq!(cased("aurora", "iki ılık"), json!("İKİ ILIK"));
+    assert_eq!(cased("ember", "İKİ ILIK"), json!("iki ılık"));
+}

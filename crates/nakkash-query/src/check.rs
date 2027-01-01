@@ -520,14 +520,8 @@ fn sample(frame: u32, visit: &Visit<'_>, blurred: bool) -> Sample {
     let b = visit.node.own_box;
     let corners = [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)]
         .map(|(x, y)| visit.transform * Point::new(x, y));
-    let chars = match &visit.node.content {
-        ContentState::Text { text, .. } => Some(
-            text.content
-                .text
-                .chars()
-                .filter(|c| !c.is_control())
-                .count(),
-        ),
+    let reading = match &visit.node.content {
+        ContentState::Text { text, .. } => Some(nakkash_text::reading_time(&text.content.text)),
         _ => None,
     };
     Sample {
@@ -536,7 +530,7 @@ fn sample(frame: u32, visit: &Visit<'_>, blurred: bool) -> Sample {
         opacity: visit.opacity,
         corners,
         local: local_transform(&visit.node.values),
-        chars,
+        reading,
         blurred,
     }
 }

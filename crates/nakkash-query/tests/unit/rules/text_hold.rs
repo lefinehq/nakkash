@@ -22,7 +22,7 @@ fn graph() -> SceneGraph {
     }
 }
 
-fn text(chars: Option<usize>, opacity: f64, x: f64) -> Sample {
+fn text(reading: Option<f64>, opacity: f64, x: f64) -> Sample {
     Sample {
         frame: 0,
         shown: true,
@@ -30,36 +30,37 @@ fn text(chars: Option<usize>, opacity: f64, x: f64) -> Sample {
         corners: [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
             .map(|(cx, cy)| Point::new(x + cx, cy)),
         local: Affine::translate((x, 0.0)),
-        chars,
+        reading,
         blurred: false,
     }
 }
 
 #[rstest]
-#[case::readable(text(Some(5), 1.0, 0.0), true)]
+#[case::readable(text(Some(0.25), 1.0, 0.0), true)]
 #[case::not_text(text(None, 1.0, 0.0), false)]
-#[case::fading(text(Some(5), 0.5, 0.0), false)]
-#[case::moving_fast(text(Some(5), 1.0, 40.0), false)]
-#[case::moving_slowly(text(Some(5), 1.0, 5.0), true)]
+#[case::fading(text(Some(0.25), 0.5, 0.0), false)]
+#[case::moving_fast(text(Some(0.25), 1.0, 40.0), false)]
+#[case::moving_slowly(text(Some(0.25), 1.0, 5.0), true)]
 fn text_is_readable_when_shown_opaque_and_steady(#[case] now: Sample, #[case] readable: bool) {
-    let before = text(Some(5), 1.0, 0.0);
+    let before = text(Some(0.25), 1.0, 0.0);
     assert_eq!(holds(&now, Some(&before), &graph()), readable);
 }
 
-/// Frames at 30 fps a text of `chars` characters holds, and what is found.
+/// Frames at 30 fps a text that takes `reading` seconds to read holds, and
+/// what is found.
 #[rstest]
-// 10 characters need 0.5 s, the shortest hold: 15 frames.
-#[case::short_text_takes_the_shortest_hold(10, 15, None)]
-#[case::short_text_shown_too_briefly(10, 12, Some((0.4, 0.5)))]
-// 60 characters need 3 s: 90 frames.
-#[case::long_text_takes_its_reading_time(60, 90, None)]
-#[case::long_text_shown_too_briefly(60, 45, Some((1.5, 3.0)))]
+// The shortest hold is 0.5 s: 15 frames.
+#[case::short_text_takes_the_shortest_hold(0.2, 15, None)]
+#[case::short_text_shown_too_briefly(0.2, 12, Some((0.4, 0.5)))]
+// 3 s are 90 frames.
+#[case::long_text_takes_its_reading_time(3.0, 90, None)]
+#[case::long_text_shown_too_briefly(3.0, 45, Some((1.5, 3.0)))]
 fn a_stretch_is_judged_by_its_reading_time(
-    #[case] chars: usize,
+    #[case] reading: f64,
     #[case] frames: u32,
     #[case] found: Option<(f64, f64)>,
 ) {
-    let judged = judge(frames, &text(Some(chars), 1.0, 0.0), &graph());
+    let judged = judge(frames, &text(Some(reading), 1.0, 0.0), &graph());
     assert_eq!(judged.map(|f| (f.value, f.limit)), found);
 }
 

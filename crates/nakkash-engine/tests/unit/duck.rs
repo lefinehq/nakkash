@@ -130,3 +130,31 @@ fn inside_a_composition_sounds_duck_in_its_own_time() {
     );
     std::fs::remove_dir_all(dir).expect("removes its folder");
 }
+
+#[test]
+fn a_sound_ducks_as_fast_as_it_says() {
+    let dir = folder("times");
+    // The voice is heard for 0.3 s at 2 s and again at 2.7 s: between the
+    // two the music is back, which a voice's own pause would not let it be.
+    let duck = |more: &str| {
+        let music = format!(r#"{{"id":"music","audio":"music.wav","duck":"one {more}"}}"#);
+        down(
+            &dir,
+            "",
+            &format!("{music},{VOICES}"),
+            &[1.9, 2.1, 2.4, 2.6, 2.8, 3.1],
+        )
+    };
+    assert_eq!(
+        duck("attack 0s hold 0s release 0.2s"),
+        [0.0, 10.0, 5.0, 0.0, 10.0, 5.0]
+    );
+    // Coming back more slowly than the pause is long, it is met on its way.
+    assert_eq!(
+        duck("attack 0s hold 0s release 1s"),
+        [0.0, 10.0, 9.0, 7.0, 10.0, 9.0]
+    );
+    // What is too low to count does not bring it down.
+    assert_eq!(duck("above -3dB"), [0.0; 6]);
+    std::fs::remove_dir_all(dir).expect("removes its folder");
+}

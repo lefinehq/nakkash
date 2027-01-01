@@ -4,12 +4,12 @@ use super::*;
 use kurbo::{Affine, Point};
 use rstest::rstest;
 
-/// A 1000x1080 canvas, so the limit is 11 px.
+/// A 1920x1080 canvas, so the limit is 11 px.
 fn graph() -> SceneGraph {
     SceneGraph {
         root: CompGraph {
             id: nakkash_format::address::SCENE.into(),
-            width: 1000.0,
+            width: 1920.0,
             height: 1080.0,
             fps: 30.0,
             duration_frames: 30.0,
@@ -32,7 +32,7 @@ fn at(frame: u32, x: f64, blurred: bool) -> Sample {
         opacity: 1.0,
         corners,
         local: Affine::translate((x, 0.0)),
-        chars: None,
+        reading: None,
         blurred,
     }
 }
@@ -66,9 +66,11 @@ fn moving_only_with_what_holds_it_is_not_its_own_judder() {
 }
 
 #[test]
-fn the_limit_scales_with_the_canvas_height() {
+fn the_limit_scales_with_the_short_side_of_the_canvas() {
     let mut tall = graph();
-    tall.root.height = 2160.0;
+    (tall.root.width, tall.root.height) = (1080.0, 1920.0);
+    assert_eq!(judder_limit(&tall), 11.0);
+    (tall.root.width, tall.root.height) = (3840.0, 2160.0);
     assert_eq!(judder_limit(&tall), 22.0);
     assert_eq!(
         step(&at(0, 0.0, false), &at(1, 20.0, false), &tall),
