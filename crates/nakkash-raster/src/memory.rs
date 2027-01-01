@@ -145,6 +145,9 @@ struct Ledger {
     pressed: AtomicU64,
     /// The most resident beside the grids held, at a reading.
     outside: AtomicU64,
+    /// The most resident beside every big block mapped, at a reading: code,
+    /// the scene, fonts, small allocations.
+    apart: AtomicU64,
     /// The most `outside` rose by from one reading that raised it to the
     /// next.
     rise: AtomicU64,
@@ -172,6 +175,7 @@ static LEDGER: Ledger = Ledger {
     held_back: AtomicU64::new(0),
     pressed: AtomicU64::new(0),
     outside: AtomicU64::new(0),
+    apart: AtomicU64::new(0),
     rise: AtomicU64::new(0),
     frames_at_once: AtomicU64::new(0),
     probed: AtomicU64::new(0),
@@ -203,6 +207,12 @@ pub struct Store {
     /// be let go (`false`): the allocator's count of what each thread
     /// holds, which a frame's cost is read from, then leaves them out.
     pub shared: fn(u64, bool),
+    /// The bytes of big blocks the allocator has mapped now, in use and
+    /// kept: never less than what it has.
+    pub mapped: fn() -> u64,
+    /// The bytes of kept blocks the allocator itself let go so far, to
+    /// keep a fresh one under the ceiling ([`block_ceiling`]).
+    pub gave_way: fn() -> u64,
 }
 
 impl Store {
@@ -215,6 +225,8 @@ impl Store {
         poison: |_| {},
         bytes: |size| size,
         shared: |_, _| {},
+        mapped: || 0,
+        gave_way: || 0,
     };
 }
 
@@ -286,6 +298,17 @@ pub fn keep_room() -> u64 {
     let none =
         resident_over(LEDGER.effective.load(Relaxed)) || LEDGER.keeping_nothing.load(Relaxed) > 0;
     keep_room_of(room(), working, none)
+}
+
+/// The most bytes of big blocks the allocator may have mapped at once, in
+/// use and kept: the budget in force, less the most the process was seen to
+/// hold resident beside them. Kept blocks go before a fresh block would pass
+/// it. The allocator calls it from inside itself, as [`keep_room`].
+pub fn block_ceiling() -> u64 {
+    LEDGER
+        .effective
+        .load(Relaxed)
+        .saturating_sub(LEDGER.apart.load(Relaxed))
 }
 
 /// The bytes of the blocks the store keeps now: memory the process holds
@@ -363,6 +386,7 @@ pub fn set_budget(bytes: u64) {
 /// counted again.
 pub fn reset_peaks() {
     LEDGER.outside.store(0, Relaxed);
+    LEDGER.apart.store(0, Relaxed);
     LEDGER.rise.store(0, Relaxed);
     LEDGER.frames_at_once.store(0, Relaxed);
     let live = LEDGER.live.load(Relaxed);
@@ -400,7 +424,11 @@ pub fn set_resident_probe(probe: fn() -> Option<u64>) {
 /// last [`PROBE_EVERY`].
 fn probe() {
     if let Some(resident) = RESIDENT_PROBE.get() {
-        note_resident(resident().unwrap_or(0));
+        let before = (store().mapped)();
+        let bytes = resident().unwrap_or(0);
+        let apart = apart_of(bytes, before, (store().mapped)());
+        LEDGER.apart.fetch_max(apart, Relaxed);
+        note_resident(bytes);
     }
     let Some(probe) = PROBE.get() else {
         return;
@@ -421,6 +449,14 @@ fn probe() {
         note_resident(reading.resident.unwrap_or(0));
     }
     note_pressure(reading.pressure);
+}
+
+/// What is resident beside the big blocks, of `resident` bytes read between
+/// two counts of what is mapped: the larger count is taken off, so a block
+/// mapped or given back while the system was asked is never read as memory
+/// beside them, which would stand for the rest of the process.
+fn apart_of(resident: u64, before: u64, after: u64) -> u64 {
+    resident.saturating_sub(before.max(after))
 }
 
 /// Takes in what the process holds resident, `bytes`, 0 when unknown, as
@@ -576,7 +612,7 @@ pub fn stats() -> MemoryStats {
         hits: LEDGER.hits.load(Relaxed),
         evictions: LEDGER.evictions.load(Relaxed),
         made: LEDGER.made.load(Relaxed),
-        trimmed_bytes: LEDGER.trimmed.load(Relaxed),
+        trimmed_bytes: LEDGER.trimmed.load(Relaxed) + (store().gave_way)(),
         held_back: LEDGER.held_back.load(Relaxed),
         pressed: LEDGER.pressed.load(Relaxed),
         held: held(),

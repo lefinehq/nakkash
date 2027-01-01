@@ -14,6 +14,9 @@
 //!   compare-and-swap can raise [`kept`] by the block's class bytes without
 //!   passing what that function returns, so the store never holds more,
 //!   on any number of threads.
+//! - **The ceiling.** [`set_ceiling`] registers the function that says how
+//!   many bytes of big blocks may be mapped at once, in use and kept. Kept
+//!   blocks go before a fresh one would pass it ([D529]).
 //! - **Classes.** Sixteen to an octave from 1 MiB, so a freed 1080p pixmap
 //!   serves a 1080p mask of the same bytes. Each class has a stack of its
 //!   blocks, newest on top, linked through the blocks' own first bytes and
@@ -43,6 +46,7 @@
 //! | `dealloc` | – | kept if the cap allows it, else unmapped | a kept block filled with poison |
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
+//! [D529]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D529-kept-blocks-give-way-to-a-block-a-frame-needs.md
 
 use std::alloc::Layout;
 use std::ptr::NonNull;
@@ -100,6 +104,35 @@ pub fn set_keep(room: fn() -> u64) {
     let _ = KEEP.set(room);
 }
 
+/// Registers the function that says how many bytes of big blocks may be
+/// mapped at once, those in use and those kept together. Before a fresh
+/// block is mapped, kept blocks go until it fits below that, so a block the
+/// store keeps never stands beside one the process needs when there is room
+/// for only one of them. Blocks in use are never refused: with none kept,
+/// the ceiling is passed. The first function registered stays; with none,
+/// there is no ceiling.
+///
+/// The allocator calls it from inside itself, as the keep function
+/// ([`set_keep`]), so the same holds for it.
+pub fn set_ceiling(ceiling: fn() -> u64) {
+    // Taken only if none was set: the first one stays.
+    let _ = CEILING.set(ceiling);
+}
+
+/// The bytes of big blocks mapped now: those in use and those kept. While a
+/// block passes from one to the other it counts as both, and it counts from
+/// before it is mapped until after it is unmapped, so this is never less
+/// than what is mapped.
+pub fn mapped() -> u64 {
+    USED.load(Acquire) + kept()
+}
+
+/// The bytes of kept blocks let go so far because a fresh block needed
+/// their room under the ceiling ([`set_ceiling`]).
+pub fn gave_way() -> u64 {
+    GAVE_WAY.load(Relaxed)
+}
+
 /// The bytes the store holds now: the class bytes of every block it keeps.
 pub fn kept() -> u64 {
     STATS.kept.load(Acquire)
@@ -111,6 +144,12 @@ pub fn kept() -> u64 {
 /// time may leave it above `to` until they are done.
 pub fn trim(to: u64) -> u64 {
     super::outside();
+    let_go_to(to)
+}
+
+/// [`trim`], for the allocator to call too: it pops blocks under their
+/// class's lock and unmaps them, and allocates nothing.
+fn let_go_to(to: u64) -> u64 {
     let mut let_go = 0;
     for class in (0..CLASSES).rev() {
         while kept() > to {
@@ -190,15 +229,25 @@ pub fn stats() -> BlockStats {
 /// keeps none of it.
 pub(super) fn take(class: usize) -> Option<*mut u8> {
     let node = FREE[class].lock().pop()?;
+    USED.fetch_add(class_bytes(class) as u64, AcqRel);
     STATS.kept.fetch_sub(class_bytes(class) as u64, AcqRel);
     STATS.reused.fetch_add(1, Relaxed);
     Some(node.as_ptr().cast())
 }
 
-/// A fresh mapping of `class`'s bytes, counted; null if the system has
-/// none.
+/// A fresh mapping of `class`'s bytes, counted, once the kept blocks that
+/// leave no room for it are let go ([`set_ceiling`]); null if the system
+/// has none.
 pub(super) fn fresh(class: usize) -> *mut u8 {
+    let bytes = class_bytes(class) as u64;
+    // Counted before it is mapped, so threads that map at once see each
+    // other's blocks.
+    let used = USED.fetch_add(bytes, AcqRel) + bytes;
+    GAVE_WAY.fetch_add(let_go_to(ceiling().saturating_sub(used)), Relaxed);
     let block = super::map(class_bytes(class));
+    if block.is_null() {
+        USED.fetch_sub(bytes, AcqRel);
+    }
     count_mapped(!block.is_null());
     block
 }
@@ -208,10 +257,12 @@ fn count_mapped(did: bool) {
     STATS.mapped.fetch_add(u64::from(did), Relaxed);
 }
 
-/// Counts a block of one class the system moved to another: one block
+/// Counts a block of class `from` the system moved to class `to`: one block
 /// unmapped, one mapped.
 #[cfg(target_os = "linux")]
-pub(super) fn count_moved() {
+pub(super) fn count_moved(from: usize, to: usize) {
+    USED.fetch_add(class_bytes(to) as u64, AcqRel);
+    USED.fetch_sub(class_bytes(from) as u64, AcqRel);
     STATS.unmapped.fetch_add(1, Relaxed);
     STATS.mapped.fetch_add(1, Relaxed);
 }
@@ -250,12 +301,14 @@ pub(super) unsafe fn release(block: *mut u8, class: usize) {
             unsafe { FREE[class].lock().push(node) };
         }
     }
+    USED.fetch_sub(bytes as u64, AcqRel);
 }
 
 /// Raises [`kept`] by `bytes` if that stays inside the keep function's
 /// room, and says whether it did.
 fn reserve(bytes: u64) -> bool {
-    let room = room();
+    let others = USED.load(Acquire).saturating_sub(bytes);
+    let room = room().min(ceiling().saturating_sub(others));
     match STATS
         .kept
         .fetch_update(AcqRel, Acquire, |kept| raised(kept, bytes, room))
@@ -272,6 +325,12 @@ fn reserve(bytes: u64) -> bool {
 /// none is registered.
 fn room() -> u64 {
     KEEP.get().map_or(0, |room| room())
+}
+
+/// The most bytes of big blocks to be mapped at once: what the ceiling
+/// function says, or no bound when none is registered.
+fn ceiling() -> u64 {
+    CEILING.get().map_or(u64::MAX, |ceiling| ceiling())
 }
 
 /// `kept` raised by `bytes`, if that is still inside `room`.
@@ -312,6 +371,15 @@ static POISON: AtomicU16 = AtomicU16::new(NO_POISON);
 
 /// The keep function; none until [`set_keep`].
 static KEEP: OnceLock<fn() -> u64> = OnceLock::new();
+
+/// The ceiling function; none until [`set_ceiling`].
+static CEILING: OnceLock<fn() -> u64> = OnceLock::new();
+
+/// The class bytes of the big blocks in use: mapped and not kept.
+static USED: AtomicU64 = AtomicU64::new(0);
+
+/// The bytes of kept blocks that gave way to a fresh one.
+static GAVE_WAY: AtomicU64 = AtomicU64::new(0);
 
 /// The store's clock: [`tick`]s so far.
 static EPOCH: AtomicU64 = AtomicU64::new(0);

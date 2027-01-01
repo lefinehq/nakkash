@@ -29,7 +29,10 @@ pub(crate) fn wired() {
                 true => nakkash_machine::held::shared(bytes),
                 false => nakkash_machine::held::unshared(bytes),
             },
+            mapped: blocks::mapped,
+            gave_way: blocks::gave_way,
         });
         blocks::set_keep(memory::keep_room);
+        blocks::set_ceiling(memory::block_ceiling);
     });
 }

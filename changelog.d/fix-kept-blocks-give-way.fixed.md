@@ -1,0 +1,1 @@
+- A render under a memory budget no longer goes a few MiB over it now and then: memory kept for reuse gives way before more is taken ([D529](docs/design/decisions/D529-kept-blocks-give-way-to-a-block-a-frame-needs.md)).
