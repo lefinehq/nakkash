@@ -351,6 +351,10 @@ pub struct Node {
     pub continuous: bool,
     /// The node of its own list whose drawing decides where it shows, and how.
     pub matte: Option<(usize, MatteMode)>,
+    /// The sounds its own comes down under ([D536]).
+    ///
+    /// [D536]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D536-a-sound-ducks-under-others.md
+    pub duck: Option<Duck>,
     /// How it blends with what is below it, one of
     /// [`nakkash_format::BLEND_MODES`].
     pub blend: &'static str,
@@ -384,6 +388,52 @@ pub struct Node {
     ///
     /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub pivots: Vec<Option<[usize; 4]>>,
+}
+
+/// The sounds a node's own comes down under while they are heard ([D536]).
+///
+/// [D536]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D536-a-sound-ducks-under-others.md
+#[derive(Debug, Clone, PartialEq)]
+pub struct Duck {
+    /// The nodes of its own list it comes down under.
+    pub under: Vec<usize>,
+    /// How far, in dB.
+    pub by: f64,
+    /// When, in order, none running into the next. A compile leaves it
+    /// empty, since this crate reads no sound: the engine fills it in.
+    pub dips: Vec<Dip>,
+}
+
+/// One time a sound is down, in frames of its list's clock.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dip {
+    /// It begins to come down.
+    pub falls: f64,
+    /// It is down.
+    pub down: f64,
+    /// It begins to come back.
+    pub rises: f64,
+    /// It is back.
+    pub back: f64,
+}
+
+impl Duck {
+    /// What its sound is multiplied by at the list's `frame`: it comes down
+    /// and back evenly in dB.
+    pub fn gain(&self, frame: f64) -> f64 {
+        let next = self.dips.partition_point(|dip| dip.back <= frame);
+        let Some(dip) = self.dips.get(next).filter(|dip| dip.falls < frame) else {
+            return 1.0;
+        };
+        let share = if frame < dip.down {
+            (frame - dip.falls) / (dip.down - dip.falls)
+        } else if frame <= dip.rises {
+            1.0
+        } else {
+            (dip.back - frame) / (dip.back - dip.rises)
+        };
+        10.0_f64.powf(-self.by * share / 20.0)
+    }
 }
 
 #[cfg(test)]

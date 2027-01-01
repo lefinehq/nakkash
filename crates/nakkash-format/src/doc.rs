@@ -19,7 +19,7 @@ use crate::Curve;
 use crate::anim::{EASING_EXPECTED, KEY_EXPECTED, PATH_EXPECTED, TRACK_EXPECTED};
 use crate::preset::Start;
 use crate::shorthand::{
-    Along, Behaviour, Bone, Font, Ik, Matte, MediaAlpha, Position, RectShape, Shutter,
+    Along, Behaviour, Bone, Duck, Font, Ik, Matte, MediaAlpha, Position, RectShape, Shutter,
 };
 use crate::units::{Color, SignedTime, Size, Time};
 use crate::when::{Moment, Moments};
@@ -134,6 +134,7 @@ pub(crate) struct LayerDoc {
     pub(crate) collapse: Present<bool>,
     pub(crate) hidden: Present<bool>,
     pub(crate) matte: Present<Shorthand<Matte>>,
+    pub(crate) duck: Present<Shorthand<Duck>>,
     pub(crate) blend: Present<String>,
     pub(crate) mblur: Present<bool>,
     #[serde(rename = "3d")]

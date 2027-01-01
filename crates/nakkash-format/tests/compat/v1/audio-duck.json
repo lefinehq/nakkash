@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"480x270","fps":24,"dur":"2s","bg":"#FFFFFF",
+"layers":[
+{"id":"music","audio":"sounds/chord.wav","volume":0.5,"duck":"tick tock 12dB"},
+{"id":"tick","audio":"sounds/tick.wav","offset":"0.5s"},
+{"id":"tock","audio":"sounds/tick.wav","offset":"1s"},
+{"id":"meter","rect":"240x20","fill":"#E4572E","at":"center center","anim":{"opacity":"0.2 -> 1 @level music"}}
+]}

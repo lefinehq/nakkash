@@ -33,7 +33,7 @@ use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
     ADJUST, ALONG, ALPHA, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA,
-    CHECK, COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FALLOFF, FILL,
+    CHECK, COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUCK, DUR, FALLOFF, FILL,
     FINISH as FINISH_KEY, FIT, FONT, FPS, FRAME_RATE, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS,
     LAYERS, LIGHT, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT,
     PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, SPHERE, STRETCH,
@@ -234,6 +234,7 @@ fn layers(docs: &LayersDoc, context: &Context) -> Result<Vec<Layer>> {
     pivots(&layers)?;
     rig::chains(&layers, context)?;
     sounds(&layers)?;
+    ducks(&layers)?;
     seen(&layers)?;
     listens(&layers)?;
     for (layer, Object(doc)) in layers.iter().zip(docs) {
@@ -657,6 +658,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
         collapse: doc.collapse.unwrap_or(false),
         hidden: doc.hidden.unwrap_or(false),
         matte: optional(doc.matte.as_ref(), MATTE)?,
+        duck: optional(doc.duck.as_ref(), DUCK)?,
         blend: match doc.blend.as_deref() {
             Some(name) => BLEND_MODES
                 .into_iter()
@@ -1156,6 +1158,45 @@ fn sounds(layers: &[Layer]) -> Result<()> {
                 .at(Prop::VOLUME.name())
                 .expected("`volume` on an audio layer, or on a `comp` layer for its whole sound"),
             ));
+        }
+    }
+    Ok(())
+}
+
+/// Only a layer that plays sound ducks, under other layers of its list that
+/// play sound ([D536]).
+///
+/// [D536]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D536-a-sound-ducks-under-others.md
+fn ducks(layers: &[Layer]) -> Result<()> {
+    let plays = |layer: &Layer| matches!(layer.content, Content::Audio(_) | Content::Comp(_));
+    for layer in layers {
+        let Some(duck) = &layer.duck else { continue };
+        let place = |d: Diagnostic| d.at(DUCK).under(Place::of_layer(&layer.id));
+        if !plays(layer) {
+            return Err(place(
+                Diagnostic::new(
+                    Kind::Conflict,
+                    "`duck` only applies to `audio` or `comp` layers, which play sound",
+                )
+                .expected("`duck` on an audio layer, or on a `comp` layer for its whole sound"),
+            ));
+        }
+        for id in &duck.under {
+            let Some(under) = layers.iter().find(|l| &l.id == id) else {
+                return Err(place(Diagnostic::unknown(
+                    "layer id",
+                    id,
+                    layers.iter().map(|l| l.id.as_str()),
+                )));
+            };
+            let why = match (under.id == layer.id, plays(under)) {
+                (true, _) => format!("`{id}` cannot duck under itself"),
+                (_, false) => format!("`{id}` plays no sound to duck under"),
+                _ => continue,
+            };
+            return Err(place(Diagnostic::new(Kind::Conflict, why).expected(
+                "another `audio` layer, or a `comp` layer for its whole sound",
+            )));
         }
     }
     Ok(())

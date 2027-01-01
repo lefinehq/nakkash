@@ -405,6 +405,8 @@ export interface LayerDoc {
   rotate?: number;
   opacity?: number;
   volume?: number;
+  /** The sounds its own comes down under while they are heard: `"voice"` or `"line-1 line-2 12dB"`. */
+  duck?: string;
   in?: BehaviourSpec;
   out?: BehaviourSpec;
   anim?: AnimMap;

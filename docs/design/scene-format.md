@@ -894,6 +894,13 @@ An audio layer plays a sound file: `audio` names a WAV, MP3, FLAC or Ogg Vorbis 
 
 - **Time.** It plays in its own time, as a video does: at its own time `t` it plays the sound `t` seconds into the file. `offset` starts it later, `span` trims it, and `stretch` plays it slower (`2`) or faster (`0.5`), pitch included, as tape would. Before 0 and from the file's end on it is silent.
 - **Volume.** `volume` is a gain, 1 as recorded, 0 silent, up to 4 (+12 dB). It is a property like `opacity`, so a fade is keys. A `comp` layer's `volume` scales everything its composition plays, and an audio layer inside a composition plays while the `comp` layer is in its span, in the composition's time. Only `audio` and `comp` layers take a `volume`.
+- **Ducking.** `"duck":"voice"` brings a sound down by 10 dB while the layer `voice` of the same list is heard, and `"duck":"line-1 line-2 12dB"` by 12 dB under either of two ([D536](decisions/D536-a-sound-ducks-under-others.md)). It is down by the first word, stays down over pauses of up to 1 s, and multiplies with `volume`. An `audio` or `comp` layer ducks, under `audio` or `comp` layers:
+
+```json
+{"id":"music","audio":"music/theme.mp3","volume":0.6,"duck":"voice"},
+{"id":"voice","audio":"voice/intro.wav","offset":"1s"}
+```
+
 - **Muting.** A `hidden` audio or `comp` layer is silent.
 - **What it is not.** An audio layer has no effects and no matte, and is no layer's matte: it draws nothing.
 - **Drawn.** `audio-spectrum` and `audio-waveform` effects on other layers draw its sound, or a composition's through its `comp` layer (see effects).

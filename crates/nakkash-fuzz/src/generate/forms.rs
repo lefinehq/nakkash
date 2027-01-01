@@ -254,7 +254,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 55] = [
+pub const LAYER: [Row; 56] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -330,6 +330,10 @@ pub const LAYER: [Row; 55] = [
     draw(key::COLLAPSE, Form::Flag, 0.4).apart(&[key::ADJUST]),
     draw(key::HIDDEN, Form::Flag, 0.03),
     draw(key::MATTE, Form::Matte, 0.15),
+    left(
+        key::DUCK,
+        "names layers of the list that play a sound file, which no scene drawn here has",
+    ),
     draw(key::BLEND, Form::Choice(|| BLEND_MODES.to_vec()), 0.2),
     draw(key::MBLUR, Form::Flag, 0.2),
     draw(key::THREE_D, Form::Flag, 0.15).not_on(&[key::CAMERA, key::LIGHT, key::SPHERE, key::BONE]),

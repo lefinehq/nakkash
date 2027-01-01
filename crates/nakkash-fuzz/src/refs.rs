@@ -8,6 +8,8 @@
 //! - a layer's `parent` and `matte` name a layer of its own list: without
 //!   it the layer keeps its own transform, or shows unmatted, so the key
 //!   goes;
+//! - a layer's `duck` names layers of its own list: without one of them
+//!   the key goes, and the sound keeps its own level;
 //! - a layer's `comp` names a composition: an instance of a composition
 //!   that is gone draws nothing, so the layer goes;
 //! - an item kind's `input` and `pivots` keys name layers of its layer's
@@ -23,7 +25,7 @@ use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use nakkash_format::item::CORNER_SUFFIXES;
-use nakkash_format::shorthand::Matte;
+use nakkash_format::shorthand::{Duck, Matte};
 use nakkash_format::{ItemKind, key};
 use serde_json::{Map, Value};
 
@@ -37,6 +39,8 @@ pub enum Site {
     LayerKey(&'static str),
     /// A layer's `matte`, its shorthand naming a layer of its list.
     Matte,
+    /// A layer's `duck`, its shorthand naming layers of its list.
+    Duck,
     /// A layer's `comp`, naming a composition.
     Instance,
     /// An item kind's `input` key, naming a layer of its layer's list.
@@ -71,13 +75,17 @@ pub struct Reference {
 }
 
 /// Every kind of reference a scene holds.
-pub const REFERENCES: [Reference; 7] = [
+pub const REFERENCES: [Reference; 8] = [
     Reference {
         site: Site::LayerKey(key::PARENT),
         repair: Repair::DropKey,
     },
     Reference {
         site: Site::Matte,
+        repair: Repair::DropKey,
+    },
+    Reference {
+        site: Site::Duck,
         repair: Repair::DropKey,
     },
     Reference {
@@ -189,7 +197,7 @@ pub fn layers_named(scene: &Value, layer: &Value, at: &Pointer) -> Vec<String> {
         .filter(|r| {
             matches!(
                 r.site,
-                Site::LayerKey(_) | Site::Matte | Site::Input | Site::Pivots
+                Site::LayerKey(_) | Site::Matte | Site::Duck | Site::Input | Site::Pivots
             )
         })
         .flat_map(|r| sites(scene, layer, at, r.site))
@@ -226,6 +234,11 @@ fn sites(scene: &Value, layer: &Value, at: &Pointer, site: Site) -> Vec<(Pointer
         Site::Matte => text(key::MATTE)
             .and_then(|written| Matte::from_str(&written).ok())
             .map(|matte| (at.key(key::MATTE), vec![matte.layer]))
+            .into_iter()
+            .collect(),
+        Site::Duck => text(key::DUCK)
+            .and_then(|written| Duck::from_str(&written).ok())
+            .map(|duck| (at.key(key::DUCK), duck.under))
             .into_iter()
             .collect(),
         Site::Instance => text(key::COMP)
@@ -285,7 +298,7 @@ fn item_names(item: &Map<String, Value>, kind: &ItemKind, site: Site) -> Option<
                 .collect(),
             _ => None,
         },
-        Site::LayerKey(_) | Site::Matte | Site::Instance | Site::Override => None,
+        Site::LayerKey(_) | Site::Matte | Site::Duck | Site::Instance | Site::Override => None,
     }
 }
 
@@ -303,7 +316,9 @@ fn items_of(layer: &Value, at: &Pointer) -> Vec<(Pointer, &'static ItemKind)> {
 /// Whether `name`, written at `site` of `layer`, names something there.
 fn resolves(scene: &Value, layer: &Value, scope: &Scope<'_>, site: Site, name: &str) -> bool {
     match site {
-        Site::LayerKey(_) | Site::Matte | Site::Input | Site::Pivots => scope.layers.contains(name),
+        Site::LayerKey(_) | Site::Matte | Site::Duck | Site::Input | Site::Pivots => {
+            scope.layers.contains(name)
+        }
         Site::Instance => scope.comps.contains(name),
         Site::Outline => mask_ids(layer).contains(name),
         Site::Override => layer

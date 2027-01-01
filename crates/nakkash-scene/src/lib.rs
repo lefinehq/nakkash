@@ -54,7 +54,8 @@ pub use evaluate::{
 };
 pub use expand::grow_outward;
 pub use graph::{
-    Chain, CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
+    Chain, CompGraph, Dip, Duck, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen,
+    Timing,
 };
 pub use level::{Hearing, Levels, hearings};
 pub use light::Light;
