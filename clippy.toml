@@ -4,4 +4,8 @@
 disallowed-methods = [
   { path = "f32::mul_add", reason = "rounds once where the reference's multiply then add rounds twice (D90)" },
   { path = "f64::mul_add", reason = "rounds once where the reference's multiply then add rounds twice (D90)" },
+  # kurbo closes an outline in one dash before its last segment (D528).
+  { path = "kurbo::stroke", reason = "`nakkash_stroke::stroke` keeps a dash round a whole outline whole (D528)" },
+  { path = "kurbo::stroke_with", reason = "`nakkash_stroke::stroke` keeps a dash round a whole outline whole (D528)" },
+  { path = "kurbo::dash", reason = "`nakkash_stroke::dash` keeps a dash round a whole outline whole (D528)" },
 ]

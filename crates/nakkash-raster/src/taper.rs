@@ -771,7 +771,7 @@ fn dash_in(
     };
     match cull_stroke_with(path, style, view, extra) {
         SeenStroke::Empty => BezPath::new(),
-        SeenStroke::Original => kurbo::dash(path.iter(), dashes.offset, &dashes.pattern).collect(),
+        SeenStroke::Original => nakkash_stroke::dash(path, dashes.offset, &dashes.pattern),
         SeenStroke::Culled { path, .. } => path,
     }
 }
@@ -1128,13 +1128,17 @@ fn cull_stroke_with(
             for run in &kept_runs {
                 run_path.truncate(0);
                 push_run_path(&mut run_path, &run.segs, run.closed);
-                out.extend(kurbo::dash(run_path.iter(), run.start_phase, &dash.lengths));
+                out.extend(nakkash_stroke::dash(
+                    &run_path,
+                    run.start_phase,
+                    &dash.lengths,
+                ));
             }
             for (dot, phase) in kept_dots {
                 run_path.truncate(0);
                 run_path.move_to(dot);
                 run_path.close_path();
-                out.extend(kurbo::dash(run_path.iter(), phase, &dash.lengths));
+                out.extend(nakkash_stroke::dash(&run_path, phase, &dash.lengths));
             }
             SeenStroke::Culled {
                 path: out,

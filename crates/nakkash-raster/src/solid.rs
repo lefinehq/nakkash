@@ -224,14 +224,13 @@ pub(crate) fn outline(nodes: &[Node], transform: Affine, tolerance: f64) -> Vec<
                     // its solid stroke there, or nothing when its dashes
                     // cover none of it (D188).
                     DrawStyle::Stroke(stroke) => (
-                        kurbo::stroke(
-                            draw.path.iter(),
+                        nakkash_stroke::stroke(
+                            &draw.path,
                             &match stroke.seen_solid(2.0 * CHORD / tolerance) {
                                 Some((_, cover)) if cover <= 0.0 => continue,
                                 Some((solid, _)) => solid.to_vello(),
                                 None => stroke.to_vello(),
                             },
-                            &kurbo::StrokeOpts::default(),
                             tolerance.max(1e-3),
                         ),
                         FillRule::NonZero,
@@ -258,12 +257,7 @@ pub(crate) fn outline(nodes: &[Node], transform: Affine, tolerance: f64) -> Vec<
                     };
                     let path = match stroke {
                         None => path,
-                        Some(stroke) => kurbo::stroke(
-                            path.iter(),
-                            &stroke,
-                            &kurbo::StrokeOpts::default(),
-                            tolerance.max(1e-3),
-                        ),
+                        Some(stroke) => nakkash_stroke::stroke(&path, &stroke, tolerance.max(1e-3)),
                     };
                     let edges = pieces(&(transform * path), tolerance);
                     if !edges.is_empty() {
@@ -767,7 +761,6 @@ impl Drawn {
         let stroke = kurbo::Stroke::new(2.0 * self.out)
             .with_join(kurbo::Join::Miter)
             .with_miter_limit(MITER);
-        let options = kurbo::StrokeOpts::default();
         let mut regions = self.outline.regions.clone();
         for region in &self.outline.regions {
             let mut path = BezPath::new();
@@ -784,7 +777,7 @@ impl Drawn {
                 }
                 at = (e.b != start).then_some(e.b);
             }
-            let wide = kurbo::stroke(path.iter(), &stroke, &options, tolerance.max(1e-3));
+            let wide = nakkash_stroke::stroke(&path, &stroke, tolerance.max(1e-3));
             let edges = pieces(&wide, tolerance);
             if !edges.is_empty() {
                 let rule = FillRule::NonZero;

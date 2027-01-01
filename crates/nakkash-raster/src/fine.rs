@@ -12,7 +12,7 @@
 use std::borrow::Cow;
 
 use vello_cpu::RenderContext;
-use vello_cpu::kurbo::{self, Affine, BezPath, PathEl, Stroke, StrokeOpts};
+use vello_cpu::kurbo::{self, Affine, BezPath, PathEl, Stroke};
 
 use crate::taper::stretch;
 
@@ -63,7 +63,7 @@ pub(crate) fn stroke(ctx: &mut RenderContext, path: &BezPath, stroke: &Stroke, t
         ctx.stroke_path(path);
         return;
     };
-    let outline = kurbo::stroke(path.iter(), stroke, &StrokeOpts::default(), close);
+    let outline = nakkash_stroke::stroke(path, stroke, close);
     ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
     ctx.fill_path(&lines(&outline, transform));
 }

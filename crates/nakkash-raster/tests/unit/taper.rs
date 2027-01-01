@@ -769,7 +769,7 @@ fn raster_exact(
     } else {
         style.to_vello()
     };
-    let expanded = kurbo::stroke(path.iter(), &stroke, &kurbo::StrokeOpts::default(), 0.01);
+    let expanded = nakkash_stroke::stroke(path, &stroke, 0.01);
     let mut flat = BezPath::new();
     kurbo::flatten(expanded.iter(), 0.01, |el| flat.push(el));
     let mut ctx = vello_cpu::RenderContext::new(width, height);
